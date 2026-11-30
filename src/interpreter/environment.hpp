@@ -24,6 +24,7 @@
 
 #include "xobject.hpp"
 #include "../lib/errors/error.hpp"
+#include <memory>
 #include <unordered_map>
 #include <unordered_set>
 #include <string>
@@ -38,7 +39,7 @@ namespace xell
         Environment() : parent_(nullptr) {}
 
         /// Construct a child scope
-        explicit Environment(Environment *parent) : parent_(parent) {}
+        explicit Environment(std::shared_ptr<Environment> parent) : parent_(std::move(parent)) {}
 
         /// Look up a variable, walking up the scope chain.
         /// Throws UndefinedVariableError if not found anywhere.
@@ -56,7 +57,7 @@ namespace xell
         ///   1. Walk up the chain looking for an existing binding.
         ///   2. If found, update it in-place (preserves scope level).
         ///   3. If not found anywhere, create it in the *current* scope.
-        void set(const std::string &name, XObject value, int line = 0)
+        void set(const std::string &name, XObject value, int line)
         {
             Environment *env = this;
             while (env)
@@ -70,7 +71,7 @@ namespace xell
                     it->second = std::move(value);
                     return;
                 }
-                env = env->parent_;
+                env = env->parent_.get();
             }
             // Not found anywhere — create in current scope
             vars_[name] = std::move(value);
@@ -126,7 +127,8 @@ namespace xell
         }
 
         /// Parent accessor (for debugging / testing)
-        Environment *parent() const { return parent_; }
+        Environment *parent() const { return parent_.get(); }
+        const std::shared_ptr<Environment> &parentShared() const { return parent_; }
 
         /// Collect all variable names visible from this scope (walks up chain)
         std::vector<std::string> allNames() const
@@ -137,7 +139,7 @@ namespace xell
             {
                 for (auto &kv : env->vars_)
                     names.push_back(kv.first);
-                env = env->parent_;
+                env = env->parent_.get();
             }
             return names;
         }
@@ -148,7 +150,7 @@ namespace xell
     private:
         std::unordered_map<std::string, XObject> vars_;
         std::unordered_set<std::string> immutables_;
-        Environment *parent_;
+        std::shared_ptr<Environment> parent_;
     };
 
 } // namespace xell

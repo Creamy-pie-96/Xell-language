@@ -39,6 +39,7 @@ namespace xell
     struct GiveSignal
     {
         XObject value;
+        int line = 0;
     };
 
     // ---- Control-flow signals for break/continue ---------------------------
@@ -97,7 +98,7 @@ namespace xell
         void setIsMainFile(bool val) { isMainFile_ = val; }
 
         /// Access to global environment (testing / REPL)
-        Environment &globals() { return globalEnv_; }
+        Environment &globals() { return *globalEnv_; }
 
         /// Access to shell state (for builtins)
         ShellState &shellState() { return shellState_; }
@@ -138,8 +139,8 @@ namespace xell
 
     private:
         ShellState shellState_;
-        Environment globalEnv_;
-        Environment *currentEnv_;
+        std::shared_ptr<Environment> globalEnv_;
+        std::shared_ptr<Environment> currentEnv_;
         std::vector<std::string> output_;
         BuiltinTable builtins_;    // Tier 1: always-available builtins
         BuiltinTable allBuiltins_; // ALL builtins (Tier 1 + Tier 2)
@@ -179,7 +180,7 @@ namespace xell
         const std::vector<CallFrame> &lastTraceback() const { return lastTraceback_; }
 
         /// Access the current environment (used by comprehension helpers)
-        Environment *currentEnv() const { return currentEnv_; }
+        Environment *currentEnv() const { return currentEnv_.get(); }
 
     private:
         // Module system: tracks names that have been export-declared in current scope.
@@ -230,7 +231,7 @@ namespace xell
         // ---- Statement execution -------------------------------------------
 
         void exec(const Stmt *stmt);
-        void execBlock(const std::vector<StmtPtr> &stmts, Environment &env);
+        void execBlock(const std::vector<StmtPtr> &stmts, std::shared_ptr<Environment> env);
         void execAssignment(const Assignment *node);
         void execIf(const IfStmt *node);
         void execFor(const ForStmt *node);
@@ -282,6 +283,7 @@ namespace xell
         /// Used by augmented assignment (+=, -=, etc.) to avoid duplicating
         /// the full evalBinary() logic.
         XObject applyBinaryOp(const std::string &op, XObject left, XObject right, int line);
+        XObject applyBinaryOpCore(const std::string &op, XObject left, XObject right, int line);
 
         /// Execute a .xell file and return all module objects defined within.
         /// Used by ModuleResolver for file-based module resolution.
@@ -351,7 +353,8 @@ namespace xell
 
         // Static callback for __hash__ — called from xobject.cpp hash system
         static bool instanceHashCallback(const XObject &instance, int64_t &result);
-        static Interpreter *currentInterpreter_;
+        static thread_local Interpreter *currentInterpreter_;
+        Interpreter *prevInterpreter_ = nullptr;
     };
 
 } // namespace xell

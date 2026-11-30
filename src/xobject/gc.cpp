@@ -3,6 +3,8 @@
 #include "../interpreter/environment.hpp"
 #include "../module/xmodule.hpp"
 #include <vector>
+#include <unordered_map>
+#include <unordered_set>
 #include <algorithm>
 
 namespace xell
@@ -50,6 +52,7 @@ namespace xell
 
     void GCHeap::track(XData *data)
     {
+        std::lock_guard<std::recursive_mutex> lk(mtx_);
         if (!data || data->gc_tracked)
             return;
 
@@ -73,6 +76,7 @@ namespace xell
 
     void GCHeap::untrack(XData *data)
     {
+        std::lock_guard<std::recursive_mutex> lk(mtx_);
         if (!data || !data->gc_tracked)
             return;
 
@@ -162,17 +166,7 @@ namespace xell
         case XType::FUNCTION:
         {
             auto *fn = static_cast<XFunction *>(data->payload);
-            // Visit closure environment variables
-            if (fn->ownedEnv)
-            {
-                for (auto &kv : fn->ownedEnv->vars())
-                {
-                    XData *child = kv.second.rawData();
-                    if (child)
-                        callback(child);
-                }
-            }
-            // Visit overloads
+            // Visit overloads (closureEnv is handled per-unique-Environment in collect())
             for (auto &ov : fn->overloads)
             {
                 XData *child = ov.rawData();
@@ -263,27 +257,8 @@ namespace xell
 
         case XType::MODULE:
         {
-            auto *modPtr = static_cast<std::shared_ptr<XModule> *>(data->payload);
-            XModule *mod = modPtr->get();
-            if (!mod)
-                break;
-            // Exported values
-            for (auto &kv : mod->exports)
-            {
-                XData *child = kv.second.rawData();
-                if (child)
-                    callback(child);
-            }
-            // Owned environment variables
-            if (mod->ownedEnv)
-            {
-                for (auto &kv : mod->ownedEnv->vars())
-                {
-                    XData *child = kv.second.rawData();
-                    if (child)
-                        callback(child);
-                }
-            }
+            // Both exports and ownedEnv are handled per-unique-XModule in collect()
+            // because multiple XType::MODULE XData objects can share one XModule.
             break;
         }
 
@@ -299,8 +274,9 @@ namespace xell
 
     size_t GCHeap::collect()
     {
-        if (collecting_)
-            return 0; // re-entrant guard
+        std::lock_guard<std::recursive_mutex> lk(mtx_);
+        if (collecting_ || backgroundThreads_.load(std::memory_order_acquire) > 0)
+            return 0; // re-entrant or background-thread guard
 
         collecting_ = true;
         allocsSinceCollect_ = 0;
@@ -310,6 +286,108 @@ namespace xell
         // ================================================================
         for (XData *p = head_; p; p = p->gc_next)
             p->gc_refs = static_cast<int32_t>(p->refCount.load(std::memory_order_relaxed));
+
+        // ================================================================
+        // Phase 1b: Discover unique Environment objects referenced by
+        // tracked XFunction / XModule objects and their parent chains.
+        // ================================================================
+        struct EnvNode
+        {
+            std::shared_ptr<Environment> ptr;
+            long internalRefs = 0;
+            bool external = false;
+        };
+        std::unordered_map<const Environment *, EnvNode> envMap;
+        std::vector<const Environment *> envQueue;
+
+        auto registerEnv = [&](const std::shared_ptr<Environment> &env)
+        {
+            if (!env)
+                return;
+            auto [it, inserted] = envMap.emplace(env.get(), EnvNode{env, 0, false});
+            it->second.internalRefs++;
+            if (inserted)
+                envQueue.push_back(env.get());
+        };
+
+        struct ModEntry
+        {
+            std::shared_ptr<XModule> ptr;
+            long dataRefs = 0;
+        };
+        std::unordered_map<const XModule *, ModEntry> modMap;
+
+        for (XData *p = head_; p; p = p->gc_next)
+        {
+            if (p->type == XType::FUNCTION && p->payload)
+            {
+                auto *fn = static_cast<XFunction *>(p->payload);
+                registerEnv(fn->closureEnv);
+            }
+            else if (p->type == XType::MODULE && p->payload)
+            {
+                auto *modPtr = static_cast<std::shared_ptr<XModule> *>(p->payload);
+                if (modPtr && *modPtr)
+                {
+                    auto [it, inserted] = modMap.emplace(modPtr->get(), ModEntry{*modPtr, 0});
+                    it->second.dataRefs++;
+                }
+            }
+        }
+
+        for (auto &[rawMod, mentry] : modMap)
+        {
+            bool modExternal = (mentry.ptr.use_count() - 1 > mentry.dataRefs);
+            if (!modExternal)
+            {
+                for (const auto &kv : rawMod->exports)
+                {
+                    XData *child = kv.second.rawData();
+                    if (child && child->gc_tracked)
+                        child->gc_refs--;
+                }
+            }
+            if (rawMod->ownedEnv)
+            {
+                registerEnv(rawMod->ownedEnv);
+                if (modExternal)
+                    envMap[rawMod->ownedEnv.get()].external = true;
+            }
+        }
+        modMap.clear();
+
+        for (size_t qi = 0; qi < envQueue.size(); ++qi)
+        {
+            const Environment *cur = envQueue[qi];
+            registerEnv(cur->parentShared());
+        }
+
+        // An Environment is external if it has shared_ptr owners outside envMap
+        // (remember envMap[cur].ptr itself adds 1 to use_count()).
+        std::vector<const Environment *> extQueue;
+        for (auto &[raw, node] : envMap)
+        {
+            long totalOutsideMap = node.ptr.use_count() - 1;
+            if (totalOutsideMap > node.internalRefs)
+            {
+                node.external = true;
+                extQueue.push_back(raw);
+            }
+        }
+        // Any ancestor of an external Environment is also kept alive externally.
+        for (size_t ei = 0; ei < extQueue.size(); ++ei)
+        {
+            const Environment *cur = extQueue[ei];
+            if (auto p = cur->parentShared())
+            {
+                auto it = envMap.find(p.get());
+                if (it != envMap.end() && !it->second.external)
+                {
+                    it->second.external = true;
+                    extQueue.push_back(p.get());
+                }
+            }
+        }
 
         // ================================================================
         // Phase 2: Subtract internal references
@@ -323,6 +401,17 @@ namespace xell
                           {
                 if (child->gc_tracked)
                     child->gc_refs--; });
+        }
+        for (auto &[raw, node] : envMap)
+        {
+            if (node.external)
+                continue;
+            for (const auto &kv : raw->vars())
+            {
+                XData *child = kv.second.rawData();
+                if (child && child->gc_tracked)
+                    child->gc_refs--;
+            }
         }
 
         // ================================================================
@@ -341,6 +430,25 @@ namespace xell
         // ================================================================
         // Phase 4: Transitively mark everything reachable from roots
         // ================================================================
+        std::unordered_set<const Environment *> markedEnvs;
+        auto markEnvChain = [&](const std::shared_ptr<Environment> &startEnv)
+        {
+            const Environment *e = startEnv.get();
+            while (e && markedEnvs.insert(e).second)
+            {
+                for (const auto &kv : e->vars())
+                {
+                    XData *child = kv.second.rawData();
+                    if (child && child->gc_tracked && child->gc_refs != -1)
+                    {
+                        child->gc_refs = -1;
+                        roots.push_back(child);
+                    }
+                }
+                e = e->parentShared().get();
+            }
+        };
+
         while (!roots.empty())
         {
             XData *root = roots.back();
@@ -353,7 +461,33 @@ namespace xell
                     child->gc_refs = -1; // mark reachable
                     roots.push_back(child);
                 } });
+
+            if (root->type == XType::FUNCTION && root->payload)
+            {
+                auto *fn = static_cast<XFunction *>(root->payload);
+                markEnvChain(fn->closureEnv);
+            }
+            else if (root->type == XType::MODULE && root->payload)
+            {
+                auto *modPtr = static_cast<std::shared_ptr<XModule> *>(root->payload);
+                if (modPtr && *modPtr)
+                {
+                    for (const auto &kv : (*modPtr)->exports)
+                    {
+                        XData *child = kv.second.rawData();
+                        if (child && child->gc_tracked && child->gc_refs != -1)
+                        {
+                            child->gc_refs = -1;
+                            roots.push_back(child);
+                        }
+                    }
+                    markEnvChain((*modPtr)->ownedEnv);
+                }
+            }
         }
+
+        // Release temporary shared_ptrs to Environments before freeing unreachable objects.
+        envMap.clear();
 
         // ================================================================
         // Phase 5: Collect unreachable objects (gc_refs != -1)

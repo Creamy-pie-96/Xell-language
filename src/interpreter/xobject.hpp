@@ -155,7 +155,7 @@ namespace xell
         std::string name;
         std::vector<std::string> params;
         const std::vector<std::unique_ptr<Stmt>> *body; // non-owning pointer to AST
-        Environment *closureEnv;                        // lexical scope at definition
+        std::shared_ptr<Environment> closureEnv;        // lexical scope at definition
 
         // Default parameter values (evaluated at call time from AST pointers)
         std::vector<const Expr *> defaults; // nullptr = no default; non-owning AST ptrs
@@ -166,11 +166,6 @@ namespace xell
 
         // Lambda single expression (for inline lambdas: x => x * 2)
         const Expr *lambdaSingleExpr = nullptr; // non-owning AST ptr
-
-        // Heap-allocated closure environment for lambdas returned from functions.
-        // When set, closureEnv points into this. Shared so copies of the function
-        // keep the environment alive.
-        std::shared_ptr<Environment> ownedEnv;
 
         // Generator/async flags (set by parser/interpreter)
         bool isGenerator = false; // true if function contains yield
@@ -184,9 +179,9 @@ namespace xell
 
         XFunction(std::string name, std::vector<std::string> params,
                   const std::vector<std::unique_ptr<Stmt>> *body,
-                  Environment *closureEnv = nullptr)
+                  std::shared_ptr<Environment> closureEnv = nullptr)
             : name(std::move(name)), params(std::move(params)),
-              body(body), closureEnv(closureEnv) {}
+              body(body), closureEnv(std::move(closureEnv)) {}
     };
 
     // ========================================================================
@@ -227,6 +222,7 @@ namespace xell
 
     struct GeneratorState
     {
+        std::mutex callMtx; // serializes concurrent next()/for/await on this generator
         std::mutex mtx;
         std::condition_variable cv;
         enum Phase
@@ -237,12 +233,14 @@ namespace xell
             DONE
         } phase = IDLE;
         XObject *yieldedValue = nullptr; // heap-allocated to avoid incomplete type
-        std::exception_ptr error;        // captures exceptions from generator body
+        std::vector<std::string> pendingOutput;
+        std::exception_ptr error; // captures exceptions from generator body
         std::thread worker;
         bool started = false;
         std::atomic<bool> cancelled{false};
 
         ~GeneratorState();
+        bool advance(std::vector<std::string> &out, XObject &outVal, bool streamOut = false);
     };
 
     struct XGenerator
@@ -342,7 +340,7 @@ namespace xell
         static XObject makeFunction(const std::string &name,
                                     const std::vector<std::string> &params,
                                     const std::vector<std::unique_ptr<Stmt>> *body,
-                                    Environment *closureEnv = nullptr);
+                                    std::shared_ptr<Environment> closureEnv = nullptr);
 
         /// enum (name → value map)
         static XObject makeEnum(XEnum &&enumDef);
@@ -527,6 +525,8 @@ namespace xell
     ///           frozen instances with __hash__ defined
     /// NOT hashable: list, set, map, function, mutable instances
     bool isHashable(const XObject &obj);
+    bool xobjectContains(const XObject &container, const XObject &elem, int line,
+                         const char *callerName = "contains()");
 
     /// Hash a single XObject using a specific algorithm function.
     /// Throws HashError if the object is not hashable.

@@ -262,6 +262,7 @@ namespace xell
 
     void Lexer::skipMultiLineComment()
     {
+        int startLine = line_;
         advance(); // -
         advance(); // -
         advance(); // >
@@ -277,7 +278,7 @@ namespace xell
             }
             advance();
         }
-        // Unterminated multi-line comment — hit EOF
+        throw LexerError("Unterminated multi-line comment", startLine);
     }
 
     // ---- Token readers ----------------------------------------------------------
@@ -371,8 +372,10 @@ namespace xell
         }
 
         // Decimal point followed by digits → floating point
-        if (!isAtEnd() && current() == '.' && isDigit(peek(1)))
+        if (!isAtEnd() && current() == '.')
         {
+            if (!isDigit(peek(1)))
+                throw LexerError("Trailing decimal point without digits", startLine);
             num += '.';
             advance(); // consume '.'
             while (!isAtEnd() && (isDigit(current()) || current() == '_'))
@@ -383,19 +386,18 @@ namespace xell
             }
         }
 
-        // Scientific notation: uppercase E only (lowercase e is Euler's constant)
-        // e.g. 1E10, 3.14E-2, 6.022E+23
-        if (!isAtEnd() && current() == 'E')
+        // Scientific notation: e or E (e.g. 1e5, 1E10, 3.14e-2, 6.022E+23)
+        if (!isAtEnd() && (current() == 'e' || current() == 'E'))
         {
-            num += 'E';
-            advance(); // consume 'E'
+            num += current();
+            advance(); // consume 'e'/'E'
             if (!isAtEnd() && (current() == '+' || current() == '-'))
             {
                 num += current();
                 advance(); // consume sign
             }
             if (isAtEnd() || !isDigit(current()))
-                throw LexerError("Expected digit after exponent 'E'", startLine);
+                throw LexerError("Expected digit after exponent", startLine);
             while (!isAtEnd() && (isDigit(current()) || current() == '_'))
             {
                 if (current() != '_')
@@ -410,6 +412,9 @@ namespace xell
             advance(); // consume 'i'
             return Token(TokenType::IMAGINARY, num, startLine);
         }
+
+        if (!isAtEnd() && (isAlpha(current()) || current() == '_'))
+            throw LexerError("Invalid suffix in number literal", startLine);
 
         return Token(TokenType::NUMBER, num, startLine);
     }
@@ -651,10 +656,27 @@ namespace xell
     {
         int startLine = line_;
         advance(); // consume 'f'
-        advance(); // consume opening quote
+        bool isTripleQuote = (peek(1) == quoteChar && peek(2) == quoteChar);
+        if (isTripleQuote)
+        {
+            advance(); // quote 1
+            advance(); // quote 2
+            advance(); // quote 3
+        }
+        else
+        {
+            advance(); // consume opening quote
+        }
+
+        auto atCloseQuote = [&]() -> bool
+        {
+            if (isTripleQuote)
+                return current() == quoteChar && peek(1) == quoteChar && peek(2) == quoteChar;
+            return current() == quoteChar;
+        };
 
         std::string result;
-        while (!isAtEnd() && current() != quoteChar)
+        while (!isAtEnd() && !atCloseQuote())
         {
             if (current() == '\\')
             {
@@ -790,7 +812,16 @@ namespace xell
             throw LexerError("Unterminated f-string literal", startLine);
         }
 
-        advance(); // consume closing quote
+        if (isTripleQuote)
+        {
+            advance();
+            advance();
+            advance();
+        }
+        else
+        {
+            advance(); // consume closing quote
+        }
         return Token(TokenType::F_STRING, result, startLine);
     }
 
@@ -803,66 +834,90 @@ namespace xell
         {
             char c = current();
 
-            // Strings: "...", '...', r"...", r'...', b"...", b'...', f"...", f'...'
+            auto readQuotedIntoExpr = [&](char q)
+            {
+                bool isTriple = (peek(1) == q && peek(2) == q);
+                if (isTriple)
+                {
+                    expr += q; expr += q; expr += q;
+                    advance(); advance(); advance();
+                    while (!isAtEnd() && !(current() == q && peek(1) == q && peek(2) == q))
+                    {
+                        if (current() == '\\')
+                        {
+                            expr += current();
+                            advance();
+                            if (!isAtEnd())
+                            {
+                                expr += current();
+                                advance();
+                            }
+                            continue;
+                        }
+                        expr += current();
+                        advance();
+                    }
+                    if (isAtEnd())
+                        throw LexerError("Unclosed triple quote in '@{' expression", exprStartLine);
+                    expr += q; expr += q; expr += q;
+                    advance(); advance(); advance();
+                }
+                else
+                {
+                    expr += q;
+                    advance();
+                    while (!isAtEnd() && current() != q)
+                    {
+                        if (current() == '\\')
+                        {
+                            expr += current();
+                            advance();
+                            if (!isAtEnd())
+                            {
+                                expr += current();
+                                advance();
+                            }
+                            continue;
+                        }
+                        expr += current();
+                        advance();
+                    }
+                    if (isAtEnd())
+                        throw LexerError("Unclosed quote in '@{' expression", exprStartLine);
+                    expr += current();
+                    advance();
+                }
+            };
+
+            // Strings: "...", '...', """...""", '''...''', r/b/f-prefixed
             if ((c == 'r' || c == 'b' || c == 'f') && (peek(1) == '"' || peek(1) == '\''))
             {
                 expr += c;
                 advance();
-                char q = current();
-                expr += q;
-                advance();
-                while (!isAtEnd() && current() != q)
-                {
-                    if (current() == '\\')
-                    {
-                        expr += current();
-                        advance();
-                        if (!isAtEnd())
-                        {
-                            expr += current();
-                            advance();
-                        }
-                        continue;
-                    }
-                    expr += current();
-                    advance();
-                }
-                if (isAtEnd())
-                {
-                    throw LexerError("Unclosed quote in '@{' expression", exprStartLine);
-                }
-                expr += current();
-                advance();
+                readQuotedIntoExpr(current());
                 continue;
             }
 
             if (c == '"' || c == '\'')
             {
-                char q = c;
-                expr += q;
-                advance();
-                while (!isAtEnd() && current() != q)
+                readQuotedIntoExpr(c);
+                continue;
+            }
+
+            // Multi-line comments: --> ... <--
+            if (c == '-' && peek(1) == '-' && peek(2) == '>')
+            {
+                expr += "-->";
+                advance(); advance(); advance();
+                while (!isAtEnd() && !(current() == '<' && peek(1) == '-' && peek(2) == '-'))
                 {
-                    if (current() == '\\')
-                    {
-                        expr += current();
-                        advance();
-                        if (!isAtEnd())
-                        {
-                            expr += current();
-                            advance();
-                        }
-                        continue;
-                    }
                     expr += current();
                     advance();
                 }
                 if (isAtEnd())
-                {
-                    throw LexerError("Unclosed quote in '@{' expression", exprStartLine);
-                }
-                expr += current();
-                advance();
+                    throw LexerError("Unterminated multi-line comment in '@{' expression", exprStartLine);
+                expr += "<--";
+                advance(); advance(); advance();
                 continue;
             }
 
@@ -910,6 +965,11 @@ namespace xell
         if (braceDepth > 0)
         {
             throw LexerError("Unclosed '@{' in shell block", exprStartLine);
+        }
+
+        if (expr.find_first_not_of(" \t\r\n") == std::string::npos)
+        {
+            throw LexerError("Empty '@{}' interpolation in shell block", exprStartLine);
         }
 
         return expr;
@@ -1245,6 +1305,36 @@ namespace xell
                 else if (esc == '"')
                 {
                     bytes += '"';
+                    advance();
+                }
+                else if (esc == '\'')
+                {
+                    bytes += '\'';
+                    advance();
+                }
+                else if (esc == 'r')
+                {
+                    bytes += '\r';
+                    advance();
+                }
+                else if (esc == 'a')
+                {
+                    bytes += '\a';
+                    advance();
+                }
+                else if (esc == 'b')
+                {
+                    bytes += '\b';
+                    advance();
+                }
+                else if (esc == 'f')
+                {
+                    bytes += '\f';
+                    advance();
+                }
+                else if (esc == 'v')
+                {
+                    bytes += '\v';
                     advance();
                 }
                 else

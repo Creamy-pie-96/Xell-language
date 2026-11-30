@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstring>
 #include <cassert>
+#include <iostream>
 #include <atomic>
 
 namespace xell
@@ -70,6 +71,8 @@ namespace xell
             return "instance";
         case XType::MODULE:
             return "module";
+        case XType::NATIVE_FN:
+            return "native_fn";
         }
         return "unknown";
     }
@@ -157,6 +160,54 @@ namespace xell
             }
         }
         delete yieldedValue;
+    }
+
+    bool GeneratorState::advance(std::vector<std::string> &out, XObject &outVal, bool streamOut)
+    {
+        std::lock_guard<std::mutex> callLk(callMtx);
+        std::unique_lock<std::mutex> lk(mtx);
+
+        auto flushOutput = [&]()
+        {
+            for (auto &line : pendingOutput)
+            {
+                if (streamOut)
+                    std::cout << line << "\n" << std::flush;
+                out.push_back(std::move(line));
+            }
+            pendingOutput.clear();
+        };
+
+        if (phase == DONE)
+        {
+            flushOutput();
+            if (error)
+                std::rethrow_exception(error);
+            outVal = XObject::makeNone();
+            return true;
+        }
+
+        started = true;
+        phase = RUNNING;
+        lk.unlock();
+        cv.notify_all();
+        lk.lock();
+
+        cv.wait(lk, [this]
+                { return phase == YIELDED || phase == DONE; });
+
+        flushOutput();
+
+        if (phase == YIELDED && yieldedValue)
+        {
+            outVal = yieldedValue->clone();
+            return false;
+        }
+
+        if (error)
+            std::rethrow_exception(error);
+        outVal = XObject::makeNone();
+        return true;
     }
 
     void XObject::freePayload(XType type, void *payload)
@@ -340,9 +391,9 @@ namespace xell
     XObject XObject::makeFunction(const std::string &name,
                                   const std::vector<std::string> &params,
                                   const std::vector<std::unique_ptr<Stmt>> *body,
-                                  Environment *closureEnv)
+                                  std::shared_ptr<Environment> closureEnv)
     {
-        XFunction *p = new XFunction(name, params, body, closureEnv);
+        XFunction *p = new XFunction(name, params, body, std::move(closureEnv));
         return XObject(allocData(XType::FUNCTION, p));
     }
 
@@ -715,6 +766,9 @@ namespace xell
             return true; // struct definitions are always truthy
         case XType::INSTANCE:
             return true; // instances are always truthy
+        case XType::MODULE:
+        case XType::NATIVE_FN:
+            return true;
         }
         return false;
     }
@@ -809,7 +863,20 @@ namespace xell
         case XType::FUNCTION:
         {
             const auto &fn = asFunction();
-            return makeFunction(fn.name, fn.params, fn.body, fn.closureEnv);
+            XObject cloned = makeFunction(fn.name, fn.params, fn.body, fn.closureEnv);
+            memo[rawData()] = cloned;
+            auto &dst = const_cast<XFunction &>(cloned.asFunction());
+            dst.defaults = fn.defaults;
+            dst.isVariadic = fn.isVariadic;
+            dst.variadicName = fn.variadicName;
+            dst.lambdaSingleExpr = fn.lambdaSingleExpr;
+            dst.isGenerator = fn.isGenerator;
+            dst.isAsync = fn.isAsync;
+            dst.typeAnnotations = fn.typeAnnotations;
+            dst.overloads.reserve(fn.overloads.size());
+            for (const auto &ov : fn.overloads)
+                dst.overloads.push_back(ov.clone(memo));
+            return cloned;
         }
         case XType::ENUM:
         {
@@ -837,7 +904,8 @@ namespace xell
             return cloned;
         }
         case XType::MODULE:
-            // Modules are shared — return as-is (ref counted shared_ptr)
+        case XType::NATIVE_FN:
+            // Modules and native functions are shared — return as-is
             return *this;
         }
         return makeNone();
@@ -1144,6 +1212,10 @@ namespace xell
             const XModule &mod = asModule();
             return "<module " + mod.qualifiedName() + ">";
         }
+        case XType::NATIVE_FN:
+        {
+            return "<native_fn " + asNativeFn().name + ">";
+        }
         }
 
         return "unknown";
@@ -1175,6 +1247,10 @@ namespace xell
         // Numeric cross-type equality: int == float, int == complex, float == complex
         if (isNumeric() && other.isNumeric())
         {
+            // Both int: exact 64-bit integer comparison (no double precision loss)
+            if (isInt() && other.isInt())
+                return asInt() == other.asInt();
+
             // If either is complex, compare as complex
             if (isComplex() || other.isComplex())
             {
@@ -1182,8 +1258,19 @@ namespace xell
                 XComplex b = other.isComplex() ? other.asComplex() : XComplex(other.asNumber(), 0.0);
                 return a == b;
             }
-            // Both are int/float — compare as double
-            return asNumber() == other.asNumber();
+            // Both float: exact double comparison
+            if (isFloat() && other.isFloat())
+                return asFloat() == other.asFloat();
+
+            // Mixed int and float: exact comparison without losing precision on int64_t
+            int64_t i = isInt() ? asInt() : other.asInt();
+            double d = isFloat() ? asFloat() : other.asFloat();
+            if (std::isnan(d) || d >= 9223372036854775808.0 || d < -9223372036854775808.0)
+                return false;
+            double di = std::trunc(d);
+            if (d != di)
+                return false;
+            return i == static_cast<int64_t>(di);
         }
 
         // Different types are never equal (except numeric cross-type handled above)
@@ -1379,6 +1466,9 @@ namespace xell
             }
             return true;
         }
+        case XType::MODULE:
+        case XType::NATIVE_FN:
+            return rawData() == other.rawData();
         }
         return false;
     }
@@ -1397,10 +1487,61 @@ namespace xell
     // ========================================================================
 
     // Global instance hash callback — set by Interpreter
-    static InstanceHashCallback g_instanceHashCallback = nullptr;
+    static std::atomic<InstanceHashCallback> g_instanceHashCallback{nullptr};
 
-    void setInstanceHashCallback(InstanceHashCallback cb) { g_instanceHashCallback = cb; }
-    InstanceHashCallback getInstanceHashCallback() { return g_instanceHashCallback; }
+    void setInstanceHashCallback(InstanceHashCallback cb) { g_instanceHashCallback.store(cb, std::memory_order_release); }
+    InstanceHashCallback getInstanceHashCallback() { return g_instanceHashCallback.load(std::memory_order_acquire); }
+
+    bool xobjectContains(const XObject &container, const XObject &elem, int line, const char *callerName)
+    {
+        if (container.isString())
+        {
+            if (!elem.isString())
+                throw TypeError(std::string(callerName) + " on string expects a string argument", line);
+            return container.asString().find(elem.asString()) != std::string::npos;
+        }
+        if (container.isSet())
+            return container.asSet().has(elem);
+        if (container.isFrozenSet())
+            return container.asFrozenSet().has(elem);
+        if (container.isMap())
+            return container.asMap().has(elem);
+        if (container.isList())
+        {
+            for (const auto &item : container.asList())
+            {
+                try
+                {
+                    if (item.equals(elem))
+                        return true;
+                }
+                catch (const ValueError &ve)
+                {
+                    throw ValueError(ve.detail(), line);
+                }
+            }
+            return false;
+        }
+        if (container.isTuple())
+        {
+            for (const auto &item : container.asTuple())
+            {
+                try
+                {
+                    if (item.equals(elem))
+                        return true;
+                }
+                catch (const ValueError &ve)
+                {
+                    throw ValueError(ve.detail(), line);
+                }
+            }
+            return false;
+        }
+        throw TypeError(std::string(callerName) + " expects a string, list, tuple, set, frozen_set, or map, got " +
+                            std::string(xtype_name(container.type())),
+                        line);
+    }
 
     bool isHashable(const XObject &obj)
     {
@@ -1468,14 +1609,31 @@ namespace xell
         }
         case XType::FLOAT:
         {
-            if (hashFn == hash::fnv1a)
-                return hash::hash_float(obj.asFloat());
             double val = obj.asFloat();
+            // If float is an exact integer in int64_t range, hash identically to INT
+            // so that 1 == 1.0 preserves the hash/equality contract.
+            if (!std::isnan(val) && val >= -9223372036854775808.0 &&
+                val < 9223372036854775808.0 && val == std::trunc(val))
+            {
+                int64_t iv = static_cast<int64_t>(val);
+                if (hashFn == hash::fnv1a)
+                    return hash::hash_int(iv);
+                return hashFn(&iv, sizeof(iv));
+            }
+            if (hashFn == hash::fnv1a)
+                return hash::hash_float(val);
             if (val == 0.0)
                 val = 0.0; // normalize -0.0
             return hashFn(&val, sizeof(val));
         }
         case XType::COMPLEX:
+        {
+            const auto &c = obj.asComplex();
+            if (c.imag == 0.0)
+                return hashXObject(XObject::makeFloat(c.real), hashFn);
+            double parts[2] = {c.real == 0.0 ? 0.0 : c.real, c.imag};
+            return hashFn(parts, sizeof(parts));
+        }
         {
             // Hash real and imaginary parts separately and combine
             const XComplex &c = obj.asComplex();

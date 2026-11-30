@@ -705,10 +705,10 @@ static void testSnapshots()
         TraceCollector tc;
         tc.enabled = true;
 
-        Environment globalEnv;
-        globalEnv.define("g", XObject::makeString("global_val"));
+        auto globalEnv = std::make_shared<Environment>();
+        globalEnv->define("g", XObject::makeString("global_val"));
 
-        Environment localEnv(&globalEnv);
+        Environment localEnv(globalEnv);
         localEnv.define("l", XObject::makeInt(99));
 
         std::vector<std::string> callStack;
@@ -2259,12 +2259,12 @@ static void testEnvironmentAllLocalNames()
     runTest("allLocalNames: returns local scope only", []()
             {
         // Create an outer env with a variable, then an inner env with another
-        Environment outer;
-        outer.set("x", XObject::makeInt(10));
+        auto outer = std::make_shared<Environment>();
+        outer->set("x", XObject::makeInt(10), 0);
 
-        Environment inner(&outer);
-        inner.set("y", XObject::makeInt(20));
-        inner.set("z", XObject::makeInt(30));
+        Environment inner(outer);
+        inner.set("y", XObject::makeInt(20), 0);
+        inner.set("z", XObject::makeInt(30), 0);
 
         auto names = inner.allLocalNames();
         // Should have y and z but NOT x (which is in outer)

@@ -165,3 +165,7 @@ add_test(NAME debug_ipc_test COMMAND debug_ipc_test)
 add_executable(threading_test test/threading_test.cpp)
 target_link_libraries(threading_test xell_lib)
 add_test(NAME threading_test COMMAND threading_test)
+
+add_executable(audit_class_variable_test test/audit_class_variable_test.cpp)
+target_link_libraries(audit_class_variable_test xell_lib)
+add_test(NAME audit_class_variable_test COMMAND audit_class_variable_test)

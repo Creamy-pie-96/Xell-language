@@ -76,7 +76,7 @@ namespace xell
 
     bool Parser::canStartPrimary(TokenType type) const
     {
-        return type == TokenType::NUMBER || type == TokenType::IMAGINARY || type == TokenType::STRING || type == TokenType::RAW_STRING || type == TokenType::BYTE_STRING || type == TokenType::TRUE_KW || type == TokenType::FALSE_KW || type == TokenType::NONE_KW || type == TokenType::IDENTIFIER || type == TokenType::LPAREN || type == TokenType::LBRACKET || type == TokenType::LBRACE || type == TokenType::NOT || type == TokenType::BANG || type == TokenType::MINUS || type == TokenType::PLUS_PLUS || type == TokenType::MINUS_MINUS || type == TokenType::ELLIPSIS || type == TokenType::YIELD || type == TokenType::AWAIT || type == TokenType::TILDE || type == TokenType::IF || type == TokenType::FOR || type == TokenType::WHILE || type == TokenType::LOOP || type == TokenType::INCASE || type == TokenType::SHELL_CMD || type == TokenType::SHELL;
+        return type == TokenType::NUMBER || type == TokenType::IMAGINARY || type == TokenType::STRING || type == TokenType::RAW_STRING || type == TokenType::F_STRING || type == TokenType::BYTE_STRING || type == TokenType::TRUE_KW || type == TokenType::FALSE_KW || type == TokenType::NONE_KW || type == TokenType::IDENTIFIER || type == TokenType::LPAREN || type == TokenType::LBRACKET || type == TokenType::LBRACE || type == TokenType::NOT || type == TokenType::BANG || type == TokenType::MINUS || type == TokenType::PLUS_PLUS || type == TokenType::MINUS_MINUS || type == TokenType::ELLIPSIS || type == TokenType::YIELD || type == TokenType::AWAIT || type == TokenType::TILDE || type == TokenType::IF || type == TokenType::FOR || type == TokenType::WHILE || type == TokenType::LOOP || type == TokenType::INCASE || type == TokenType::SHELL_CMD || type == TokenType::SHELL;
     }
 
     std::unique_ptr<DestructuringPattern> Parser::parseDestructuringPattern(
@@ -386,9 +386,8 @@ namespace xell
         {
             int ln = current().line;
             advance(); // consume break
-            // Check if there's a value expression following (break VALUE)
+            // Check if there's a value expression following on the same line (break VALUE)
             ExprPtr breakVal = nullptr;
-            skipNewlines();
             if (!check(TokenType::NEWLINE) && !check(TokenType::SEMICOLON) &&
                 !check(TokenType::EOF_TOKEN) && canStartPrimary(current().type))
             {
@@ -834,11 +833,8 @@ namespace xell
             consume(TokenType::COLON, "Expected ':' after else");
             elseBody = parseBlock(false); // normal block, no elif/else after this
 
-            // The ';' after the else block is the final closer
-            if (!hadSemicolon || check(TokenType::SEMICOLON))
-            {
-                consume(TokenType::SEMICOLON, "Expected ';' to close if/elif/else block");
-            }
+            // The ';' after the else block is always required
+            consume(TokenType::SEMICOLON, "Expected ';' to close if/elif/else block");
         }
         else
         {
@@ -1283,9 +1279,8 @@ namespace xell
         int ln = current().line;
         advance(); // consume THROW
 
-        // Bare throw (re-throw) — no expression follows
+        // Bare throw (re-throw) — no expression follows on the same line
         ExprPtr value = nullptr;
-        skipNewlines();
         if (!check(TokenType::NEWLINE) && !check(TokenType::SEMICOLON) &&
             !check(TokenType::EOF_TOKEN) && canStartPrimary(current().type))
         {
@@ -2065,19 +2060,24 @@ namespace xell
                     {
                         advance(); // consume (
                         std::vector<std::string> items;
+                        skipNewlines();
                         while (!check(TokenType::RPAREN) && !isAtEnd())
                         {
-                            if (check(TokenType::IDENTIFIER))
-                            {
-                                items.push_back(current().value);
-                                advance();
-                            }
+                            Token ident = consume(TokenType::IDENTIFIER,
+                                                  "Expected identifier inside @" + lastDec + " " + cat + "(...)");
+                            items.push_back(ident.value);
+                            skipNewlines();
                             if (check(TokenType::COMMA))
+                            {
                                 advance();
+                                skipNewlines();
+                            }
+                            else if (!check(TokenType::RPAREN))
+                            {
+                                throw ParseError("Expected ',' or ')' in @" + lastDec + " " + cat + "(...)", current().line);
+                            }
                         }
-                        if (!check(TokenType::RPAREN))
-                            throw ParseError("Expected ')' in @" + lastDec + " " + cat + "(...)", current().line);
-                        advance(); // consume )
+                        consume(TokenType::RPAREN, "Expected ')' in @" + lastDec + " " + cat + "(...)");
                         if (cat == "var")
                             track->vars = std::move(items);
                         else if (cat == "fn")
@@ -2680,7 +2680,7 @@ namespace xell
         };
 
         while (check(TokenType::EQUAL_EQUAL) || check(TokenType::BANG_EQUAL) ||
-               check(TokenType::IS) || check(TokenType::EQ) || check(TokenType::NE) ||
+               (!stopAtInCaseIs_ && check(TokenType::IS)) || check(TokenType::EQ) || check(TokenType::NE) ||
                check(TokenType::IN) || isNotIn())
         {
             int ln = current().line;
@@ -2925,41 +2925,93 @@ namespace xell
     {
         int ln = current().line;
 
+        auto parseIntWithBase = [&](const std::string &digits, int base, int lineNum) -> int64_t
+        {
+            try
+            {
+                size_t pos = 0;
+                long long v = std::stoll(digits, &pos, base);
+                if (pos != digits.size())
+                    throw ParseError("Invalid integer literal '" + digits + "'", lineNum);
+                return static_cast<int64_t>(v);
+            }
+            catch (const std::out_of_range &)
+            {
+                throw ParseError("Integer literal out of 64-bit range: '" + digits + "'", lineNum);
+            }
+            catch (const std::invalid_argument &)
+            {
+                throw ParseError("Invalid integer literal '" + digits + "'", lineNum);
+            }
+        };
+
+        auto parseFloatStr = [&](const std::string &s, int lineNum) -> double
+        {
+            try
+            {
+                size_t pos = 0;
+                double v = std::stod(s, &pos);
+                if (pos != s.size())
+                    throw ParseError("Invalid float literal '" + s + "'", lineNum);
+                return v;
+            }
+            catch (const std::out_of_range &)
+            {
+                throw ParseError("Float literal out of range: '" + s + "'", lineNum);
+            }
+            catch (const std::invalid_argument &)
+            {
+                throw ParseError("Invalid float literal '" + s + "'", lineNum);
+            }
+        };
+
         // Number literal → IntLiteral or FloatLiteral
         if (check(TokenType::NUMBER))
         {
-            const std::string &val = current().value;
+            const std::string val = current().value;
             advance();
+            if (val.size() > 2 && val[0] == '0' && (val[1] == 'x' || val[1] == 'X'))
+            {
+                return parsePostfix(std::make_unique<IntLiteral>(
+                    parseIntWithBase(val.substr(2), 16, ln), ln));
+            }
+            if (val.size() > 2 && val[0] == '0' && (val[1] == 'b' || val[1] == 'B'))
+            {
+                return parsePostfix(std::make_unique<IntLiteral>(
+                    parseIntWithBase(val.substr(2), 2, ln), ln));
+            }
+            if (val.size() > 2 && val[0] == '0' && (val[1] == 'o' || val[1] == 'O'))
+            {
+                return parsePostfix(std::make_unique<IntLiteral>(
+                    parseIntWithBase(val.substr(2), 8, ln), ln));
+            }
             if (val.find('.') != std::string::npos ||
+                val.find('e') != std::string::npos ||
                 val.find('E') != std::string::npos)
             {
-                // Has decimal point or scientific notation → float
-                return parsePostfix(std::make_unique<FloatLiteral>(std::stod(val), ln));
+                return parsePostfix(std::make_unique<FloatLiteral>(parseFloatStr(val, ln), ln));
             }
-            else if (val.size() > 2 && val[0] == '0' && (val[1] == 'b' || val[1] == 'B'))
+            if (val.size() > 1 && val[0] == '0')
             {
-                // Binary literal: 0b1010
-                return parsePostfix(std::make_unique<IntLiteral>(
-                    std::stoll(val.substr(2), nullptr, 2), ln));
+                throw ParseError("Leading zeros are not allowed in decimal integer literals (use 0o for octal): '" + val + "'", ln);
             }
-            else if (val.size() > 2 && val[0] == '0' && (val[1] == 'o' || val[1] == 'O'))
-            {
-                // Octal literal: 0o77
-                return parsePostfix(std::make_unique<IntLiteral>(
-                    std::stoll(val.substr(2), nullptr, 8), ln));
-            }
-            else
-            {
-                // Decimal or hex (0x prefix auto-detected by stoll base 0)
-                return parsePostfix(std::make_unique<IntLiteral>(std::stoll(val, nullptr, 0), ln));
-            }
+            return parsePostfix(std::make_unique<IntLiteral>(parseIntWithBase(val, 10, ln), ln));
         }
 
         // Imaginary literal → ImaginaryLiteral (for complex numbers)
         if (check(TokenType::IMAGINARY))
         {
-            double val = std::stod(current().value);
+            const std::string raw = current().value;
             advance();
+            double val = 0.0;
+            if (raw.size() > 2 && raw[0] == '0' && (raw[1] == 'x' || raw[1] == 'X'))
+                val = static_cast<double>(parseIntWithBase(raw.substr(2), 16, ln));
+            else if (raw.size() > 2 && raw[0] == '0' && (raw[1] == 'b' || raw[1] == 'B'))
+                val = static_cast<double>(parseIntWithBase(raw.substr(2), 2, ln));
+            else if (raw.size() > 2 && raw[0] == '0' && (raw[1] == 'o' || raw[1] == 'O'))
+                val = static_cast<double>(parseIntWithBase(raw.substr(2), 8, ln));
+            else
+                val = parseFloatStr(raw, ln);
             return parsePostfix(std::make_unique<ImaginaryLiteral>(val, ln));
         }
 
@@ -3435,11 +3487,16 @@ namespace xell
                 if (check(TokenType::IF))
                 {
                     advance(); // consume IF
-                    clause.guard = parseComparison();
+                    clause.guard = parseExpression();
                 }
 
                 consume(TokenType::COLON, "Expected ':' after incase clause in expression mode");
-                clause.result = parseComparison();
+                {
+                    bool savedStop = stopAtInCaseIs_;
+                    stopAtInCaseIs_ = true;
+                    clause.result = parseExpression();
+                    stopAtInCaseIs_ = savedStop;
+                }
                 skipNewlines();
 
                 clauses.push_back(std::move(clause));
@@ -3450,7 +3507,7 @@ namespace xell
                 throw ParseError("Expression-mode incase requires an 'else' branch", ln);
             advance(); // consume ELSE
             consume(TokenType::COLON, "Expected ':' after 'else' in incase expression");
-            ExprPtr elseValue = parseComparison();
+            ExprPtr elseValue = parseExpression();
             skipNewlines();
 
             consume(TokenType::SEMICOLON, "Expected ';' to close incase expression");
@@ -3551,6 +3608,16 @@ namespace xell
                 }
 
                 expr = std::make_unique<MemberAccess>(std::move(expr), member, ln);
+                continue;
+            }
+
+            // Direct call on computed expression: expr(args...) e.g. fns[0](5), get_fn()(3)
+            if (check(TokenType::LPAREN))
+            {
+                advance(); // consume '('
+                auto args = parseArgList();
+                consume(TokenType::RPAREN, "Expected ')' after call arguments");
+                expr = std::make_unique<CallExpr>(std::move(expr), std::move(args), ln);
                 continue;
             }
 
@@ -3694,8 +3761,10 @@ namespace xell
         // Helper: parse a map key.
         // - Bare identifier or string → wrap as StringLiteral (backward compat)
         // - [expr] → computed key: parse expression inside brackets
-        auto parseKey = [this, ln]() -> ExprPtr
+        auto parseKey = [this, ln](bool *wasBareIdent = nullptr) -> ExprPtr
         {
+            if (wasBareIdent)
+                *wasBareIdent = false;
             if (check(TokenType::LBRACKET))
             {
                 advance(); // consume [
@@ -3707,6 +3776,8 @@ namespace xell
             }
             if (check(TokenType::IDENTIFIER))
             {
+                if (wasBareIdent)
+                    *wasBareIdent = true;
                 std::string name = advance().value;
                 return std::make_unique<StringLiteral>(name, ln);
             }
@@ -3724,7 +3795,8 @@ namespace xell
         std::vector<std::pair<ExprPtr, ExprPtr>> entries;
         skipNewlines();
 
-        ExprPtr key = parseKey();
+        bool firstKeyWasBareIdent = false;
+        ExprPtr key = parseKey(&firstKeyWasBareIdent);
         consume(TokenType::COLON, "Expected ':' after map key");
         skipNewlines();
         ExprPtr value = parseExpression();
@@ -3733,18 +3805,16 @@ namespace xell
         skipNewlines();
         if (check(TokenType::FOR))
         {
-            // For comprehension, use the key expression directly.
-            // If it was a bare identifier wrapped as StringLiteral, convert to Identifier
-            // so variable resolution works.
+            // For comprehension, only convert bare identifier keys into Identifier lookups;
+            // quoted string literals remain StringLiteral (and support interpolation).
             ExprPtr keyExpr;
-            if (auto *strLit = dynamic_cast<StringLiteral *>(key.get()))
+            if (firstKeyWasBareIdent)
             {
-                // Bare identifier key in comprehension context → variable reference
+                auto *strLit = static_cast<StringLiteral *>(key.get());
                 keyExpr = std::make_unique<Identifier>(strLit->value, ln);
             }
             else
             {
-                // Computed key [expr] → use as-is
                 keyExpr = std::move(key);
             }
             auto clauses = parseCompClauses();
@@ -4167,6 +4237,43 @@ namespace xell
 
         while (i < raw.size())
         {
+            if (raw[i] == '\\' && i + 1 < raw.size())
+            {
+                char esc = raw[i + 1];
+                if (esc == 'n') { currentLiteral += '\n'; i += 2; continue; }
+                if (esc == 't') { currentLiteral += '\t'; i += 2; continue; }
+                if (esc == 'r') { currentLiteral += '\r'; i += 2; continue; }
+                if (esc == '\\') { currentLiteral += '\\'; i += 2; continue; }
+                if (esc == '"') { currentLiteral += '"'; i += 2; continue; }
+                if (esc == '\'') { currentLiteral += '\''; i += 2; continue; }
+                if (esc == '0') { currentLiteral += '\0'; i += 2; continue; }
+                if (esc == 'a') { currentLiteral += '\a'; i += 2; continue; }
+                if (esc == 'b') { currentLiteral += '\b'; i += 2; continue; }
+                if (esc == 'f') { currentLiteral += '\f'; i += 2; continue; }
+                if (esc == 'v') { currentLiteral += '\v'; i += 2; continue; }
+                if (esc == '{') { currentLiteral += '{'; i += 2; continue; }
+                if (esc == '}') { currentLiteral += '}'; i += 2; continue; }
+                if (esc == 'x' && i + 3 < raw.size())
+                {
+                    auto hv = [](char c) -> int {
+                        if (c >= '0' && c <= '9') return c - '0';
+                        if (c >= 'a' && c <= 'f') return 10 + c - 'a';
+                        if (c >= 'A' && c <= 'F') return 10 + c - 'A';
+                        return -1;
+                    };
+                    int v1 = hv(raw[i + 2]), v2 = hv(raw[i + 3]);
+                    if (v1 >= 0 && v2 >= 0)
+                    {
+                        currentLiteral += static_cast<char>((v1 << 4) | v2);
+                        i += 4;
+                        continue;
+                    }
+                }
+                currentLiteral += '\\';
+                currentLiteral += esc;
+                i += 2;
+                continue;
+            }
             if (i + 1 < raw.size() && raw[i] == '{' && raw[i + 1] == '{')
             {
                 currentLiteral += '{';

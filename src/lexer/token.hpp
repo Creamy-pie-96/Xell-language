@@ -300,6 +300,7 @@ namespace xell
             {(int)TokenType::IDENTIFIER, "IDENTIFIER"},
             {(int)TokenType::NEWLINE, "NEWLINE"},
             {(int)TokenType::BYTE_STRING, "BYTE_STRING"},
+            {(int)TokenType::F_STRING, "F_STRING"},
             {(int)TokenType::EOF_TOKEN, "EOF"},
         };
         return map;

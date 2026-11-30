@@ -48,6 +48,8 @@ namespace xell
 
         while (idx < fmtPart.size() && std::isdigit((unsigned char)fmtPart[idx]))
         {
+            if (width > 100000)
+                throw ValueError("format width too large in '" + fmtPart + "'", line);
             width = width * 10 + (fmtPart[idx] - '0');
             idx++;
         }
@@ -58,6 +60,8 @@ namespace xell
             precision = 0;
             while (idx < fmtPart.size() && std::isdigit((unsigned char)fmtPart[idx]))
             {
+                if (precision > 10000)
+                    throw ValueError("format precision too large in '" + fmtPart + "'", line);
                 precision = precision * 10 + (fmtPart[idx] - '0');
                 idx++;
             }
@@ -73,12 +77,14 @@ namespace xell
 
         if (type == 'd' || type == 'i')
         {
-            if (!val.isNumeric())
-                throw TypeError("integer format specifier requires a number", line);
+            if (!val.isNumeric() || val.isComplex())
+                throw TypeError("integer format specifier requires an int or float", line);
             rendered = std::to_string(val.isInt() ? val.asInt() : (int64_t)val.asNumber());
         }
         else if (type == 'f' || (type == '\0' && precision >= 0 && val.isNumeric()))
         {
+            if (!val.isNumeric())
+                throw TypeError("float format specifier requires a numeric value", line);
             std::ostringstream oss;
             oss << std::fixed << std::setprecision(precision >= 0 ? precision : 6);
             if (val.isComplex())
@@ -95,9 +101,15 @@ namespace xell
             }
             rendered = oss.str();
         }
-        else
+        else if (type == '\0' || type == 's')
         {
             rendered = val.toString();
+            if (precision >= 0 && (int)rendered.size() > precision)
+                rendered.resize(static_cast<size_t>(precision));
+        }
+        else
+        {
+            throw ValueError("unknown format type '" + std::string(1, type) + "' in '" + fmtPart + "'", line);
         }
 
         if ((int)rendered.size() >= width)

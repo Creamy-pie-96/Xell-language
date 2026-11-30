@@ -37,7 +37,9 @@ namespace xell
     class ModuleResolver
     {
     public:
-        ModuleResolver() = default;
+        ModuleResolver()
+            : sessionCache_(std::make_shared<std::unordered_map<std::string, std::shared_ptr<XModule>>>()),
+              importingFiles_(std::make_shared<std::unordered_set<std::string>>()) {}
 
         /// Set the current source file (for relative path resolution)
         void setSourceFile(const std::string &path) { sourceFile_ = path; }
@@ -48,14 +50,14 @@ namespace xell
         /// Check if a module is already cached in this session
         bool isSessionCached(const std::string &moduleName) const
         {
-            return sessionCache_.count(moduleName) > 0;
+            return sessionCache_->count(moduleName) > 0;
         }
 
         /// Get a cached module object
         std::shared_ptr<XModule> getSessionCached(const std::string &moduleName) const
         {
-            auto it = sessionCache_.find(moduleName);
-            if (it != sessionCache_.end())
+            auto it = sessionCache_->find(moduleName);
+            if (it != sessionCache_->end())
                 return it->second;
             return nullptr;
         }
@@ -63,7 +65,7 @@ namespace xell
         /// Store a module in the session cache
         void cacheModule(const std::string &moduleName, std::shared_ptr<XModule> mod)
         {
-            sessionCache_[moduleName] = std::move(mod);
+            (*sessionCache_)[moduleName] = std::move(mod);
         }
 
         /// Build the search path for module resolution
@@ -82,38 +84,45 @@ namespace xell
         /// Check if a path is already being imported (circular detection)
         bool isImporting(const std::string &path) const
         {
-            return importingFiles_.count(path) > 0;
+            return importingFiles_->count(path) > 0;
         }
 
         /// Mark a file as currently being imported
         void markImporting(const std::string &path)
         {
-            importingFiles_.insert(path);
+            importingFiles_->insert(path);
         }
 
         /// Unmark a file as being imported
         void unmarkImporting(const std::string &path)
         {
-            importingFiles_.erase(path);
+            importingFiles_->erase(path);
         }
 
-        /// Share importing guard from another resolver (for child interpreters)
+        /// Share importing guard and session cache from another resolver (for child interpreters)
+        void shareImportState(ModuleResolver &parent)
+        {
+            importingFiles_ = parent.importingFiles_;
+            sessionCache_ = parent.sessionCache_;
+        }
+
+        /// Share importing guard from another resolver (backward compat)
         void shareImportGuard(const std::unordered_set<std::string> &guard)
         {
-            importingFiles_ = guard;
+            *importingFiles_ = guard;
         }
 
         /// Get the importing files set
         const std::unordered_set<std::string> &importingFiles() const
         {
-            return importingFiles_;
+            return *importingFiles_;
         }
 
         /// Clear session cache (for reset)
         void clear()
         {
-            sessionCache_.clear();
-            importingFiles_.clear();
+            sessionCache_->clear();
+            importingFiles_->clear();
         }
 
         // ====================================================================
@@ -142,7 +151,7 @@ namespace xell
         /// Read .xell_meta from a directory, return the mapping module→file.
         /// Returns empty map if .xell_meta not found or unparseable.
         static std::unordered_map<std::string, std::string>
-        readMetaIndex(const std::string &dirPath);
+        readMetaIndex(const std::string &dirPath, bool *outMetaExists = nullptr);
 
         /// Slow-path scan: find all .xell files in a directory, parse them to
         /// discover module names. Returns module_name→file_path.
@@ -151,8 +160,8 @@ namespace xell
 
     private:
         std::string sourceFile_;
-        std::unordered_map<std::string, std::shared_ptr<XModule>> sessionCache_;
-        std::unordered_set<std::string> importingFiles_;
+        std::shared_ptr<std::unordered_map<std::string, std::shared_ptr<XModule>>> sessionCache_;
+        std::shared_ptr<std::unordered_set<std::string>> importingFiles_;
         ModuleFileExecutor fileExecutor_;
     };
 

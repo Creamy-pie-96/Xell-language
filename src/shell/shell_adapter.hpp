@@ -13,7 +13,7 @@ namespace xell
         static std::string findShellExecutable()
         {
             const char *shellEnv = std::getenv("SHELL");
-            if (shellEnv && *shellEnv != '\0')
+            if (shellEnv && *shellEnv != '\0' && isPosixShell(shellEnv))
             {
                 if (access(shellEnv, X_OK) == 0)
                     return shellEnv;

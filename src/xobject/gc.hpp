@@ -41,6 +41,8 @@
 #include <cstdint>
 #include <cstddef>
 #include <functional>
+#include <mutex>
+#include <atomic>
 
 namespace xell
 {
@@ -76,22 +78,51 @@ namespace xell
         size_t collect();
 
         /// Number of container objects currently tracked.
-        size_t trackedCount() const { return trackedCount_; }
+        size_t trackedCount() const
+        {
+            std::lock_guard<std::recursive_mutex> lk(mtx_);
+            return trackedCount_;
+        }
 
         /// Number of collection cycles that have run.
-        size_t collectionsRun() const { return collections_; }
+        size_t collectionsRun() const
+        {
+            std::lock_guard<std::recursive_mutex> lk(mtx_);
+            return collections_;
+        }
 
         /// Allocation threshold — collect() is triggered after this many
         /// container allocations since the last collection.
         static constexpr size_t DEFAULT_THRESHOLD = 700;
 
         /// Set/get the threshold.
-        void setThreshold(size_t t) { threshold_ = t; }
-        size_t threshold() const { return threshold_; }
+        void setThreshold(size_t t)
+        {
+            std::lock_guard<std::recursive_mutex> lk(mtx_);
+            threshold_ = t;
+        }
+        size_t threshold() const
+        {
+            std::lock_guard<std::recursive_mutex> lk(mtx_);
+            return threshold_;
+        }
 
         /// Enable/disable automatic collection (for testing).
-        void setEnabled(bool e) { enabled_ = e; }
-        bool enabled() const { return enabled_; }
+        void setEnabled(bool e)
+        {
+            std::lock_guard<std::recursive_mutex> lk(mtx_);
+            enabled_ = e;
+        }
+        bool enabled() const
+        {
+            std::lock_guard<std::recursive_mutex> lk(mtx_);
+            return enabled_;
+        }
+
+        /// Track active background threads (e.g. thread_spawn) so cycle
+        /// collection is deferred while multiple threads mutate containers.
+        void beginBackgroundThread() { backgroundThreads_.fetch_add(1, std::memory_order_acq_rel); }
+        void endBackgroundThread() { backgroundThreads_.fetch_sub(1, std::memory_order_acq_rel); }
 
     private:
         GCHeap();
@@ -116,8 +147,10 @@ namespace xell
         size_t threshold_ = DEFAULT_THRESHOLD;
         bool enabled_ = true;
 
-        // ---- Recursion guard ----
+        // ---- Recursion guard & thread safety ----
         bool collecting_ = false;
+        mutable std::recursive_mutex mtx_;
+        std::atomic<int> backgroundThreads_{0};
     };
 
 } // namespace xell

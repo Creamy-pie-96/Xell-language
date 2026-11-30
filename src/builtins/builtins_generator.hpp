@@ -10,10 +10,10 @@
 namespace xell
 {
 
-    inline void registerGeneratorBuiltins(BuiltinTable &t)
+    inline void registerGeneratorBuiltins(BuiltinTable &t, std::vector<std::string> &output)
     {
         // next(generator) — resume generator, return next yielded value
-        t["next"] = [](std::vector<XObject> &args, int line) -> XObject
+        t["next"] = [&output](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() != 1)
                 throw ArityError("next", 1, (int)args.size(), line);
@@ -23,44 +23,11 @@ namespace xell
                                 line);
 
             auto &gen = args[0].asGeneratorMut();
-            auto &state = gen.state;
-            std::unique_lock<std::mutex> lock(state->mtx);
-
-            // If generator is done, error
-            if (state->phase == GeneratorState::Phase::DONE)
+            XObject val = XObject::makeNone();
+            bool done = gen.state->advance(output, val);
+            if (done)
                 throw RuntimeError("next() called on exhausted generator", line);
-
-            // If not started yet, start the worker
-            if (!state->started)
-            {
-                state->started = true;
-                state->phase = GeneratorState::Phase::RUNNING;
-                lock.unlock();
-                state->cv.notify_all(); // wake worker thread
-                lock.lock();
-            }
-            else
-            {
-                // Resume: set to RUNNING and notify worker
-                state->phase = GeneratorState::Phase::RUNNING;
-                lock.unlock();
-                state->cv.notify_all();
-                lock.lock();
-            }
-
-            // Wait for yield or done
-            state->cv.wait(lock, [&]
-                           { return state->phase == GeneratorState::Phase::YIELDED ||
-                                    state->phase == GeneratorState::Phase::DONE; });
-
-            // If an error occurred in the generator
-            if (state->error)
-                std::rethrow_exception(state->error);
-
-            if (state->phase == GeneratorState::Phase::DONE)
-                throw RuntimeError("generator exhausted", line);
-
-            return state->yieldedValue ? state->yieldedValue->clone() : XObject::makeNone();
+            return val;
         };
 
         // is_exhausted(generator) — check if generator is done
@@ -79,7 +46,7 @@ namespace xell
         };
 
         // gen_collect(generator) — exhaust generator, return list of all yielded values
-        t["gen_collect"] = [](std::vector<XObject> &args, int line) -> XObject
+        t["gen_collect"] = [&output](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() != 1)
                 throw ArityError("gen_collect", 1, (int)args.size(), line);
@@ -94,42 +61,21 @@ namespace xell
 
             while (true)
             {
-                std::unique_lock<std::mutex> lock(state->mtx);
-
-                if (state->phase == GeneratorState::Phase::DONE)
+                XObject val = XObject::makeNone();
+                bool done = state->advance(output, val);
+                if (done)
                     break;
-
-                if (!state->started)
-                {
-                    state->started = true;
-                    state->phase = GeneratorState::Phase::RUNNING;
-                    lock.unlock();
-                    state->cv.notify_all(); // wake worker thread
-                    lock.lock();
-                }
-                else
-                {
-                    state->phase = GeneratorState::Phase::RUNNING;
-                    lock.unlock();
-                    state->cv.notify_all();
-                    lock.lock();
-                }
-
-                state->cv.wait(lock, [&]
-                               { return state->phase == GeneratorState::Phase::YIELDED ||
-                                        state->phase == GeneratorState::Phase::DONE; });
-
-                if (state->error)
-                    std::rethrow_exception(state->error);
-
-                if (state->phase == GeneratorState::Phase::YIELDED)
-                    results.push_back(state->yieldedValue ? state->yieldedValue->clone() : XObject::makeNone());
-                else
-                    break; // DONE
+                results.push_back(std::move(val));
             }
 
             return XObject::makeList(std::move(results));
         };
+    }
+
+    inline void registerGeneratorBuiltins(BuiltinTable &t)
+    {
+        static std::vector<std::string> dummyOutput;
+        registerGeneratorBuiltins(t, dummyOutput);
     }
 
 } // namespace xell

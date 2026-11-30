@@ -1,4 +1,5 @@
 #include "interpreter.hpp"
+#include "../xobject/gc.hpp"
 #include "debug_ipc.hpp"
 #include "../builtins/register_all.hpp"
 #include "../module/xmodule.hpp"
@@ -34,6 +35,20 @@ static std::string resolvePath(const std::string &base, const std::string &relat
         return relative; // absolute path
     return parentDir(base) + "/" + relative;
 }
+
+template <typename T>
+struct ScopedRestore
+{
+    T &target;
+    T saved;
+    ScopedRestore(T &t, T next) : target(t), saved(std::move(t))
+    {
+        target = std::move(next);
+    }
+    ~ScopedRestore() { target = std::move(saved); }
+    ScopedRestore(const ScopedRestore &) = delete;
+    ScopedRestore &operator=(const ScopedRestore &) = delete;
+};
 
 // Portable realpath (POSIX realpath, Windows _fullpath)
 static std::string canonicalPath(const std::string &path)
@@ -308,328 +323,14 @@ namespace xell
     }
 
     // ========================================================================
-    // AST helper: collect free variables of a function body
-    // ========================================================================
-    // Collects all Identifier names referenced in a statement list, without
-    // descending into nested FnDef or LambdaExpr nodes (they capture their
-    // own closures). The caller subtracts the function's own parameters to
-    // get the true set of free variables that need to be captured.
-
-    static void collectRefsStmt(const Stmt *stmt, std::unordered_set<std::string> &refs);
-
-    static void collectRefsBlock(const std::vector<std::unique_ptr<Stmt>> &body,
-                                 std::unordered_set<std::string> &refs)
-    {
-        for (const auto &s : body)
-            collectRefsStmt(s.get(), refs);
-    }
-
-    static void collectRefsExpr(const Expr *expr, std::unordered_set<std::string> &refs)
-    {
-        if (!expr)
-            return;
-        if (auto *p = dynamic_cast<const Identifier *>(expr))
-        {
-            refs.insert(p->name);
-            return;
-        }
-        if (auto *p = dynamic_cast<const BinaryExpr *>(expr))
-        {
-            collectRefsExpr(p->left.get(), refs);
-            collectRefsExpr(p->right.get(), refs);
-            return;
-        }
-        if (auto *p = dynamic_cast<const ChainedComparisonExpr *>(expr))
-        {
-            for (const auto &o : p->operands)
-                collectRefsExpr(o.get(), refs);
-            return;
-        }
-        if (auto *p = dynamic_cast<const UnaryExpr *>(expr))
-        {
-            collectRefsExpr(p->operand.get(), refs);
-            return;
-        }
-        if (auto *p = dynamic_cast<const PostfixExpr *>(expr))
-        {
-            collectRefsExpr(p->operand.get(), refs);
-            return;
-        }
-        if (auto *p = dynamic_cast<const CallExpr *>(expr))
-        {
-            if (!p->isMethodCall)
-                refs.insert(p->callee);
-            for (const auto &a : p->args)
-                collectRefsExpr(a.get(), refs);
-            return;
-        }
-        if (auto *p = dynamic_cast<const IndexAccess *>(expr))
-        {
-            collectRefsExpr(p->object.get(), refs);
-            collectRefsExpr(p->index.get(), refs);
-            return;
-        }
-        if (auto *p = dynamic_cast<const SliceExpr *>(expr))
-        {
-            collectRefsExpr(p->object.get(), refs);
-            if (p->start)
-                collectRefsExpr(p->start.get(), refs);
-            if (p->end)
-                collectRefsExpr(p->end.get(), refs);
-            if (p->step)
-                collectRefsExpr(p->step.get(), refs);
-            return;
-        }
-        if (auto *p = dynamic_cast<const MemberAccess *>(expr))
-        {
-            collectRefsExpr(p->object.get(), refs);
-            return;
-        }
-        if (auto *p = dynamic_cast<const TernaryExpr *>(expr))
-        {
-            collectRefsExpr(p->value.get(), refs);
-            collectRefsExpr(p->condition.get(), refs);
-            collectRefsExpr(p->alternative.get(), refs);
-            return;
-        }
-        if (auto *p = dynamic_cast<const ListLiteral *>(expr))
-        {
-            for (const auto &e : p->elements)
-                collectRefsExpr(e.get(), refs);
-            return;
-        }
-        if (auto *p = dynamic_cast<const TupleLiteral *>(expr))
-        {
-            for (const auto &e : p->elements)
-                collectRefsExpr(e.get(), refs);
-            return;
-        }
-        if (auto *p = dynamic_cast<const SetLiteral *>(expr))
-        {
-            for (const auto &e : p->elements)
-                collectRefsExpr(e.get(), refs);
-            return;
-        }
-        if (auto *p = dynamic_cast<const MapLiteral *>(expr))
-        {
-            for (const auto &e : p->entries)
-            {
-                collectRefsExpr(e.first.get(), refs);
-                collectRefsExpr(e.second.get(), refs);
-            }
-            return;
-        }
-        if (auto *p = dynamic_cast<const SpreadExpr *>(expr))
-        {
-            collectRefsExpr(p->operand.get(), refs);
-            return;
-        }
-        if (auto *p = dynamic_cast<const ListComprehension *>(expr))
-        {
-            collectRefsExpr(p->valueExpr.get(), refs);
-            for (const auto &c : p->clauses)
-            {
-                if (c.isFor)
-                    collectRefsExpr(c.iterable.get(), refs);
-                else
-                    collectRefsExpr(c.condition.get(), refs);
-            }
-            return;
-        }
-        if (auto *p = dynamic_cast<const SetComprehension *>(expr))
-        {
-            collectRefsExpr(p->valueExpr.get(), refs);
-            for (const auto &c : p->clauses)
-            {
-                if (c.isFor)
-                    collectRefsExpr(c.iterable.get(), refs);
-                else
-                    collectRefsExpr(c.condition.get(), refs);
-            }
-            return;
-        }
-        if (auto *p = dynamic_cast<const MapComprehension *>(expr))
-        {
-            collectRefsExpr(p->keyExpr.get(), refs);
-            collectRefsExpr(p->valueExpr.get(), refs);
-            for (const auto &c : p->clauses)
-            {
-                if (c.isFor)
-                    collectRefsExpr(c.iterable.get(), refs);
-                else
-                    collectRefsExpr(c.condition.get(), refs);
-            }
-            return;
-        }
-        if (auto *p = dynamic_cast<const LambdaExpr *>(expr))
-        {
-            if (p->singleExpr)
-                collectRefsExpr(p->singleExpr.get(), refs);
-            else
-                collectRefsBlock(p->body, refs);
-            return;
-        }
-        if (auto *p = dynamic_cast<const InCaseExpr *>(expr))
-        {
-            collectRefsExpr(p->subject.get(), refs);
-            for (const auto &clause : p->clauses)
-            {
-                for (const auto &v : clause.values)
-                    collectRefsExpr(v.get(), refs);
-                if (clause.guard)
-                    collectRefsExpr(clause.guard.get(), refs);
-                collectRefsExpr(clause.result.get(), refs);
-            }
-            if (p->elseValue)
-                collectRefsExpr(p->elseValue.get(), refs);
-            return;
-        }
-        if (auto *p = dynamic_cast<const ShellBlock *>(expr))
-        {
-            for (const auto &opt : p->options)
-                collectRefsExpr(opt.value.get(), refs);
-            for (const auto &e : p->interpolatedExprs)
-                collectRefsExpr(e.get(), refs);
-            return;
-        }
-        if (auto *p = dynamic_cast<const FStringExpr *>(expr))
-        {
-            for (const auto &part : p->parts)
-                if (part.isExpr)
-                    collectRefsExpr(part.expr.get(), refs);
-            return;
-        }
-        // Literals, YieldExpr, etc. — nothing to collect
-    }
-
-    static void collectRefsStmt(const Stmt *stmt, std::unordered_set<std::string> &refs)
-    {
-        if (!stmt)
-            return;
-        if (auto *p = dynamic_cast<const ExprStmt *>(stmt))
-        {
-            collectRefsExpr(p->expr.get(), refs);
-            return;
-        }
-        if (auto *p = dynamic_cast<const Assignment *>(stmt))
-        {
-            refs.insert(p->name);
-            collectRefsExpr(p->value.get(), refs);
-            return;
-        }
-        if (auto *p = dynamic_cast<const GiveStmt *>(stmt))
-        {
-            if (p->value)
-                collectRefsExpr(p->value.get(), refs);
-            return;
-        }
-        if (auto *p = dynamic_cast<const ThrowStmt *>(stmt))
-        {
-            if (p->value)
-                collectRefsExpr(p->value.get(), refs);
-            return;
-        }
-        if (auto *p = dynamic_cast<const IfStmt *>(stmt))
-        {
-            collectRefsExpr(p->condition.get(), refs);
-            collectRefsBlock(p->body, refs);
-            for (const auto &elif : p->elifs)
-            {
-                collectRefsExpr(elif.condition.get(), refs);
-                collectRefsBlock(elif.body, refs);
-            }
-            collectRefsBlock(p->elseBody, refs);
-            return;
-        }
-        if (auto *p = dynamic_cast<const ForStmt *>(stmt))
-        {
-            for (const auto &it : p->iterables)
-                collectRefsExpr(it.get(), refs);
-            collectRefsBlock(p->body, refs);
-            return;
-        }
-        if (auto *p = dynamic_cast<const WhileStmt *>(stmt))
-        {
-            collectRefsExpr(p->condition.get(), refs);
-            collectRefsBlock(p->body, refs);
-            return;
-        }
-        if (auto *p = dynamic_cast<const DoWhileStmt *>(stmt))
-        {
-            collectRefsBlock(p->body, refs);
-            collectRefsExpr(p->condition.get(), refs);
-            return;
-        }
-        if (auto *p = dynamic_cast<const InCaseStmt *>(stmt))
-        {
-            collectRefsExpr(p->subject.get(), refs);
-            for (const auto &clause : p->clauses)
-            {
-                for (const auto &val : clause.values)
-                    collectRefsExpr(val.get(), refs);
-                if (clause.guard)
-                    collectRefsExpr(clause.guard.get(), refs);
-                collectRefsBlock(clause.body, refs);
-            }
-            collectRefsBlock(p->elseBody, refs);
-            return;
-        }
-        if (auto *p = dynamic_cast<const TryCatchStmt *>(stmt))
-        {
-            collectRefsBlock(p->tryBody, refs);
-            for (const auto &clause : p->catchClauses)
-                collectRefsBlock(clause.body, refs);
-            collectRefsBlock(p->finallyBody, refs);
-            return;
-        }
-        if (auto *p = dynamic_cast<const FnDef *>(stmt))
-        {
-            collectRefsBlock(p->body, refs);
-            return;
-        } // descend: enclosing fn must capture what nested fns need
-        if (auto *p = dynamic_cast<const MemberAssignment *>(stmt))
-        {
-            collectRefsExpr(p->object.get(), refs);
-            collectRefsExpr(p->value.get(), refs);
-            return;
-        }
-        if (auto *p = dynamic_cast<const IndexAssignment *>(stmt))
-        {
-            collectRefsExpr(p->object.get(), refs);
-            collectRefsExpr(p->index.get(), refs);
-            collectRefsExpr(p->value.get(), refs);
-            return;
-        }
-        // BreakStmt, ContinueStmt, etc. — nothing to collect
-    }
-
-    /// Collect free variables of a function body (names referenced but not
-    /// defined as parameters). The function's own name is included if it
-    /// self-recurses.
-    static std::unordered_set<std::string> collectFreeVars(
-        const std::vector<std::unique_ptr<Stmt>> &body,
-        const std::vector<std::string> &params,
-        const Expr *singleExpr = nullptr)
-    {
-        std::unordered_set<std::string> refs;
-        if (singleExpr)
-            collectRefsExpr(singleExpr, refs);
-        else
-            collectRefsBlock(body, refs);
-
-        // Subtract parameters — they are not free variables
-        for (const auto &p : params)
-            refs.erase(p);
-        return refs;
-    }
-
-    // ========================================================================
     // Constructor / reset
     // ========================================================================
 
     Interpreter::Interpreter()
-        : currentEnv_(&globalEnv_)
+        : globalEnv_(std::make_shared<Environment>()),
+          currentEnv_(globalEnv_)
     {
+        prevInterpreter_ = currentInterpreter_;
         currentInterpreter_ = this;
         setInstanceHashCallback(&Interpreter::instanceHashCallback);
         registerBuiltins();
@@ -646,6 +347,8 @@ namespace xell
     Interpreter::~Interpreter()
     {
         cleanupThreadTasks();
+        if (currentInterpreter_ == this)
+            currentInterpreter_ = prevInterpreter_;
     }
 
     void Interpreter::cleanupThreadTasks()
@@ -668,8 +371,8 @@ namespace xell
     void Interpreter::reset()
     {
         cleanupThreadTasks();
-        globalEnv_ = Environment();
-        currentEnv_ = &globalEnv_;
+        globalEnv_ = std::make_shared<Environment>();
+        currentEnv_ = globalEnv_;
         output_.clear();
         callDepth_ = 0;
         importedFiles_.clear();
@@ -700,27 +403,58 @@ namespace xell
 
     void Interpreter::run(const Program &program)
     {
-        currentEnv_ = &globalEnv_;
+        currentEnv_ = globalEnv_;
 
         // Inject module dunders into global scope
         if (isMainFile_)
-            globalEnv_.define("__name__", XObject::makeString("__main__"));
+            globalEnv_->define("__name__", XObject::makeString("__main__"));
         else
-            globalEnv_.define("__name__", XObject::makeString(sourceFile_));
+            globalEnv_->define("__name__", XObject::makeString(sourceFile_));
 
         if (!cliArgs_.empty())
         {
             XList argList;
             for (const auto &a : cliArgs_)
                 argList.push_back(XObject::makeString(a));
-            globalEnv_.define("__args__", XObject::makeList(std::move(argList)));
+            globalEnv_->define("__args__", XObject::makeList(std::move(argList)));
         }
         else
         {
-            globalEnv_.define("__args__", XObject::makeNone());
+            globalEnv_->define("__args__", XObject::makeNone());
         }
 
-        globalEnv_.define("__file__", XObject::makeString(sourceFile_));
+        globalEnv_->define("__file__", XObject::makeString(sourceFile_));
+
+        // Seed entry sourceFile_ into circular-import guards while executing
+        std::string canonicalSelf;
+        bool insertedFileGuard = false;
+        bool insertedModGuard = false;
+        if (!sourceFile_.empty())
+        {
+            canonicalSelf = ModuleResolver::canonicalize(sourceFile_);
+            if (importedFiles_.insert(canonicalSelf).second)
+                insertedFileGuard = true;
+            if (!moduleResolver_.isImporting(canonicalSelf))
+            {
+                moduleResolver_.markImporting(canonicalSelf);
+                insertedModGuard = true;
+            }
+        }
+        struct SourceGuard
+        {
+            std::unordered_set<std::string> &files;
+            ModuleResolver &resolver;
+            const std::string &path;
+            bool rmFile;
+            bool rmMod;
+            ~SourceGuard()
+            {
+                if (rmFile)
+                    files.erase(path);
+                if (rmMod)
+                    resolver.unmarkImporting(path);
+            }
+        } sourceGuard{importedFiles_, moduleResolver_, canonicalSelf, insertedFileGuard, insertedModGuard};
 
         try
         {
@@ -762,6 +496,10 @@ namespace xell
                 }
             }
         }
+        catch (const GiveSignal &gs)
+        {
+            throw RuntimeError("give outside of function", gs.line);
+        }
         catch (const BreakSignal &bs)
         {
             throw RuntimeError("break outside of loop", bs.line);
@@ -786,9 +524,9 @@ namespace xell
                                     output_, shellState_);
 
         // ---- Math constants (injected into global environment) ----
-        globalEnv_.define("PI", XObject::makeFloat(3.14159265358979323846));
-        globalEnv_.define("E", XObject::makeFloat(2.71828182845904523536));
-        globalEnv_.define("INF", XObject::makeFloat(std::numeric_limits<double>::infinity()));
+        globalEnv_->define("PI", XObject::makeFloat(3.14159265358979323846));
+        globalEnv_->define("E", XObject::makeFloat(2.71828182845904523536));
+        globalEnv_->define("INF", XObject::makeFloat(std::numeric_limits<double>::infinity()));
 
         // ---- Higher-order function builtins (need interpreter access) ----
 
@@ -916,23 +654,20 @@ namespace xell
 
             const XFunction &fn = args[0].asFunction();
             auto snapshotEnv = std::make_shared<Environment>();
-            Environment *sourceEnv = fn.closureEnv ? fn.closureEnv : currentEnv_;
+            std::shared_ptr<Environment> sourceEnv = fn.closureEnv ? fn.closureEnv : currentEnv_;
 
-            std::unordered_set<std::string> freeVars;
-            if (fn.lambdaSingleExpr)
-                freeVars = collectFreeVars(std::vector<std::unique_ptr<Stmt>>{}, fn.params, fn.lambdaSingleExpr);
-            else if (fn.body)
-                freeVars = collectFreeVars(*fn.body, fn.params);
-
-            for (const auto &name : freeVars)
+            // Snapshot the visible lexical chain so the worker thread has an isolated copy
+            std::vector<Environment *> chain;
+            for (Environment *e = sourceEnv.get(); e; e = e->parent())
+                chain.push_back(e);
+            for (auto it = chain.rbegin(); it != chain.rend(); ++it)
             {
-                if (sourceEnv && sourceEnv->has(name))
-                    snapshotEnv->define(name, sourceEnv->get(name, 0));
+                for (const auto &kv : (*it)->vars())
+                    snapshotEnv->define(kv.first, kv.second);
             }
 
-            XObject fnCopyObj = XObject::makeFunction(fn.name, fn.params, fn.body, snapshotEnv.get());
+            XObject fnCopyObj = XObject::makeFunction(fn.name, fn.params, fn.body, snapshotEnv);
             XFunction &fnCopy = const_cast<XFunction &>(fnCopyObj.asFunction());
-            fnCopy.ownedEnv = snapshotEnv;
             fnCopy.defaults = fn.defaults;
             fnCopy.isVariadic = fn.isVariadic;
             fnCopy.variadicName = fn.variadicName;
@@ -971,8 +706,10 @@ namespace xell
                     activeTier2Modules.push_back(modName);
             }
 
+            GCHeap::instance().beginBackgroundThread();
             task->worker = std::thread([this, task, fnCopyObj, fnArgs, line, activeTier2Modules]() mutable
             {
+                struct BgGuard { ~BgGuard() { GCHeap::instance().endBackgroundThread(); } } bgGuard;
                 try
                 {
                     Interpreter worker;
@@ -1335,7 +1072,7 @@ namespace xell
         // Expose Error and subclasses as global names for isinstance/type checks
         for (const auto &[name, def] : errorClasses_)
         {
-            globalEnv_.define(name, XObject::makeStructDef(def));
+            globalEnv_->define(name, XObject::makeStructDef(def));
         }
     }
 
@@ -1360,7 +1097,7 @@ namespace xell
                 if (bpType == "snapshot")
                 {
                     trace_->takeSnapshot("ide_bp_" + std::to_string(stmtLine),
-                                         stmtLine, currentEnv_, trace_->callStack());
+                                         stmtLine, currentEnv_.get(), trace_->callStack());
                 }
             }
 
@@ -1563,7 +1300,7 @@ namespace xell
                 // Take a snapshot of all visible variables
                 trace_->takeSnapshot(
                     p->name.empty() ? ("bp_line_" + std::to_string(p->line)) : p->name,
-                    p->line, currentEnv_, trace_->callStack());
+                    p->line, currentEnv_.get(), trace_->callStack());
                 // Pause mode: block execution
                 if (p->isPause)
                 {
@@ -1606,7 +1343,7 @@ namespace xell
         {
             if (trace_ && trace_->enabled)
             {
-                trace_->takeSnapshot(p->name, p->line, currentEnv_, trace_->callStack());
+                trace_->takeSnapshot(p->name, p->line, currentEnv_.get(), trace_->callStack());
                 trace_->emit(TraceEvent::CHECKPOINT_SAVED, p->line, p->name);
             }
             return;
@@ -1748,10 +1485,10 @@ namespace xell
             return execIndexAssignment(p);
     }
 
-    void Interpreter::execBlock(const std::vector<StmtPtr> &stmts, Environment &env)
+    void Interpreter::execBlock(const std::vector<StmtPtr> &stmts, std::shared_ptr<Environment> env)
     {
-        auto *savedEnv = currentEnv_;
-        currentEnv_ = &env;
+        auto savedEnv = currentEnv_;
+        currentEnv_ = std::move(env);
         try
         {
             for (const auto &stmt : stmts)
@@ -1828,7 +1565,7 @@ namespace xell
                          "if", node->line);
         if (mainCond)
         {
-            Environment blockEnv(currentEnv_);
+            auto blockEnv = std::make_shared<Environment>(currentEnv_);
             execBlock(node->body, blockEnv);
             return;
         }
@@ -1843,7 +1580,7 @@ namespace xell
                              "elif", elif.line);
             if (elifCond)
             {
-                Environment blockEnv(currentEnv_);
+                auto blockEnv = std::make_shared<Environment>(currentEnv_);
                 execBlock(elif.body, blockEnv);
                 return;
             }
@@ -1855,7 +1592,7 @@ namespace xell
             if (trace_ && trace_->enabled)
                 trace_->emit(TraceEvent::BRANCH_ELSE, node->line, "else",
                              "", "", "taken", "else", node->line);
-            Environment blockEnv(currentEnv_);
+            auto blockEnv = std::make_shared<Environment>(currentEnv_);
             execBlock(node->elseBody, blockEnv);
         }
     }
@@ -1887,6 +1624,8 @@ namespace xell
         }
         if (src.isSet())
             return src.asSet().elements();
+        if (src.isFrozenSet())
+            return src.asFrozenSet().elements();
         if (src.isString())
         {
             std::vector<XObject> chars;
@@ -1921,32 +1660,9 @@ namespace xell
     std::pair<bool, XObject> Interpreter::nextGeneratorValue(XObject &src, int /*line*/)
     {
         auto &gen = src.asGeneratorMut();
-        auto &gs = gen.state;
-
-        {
-            std::unique_lock<std::mutex> lk(gs->mtx);
-            if (gs->phase == GeneratorState::DONE)
-            {
-                if (gs->error)
-                    std::rethrow_exception(gs->error);
-                return {true, XObject::makeNone()};
-            }
-            gs->phase = GeneratorState::RUNNING;
-        }
-        gs->cv.notify_all();
-
-        {
-            std::unique_lock<std::mutex> lk(gs->mtx);
-            gs->cv.wait(lk, [&gs]
-                        { return gs->phase == GeneratorState::YIELDED || gs->phase == GeneratorState::DONE; });
-
-            if (gs->phase == GeneratorState::YIELDED && gs->yieldedValue)
-                return {false, gs->yieldedValue->clone()};
-
-            if (gs->error)
-                std::rethrow_exception(gs->error);
-            return {true, XObject::makeNone()};
-        }
+        XObject val = XObject::makeNone();
+        bool done = gen.state->advance(output_, val, streamOutput_);
+        return {done, std::move(val)};
     }
 
     XObject Interpreter::normalizeIterableSource(XObject src, int line)
@@ -2024,9 +1740,9 @@ namespace xell
         const size_t numTargets = node->varNames.size();
         const size_t numSources = sources.size();
 
-        Environment loopEnv(currentEnv_);
-        auto *savedEnv = currentEnv_;
-        currentEnv_ = &loopEnv;
+        auto loopEnv = std::make_shared<Environment>(currentEnv_);
+        auto savedEnv = currentEnv_;
+        currentEnv_ = loopEnv;
 
         int forIterIndex = 0;
 
@@ -2072,7 +1788,7 @@ namespace xell
                         auto [done, val] = nextLazyIterableValue(sources[0], node->line);
                         if (done)
                             break;
-                        loopEnv.define(node->varNames[0], std::move(val));
+                        loopEnv->define(node->varNames[0], std::move(val));
                     }
                     else if (singleLazy)
                     {
@@ -2095,15 +1811,15 @@ namespace xell
                                             node->line);
                         }
                         for (size_t t = 0; t < numTargets && t < inner.size(); t++)
-                            loopEnv.define(node->varNames[t], inner[t]);
+                            loopEnv->define(node->varNames[t], inner[t]);
                         for (size_t t = inner.size(); t < numTargets; t++)
-                            loopEnv.define(node->varNames[t], XObject::makeNone());
+                            loopEnv->define(node->varNames[t], XObject::makeNone());
                         if (node->hasRest)
                         {
                             std::vector<XObject> rest;
                             for (size_t t = numTargets; t < inner.size(); t++)
                                 rest.push_back(inner[t]);
-                            loopEnv.define(node->restName, XObject::makeList(std::move(rest)));
+                            loopEnv->define(node->restName, XObject::makeList(std::move(rest)));
                         }
                     }
                     else
@@ -2124,16 +1840,16 @@ namespace xell
                         if (anyDone)
                             break;
                         for (size_t t = 0; t < numTargets && t < vals.size(); t++)
-                            loopEnv.define(node->varNames[t], vals[t]);
+                            loopEnv->define(node->varNames[t], vals[t]);
                         if (node->hasRest && vals.size() > numTargets)
                         {
                             std::vector<XObject> rest;
                             for (size_t t = numTargets; t < vals.size(); t++)
                                 rest.push_back(vals[t]);
-                            loopEnv.define(node->restName, XObject::makeList(std::move(rest)));
+                            loopEnv->define(node->restName, XObject::makeList(std::move(rest)));
                         }
                         else if (node->hasRest)
-                            loopEnv.define(node->restName, XObject::makeList({}));
+                            loopEnv->define(node->restName, XObject::makeList({}));
                     }
 
                     // Trace: each iteration
@@ -2149,7 +1865,7 @@ namespace xell
                         for (const auto &stmt : node->body)
                             exec(stmt.get());
                     }
-                    catch (const BreakSignal &bs)
+        catch (const BreakSignal &bs)
                     {
                         if (bs.hasValue)
                             throw RuntimeError("Cannot use 'break VALUE' in a statement-mode for loop; "
@@ -2233,23 +1949,23 @@ namespace xell
                 if (numSources == 1 && numTargets == 1 && !node->hasRest)
                 {
                     // Simple case: for x in list
-                    loopEnv.define(node->varNames[0], allItems[0][i]);
+                    loopEnv->define(node->varNames[0], allItems[0][i]);
                 }
                 else if (numSources > 1)
                 {
                     // Parallel iteration: for a, b in list1, list2
                     for (size_t t = 0; t < numTargets && t < numSources; t++)
-                        loopEnv.define(node->varNames[t], allItems[t][i]);
+                        loopEnv->define(node->varNames[t], allItems[t][i]);
                     if (node->hasRest && numSources > numTargets)
                     {
                         std::vector<XObject> rest;
                         for (size_t t = numTargets; t < numSources; t++)
                             rest.push_back(allItems[t][i]);
-                        loopEnv.define(node->restName, XObject::makeList(std::move(rest)));
+                        loopEnv->define(node->restName, XObject::makeList(std::move(rest)));
                     }
                     else if (node->hasRest)
                     {
-                        loopEnv.define(node->restName, XObject::makeList({}));
+                        loopEnv->define(node->restName, XObject::makeList({}));
                     }
                 }
                 else
@@ -2272,16 +1988,16 @@ namespace xell
                     }
 
                     for (size_t t = 0; t < numTargets && t < inner.size(); t++)
-                        loopEnv.define(node->varNames[t], inner[t]);
+                        loopEnv->define(node->varNames[t], inner[t]);
                     for (size_t t = inner.size(); t < numTargets; t++)
-                        loopEnv.define(node->varNames[t], XObject::makeNone());
+                        loopEnv->define(node->varNames[t], XObject::makeNone());
 
                     if (node->hasRest)
                     {
                         std::vector<XObject> rest;
                         for (size_t t = numTargets; t < inner.size(); t++)
                             rest.push_back(inner[t]);
-                        loopEnv.define(node->restName, XObject::makeList(std::move(rest)));
+                        loopEnv->define(node->restName, XObject::makeList(std::move(rest)));
                     }
                 }
 
@@ -2292,7 +2008,7 @@ namespace xell
                         exec(stmt.get());
                     }
                 }
-                catch (const BreakSignal &bs)
+        catch (const BreakSignal &bs)
                 {
                     if (bs.hasValue)
                         throw RuntimeError("Cannot use 'break VALUE' in a statement-mode for loop; "
@@ -2329,9 +2045,9 @@ namespace xell
 
     void Interpreter::execWhile(const WhileStmt *node)
     {
-        Environment loopEnv(currentEnv_);
-        auto *savedEnv = currentEnv_;
-        currentEnv_ = &loopEnv;
+        auto loopEnv = std::make_shared<Environment>(currentEnv_);
+        auto savedEnv = currentEnv_;
+        currentEnv_ = loopEnv;
 
         // Trace: while-loop start
         if (trace_ && trace_->enabled && trace_->filter().trackLoopWhile)
@@ -2358,7 +2074,7 @@ namespace xell
                         exec(stmt.get());
                     }
                 }
-                catch (const BreakSignal &bs)
+        catch (const BreakSignal &bs)
                 {
                     if (bs.hasValue)
                         throw RuntimeError("Cannot use 'break VALUE' in a statement-mode while loop; "
@@ -2677,9 +2393,9 @@ namespace xell
             }
         }
 
-        Environment loopEnv(currentEnv_);
-        auto *savedEnv = currentEnv_;
-        currentEnv_ = &loopEnv;
+        auto loopEnv = std::make_shared<Environment>(currentEnv_);
+        auto savedEnv = currentEnv_;
+        currentEnv_ = loopEnv;
 
         int64_t iterCount = 0;
         try
@@ -2704,7 +2420,7 @@ namespace xell
                         exec(stmt.get());
                     }
                 }
-                catch (const BreakSignal &bs)
+        catch (const BreakSignal &bs)
                 {
                     if (bs.hasValue)
                         throw RuntimeError("Cannot use 'break VALUE' in a statement-mode loop; "
@@ -2733,9 +2449,9 @@ namespace xell
 
     void Interpreter::execDoWhile(const DoWhileStmt *node)
     {
-        Environment loopEnv(currentEnv_);
-        auto *savedEnv = currentEnv_;
-        currentEnv_ = &loopEnv;
+        auto loopEnv = std::make_shared<Environment>(currentEnv_);
+        auto savedEnv = currentEnv_;
+        currentEnv_ = loopEnv;
 
         try
         {
@@ -2746,7 +2462,7 @@ namespace xell
                     for (const auto &stmt : node->body)
                         exec(stmt.get());
                 }
-                catch (const BreakSignal &bs)
+        catch (const BreakSignal &bs)
                 {
                     if (bs.hasValue)
                         throw RuntimeError("Cannot use 'break VALUE' in a do-while loop",
@@ -2804,9 +2520,9 @@ namespace xell
         const size_t numTargets = node->varNames.size();
         const size_t numSources = sources.size();
 
-        Environment loopEnv(currentEnv_);
-        auto *savedEnv = currentEnv_;
-        currentEnv_ = &loopEnv;
+        auto loopEnv = std::make_shared<Environment>(currentEnv_);
+        auto savedEnv = currentEnv_;
+        currentEnv_ = loopEnv;
 
         XObject result = XObject::makeNone();
         bool gotValue = false;
@@ -2826,15 +2542,15 @@ namespace xell
                 throw TypeError("Cannot destructure in for expression", node->line);
 
             for (size_t t = 0; t < numTargets && t < inner.size(); t++)
-                loopEnv.define(node->varNames[t], inner[t]);
+                loopEnv->define(node->varNames[t], inner[t]);
             for (size_t t = inner.size(); t < numTargets; t++)
-                loopEnv.define(node->varNames[t], XObject::makeNone());
+                loopEnv->define(node->varNames[t], XObject::makeNone());
             if (node->hasRest)
             {
                 std::vector<XObject> rest;
                 for (size_t t = numTargets; t < inner.size(); t++)
                     rest.push_back(inner[t]);
-                loopEnv.define(node->restName, XObject::makeList(std::move(rest)));
+                loopEnv->define(node->restName, XObject::makeList(std::move(rest)));
             }
         };
 
@@ -2846,7 +2562,7 @@ namespace xell
                 for (const auto &stmt : node->body)
                     exec(stmt.get());
             }
-            catch (const BreakSignal &bs)
+        catch (const BreakSignal &bs)
             {
                 if (bs.hasValue)
                 {
@@ -2884,7 +2600,7 @@ namespace xell
                         auto [done, val] = nextLazyIterableValue(sources[0], node->line);
                         if (done)
                             break;
-                        loopEnv.define(node->varNames[0], std::move(val));
+                        loopEnv->define(node->varNames[0], std::move(val));
                     }
                     else if (singleLazy)
                     {
@@ -2911,16 +2627,16 @@ namespace xell
                         if (anyDone)
                             break;
                         for (size_t t = 0; t < numTargets && t < vals.size(); t++)
-                            loopEnv.define(node->varNames[t], vals[t]);
+                            loopEnv->define(node->varNames[t], vals[t]);
                         if (node->hasRest && vals.size() > numTargets)
                         {
                             std::vector<XObject> rest;
                             for (size_t t = numTargets; t < vals.size(); t++)
                                 rest.push_back(vals[t]);
-                            loopEnv.define(node->restName, XObject::makeList(std::move(rest)));
+                            loopEnv->define(node->restName, XObject::makeList(std::move(rest)));
                         }
                         else if (node->hasRest)
-                            loopEnv.define(node->restName, XObject::makeList({}));
+                            loopEnv->define(node->restName, XObject::makeList({}));
                     }
                     if (runBody())
                         break;
@@ -2945,21 +2661,21 @@ namespace xell
                 {
                     if (numSources == 1 && numTargets == 1 && !node->hasRest)
                     {
-                        loopEnv.define(node->varNames[0], allItems[0][i]);
+                        loopEnv->define(node->varNames[0], allItems[0][i]);
                     }
                     else if (numSources > 1)
                     {
                         for (size_t t = 0; t < numTargets && t < numSources; t++)
-                            loopEnv.define(node->varNames[t], allItems[t][i]);
+                            loopEnv->define(node->varNames[t], allItems[t][i]);
                         if (node->hasRest && numSources > numTargets)
                         {
                             std::vector<XObject> rest;
                             for (size_t t = numTargets; t < numSources; t++)
                                 rest.push_back(allItems[t][i]);
-                            loopEnv.define(node->restName, XObject::makeList(std::move(rest)));
+                            loopEnv->define(node->restName, XObject::makeList(std::move(rest)));
                         }
                         else if (node->hasRest)
-                            loopEnv.define(node->restName, XObject::makeList({}));
+                            loopEnv->define(node->restName, XObject::makeList({}));
                     }
                     else
                     {
@@ -2991,9 +2707,9 @@ namespace xell
 
     XObject Interpreter::evalWhileExpr(const WhileExpr *node)
     {
-        Environment loopEnv(currentEnv_);
-        auto *savedEnv = currentEnv_;
-        currentEnv_ = &loopEnv;
+        auto loopEnv = std::make_shared<Environment>(currentEnv_);
+        auto savedEnv = currentEnv_;
+        currentEnv_ = loopEnv;
 
         XObject result = XObject::makeNone();
         bool gotValue = false;
@@ -3007,7 +2723,7 @@ namespace xell
                     for (const auto &stmt : node->body)
                         exec(stmt.get());
                 }
-                catch (const BreakSignal &bs)
+        catch (const BreakSignal &bs)
                 {
                     if (bs.hasValue)
                     {
@@ -3043,9 +2759,9 @@ namespace xell
 
     XObject Interpreter::evalLoopExpr(const LoopExpr *node)
     {
-        Environment loopEnv(currentEnv_);
-        auto *savedEnv = currentEnv_;
-        currentEnv_ = &loopEnv;
+        auto loopEnv = std::make_shared<Environment>(currentEnv_);
+        auto savedEnv = currentEnv_;
+        currentEnv_ = loopEnv;
 
         XObject result = XObject::makeNone();
         bool gotValue = false;
@@ -3059,7 +2775,7 @@ namespace xell
                     for (const auto &stmt : node->body)
                         exec(stmt.get());
                 }
-                catch (const BreakSignal &bs)
+        catch (const BreakSignal &bs)
                 {
                     if (bs.hasValue)
                     {
@@ -3100,7 +2816,7 @@ namespace xell
         for (const auto &clause : node->clauses)
         {
             bool matched = false;
-            Environment clauseEnv(currentEnv_);
+            auto clauseEnv = std::make_shared<Environment>(currentEnv_);
 
             if (clause.kind == ClauseKind::BELONG_TYPE)
             {
@@ -3109,7 +2825,7 @@ namespace xell
             else if (clause.kind == ClauseKind::BIND_CAPTURE)
             {
                 matched = true;
-                clauseEnv.define(clause.bindName, subject);
+                clauseEnv->define(clause.bindName, subject);
             }
             else // IS_VALUE
             {
@@ -3128,19 +2844,14 @@ namespace xell
             {
                 if (clause.guard)
                 {
-                    Environment *prevEnv = currentEnv_;
-                    currentEnv_ = &clauseEnv;
+                    ScopedRestore<std::shared_ptr<Environment>> guardEnv(currentEnv_, clauseEnv);
                     XObject guardResult = eval(clause.guard.get());
-                    currentEnv_ = prevEnv;
                     if (!guardResult.truthy())
                         continue;
                 }
 
-                Environment *prevEnv = currentEnv_;
-                currentEnv_ = &clauseEnv;
-                XObject result = eval(clause.result.get());
-                currentEnv_ = prevEnv;
-                return result;
+                ScopedRestore<std::shared_ptr<Environment>> resEnv(currentEnv_, clauseEnv);
+                return eval(clause.result.get());
             }
         }
 
@@ -3152,46 +2863,11 @@ namespace xell
 
     void Interpreter::execFnDef(const FnDef *node)
     {
-        // Capture the current environment as the lexical closure scope.
-        // If we're inside a function call (callDepth_ > 0), the current env
-        // lives on the stack and will be destroyed when the outer function returns.
-        // To safely allow returning closures, snapshot the env onto the heap.
-        std::shared_ptr<Environment> ownedEnv;
-        Environment *closureEnv = currentEnv_;
-
-        if (callDepth_ > 0)
-        {
-            // Analyse the function body for free variables (names it references
-            // that are not its own parameters). Only those need to be captured.
-            auto freeVars = collectFreeVars(node->body, node->params);
-
-            if (!freeVars.empty())
-            {
-                // Self-contained snapshot: no parent pointer → nothing can dangle.
-                ownedEnv = std::make_shared<Environment>();
-                for (const auto &name : freeVars)
-                {
-                    if (currentEnv_->has(name))
-                    {
-                        try
-                        {
-                            ownedEnv->define(name, currentEnv_->get(name, 0));
-                        }
-                        catch (...)
-                        {
-                        }
-                    }
-                }
-                closureEnv = ownedEnv.get();
-            }
-        }
-
-        auto fn = XObject::makeFunction(node->name, node->params, &node->body, closureEnv);
+        // Capture the current lexical environment directly via shared_ptr.
+        auto fn = XObject::makeFunction(node->name, node->params, &node->body, currentEnv_);
 
         // Store default parameter AST pointers (non-owning) and variadic info
         XFunction &fnRef = const_cast<XFunction &>(fn.asFunction());
-        if (ownedEnv)
-            fnRef.ownedEnv = ownedEnv; // keep heap-allocated closure alive
         fnRef.defaults.clear();
         for (const auto &d : node->defaults)
         {
@@ -3307,13 +2983,13 @@ namespace xell
             trace_->emitVar(TraceEvent::VAR_BORN, node->line, node->name,
                             "fn", "fn:" + node->name, "fn_def", node->line);
 
-        currentEnv_->set(node->name, std::move(fn));
+        currentEnv_->set(node->name, std::move(fn), node->line);
     }
 
     void Interpreter::execGive(const GiveStmt *node)
     {
         XObject value = node->value ? eval(node->value.get()) : XObject::makeNone();
-        throw GiveSignal{std::move(value)};
+        throw GiveSignal{std::move(value), node->line};
     }
 
     void Interpreter::execExprStmt(const ExprStmt *node)
@@ -3418,7 +3094,7 @@ namespace xell
             else
                 resolvedPath = canonicalPath(resolvePath(sourceFile_, rawPath));
 
-            if (importedFiles_.count(resolvedPath))
+            if (importedFiles_.count(resolvedPath) || moduleResolver_.isImporting(resolvedPath))
                 throw BringError("Circular import detected: '" + rawPath + "'", node->line);
 
             std::ifstream f(resolvedPath);
@@ -3436,6 +3112,7 @@ namespace xell
             mod->interp->sourceFile_ = resolvedPath;
             mod->interp->importedFiles_ = importedFiles_;
             mod->interp->importedFiles_.insert(resolvedPath);
+            mod->interp->moduleResolver_.shareImportState(moduleResolver_);
 
             // Cross-module debug: share trace collector with child interpreter
             std::string prevModule;
@@ -3700,10 +3377,10 @@ namespace xell
         // after execModuleDef returns.
         auto modEnvPtr = std::make_shared<Environment>(currentEnv_);
         Environment &modEnv = *modEnvPtr;
-        auto *savedEnv = currentEnv_;
+        auto savedEnv = currentEnv_;
         auto savedExports = std::move(exportedNames_);
         exportedNames_.clear();
-        currentEnv_ = &modEnv;
+        currentEnv_ = modEnvPtr;
 
         try
         {
@@ -3955,7 +3632,9 @@ namespace xell
         auto child = std::make_unique<Interpreter>();
         child->setSourceFile(filePath);
         child->setIsMainFile(false);
-        child->moduleResolver_.shareImportGuard(moduleResolver_.importingFiles());
+        child->importedFiles_ = importedFiles_;
+        child->importedFiles_.insert(ModuleResolver::canonicalize(filePath));
+        child->moduleResolver_.shareImportState(moduleResolver_);
 
         // Cross-module debug: share trace collector with child interpreter
         std::string prevModule;
@@ -4135,6 +3814,79 @@ namespace xell
 
     // ---- Binary expressions ------------------------------------------------
 
+    // Exact numeric comparison without precision loss on int64_t
+    static bool compareNumeric(const XObject &left, const XObject &right,
+                               const std::string &op, int line)
+    {
+        if (left.isComplex() || right.isComplex())
+            throw TypeError("comparison not supported for complex numbers", line);
+
+        if (left.isInt() && right.isInt())
+        {
+            int64_t l = left.asInt(), r = right.asInt();
+            if (op == ">")
+                return l > r;
+            if (op == "<")
+                return l < r;
+            if (op == ">=")
+                return l >= r;
+            return l <= r;
+        }
+
+        if (left.isFloat() && right.isFloat())
+        {
+            double l = left.asFloat(), r = right.asFloat();
+            if (op == ">")
+                return l > r;
+            if (op == "<")
+                return l < r;
+            if (op == ">=")
+                return l >= r;
+            return l <= r;
+        }
+
+        // Mixed int64_t and double: exact comparison
+        auto cmpIntDouble = [](int64_t i, double d, bool &isNaN) -> int
+        {
+            if (std::isnan(d))
+            {
+                isNaN = true;
+                return 0;
+            }
+            isNaN = false;
+            if (d >= 9223372036854775808.0)
+                return -1;
+            if (d < -9223372036854775808.0)
+                return 1;
+            double di = std::trunc(d);
+            int64_t id = static_cast<int64_t>(di);
+            if (i < id)
+                return -1;
+            if (i > id)
+                return 1;
+            double frac = d - di;
+            if (frac > 0.0)
+                return -1;
+            if (frac < 0.0)
+                return 1;
+            return 0;
+        };
+
+        bool isNaN = false;
+        int cmp = left.isInt()
+                      ? cmpIntDouble(left.asInt(), right.asFloat(), isNaN)
+                      : -cmpIntDouble(right.asInt(), left.asFloat(), isNaN);
+        if (isNaN)
+            return false;
+        if (op == ">")
+            return cmp > 0;
+        if (op == "<")
+            return cmp < 0;
+        if (op == ">=")
+            return cmp >= 0;
+        return cmp <= 0;
+    }
+
     XObject Interpreter::evalBinary(const BinaryExpr *node)
     {
         const std::string &op = node->op;
@@ -4171,56 +3923,39 @@ namespace xell
         //   - If left is a map with "exit_code": use that exit code
         //   - Otherwise: truthy → eval right; falsy → return left
         // ================================================================
-        if (op == "&&")
+        if (op == "&&" || op == "||")
         {
             XObject left = eval(node->left.get());
 
             bool isSuccess = false;
             if (left.isNumber())
+            {
                 isSuccess = (left.asNumber() == 0.0);
-            else if (left.isMap() && (left.asMap().get("code") || left.asMap().get("exit_code")))
+            }
+            else if (left.isMap())
             {
                 const XObject *c = left.asMap().get("code");
-                if (!c) c = left.asMap().get("exit_code");
-                const XObject *sig = left.asMap().get("signal");
-                int sigVal = (sig && sig->isInt()) ? (int)sig->asInt() : 0;
-                isSuccess = (c->asNumber() == 0.0) && (sigVal == 0);
+                if (!c)
+                    c = left.asMap().get("exit_code");
+                if (c && c->isNumber())
+                {
+                    const XObject *sig = left.asMap().get("signal");
+                    int sigVal = (sig && sig->isInt()) ? (int)sig->asInt() : 0;
+                    isSuccess = (c->asNumber() == 0.0) && (sigVal == 0);
+                }
+                else
+                {
+                    isSuccess = left.truthy();
+                }
             }
             else
-                isSuccess = left.truthy();
-
-            if (isSuccess)
-                return eval(node->right.get());
-            return left;
-        }
-
-        // ================================================================
-        // Shell OR: expr1 || expr2
-        //   - If left is a number: 0 = success → return left; non-0 = fail → eval right
-        //   - If left is a map with "exit_code": use that exit code
-        //   - Otherwise: truthy → return left; falsy → eval right
-        // ================================================================
-        if (op == "||")
-        {
-            XObject left = eval(node->left.get());
-
-            bool isSuccess = false;
-            if (left.isNumber())
-                isSuccess = (left.asNumber() == 0.0);
-            else if (left.isMap() && (left.asMap().get("code") || left.asMap().get("exit_code")))
             {
-                const XObject *c = left.asMap().get("code");
-                if (!c) c = left.asMap().get("exit_code");
-                const XObject *sig = left.asMap().get("signal");
-                int sigVal = (sig && sig->isInt()) ? (int)sig->asInt() : 0;
-                isSuccess = (c->asNumber() == 0.0) && (sigVal == 0);
-            }
-            else
                 isSuccess = left.truthy();
+            }
 
-            if (!isSuccess)
-                return eval(node->right.get());
-            return left;
+            if (op == "&&")
+                return isSuccess ? eval(node->right.get()) : left;
+            return !isSuccess ? eval(node->right.get()) : left;
         }
 
         // Short-circuit logical operators
@@ -4348,226 +4083,25 @@ namespace xell
         if (op == "in" || op == "not in")
         {
             bool negate = (op == "not in");
-            bool found = false;
-
-            // String substring check: "sub" in "substring"
-            if (left.isString() && right.isString())
-                found = right.asString().find(left.asString()) != std::string::npos;
-
-            // List/tuple membership
-            else if (right.isList())
+            if (right.isInstance())
             {
-                for (const auto &elem : right.asList())
-                    try
-                    {
-                        if (elem.equals(left))
-                        {
-                            found = true;
-                            break;
-                        }
-                    }
-                    catch (const ValueError &ve)
-                    {
-                        throw ValueError(ve.detail(), node->line);
-                    }
+                XObject res;
+                std::vector<XObject> magicArgs = {left};
+                if (callMagicMethod(right, "__contains__", magicArgs, node->line, res))
+                {
+                    bool found = res.truthy();
+                    return XObject::makeBool(negate ? !found : found);
+                }
             }
-            else if (right.isTuple())
-            {
-                for (const auto &elem : right.asTuple())
-                    try
-                    {
-                        if (elem.equals(left))
-                        {
-                            found = true;
-                            break;
-                        }
-                    }
-                    catch (const ValueError &ve)
-                    {
-                        throw ValueError(ve.detail(), node->line);
-                    }
-            }
-
-            // Set membership
-            else if (right.isSet())
-                found = right.asSet().has(left);
-
-            // Map key membership
-            else if (right.isMap())
-            {
-                if (!left.isString())
-                    throw TypeError("map 'in' operator requires a string key, got " +
-                                        std::string(xtype_name(left.type())),
-                                    node->line);
-                found = right.asMap().get(left.asString()) != nullptr;
-            }
-            else
-                throw TypeError("argument of type '" + std::string(xtype_name(right.type())) +
-                                    "' is not iterable or searchable",
-                                node->line);
-
+            bool found = xobjectContains(right, left, node->line, op.c_str());
             return XObject::makeBool(negate ? !found : found);
-        }
-
-        // Arithmetic / string concatenation
-        if (op == "+")
-        {
-            // Complex + anything numeric
-            if (left.isNumeric() && right.isNumeric())
-            {
-                if (left.isComplex() || right.isComplex())
-                {
-                    XComplex a = left.isComplex() ? left.asComplex() : XComplex(left.asNumber(), 0.0);
-                    XComplex b = right.isComplex() ? right.asComplex() : XComplex(right.asNumber(), 0.0);
-                    XComplex result = a + b;
-                    // If result has no imaginary part and came from int+imaginary, stay as complex
-                    return XObject::makeComplex(result);
-                }
-                // Both are int/float
-                if (left.isInt() && right.isInt())
-                    return XObject::makeInt(left.asInt() + right.asInt());
-                return XObject::makeFloat(left.asNumber() + right.asNumber());
-            }
-            if (left.isString() || right.isString())
-            {
-                // Auto-convert to string for concatenation
-                return XObject::makeString(left.toString() + right.toString());
-            }
-            // List concatenation
-            if (left.isList() && right.isList())
-            {
-                XList result = left.asList();
-                const auto &rhs = right.asList();
-                result.insert(result.end(), rhs.begin(), rhs.end());
-                return XObject::makeList(std::move(result));
-            }
-            throw TypeError("unsupported operand types for +: " +
-                                std::string(xtype_name(left.type())) + " and " +
-                                std::string(xtype_name(right.type())),
-                            node->line);
-        }
-
-        // Numeric-only arithmetic
-        if (op == "-" || op == "*" || op == "/" || op == "%")
-        {
-            if (!left.isNumeric() || !right.isNumeric())
-                throw TypeError("unsupported operand types for " + op + ": " +
-                                    std::string(xtype_name(left.type())) + " and " +
-                                    std::string(xtype_name(right.type())),
-                                node->line);
-
-            // Complex arithmetic
-            if (left.isComplex() || right.isComplex())
-            {
-                XComplex a = left.isComplex() ? left.asComplex() : XComplex(left.asNumber(), 0.0);
-                XComplex b = right.isComplex() ? right.asComplex() : XComplex(right.asNumber(), 0.0);
-                if (op == "-")
-                    return XObject::makeComplex(a - b);
-                if (op == "*")
-                    return XObject::makeComplex(a * b);
-                if (op == "%")
-                    throw TypeError("modulo (%) not supported for complex numbers", node->line);
-                // op == "/"
-                if (b.real == 0.0 && b.imag == 0.0)
-                    throw DivisionByZeroError(node->line);
-                return XObject::makeComplex(a / b);
-            }
-
-            // Integer arithmetic (preserves int type when both are int)
-            if (left.isInt() && right.isInt())
-            {
-                int64_t l = left.asInt(), r = right.asInt();
-                if (op == "-")
-                    return XObject::makeInt(l - r);
-                if (op == "*")
-                    return XObject::makeInt(l * r);
-                if (op == "%")
-                {
-                    if (r == 0)
-                        throw DivisionByZeroError(node->line);
-                    return XObject::makeInt(l % r);
-                }
-                // op == "/" → integer division only if it divides evenly
-                if (r == 0)
-                    throw DivisionByZeroError(node->line);
-                if (l % r == 0)
-                    return XObject::makeInt(l / r);
-                return XObject::makeFloat(static_cast<double>(l) / static_cast<double>(r));
-            }
-
-            // Float arithmetic (at least one is float)
-            double l = left.asNumber(), r = right.asNumber();
-            if (op == "-")
-                return XObject::makeFloat(l - r);
-            if (op == "*")
-                return XObject::makeFloat(l * r);
-            if (op == "%")
-            {
-                if (r == 0.0)
-                    throw DivisionByZeroError(node->line);
-                return XObject::makeFloat(std::fmod(l, r));
-            }
-            // op == "/"
-            if (r == 0.0)
-                throw DivisionByZeroError(node->line);
-            return XObject::makeFloat(l / r);
-        }
-
-        // Exponentiation: **
-        if (op == "**")
-        {
-            if (!left.isNumeric() || !right.isNumeric())
-                throw TypeError("unsupported operand types for **: " +
-                                    std::string(xtype_name(left.type())) + " and " +
-                                    std::string(xtype_name(right.type())),
-                                node->line);
-            // Complex exponentiation
-            if (left.isComplex() || right.isComplex())
-            {
-                XComplex a = left.isComplex() ? left.asComplex() : XComplex(left.asNumber(), 0.0);
-                XComplex b = right.isComplex() ? right.asComplex() : XComplex(right.asNumber(), 0.0);
-                std::complex<double> ca(a.real, a.imag), cb(b.real, b.imag);
-                auto result = std::pow(ca, cb);
-                return XObject::makeComplex(XComplex(result.real(), result.imag()));
-            }
-            // Integer exponentiation when both are int and exponent >= 0
-            if (left.isInt() && right.isInt())
-            {
-                int64_t base = left.asInt(), exp = right.asInt();
-                if (exp < 0)
-                    return XObject::makeFloat(std::pow(static_cast<double>(base), static_cast<double>(exp)));
-                // Fast integer power
-                int64_t result = 1;
-                int64_t b = base;
-                int64_t e = exp;
-                while (e > 0)
-                {
-                    if (e & 1)
-                        result *= b;
-                    b *= b;
-                    e >>= 1;
-                }
-                return XObject::makeInt(result);
-            }
-            return XObject::makeFloat(std::pow(left.asNumber(), right.asNumber()));
         }
 
         // Comparison (numbers and strings)
         if (op == ">" || op == "<" || op == ">=" || op == "<=")
         {
             if (left.isNumeric() && right.isNumeric())
-            {
-                if (left.isComplex() || right.isComplex())
-                    throw TypeError("comparison not supported for complex numbers", node->line);
-                double l = left.asNumber(), r = right.asNumber();
-                if (op == ">")
-                    return XObject::makeBool(l > r);
-                if (op == "<")
-                    return XObject::makeBool(l < r);
-                if (op == ">=")
-                    return XObject::makeBool(l >= r);
-                return XObject::makeBool(l <= r);
-            }
+                return XObject::makeBool(compareNumeric(left, right, op, node->line));
             if (left.isString() && right.isString())
             {
                 const auto &l = left.asString();
@@ -4586,34 +4120,11 @@ namespace xell
                             node->line);
         }
 
-        // ================================================================
-        // Bitwise operators: |, &, ^, <<, >>
-        // ================================================================
-        if (op == "|" || op == "&" || op == "^" || op == "<<" || op == ">>")
+        // Arithmetic, exponentiation, and bitwise operators
+        if (op == "+" || op == "-" || op == "*" || op == "/" || op == "%" ||
+            op == "**" || op == "|" || op == "&" || op == "^" || op == "<<" || op == ">>")
         {
-            if (!left.isInt() || !right.isInt())
-                throw TypeError("unsupported operand types for " + op + ": " +
-                                    std::string(xtype_name(left.type())) + " and " +
-                                    std::string(xtype_name(right.type())) +
-                                    " (bitwise operators require integers)",
-                                node->line);
-            int64_t l = left.asInt(), r = right.asInt();
-            if (op == "|")
-                return XObject::makeInt(l | r);
-            if (op == "&")
-                return XObject::makeInt(l & r);
-            if (op == "^")
-                return XObject::makeInt(l ^ r);
-            if (op == "<<")
-            {
-                if (r < 0)
-                    throw ValueError("negative shift count", node->line);
-                return XObject::makeInt(l << r);
-            }
-            // op == ">>"
-            if (r < 0)
-                throw ValueError("negative shift count", node->line);
-            return XObject::makeInt(l >> r);
+            return applyBinaryOpCore(op, std::move(left), std::move(right), node->line);
         }
 
         throw NotImplementedError("binary operator '" + op + "'", node->line);
@@ -4628,18 +4139,7 @@ namespace xell
                            const std::string &op, int line) -> bool
         {
             if (left.isNumeric() && right.isNumeric())
-            {
-                if (left.isComplex() || right.isComplex())
-                    throw TypeError("comparison not supported for complex numbers", line);
-                double l = left.asNumber(), r = right.asNumber();
-                if (op == ">")
-                    return l > r;
-                if (op == "<")
-                    return l < r;
-                if (op == ">=")
-                    return l >= r;
-                return l <= r;
-            }
+                return compareNumeric(left, right, op, line);
             if (left.isString() && right.isString())
             {
                 const auto &l = left.asString();
@@ -4696,7 +4196,12 @@ namespace xell
                     return result;
             }
             if (val.isInt())
-                return XObject::makeInt(-val.asInt());
+            {
+                int64_t v = val.asInt();
+                if (v == INT64_MIN)
+                    throw OverflowError("integer negation overflow", node->line);
+                return XObject::makeInt(-v);
+            }
             if (val.isFloat())
                 return XObject::makeFloat(-val.asFloat());
             if (val.isComplex())
@@ -4719,14 +4224,19 @@ namespace xell
 
             if (val.isInt())
             {
-                int64_t newVal = val.asInt() + (op == "++" ? 1 : -1);
+                int64_t newVal = 0;
+                bool overflow = (op == "++")
+                                    ? __builtin_add_overflow(val.asInt(), int64_t(1), &newVal)
+                                    : __builtin_sub_overflow(val.asInt(), int64_t(1), &newVal);
+                if (overflow)
+                    throw OverflowError("integer " + op + " overflow", node->line);
                 XObject result = XObject::makeInt(newVal);
-                currentEnv_->set(ident->name, XObject::makeInt(newVal));
+                currentEnv_->set(ident->name, XObject::makeInt(newVal), node->line);
                 return result;
             }
             double newVal = val.asNumber() + (op == "++" ? 1.0 : -1.0);
             XObject result = XObject::makeFloat(newVal);
-            currentEnv_->set(ident->name, XObject::makeFloat(newVal));
+            currentEnv_->set(ident->name, XObject::makeFloat(newVal), node->line);
             return result; // prefix returns new value
         }
 
@@ -4767,13 +4277,18 @@ namespace xell
         if (val.isInt())
         {
             int64_t oldVal = val.asInt();
-            int64_t newVal = oldVal + (node->op == "++" ? 1 : -1);
-            currentEnv_->set(ident->name, XObject::makeInt(newVal));
+            int64_t newVal = 0;
+            bool overflow = (node->op == "++")
+                                ? __builtin_add_overflow(oldVal, int64_t(1), &newVal)
+                                : __builtin_sub_overflow(oldVal, int64_t(1), &newVal);
+            if (overflow)
+                throw OverflowError("integer " + node->op + " overflow", node->line);
+            currentEnv_->set(ident->name, XObject::makeInt(newVal), node->line);
             return XObject::makeInt(oldVal);
         }
         double oldVal = val.asNumber();
         double newVal = oldVal + (node->op == "++" ? 1.0 : -1.0);
-        currentEnv_->set(ident->name, XObject::makeFloat(newVal));
+        currentEnv_->set(ident->name, XObject::makeFloat(newVal), node->line);
         return XObject::makeFloat(oldVal); // postfix returns old value
     }
 
@@ -4892,6 +4407,75 @@ namespace xell
         const std::vector<std::pair<std::string, XObject>> *namedArgsPtr =
             hasNamedArgs ? &namedArgs : nullptr;
 
+        // Helper to invoke an arbitrary callable XObject (function, native fn, or __call__ instance)
+        auto invokeObject = [&](const XObject &fnObj, std::vector<XObject> &callArgs,
+                                const std::string &errName) -> XObject
+        {
+            if (fnObj.isNativeFn())
+            {
+                if (hasNamedArgs)
+                    throw TypeError("native function '" + errName + "' does not accept keyword arguments", node->line);
+                return fnObj.asNativeFn().fn(callArgs, node->line);
+            }
+            if (fnObj.isFunction())
+            {
+                const XFunction &fn = fnObj.asFunction();
+                if (!fn.overloads.empty())
+                {
+                    std::vector<const XFunction *> candidates;
+                    candidates.push_back(&fn);
+                    for (const auto &ovl : fn.overloads)
+                        if (ovl.isFunction())
+                            candidates.push_back(&ovl.asFunction());
+
+                    const XFunction *typeMatch = nullptr;
+                    const XFunction *arityMatch = nullptr;
+                    size_t totalArgs = callArgs.size() + (namedArgsPtr ? namedArgsPtr->size() : 0);
+                    for (const auto *cand : candidates)
+                    {
+                        if (!arityMatches(*cand, totalArgs))
+                            continue;
+                        if (fnHasTypeAnnotations(*cand))
+                        {
+                            if (typesMatchFn(*cand, callArgs))
+                            {
+                                typeMatch = cand;
+                                break;
+                            }
+                        }
+                        else if (!arityMatch)
+                        {
+                            arityMatch = cand;
+                        }
+                    }
+                    if (typeMatch)
+                        return callUserFn(*typeMatch, callArgs, node->line, nullptr, namedArgsPtr);
+                    if (arityMatch)
+                        return callUserFn(*arityMatch, callArgs, node->line, nullptr, namedArgsPtr);
+                    throw TypeError("no matching overload for '" + errName +
+                                        "' with " + std::to_string(totalArgs) + " argument(s)",
+                                    node->line);
+                }
+                return callUserFn(fn, callArgs, node->line, nullptr, namedArgsPtr);
+            }
+            if (fnObj.isInstance())
+            {
+                XObject callRes;
+                if (callMagicMethod(fnObj, "__call__", callArgs, node->line, callRes))
+                    return callRes;
+            }
+            throw TypeError("'" + errName + "' is not callable (got " +
+                                std::string(xtype_name(fnObj.type())) + ")",
+                            node->line);
+        };
+
+        // Computed-callee call: fns[0](x), get_fn()(x)
+        if (node->calleeExpr)
+        {
+            XObject calleeObj = eval(node->calleeExpr.get());
+            return invokeObject(calleeObj, args, "<expression>");
+        }
+
         // Check builtins first, BUT user-defined functions take precedence
         // (allows shadowing builtins, like Python)
         if (currentEnv_->has(node->callee))
@@ -4915,11 +4499,25 @@ namespace xell
                     // Resolution: exact type match first, then arity-only (dynamic)
                     const XFunction *typeMatch = nullptr;
                     const XFunction *arityMatch = nullptr;
-
+                    size_t totalArgs = args.size() + (namedArgsPtr ? namedArgsPtr->size() : 0);
                     for (const auto *cand : candidates)
                     {
-                        if (!arityMatches(*cand, args.size()))
+                        if (!arityMatches(*cand, totalArgs))
                             continue;
+                        if (namedArgsPtr && !namedArgsPtr->empty())
+                        {
+                            bool allNamesValid = true;
+                            for (const auto &[kname, _] : *namedArgsPtr)
+                            {
+                                if (std::find(cand->params.begin(), cand->params.end(), kname) == cand->params.end())
+                                {
+                                    allNamesValid = false;
+                                    break;
+                                }
+                            }
+                            if (!allNamesValid)
+                                continue;
+                        }
 
                         if (fnHasTypeAnnotations(*cand))
                         {
@@ -4943,7 +4541,7 @@ namespace xell
 
                     // No match found
                     throw TypeError("no matching overload for '" + node->callee +
-                                        "' with " + std::to_string(args.size()) + " argument(s)",
+                                        "' with " + std::to_string(totalArgs) + " argument(s)",
                                     node->line);
                 }
                 return callUserFn(fn, args, node->line, nullptr, namedArgsPtr);
@@ -4997,10 +4595,10 @@ namespace xell
                         std::shared_ptr<XStructDef> parentDef = nullptr;
                         if (initOwner && initOwner->isClass && !initOwner->parents.empty())
                             parentDef = initOwner->parents[0];
-                        auto *savedMethodClass = executingMethodClass_;
-                        executingMethodClass_ = initOwner;
-                        callUserFn(initMethodInfo->fnObject.asFunction(), initArgs, node->line, parentDef, namedArgsPtr);
-                        executingMethodClass_ = savedMethodClass;
+                        {
+                            ScopedRestore<const XStructDef *> methodClassGuard(executingMethodClass_, initOwner);
+                            callUserFn(initMethodInfo->fnObject.asFunction(), initArgs, node->line, parentDef, namedArgsPtr);
+                        }
                         // @immutable: freeze instance after __init__ completes
                         if (def.isImmutable)
                             result.asInstanceMut().frozen = true;
@@ -5143,11 +4741,28 @@ namespace xell
                 if (ownerClass && ownerClass->isClass && !ownerClass->parents.empty())
                     parentDef = ownerClass->parents[0];
                 // Track which class defines this method for access control
-                auto *savedMethodClass = executingMethodClass_;
-                executingMethodClass_ = ownerClass;
-                auto result = callUserFn(mi->fnObject.asFunction(), args, node->line, parentDef);
-                executingMethodClass_ = savedMethodClass;
-                return result;
+                ScopedRestore<const XStructDef *> methodClassGuard(executingMethodClass_, ownerClass);
+                return callUserFn(mi->fnObject.asFunction(), args, node->line, parentDef, namedArgsPtr);
+            }
+            // Function-valued field: obj->cb(args)
+            if (node->isMethodCall)
+            {
+                auto fit = inst.fields.find(node->callee);
+                if (fit != inst.fields.end())
+                {
+                    if (inst.structDef)
+                    {
+                        auto [fi, fieldOwner] = inst.structDef->findFieldWithOwner(node->callee);
+                        if (fi && fieldOwner)
+                            checkAccess(fi->access, node->callee, *fieldOwner, node->line);
+                    }
+                    XObject fieldFn = fit->second;
+                    std::vector<XObject> callArgs;
+                    callArgs.reserve(args.size() - 1);
+                    for (size_t i = 1; i < args.size(); i++)
+                        callArgs.push_back(std::move(args[i]));
+                    return invokeObject(fieldFn, callArgs, node->callee);
+                }
             }
         }
 
@@ -5185,7 +4800,14 @@ namespace xell
             {
                 // Remove the module from args (module functions don't take self)
                 args.erase(args.begin());
-                return callUserFn(exported->asFunction(), args, node->line);
+                return callUserFn(exported->asFunction(), args, node->line, nullptr, namedArgsPtr);
+            }
+            if (exported && exported->isNativeFn())
+            {
+                args.erase(args.begin());
+                if (hasNamedArgs)
+                    throw TypeError("native function '" + node->callee + "' does not accept keyword arguments", node->line);
+                return exported->asNativeFn().fn(args, node->line);
             }
             if (exported)
                 throw TypeError("'" + node->callee + "' in module '" + mod.name +
@@ -5215,7 +4837,7 @@ namespace xell
                 {
                     // Remove the class def from args — static methods have no self
                     args.erase(args.begin());
-                    return callUserFn(smi->fnObject.asFunction(), args, node->line);
+                    return callUserFn(smi->fnObject.asFunction(), args, node->line, nullptr, namedArgsPtr);
                 }
 
                 auto [mi, ownerClass] = calledParentDef.findMethodWithOwner(node->callee);
@@ -5229,11 +4851,8 @@ namespace xell
                         std::shared_ptr<XStructDef> nextParent = nullptr;
                         if (ownerClass && ownerClass->isClass && !ownerClass->parents.empty())
                             nextParent = ownerClass->parents[0];
-                        auto *savedMethodClass = executingMethodClass_;
-                        executingMethodClass_ = ownerClass;
-                        auto result = callUserFn(mi->fnObject.asFunction(), args, node->line, nextParent);
-                        executingMethodClass_ = savedMethodClass;
-                        return result;
+                        ScopedRestore<const XStructDef *> methodClassGuard(executingMethodClass_, ownerClass);
+                        return callUserFn(mi->fnObject.asFunction(), args, node->line, nextParent, namedArgsPtr);
                     }
                 }
             }
@@ -5311,10 +4930,10 @@ namespace xell
                             std::shared_ptr<XStructDef> parentDef = nullptr;
                             if (initOwner && initOwner->isClass && !initOwner->parents.empty())
                                 parentDef = initOwner->parents[0];
-                            auto *savedMethodClass = executingMethodClass_;
-                            executingMethodClass_ = initOwner;
-                            callUserFn(initMethodInfo->fnObject.asFunction(), initArgs, node->line, parentDef, namedArgsPtr);
-                            executingMethodClass_ = savedMethodClass;
+                            {
+                                ScopedRestore<const XStructDef *> methodClassGuard(executingMethodClass_, initOwner);
+                                callUserFn(initMethodInfo->fnObject.asFunction(), initArgs, node->line, parentDef, namedArgsPtr);
+                            }
                             // Freeze after __init__ — result shares same XData
                             result.asInstanceMut().frozen = true;
                             return result;
@@ -5445,11 +5064,8 @@ namespace xell
                 std::shared_ptr<XStructDef> parentDef = nullptr;
                 if (ownerClass && ownerClass->isClass && !ownerClass->parents.empty())
                     parentDef = ownerClass->parents[0];
-                auto *savedMethodClass = executingMethodClass_;
-                executingMethodClass_ = ownerClass;
-                auto result = callUserFn(mi->fnObject.asFunction(), args, node->line, parentDef);
-                executingMethodClass_ = savedMethodClass;
-                return result;
+                ScopedRestore<const XStructDef *> methodClassGuard(executingMethodClass_, ownerClass);
+                return callUserFn(mi->fnObject.asFunction(), args, node->line, parentDef, namedArgsPtr);
             }
         }
 
@@ -5489,6 +5105,14 @@ namespace xell
             throw TypeError("'" + node->callee + "' is not callable (no __call__ method)", node->line);
         }
 
+        if (fnObj.isNativeFn())
+        {
+            if (hasNamedArgs)
+                throw TypeError("native function '" + node->callee + "' does not accept keyword arguments", node->line);
+            const auto &native = fnObj.asNativeFn();
+            return native.fn(args, node->line);
+        }
+
         if (!fnObj.isFunction())
             throw TypeError("'" + node->callee + "' is not a function", node->line);
 
@@ -5503,10 +5127,25 @@ namespace xell
 
             const XFunction *typeMatch = nullptr;
             const XFunction *arityMatch = nullptr;
+            size_t totalArgs = args.size() + (namedArgsPtr ? namedArgsPtr->size() : 0);
             for (const auto *cand : candidates)
             {
-                if (!arityMatches(*cand, args.size()))
+                if (!arityMatches(*cand, totalArgs))
                     continue;
+                if (namedArgsPtr && !namedArgsPtr->empty())
+                {
+                    bool allNamesValid = true;
+                    for (const auto &[kname, _] : *namedArgsPtr)
+                    {
+                        if (std::find(cand->params.begin(), cand->params.end(), kname) == cand->params.end())
+                        {
+                            allNamesValid = false;
+                            break;
+                        }
+                    }
+                    if (!allNamesValid)
+                        continue;
+                }
                 if (fnHasTypeAnnotations(*cand))
                 {
                     if (typesMatchFn(*cand, args))
@@ -5526,15 +5165,8 @@ namespace xell
             if (arityMatch)
                 return callUserFn(*arityMatch, args, node->line, nullptr, namedArgsPtr);
             throw TypeError("no matching overload for '" + node->callee +
-                                "' with " + std::to_string(args.size()) + " argument(s)",
+                                "' with " + std::to_string(totalArgs) + " argument(s)",
                             node->line);
-        }
-
-        if (fnObj.isNativeFn())
-        {
-            const auto &native = fnObj.asNativeFn();
-            // Call the native function
-            return native.fn(args, node->line);
         }
 
         return callUserFn(fn, args, node->line, nullptr, namedArgsPtr);
@@ -5557,6 +5189,9 @@ namespace xell
 
             // Expand args to full param size, filling with sentinel "unfilled" values
             size_t totalParams = fn.params.size();
+            if (args.size() > totalParams && !fn.isVariadic)
+                throw ArityError(fn.name, (int)totalParams, (int)(args.size() + namedArgs->size()), line);
+
             std::vector<XObject> resolved(totalParams, XObject::makeNone());
             std::vector<bool> filled(totalParams, false);
 
@@ -5565,6 +5200,13 @@ namespace xell
             {
                 resolved[i] = std::move(args[i]);
                 filled[i] = true;
+            }
+
+            // Preserve any extra positional args for variadic parameters
+            if (fn.isVariadic && args.size() > totalParams)
+            {
+                for (size_t i = totalParams; i < args.size(); i++)
+                    resolved.push_back(std::move(args[i]));
             }
 
             // Then, place named args by matching parameter names
@@ -5628,23 +5270,23 @@ namespace xell
             throw RecursionError(MAX_CALL_DEPTH, line);
 
         // Lexical scoping: parent = the environment where the function was *defined*
-        Environment fnEnv(fn.closureEnv ? fn.closureEnv : currentEnv_);
+        auto fnEnv = std::make_shared<Environment>(fn.closureEnv ? fn.closureEnv : currentEnv_);
 
         // Bind parameters
         for (size_t i = 0; i < fn.params.size(); i++)
         {
             if (i < args.size())
             {
-                fnEnv.define(fn.params[i], std::move(args[i]));
+                fnEnv->define(fn.params[i], std::move(args[i]));
             }
             else if (i < fn.defaults.size() && fn.defaults[i] != nullptr)
             {
                 // Evaluate default value in the closure environment
-                fnEnv.define(fn.params[i], eval(fn.defaults[i]));
+                fnEnv->define(fn.params[i], eval(fn.defaults[i]));
             }
             else
             {
-                fnEnv.define(fn.params[i], XObject::makeNone());
+                fnEnv->define(fn.params[i], XObject::makeNone());
             }
         }
 
@@ -5656,7 +5298,7 @@ namespace xell
             {
                 varArgs.push_back(std::move(args[i]));
             }
-            fnEnv.define(fn.variadicName, XObject::makeList(std::move(varArgs)));
+            fnEnv->define(fn.variadicName, XObject::makeList(std::move(varArgs)));
         }
 
         // If a parent class definition was explicitly provided, bind `parent`
@@ -5665,7 +5307,7 @@ namespace xell
         // method being called, ensuring correct parent resolution in deep hierarchies.
         if (parentClassDef)
         {
-            fnEnv.define("parent", XObject::makeStructDef(parentClassDef));
+            fnEnv->define("parent", XObject::makeStructDef(parentClassDef));
         }
         else
         {
@@ -5680,16 +5322,16 @@ namespace xell
                     hasSelfParam = true;
                     break;
                 }
-            if (hasSelfParam && fnEnv.has("self"))
+            if (hasSelfParam && fnEnv->has("self"))
             {
-                XObject selfObj = fnEnv.get("self", line);
+                XObject selfObj = fnEnv->get("self", line);
                 if (selfObj.isInstance())
                 {
                     const XInstance &selfInst = selfObj.asInstance();
                     if (selfInst.structDef && selfInst.structDef->isClass &&
                         !selfInst.structDef->parents.empty())
                     {
-                        fnEnv.define("parent",
+                        fnEnv->define("parent",
                                      XObject::makeStructDef(selfInst.structDef->parents[0]));
                     }
                 }
@@ -5699,8 +5341,8 @@ namespace xell
         // Execute body, catching GiveSignal for return values
         callDepth_++;
         callStack_.push_back({fn.name, line});
-        auto *savedEnv = currentEnv_;
-        currentEnv_ = &fnEnv;
+        auto savedEnv = currentEnv_;
+        currentEnv_ = fnEnv;
 
         // @debug on fn: auto-enable tracing for this function call
         bool debugFnRestore = false;
@@ -5846,6 +5488,21 @@ namespace xell
 
     // ---- Index access: obj[index] ------------------------------------------
 
+    static size_t resolveIndex64(const XObject &idx, size_t size, const std::string &kind, int line)
+    {
+        if (!idx.isInt())
+            throw TypeError(kind + " index must be an int", line);
+        int64_t index = idx.asInt();
+        int64_t sz = static_cast<int64_t>(size);
+        if (index < 0)
+            index += sz;
+        if (index < 0 || index >= sz)
+            throw IndexError(kind + " index " + std::to_string(index) + " out of range (size " +
+                                 std::to_string(size) + ")",
+                             line);
+        return static_cast<size_t>(index);
+    }
+
     XObject Interpreter::evalIndex(const IndexAccess *node)
     {
         XObject obj = eval(node->object.get());
@@ -5862,32 +5519,14 @@ namespace xell
 
         if (obj.isList())
         {
-            if (!idx.isNumber())
-                throw TypeError("list index must be a number", node->line);
-            int index = (int)idx.asNumber();
             const auto &list = obj.asList();
-            if (index < 0)
-                index += (int)list.size();
-            if (index < 0 || index >= (int)list.size())
-                throw IndexError("list index " + std::to_string(index) + " out of range (size " +
-                                     std::to_string(list.size()) + ")",
-                                 node->line);
-            return list[index];
+            return list[resolveIndex64(idx, list.size(), "list", node->line)];
         }
 
         if (obj.isTuple())
         {
-            if (!idx.isNumber())
-                throw TypeError("tuple index must be a number", node->line);
-            int index = (int)idx.asNumber();
             const auto &tup = obj.asTuple();
-            if (index < 0)
-                index += (int)tup.size();
-            if (index < 0 || index >= (int)tup.size())
-                throw IndexError("tuple index " + std::to_string(index) + " out of range (size " +
-                                     std::to_string(tup.size()) + ")",
-                                 node->line);
-            return tup[index];
+            return tup[resolveIndex64(idx, tup.size(), "tuple", node->line)];
         }
 
         if (obj.isMap())
@@ -5906,17 +5545,8 @@ namespace xell
 
         if (obj.isString())
         {
-            if (!idx.isNumber())
-                throw TypeError("string index must be a number", node->line);
-            int index = (int)idx.asNumber();
             const auto &str = obj.asString();
-            if (index < 0)
-                index += (int)str.size();
-            if (index < 0 || index >= (int)str.size())
-                throw IndexError("string index " + std::to_string(index) + " out of range (length " +
-                                     std::to_string(str.size()) + ")",
-                                 node->line);
-            return XObject::makeString(std::string(1, str[index]));
+            return XObject::makeString(std::string(1, str[resolveIndex64(idx, str.size(), "string", node->line)]));
         }
 
         throw TypeError("indexing not supported on " + std::string(xtype_name(obj.type())), node->line);
@@ -5929,14 +5559,14 @@ namespace xell
         XObject obj = eval(node->object.get());
 
         // Helper: resolve slice indices with Python-like semantics
-        auto resolveSlice = [&](int size, bool hasStart, int rawStart,
-                                bool hasEnd, int rawEnd,
-                                int step) -> std::tuple<int, int, int>
+        auto resolveSlice = [&](int64_t size, bool hasStart, int64_t rawStart,
+                                bool hasEnd, int64_t rawEnd,
+                                int64_t step) -> std::tuple<int64_t, int64_t, int64_t>
         {
             if (step == 0)
                 throw ValueError("slice step cannot be zero", node->line);
 
-            int start, end;
+            int64_t start, end;
             if (step > 0)
             {
                 start = hasStart ? rawStart : 0;
@@ -5984,28 +5614,28 @@ namespace xell
         // Evaluate optional slice components
         bool hasStart = (node->start != nullptr);
         bool hasEnd = (node->end != nullptr);
-        int rawStart = 0, rawEnd = 0, step = 1;
+        int64_t rawStart = 0, rawEnd = 0, step = 1;
 
         if (hasStart)
         {
             XObject s = eval(node->start.get());
-            if (!s.isNumber())
-                throw TypeError("slice start must be a number", node->line);
-            rawStart = (int)s.asNumber();
+            if (!s.isInt())
+                throw TypeError("slice start must be an int", node->line);
+            rawStart = s.asInt();
         }
         if (hasEnd)
         {
             XObject e = eval(node->end.get());
-            if (!e.isNumber())
-                throw TypeError("slice end must be a number", node->line);
-            rawEnd = (int)e.asNumber();
+            if (!e.isInt())
+                throw TypeError("slice end must be an int", node->line);
+            rawEnd = e.asInt();
         }
         if (node->step)
         {
             XObject st = eval(node->step.get());
-            if (!st.isNumber())
-                throw TypeError("slice step must be a number", node->line);
-            step = (int)st.asNumber();
+            if (!st.isInt())
+                throw TypeError("slice step must be an int", node->line);
+            step = st.asInt();
         }
 
         // List slicing
@@ -6110,6 +5740,7 @@ namespace xell
                 const XPropertyInfo *prop = inst.structDef->findProperty(node->member);
                 if (prop)
                 {
+                    checkAccess(prop->access, node->member, *inst.structDef, node->line);
                     if (prop->getter.isNone())
                         throw AttributeError("property '" + node->member + "' is write-only", node->line);
                     // Call the getter with (self)
@@ -6117,11 +5748,8 @@ namespace xell
                     std::vector<XObject> getterArgs;
                     getterArgs.push_back(obj);
                     // Set executingMethodClass_ for access control inside getter
-                    auto *savedMethodClass = executingMethodClass_;
-                    executingMethodClass_ = inst.structDef.get();
-                    auto result = callUserFn(getterFn, getterArgs, node->line);
-                    executingMethodClass_ = savedMethodClass;
-                    return result;
+                    ScopedRestore<const XStructDef *> methodClassGuard(executingMethodClass_, inst.structDef.get());
+                    return callUserFn(getterFn, getterArgs, node->line);
                 }
             }
 
@@ -6377,7 +6005,8 @@ namespace xell
         std::string stdinMode = (node->mode == ShellBlockMode::PLAIN) ? "inherit" : "closed";
         bool check = (node->mode == ShellBlockMode::PLAIN) ? true : false;
         double timeoutSeconds = 0.0;
-        size_t maxOutputBytes = (node->mode == ShellBlockMode::PLAIN) ? 0 : (16 * 1024 * 1024);
+        bool hasMaxOutputLimit = (node->mode != ShellBlockMode::PLAIN);
+        size_t maxOutputBytes = 16 * 1024 * 1024;
         std::string cwd = "";
         std::unordered_map<std::string, std::string> envMap;
 
@@ -6399,6 +6028,7 @@ namespace xell
                 int64_t bytes = val.asInt();
                 if (bytes < 0)
                     throw ValueError("max_output option must be non-negative", opt.line);
+                hasMaxOutputLimit = true;
                 maxOutputBytes = static_cast<size_t>(bytes);
             }
             else if (opt.name == "stdin")
@@ -6518,6 +6148,7 @@ namespace xell
         popts.captureStdout = (node->mode == ShellBlockMode::CAPTURE);
         popts.captureStderr = (node->mode == ShellBlockMode::CAPTURE);
         popts.timeoutSeconds = timeoutSeconds;
+        popts.hasMaxOutputLimit = hasMaxOutputLimit;
         popts.maxOutputBytes = maxOutputBytes;
         popts.cwd = cwd;
         popts.env = std::move(envMap);
@@ -6638,7 +6269,7 @@ namespace xell
         {
             if (clause.vars.size() == 1)
             {
-                currentEnv_->set(clause.vars[0], items[i]);
+                currentEnv_->define(clause.vars[0], items[i]);
             }
             else
             {
@@ -6648,15 +6279,15 @@ namespace xell
                 {
                     auto &lst = val.asList();
                     for (size_t v = 0; v < clause.vars.size(); v++)
-                        currentEnv_->set(clause.vars[v],
-                                         v < lst.size() ? lst[v] : XObject::makeNone());
+                        currentEnv_->define(clause.vars[v],
+                                            v < lst.size() ? lst[v] : XObject::makeNone());
                 }
                 else if (val.type() == XType::TUPLE)
                 {
                     auto &tup = val.asTuple();
                     for (size_t v = 0; v < clause.vars.size(); v++)
-                        currentEnv_->set(clause.vars[v],
-                                         v < tup.size() ? tup[v] : XObject::makeNone());
+                        currentEnv_->define(clause.vars[v],
+                                            v < tup.size() ? tup[v] : XObject::makeNone());
                 }
                 else
                 {
@@ -6672,14 +6303,12 @@ namespace xell
     XObject Interpreter::evalListComprehension(const ListComprehension *node)
     {
         auto compEnv = std::make_shared<Environment>(currentEnv_);
-        auto *savedEnv = currentEnv_;
-        currentEnv_ = compEnv.get();
+        ScopedRestore<std::shared_ptr<Environment>> envGuard(currentEnv_, compEnv);
 
         std::vector<XObject> result;
         runCompClauses(node->clauses, 0, [&]()
                        { result.push_back(eval(node->valueExpr.get())); });
 
-        currentEnv_ = savedEnv;
         return XObject::makeList(std::move(result));
     }
 
@@ -6688,8 +6317,7 @@ namespace xell
     XObject Interpreter::evalSetComprehension(const SetComprehension *node)
     {
         auto compEnv = std::make_shared<Environment>(currentEnv_);
-        auto *savedEnv = currentEnv_;
-        currentEnv_ = compEnv.get();
+        ScopedRestore<std::shared_ptr<Environment>> envGuard(currentEnv_, compEnv);
 
         XSet set;
         runCompClauses(node->clauses, 0, [&]()
@@ -6699,7 +6327,6 @@ namespace xell
                 throw HashError("set comprehension elements must be hashable", node->line);
             set.add(val); });
 
-        currentEnv_ = savedEnv;
         return XObject::makeSet(std::move(set));
     }
 
@@ -6708,8 +6335,7 @@ namespace xell
     XObject Interpreter::evalMapComprehension(const MapComprehension *node)
     {
         auto compEnv = std::make_shared<Environment>(currentEnv_);
-        auto *savedEnv = currentEnv_;
-        currentEnv_ = compEnv.get();
+        ScopedRestore<std::shared_ptr<Environment>> envGuard(currentEnv_, compEnv);
 
         XMap map;
         runCompClauses(node->clauses, 0, [&]()
@@ -6718,7 +6344,6 @@ namespace xell
             XObject val = eval(node->valueExpr.get());
             map.set(key, val); });
 
-        currentEnv_ = savedEnv;
         return XObject::makeMap(std::move(map));
     }
 
@@ -6736,40 +6361,13 @@ namespace xell
 
     XObject Interpreter::evalLambda(const LambdaExpr *node)
     {
-        // Analyse free variables — only capture what the lambda actually references.
-        auto freeVars = collectFreeVars(node->body, node->params, node->singleExpr.get());
-
-        // Self-contained snapshot (no parent pointer → no dangling).
-        auto ownedEnv = std::make_shared<Environment>();
-        for (const auto &name : freeVars)
-        {
-            if (currentEnv_->has(name))
-            {
-                try
-                {
-                    ownedEnv->define(name, currentEnv_->get(name, 0));
-                }
-                catch (...)
-                {
-                }
-            }
-        }
-
+        auto fn = XObject::makeFunction("<lambda>", node->params, &node->body, currentEnv_);
         if (node->singleExpr)
         {
-            auto fn = XObject::makeFunction("<lambda>", node->params, &node->body, ownedEnv.get());
             XFunction &fnRef = const_cast<XFunction &>(fn.asFunction());
             fnRef.lambdaSingleExpr = node->singleExpr.get();
-            fnRef.ownedEnv = ownedEnv;
-            return fn;
         }
-        else
-        {
-            auto fn = XObject::makeFunction("<lambda>", node->params, &node->body, ownedEnv.get());
-            XFunction &fnRef = const_cast<XFunction &>(fn.asFunction());
-            fnRef.ownedEnv = ownedEnv;
-            return fn;
-        }
+        return fn;
     }
 
     // ---- Spread expression (standalone) ------------------------------------
@@ -6843,6 +6441,9 @@ namespace xell
         auto *gs = activeGeneratorState_;
         {
             std::lock_guard<std::mutex> lk(gs->mtx);
+            for (auto &lineStr : output_)
+                gs->pendingOutput.push_back(std::move(lineStr));
+            output_.clear();
             delete gs->yieldedValue;
             gs->yieldedValue = new XObject(std::move(value));
             gs->phase = GeneratorState::YIELDED;
@@ -6872,40 +6473,16 @@ namespace xell
         // If the operand is a generator, exhaust it and return the last value
         if (obj.isGenerator())
         {
-            auto &gen = const_cast<XGenerator &>(obj.asGenerator());
-            auto &gs = gen.state;
             XObject lastValue = XObject::makeNone();
-
             while (true)
             {
-                {
-                    std::unique_lock<std::mutex> lk(gs->mtx);
-                    if (gs->phase == GeneratorState::DONE)
-                        break;
-
-                    // Resume the generator
-                    gs->phase = GeneratorState::RUNNING;
-                }
-                gs->cv.notify_all();
-
-                // Wait for yield or completion
-                {
-                    std::unique_lock<std::mutex> lk(gs->mtx);
-                    gs->cv.wait(lk, [&gs]
-                                { return gs->phase == GeneratorState::YIELDED || gs->phase == GeneratorState::DONE; });
-                }
-
-                if (gs->phase == GeneratorState::YIELDED && gs->yieldedValue)
-                    lastValue = gs->yieldedValue->clone();
-
-                if (gs->phase == GeneratorState::DONE)
-                {
-                    if (gs->error)
-                        std::rethrow_exception(gs->error);
+                auto [done, val] = nextGeneratorValue(obj, node->line);
+                if (done)
                     break;
-                }
+                lastValue = std::move(val);
             }
 
+            auto &gs = obj.asGeneratorMut().state;
             if (gs->worker.joinable())
                 gs->worker.join();
 
@@ -6945,7 +6522,7 @@ namespace xell
             }
         }
 
-        currentEnv_->set(node->name, XObject::makeEnum(std::move(enumDef)));
+        currentEnv_->set(node->name, XObject::makeEnum(std::move(enumDef)), node->line);
     }
 
     // ---- Struct definition -------------------------------------------------
@@ -6985,7 +6562,7 @@ namespace xell
             def->methods.push_back(std::move(mi));
         }
 
-        currentEnv_->set(node->name, XObject::makeStructDef(def));
+        currentEnv_->set(node->name, XObject::makeStructDef(def), node->line);
     }
 
     // ---- Class definition: class Name [inherits P1, P2] : body ; ----------
@@ -7231,7 +6808,7 @@ namespace xell
             }
         }
 
-        currentEnv_->set(node->name, XObject::makeStructDef(def));
+        currentEnv_->set(node->name, XObject::makeStructDef(def), node->line);
     }
 
     // ---- Interface definition ------------------------------------------------
@@ -7256,7 +6833,7 @@ namespace xell
             def->methods.push_back(std::move(mi));
         }
 
-        currentEnv_->set(node->name, XObject::makeStructDef(def));
+        currentEnv_->set(node->name, XObject::makeStructDef(def), node->line);
     }
 
     // ---- Apply binary op helper (for augmented assignment) -----------------
@@ -7289,7 +6866,11 @@ namespace xell
                 right = std::move(magicArgs[0]);
             }
         }
+        return applyBinaryOpCore(op, std::move(left), std::move(right), line);
+    }
 
+    XObject Interpreter::applyBinaryOpCore(const std::string &op, XObject left, XObject right, int line)
+    {
         if (op == "+")
         {
             if (left.isNumeric() && right.isNumeric())
@@ -7301,7 +6882,12 @@ namespace xell
                     return XObject::makeComplex(a + b);
                 }
                 if (left.isInt() && right.isInt())
-                    return XObject::makeInt(left.asInt() + right.asInt());
+                {
+                    int64_t res = 0;
+                    if (__builtin_add_overflow(left.asInt(), right.asInt(), &res))
+                        throw OverflowError("integer addition overflow", line);
+                    return XObject::makeInt(res);
+                }
                 return XObject::makeFloat(left.asNumber() + right.asNumber());
             }
             if (left.isString() || right.isString())
@@ -7343,17 +6929,31 @@ namespace xell
             {
                 int64_t l = left.asInt(), r = right.asInt();
                 if (op == "-")
-                    return XObject::makeInt(l - r);
+                {
+                    int64_t res = 0;
+                    if (__builtin_sub_overflow(l, r, &res))
+                        throw OverflowError("integer subtraction overflow", line);
+                    return XObject::makeInt(res);
+                }
                 if (op == "*")
-                    return XObject::makeInt(l * r);
+                {
+                    int64_t res = 0;
+                    if (__builtin_mul_overflow(l, r, &res))
+                        throw OverflowError("integer multiplication overflow", line);
+                    return XObject::makeInt(res);
+                }
                 if (op == "%")
                 {
                     if (r == 0)
                         throw DivisionByZeroError(line);
+                    if (l == INT64_MIN && r == -1)
+                        return XObject::makeInt(0);
                     return XObject::makeInt(l % r);
                 }
                 if (r == 0)
                     throw DivisionByZeroError(line);
+                if (l == INT64_MIN && r == -1)
+                    throw OverflowError("integer division overflow", line);
                 if (l % r == 0)
                     return XObject::makeInt(l / r);
                 return XObject::makeFloat(static_cast<double>(l) / static_cast<double>(r));
@@ -7390,15 +6990,11 @@ namespace xell
                 return XObject::makeInt(l | r);
             if (op == "^")
                 return XObject::makeInt(l ^ r);
+            if (r < 0 || r >= 64)
+                throw ValueError("shift count out of range (must be 0..63)", line);
             if (op == "<<")
-            {
-                if (r < 0)
-                    throw ValueError("negative shift count", line);
-                return XObject::makeInt(l << r);
-            }
+                return XObject::makeInt(static_cast<int64_t>(static_cast<uint64_t>(l) << r));
             // op == ">>"
-            if (r < 0)
-                throw ValueError("negative shift count", line);
             return XObject::makeInt(l >> r);
         }
 
@@ -7429,16 +7025,23 @@ namespace xell
                 while (e > 0)
                 {
                     if (e & 1)
-                        result *= b;
-                    b *= b;
+                    {
+                        if (__builtin_mul_overflow(result, b, &result))
+                            throw OverflowError("integer exponentiation overflow", line);
+                    }
                     e >>= 1;
+                    if (e > 0)
+                    {
+                        if (__builtin_mul_overflow(b, b, &b))
+                            throw OverflowError("integer exponentiation overflow", line);
+                    }
                 }
                 return XObject::makeInt(result);
             }
             return XObject::makeFloat(std::pow(left.asNumber(), right.asNumber()));
         }
 
-        throw NotImplementedError("augmented assignment operator '" + op + "'", line);
+        throw NotImplementedError("binary operator '" + op + "'", line);
     }
 
     // ---- Member assignment: obj->field = value -----------------------------
@@ -7458,11 +7061,43 @@ namespace xell
             if (obj.isInstance())
             {
                 const XInstance &inst = obj.asInstance();
-                auto it = inst.fields.find(node->member);
-                if (it != inst.fields.end())
-                    current = it->second;
+                if (inst.structDef && inst.structDef->isClass)
+                {
+                    const XPropertyInfo *prop = inst.structDef->findProperty(node->member);
+                    if (prop)
+                    {
+                        checkAccess(prop->access, node->member, *inst.structDef, node->line);
+                        if (prop->getter.isNone())
+                            throw AttributeError("property '" + node->member + "' is write-only", node->line);
+                        const XFunction &getterFn = prop->getter.asFunction();
+                        std::vector<XObject> getterArgs = {obj};
+                        ScopedRestore<const XStructDef *> methodClassGuard(executingMethodClass_, inst.structDef.get());
+                        current = callUserFn(getterFn, getterArgs, node->line);
+                    }
+                    else
+                    {
+                        auto it = inst.fields.find(node->member);
+                        if (it != inst.fields.end())
+                        {
+                            auto [fi, ownerClass] = inst.structDef->findFieldWithOwner(node->member);
+                            if (fi && ownerClass)
+                                checkAccess(fi->access, node->member, *ownerClass, node->line);
+                            current = it->second;
+                        }
+                        else
+                        {
+                            throw AttributeError("'" + inst.typeName + "' has no field '" + node->member + "'", node->line);
+                        }
+                    }
+                }
                 else
-                    throw AttributeError("'" + inst.typeName + "' has no field '" + node->member + "'", node->line);
+                {
+                    auto it = inst.fields.find(node->member);
+                    if (it != inst.fields.end())
+                        current = it->second;
+                    else
+                        throw AttributeError("'" + inst.typeName + "' has no field '" + node->member + "'", node->line);
+                }
             }
             else if (obj.isMap())
             {
@@ -7476,7 +7111,7 @@ namespace xell
             {
                 const XStructDef &def = obj.asStructDef();
                 const XStructFieldInfo *sfi = def.findStaticField(node->member);
-                if (sfi && !sfi->defaultValue.isNone())
+                if (sfi)
                     current = sfi->defaultValue;
                 else
                     throw AttributeError("static field '" + node->member + "' not found", node->line);
@@ -7509,6 +7144,7 @@ namespace xell
                 const XPropertyInfo *prop = inst.structDef->findProperty(node->member);
                 if (prop)
                 {
+                    checkAccess(prop->access, node->member, *inst.structDef, node->line);
                     if (prop->setter.isNone())
                         throw AttributeError("property '" + node->member + "' is read-only", node->line);
                     // Call the setter with (self, value)
@@ -7516,10 +7152,8 @@ namespace xell
                     std::vector<XObject> setterArgs;
                     setterArgs.push_back(obj);
                     setterArgs.push_back(std::move(value));
-                    auto *savedMethodClass = executingMethodClass_;
-                    executingMethodClass_ = inst.structDef.get();
+                    ScopedRestore<const XStructDef *> methodClassGuard(executingMethodClass_, inst.structDef.get());
                     callUserFn(setterFn, setterArgs, node->line);
-                    executingMethodClass_ = savedMethodClass;
                     return;
                 }
             }
@@ -7598,15 +7232,8 @@ namespace xell
             XObject current;
             if (obj.isList())
             {
-                if (!idx.isNumber())
-                    throw TypeError("list index must be a number", node->line);
-                int index = (int)idx.asNumber();
                 const auto &list = obj.asList();
-                if (index < 0)
-                    index += (int)list.size();
-                if (index < 0 || index >= (int)list.size())
-                    throw IndexError("list index " + std::to_string(index) + " out of range", node->line);
-                current = list[index];
+                current = list[resolveIndex64(idx, list.size(), "list", node->line)];
             }
             else if (obj.isMap())
             {
@@ -7640,14 +7267,8 @@ namespace xell
 
         if (obj.isList())
         {
-            if (!idx.isNumber())
-                throw TypeError("list index must be a number", node->line);
-            int index = (int)idx.asNumber();
             auto &list = obj.asListMut();
-            if (index < 0)
-                index += (int)list.size();
-            if (index < 0 || index >= (int)list.size())
-                throw IndexError("list index " + std::to_string(index) + " out of range", node->line);
+            size_t index = resolveIndex64(idx, list.size(), "list", node->line);
             list[index] = std::move(value);
             return;
         }
@@ -7714,7 +7335,7 @@ namespace xell
         }
 
         // Replace the function in the environment with the decorated version
-        currentEnv_->set(fnName, std::move(fn));
+        currentEnv_->set(fnName, std::move(fn), node->line);
     }
 
     // ---- Decorated class definition -----------------------------------------
@@ -7776,7 +7397,7 @@ namespace xell
                 {
                     std::vector<XObject> args = {classObj};
                     classObj = bit->second(args, node->line);
-                    currentEnv_->set(className, std::move(classObj));
+                    currentEnv_->set(className, std::move(classObj), node->line);
                     continue;
                 }
                 throw UndefinedVariableError(decoratorName, node->line);
@@ -7787,7 +7408,7 @@ namespace xell
 
             std::vector<XObject> args = {classObj};
             classObj = callUserFn(decoratorFn.asFunction(), args, node->line);
-            currentEnv_->set(className, std::move(classObj));
+            currentEnv_->set(className, std::move(classObj), node->line);
         }
     }
 
@@ -7799,7 +7420,7 @@ namespace xell
         gen.fnName = fn.name;
 
         // Create environment for the generator body
-        Environment *closureEnv = fn.closureEnv ? fn.closureEnv : currentEnv_;
+        auto closureEnv = fn.closureEnv ? fn.closureEnv : currentEnv_;
 
         // Capture a shared owned env for the generator's closure
         auto genEnv = std::make_shared<Environment>(closureEnv);
@@ -7832,13 +7453,22 @@ namespace xell
         GeneratorState *stateRaw = gen.state.get();
         const auto *body = fn.body;
 
-        // Capture builtins_ and output_ references for the generator's own interpreter
-        // We create a new interpreter that shares our builtins
-        auto &outerOutput = output_;
-        auto &outerBuiltins = builtins_;
-        auto &outerShellState = shellState_;
+        // Collect active Tier 2 modules so the generator interpreter has the same builtins
+        std::vector<std::string> activeTier2Modules;
+        for (const auto &modName : moduleRegistry_.tier2ModuleNames())
+        {
+            const auto &funcs = moduleRegistry_.moduleFunctions(modName);
+            for (const auto &funcName : funcs)
+            {
+                if (builtins_.count(funcName))
+                {
+                    activeTier2Modules.push_back(modName);
+                    break;
+                }
+            }
+        }
 
-        gen.state->worker = std::thread([stateRaw, body, genEnv, &outerOutput, &outerBuiltins, &outerShellState]()
+        gen.state->worker = std::thread([stateRaw, body, genEnv, activeTier2Modules]()
                                         {
             // Wait for first next() call
             {
@@ -7851,12 +7481,13 @@ namespace xell
 
             // Create a mini-interpreter for the generator body
             Interpreter genInterp;
+            for (const auto &modName : activeTier2Modules)
+                genInterp.loadModule(modName);
             genInterp.output_ = {};  // generator captures output separately
             genInterp.activeGeneratorState_ = stateRaw;
 
             // We execute in the generator's env
-            auto *savedEnv = genInterp.currentEnv_;
-            genInterp.currentEnv_ = genEnv.get();
+            ScopedRestore<std::shared_ptr<Environment>> envGuard(genInterp.currentEnv_, genEnv);
 
             try {
                 if (body) {
@@ -7880,11 +7511,12 @@ namespace xell
                 stateRaw->error = std::current_exception();
             }
 
-            genInterp.currentEnv_ = savedEnv;
-
-            // Signal completion
+            // Flush any remaining output and signal completion
             {
                 std::lock_guard<std::mutex> lk(stateRaw->mtx);
+                for (auto &lineStr : genInterp.output_)
+                    stateRaw->pendingOutput.push_back(std::move(lineStr));
+                genInterp.output_.clear();
                 stateRaw->phase = GeneratorState::DONE;
             }
             stateRaw->cv.notify_all(); });
@@ -7899,7 +7531,7 @@ namespace xell
     {
         try
         {
-            Environment tryEnv(currentEnv_);
+            auto tryEnv = std::make_shared<Environment>(currentEnv_);
             execBlock(node->tryBody, tryEnv);
         }
         catch (const XellError &e)
@@ -7938,7 +7570,7 @@ namespace xell
                 // No catch clause matched — run finally and re-throw
                 if (!node->finallyBody.empty())
                 {
-                    Environment finallyEnv(currentEnv_);
+                    auto finallyEnv = std::make_shared<Environment>(currentEnv_);
                     execBlock(node->finallyBody, finallyEnv);
                 }
                 throw;
@@ -7949,7 +7581,7 @@ namespace xell
                 trace_->emit(TraceEvent::ERROR_CAUGHT, e.line(), matched->varName,
                              e.category(), e.detail(), "catch", "try", node->line);
 
-            Environment catchEnv(currentEnv_);
+            auto catchEnv = std::make_shared<Environment>(currentEnv_);
 
             // Build traceback as a list of maps [{name: "funcname", line: N}, ...]
             XList tracebackList;
@@ -7982,7 +7614,7 @@ namespace xell
                 errInst.fields["signal"] = XObject::makeInt(spe->signalNum);
             }
 
-            catchEnv.define(matched->varName, XObject::makeInstance(std::move(errInst)));
+            catchEnv->define(matched->varName, XObject::makeInstance(std::move(errInst)));
 
             try
             {
@@ -7993,7 +7625,7 @@ namespace xell
                 // If finally exists, run it before re-throwing
                 if (!node->finallyBody.empty())
                 {
-                    Environment finallyEnv(currentEnv_);
+                    auto finallyEnv = std::make_shared<Environment>(currentEnv_);
                     execBlock(node->finallyBody, finallyEnv);
                 }
                 throw;
@@ -8004,7 +7636,7 @@ namespace xell
             // Non-XellError exceptions — still run finally
             if (!node->finallyBody.empty())
             {
-                Environment finallyEnv(currentEnv_);
+                auto finallyEnv = std::make_shared<Environment>(currentEnv_);
                 execBlock(node->finallyBody, finallyEnv);
             }
             throw;
@@ -8013,7 +7645,7 @@ namespace xell
         // Always run finally
         if (!node->finallyBody.empty())
         {
-            Environment finallyEnv(currentEnv_);
+            auto finallyEnv = std::make_shared<Environment>(currentEnv_);
             execBlock(node->finallyBody, finallyEnv);
         }
     }
@@ -8089,10 +7721,10 @@ namespace xell
             const auto &m = val.asMap();
             std::string msg = "user error";
             std::string type = "RuntimeError";
-            if (m.has("message"))
-                msg = m.get("message")->asString();
-            if (m.has("type"))
-                type = m.get("type")->asString();
+            if (auto *mp = m.get("message"))
+                msg = mp->isString() ? mp->asString() : mp->toString();
+            if (auto *tp = m.get("type"))
+                type = tp->isString() ? tp->asString() : tp->toString();
 
             // Dispatch to the matching C++ error class when the type matches
             // a known category, so catch blocks see the correct type.
@@ -8135,7 +7767,7 @@ namespace xell
     void Interpreter::execLet(const LetStmt *node)
     {
         int ln = node->line;
-        Environment letEnv(currentEnv_);
+        auto letEnv = std::make_shared<Environment>(currentEnv_);
 
         // Track entered resources for reverse-order cleanup
         struct EnteredResource
@@ -8172,8 +7804,8 @@ namespace xell
 
         // Phase 1: Evaluate each binding, call __enter__, bind result
         // Use letEnv so earlier bindings are visible to later binding expressions
-        auto *savedEnv = currentEnv_;
-        currentEnv_ = &letEnv;
+        auto savedEnv = currentEnv_;
+        currentEnv_ = letEnv;
         for (size_t i = 0; i < node->bindings.size(); ++i)
         {
             const auto &binding = node->bindings[i];
@@ -8213,7 +7845,7 @@ namespace xell
 
                 // Bind the __enter__ result to the name (unless "_" discard)
                 if (binding.name != "_")
-                    letEnv.define(binding.name, std::move(enterResult));
+                    letEnv->define(binding.name, std::move(enterResult));
             }
             catch (...)
             {
@@ -8268,7 +7900,7 @@ namespace xell
         for (const auto &clause : node->clauses)
         {
             bool matched = false;
-            Environment clauseEnv(currentEnv_);
+            auto clauseEnv = std::make_shared<Environment>(currentEnv_);
 
             if (clause.kind == ClauseKind::BELONG_TYPE)
             {
@@ -8279,7 +7911,7 @@ namespace xell
             {
                 // bind varname: always structurally matches; guard applied below
                 matched = true;
-                clauseEnv.define(clause.bindName, subject);
+                clauseEnv->define(clause.bindName, subject);
             }
             else
             {
@@ -8300,10 +7932,8 @@ namespace xell
                 // Evaluate optional guard
                 if (clause.guard)
                 {
-                    Environment *prevEnv = currentEnv_;
-                    currentEnv_ = &clauseEnv;
+                    ScopedRestore<std::shared_ptr<Environment>> guardEnv(currentEnv_, clauseEnv);
                     XObject guardResult = eval(clause.guard.get());
-                    currentEnv_ = prevEnv;
                     if (!guardResult.truthy())
                         continue; // guard failed, try next clause
                 }
@@ -8316,7 +7946,7 @@ namespace xell
         // No match — run else body
         if (!node->elseBody.empty())
         {
-            Environment elseEnv(currentEnv_);
+            auto elseEnv = std::make_shared<Environment>(currentEnv_);
             execBlock(node->elseBody, elseEnv);
         }
     }
@@ -8339,7 +7969,7 @@ namespace xell
                                 std::string(xtype_name(bound.type())), bound.toString(),
                                 "destructuring", node->line);
             }
-            currentEnv_->set(name, bound);
+            currentEnv_->set(name, bound, node->line);
         };
 
         std::function<XObject(const XObject &, const std::string &)> getObjectField =
@@ -8362,22 +7992,28 @@ namespace xell
                 const XPropertyInfo *prop = inst.structDef->findProperty(key);
                 if (prop)
                 {
+                    checkAccess(prop->access, key, *inst.structDef, node->line);
                     if (prop->getter.isNone())
                         throw AttributeError("property '" + key + "' is write-only", node->line);
                     const XFunction &getterFn = prop->getter.asFunction();
                     std::vector<XObject> getterArgs;
                     getterArgs.push_back(obj);
-                    auto *savedMethodClass = executingMethodClass_;
-                    executingMethodClass_ = inst.structDef.get();
-                    XObject result = callUserFn(getterFn, getterArgs, node->line);
-                    executingMethodClass_ = savedMethodClass;
-                    return result;
+                    ScopedRestore<const XStructDef *> methodClassGuard(executingMethodClass_, inst.structDef.get());
+                    return callUserFn(getterFn, getterArgs, node->line);
                 }
             }
 
             auto it = inst.fields.find(key);
             if (it != inst.fields.end())
+            {
+                if (inst.structDef && inst.structDef->isClass)
+                {
+                    auto [fi, ownerClass] = inst.structDef->findFieldWithOwner(key);
+                    if (fi && ownerClass)
+                        checkAccess(fi->access, key, *ownerClass, node->line);
+                }
                 return it->second;
+            }
             return XObject::makeNone();
         };
 
@@ -8445,7 +8081,7 @@ namespace xell
     // Static members for __hash__ callback
     // ========================================================================
 
-    Interpreter *Interpreter::currentInterpreter_ = nullptr;
+    thread_local Interpreter *Interpreter::currentInterpreter_ = nullptr;
 
     bool Interpreter::instanceHashCallback(const XObject &instance, int64_t &result)
     {
@@ -8495,10 +8131,8 @@ namespace xell
         std::shared_ptr<XStructDef> parentDef = nullptr;
         if (ownerClass && ownerClass->isClass && !ownerClass->parents.empty())
             parentDef = ownerClass->parents[0];
-        auto *savedMethodClass = executingMethodClass_;
-        executingMethodClass_ = ownerClass;
+        ScopedRestore<const XStructDef *> methodClassGuard(executingMethodClass_, ownerClass);
         result = callUserFn(mi->fnObject.asFunction(), callArgs, line, parentDef);
-        executingMethodClass_ = savedMethodClass;
         return true;
     }
 
@@ -8512,16 +8146,53 @@ namespace xell
         size_t i = 0;
         while (i < raw.size())
         {
+            if (i + 1 < raw.size() && raw[i] == '{' && raw[i + 1] == '{')
+            {
+                result += '{';
+                i += 2;
+                continue;
+            }
+            if (i + 1 < raw.size() && raw[i] == '}' && raw[i + 1] == '}')
+            {
+                result += '}';
+                i += 2;
+                continue;
+            }
             if (raw[i] == '{')
             {
-                // Find matching closing brace (handle nesting)
+                // Find matching closing brace (handle nesting and quoted strings)
                 size_t depth = 1;
                 size_t j = i + 1;
+                bool inStr = false;
+                char q = '\0';
+                bool esc = false;
                 while (j < raw.size() && depth > 0)
                 {
-                    if (raw[j] == '{')
+                    char c = raw[j];
+                    if (inStr)
+                    {
+                        if (esc)
+                            esc = false;
+                        else if (c == '\\')
+                            esc = true;
+                        else if (c == q)
+                        {
+                            inStr = false;
+                            q = '\0';
+                        }
+                        j++;
+                        continue;
+                    }
+                    if (c == '\'' || c == '"')
+                    {
+                        inStr = true;
+                        q = c;
+                        j++;
+                        continue;
+                    }
+                    if (c == '{')
                         depth++;
-                    if (raw[j] == '}')
+                    else if (c == '}')
                         depth--;
                     j++;
                 }
@@ -8659,7 +8330,7 @@ namespace xell
         bool first = true;
 
         // Walk the scope chain from current to global
-        const Environment *env = currentEnv_;
+        const Environment *env = currentEnv_.get();
         while (env)
         {
             auto names = env->allLocalNames();

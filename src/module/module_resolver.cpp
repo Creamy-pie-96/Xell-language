@@ -1,10 +1,11 @@
 #include "module_resolver.hpp"
 #include "../common/json.hpp"
+#include "../lexer/lexer.hpp"
+#include "../lib/errors/error.hpp"
 #include <fstream>
 #include <sstream>
 #include <cstdlib>
 #include <filesystem>
-#include <regex>
 
 // Portable dirname
 static std::string parentDir(const std::string &path)
@@ -115,8 +116,10 @@ namespace xell
     //   module_name → filename (relative to the directory)
 
     std::unordered_map<std::string, std::string>
-    ModuleResolver::readMetaIndex(const std::string &dirPath)
+    ModuleResolver::readMetaIndex(const std::string &dirPath, bool *outMetaExists)
     {
+        if (outMetaExists)
+            *outMetaExists = false;
         std::unordered_map<std::string, std::string> result;
         namespace fs = std::filesystem;
 
@@ -136,6 +139,9 @@ namespace xell
             auto root = xell::json::parse(content);
             if (!root.isObject())
                 return result;
+
+            if (outMetaExists)
+                *outMetaExists = true;
 
             if (root.has("modules") && root["modules"].isObject())
             {
@@ -173,10 +179,6 @@ namespace xell
         if (!fs::exists(dirPath) || !fs::is_directory(dirPath))
             return result;
 
-        // Regex to find "module IDENTIFIER :" at the beginning of a line
-        std::string modPat = "^\\s*module\\s+(\\w+)\\s*:";
-        std::regex moduleRe(modPat, std::regex_constants::multiline);
-
         for (const auto &entry : fs::directory_iterator(dirPath))
         {
             if (entry.is_regular_file())
@@ -191,13 +193,23 @@ namespace xell
                 std::string content((std::istreambuf_iterator<char>(f)),
                                     std::istreambuf_iterator<char>());
 
-                auto begin = std::sregex_iterator(content.begin(), content.end(), moduleRe);
-                auto end = std::sregex_iterator();
-
-                for (auto it = begin; it != end; ++it)
+                try
                 {
-                    std::string modName = (*it)[1].str();
-                    result[modName] = entry.path().string();
+                    Lexer lexer(content);
+                    auto tokens = lexer.tokenize();
+                    for (size_t i = 0; i + 2 < tokens.size(); ++i)
+                    {
+                        if (tokens[i].type == TokenType::MODULE &&
+                            tokens[i + 1].type == TokenType::IDENTIFIER &&
+                            tokens[i + 2].type == TokenType::COLON)
+                        {
+                            result[tokens[i + 1].value] = entry.path().string();
+                        }
+                    }
+                }
+                catch (...)
+                {
+                    // Skip files that fail to lex during directory scan
                 }
             }
         }
@@ -224,8 +236,9 @@ namespace xell
         for (const auto &dir : searchPath)
         {
             // Fast path: check .xell_meta
-            auto metaIndex = readMetaIndex(dir);
-            if (!metaIndex.empty())
+            bool metaExists = false;
+            auto metaIndex = readMetaIndex(dir, &metaExists);
+            if (metaExists)
             {
                 auto it = metaIndex.find(moduleName);
                 if (it != metaIndex.end())
@@ -266,7 +279,7 @@ namespace xell
         std::string canonical = canonicalize(foundFilePath);
 
         if (isImporting(canonical))
-            return nullptr; // Circular import
+            throw BringError("Circular import detected: '" + foundFilePath + "'", 0);
 
         // Execute the file through the callback
         if (!fileExecutor_)

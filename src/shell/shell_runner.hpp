@@ -128,7 +128,8 @@ namespace xell
         bool captureStdout = true;
         bool captureStderr = true;
         double timeoutSeconds = 0.0;     // 0 = no timeout
-        size_t maxOutputBytes = 16 * 1024 * 1024; // 0 = unlimited, default 16 MiB
+        bool hasMaxOutputLimit = true;
+        size_t maxOutputBytes = 16 * 1024 * 1024; // default 16 MiB
         std::string cwd = "";
         std::unordered_map<std::string, std::string> env;
     };
@@ -158,7 +159,7 @@ namespace xell
             while (std::chrono::duration<double>(std::chrono::steady_clock::now() - graceStart).count() < 2.0)
             {
                 pid_t r = waitpid(pid, &status, WNOHANG);
-                if (r > 0)
+                if (r > 0 || (r < 0 && errno != EINTR))
                 {
                     reaped = true;
                     break;
@@ -251,27 +252,38 @@ namespace xell
             }
             envp.push_back(nullptr);
 
-            // Resolve executable path via PATH if it doesn't contain a slash
+            // Resolve executable path via PATH (from mergedEnv first, then process env)
             std::string executablePath = argv[0];
             if (executablePath.find('/') == std::string::npos)
             {
-                const char *pathEnv = std::getenv("PATH");
-                if (pathEnv)
+                std::string pathStr;
+                auto pathIt = mergedEnv.find("PATH");
+                if (pathIt != mergedEnv.end())
+                    pathStr = pathIt->second;
+                else if (const char *pathEnv = std::getenv("PATH"))
+                    pathStr = pathEnv;
+
+                if (!pathStr.empty())
                 {
-                    std::string paths(pathEnv);
                     size_t pos = 0;
-                    while (pos < paths.size())
+                    while (pos <= pathStr.size())
                     {
-                        size_t sep = paths.find(':', pos);
+                        size_t sep = pathStr.find(':', pos);
                         if (sep == std::string::npos)
-                            sep = paths.size();
-                        std::string dir = paths.substr(pos, sep - pos);
+                            sep = pathStr.size();
+                        std::string dir = pathStr.substr(pos, sep - pos);
+                        if (dir.empty())
+                            dir = ".";
                         std::string full = dir + "/" + executablePath;
-                        if (access(full.c_str(), X_OK) == 0)
+                        struct stat st;
+                        if (stat(full.c_str(), &st) == 0 && S_ISREG(st.st_mode) &&
+                            access(full.c_str(), X_OK) == 0)
                         {
                             executablePath = full;
                             break;
                         }
+                        if (sep == pathStr.size())
+                            break;
                         pos = sep + 1;
                     }
                 }
@@ -435,16 +447,21 @@ namespace xell
                     }
 
                     // Read stdout
-                    if (stdoutIdx >= 0 && !stdoutClosed && (pfds[stdoutIdx].revents & (POLLIN | POLLHUP | POLLERR)))
+                    if (stdoutIdx >= 0 && !stdoutClosed && (pfds[stdoutIdx].revents & (POLLIN | POLLHUP | POLLERR | POLLNVAL)))
                     {
-                        while (true)
+                        if (pfds[stdoutIdx].revents & POLLNVAL)
+                        {
+                            pfds[stdoutIdx].fd = -1;
+                            stdoutClosed = true;
+                        }
+                        else while (true)
                         {
                             ssize_t n = read(pfds[stdoutIdx].fd, buf, sizeof(buf));
                             if (n > 0)
                             {
                                 totalBytes += static_cast<size_t>(n);
                                 rawStdout.append(buf, static_cast<size_t>(n));
-                                if (opts.maxOutputBytes > 0 && totalBytes > opts.maxOutputBytes)
+                                if (opts.hasMaxOutputLimit && totalBytes > opts.maxOutputBytes)
                                 {
                                     outputLimitExceeded = true;
                                     break;
@@ -470,16 +487,21 @@ namespace xell
                     }
 
                     // Read stderr
-                    if (stderrIdx >= 0 && !stderrClosed && (pfds[stderrIdx].revents & (POLLIN | POLLHUP | POLLERR)))
+                    if (stderrIdx >= 0 && !stderrClosed && (pfds[stderrIdx].revents & (POLLIN | POLLHUP | POLLERR | POLLNVAL)))
                     {
-                        while (true)
+                        if (pfds[stderrIdx].revents & POLLNVAL)
+                        {
+                            pfds[stderrIdx].fd = -1;
+                            stderrClosed = true;
+                        }
+                        else while (true)
                         {
                             ssize_t n = read(pfds[stderrIdx].fd, buf, sizeof(buf));
                             if (n > 0)
                             {
                                 totalBytes += static_cast<size_t>(n);
                                 rawStderr.append(buf, static_cast<size_t>(n));
-                                if (opts.maxOutputBytes > 0 && totalBytes > opts.maxOutputBytes)
+                                if (opts.hasMaxOutputLimit && totalBytes > opts.maxOutputBytes)
                                 {
                                     outputLimitExceeded = true;
                                     break;

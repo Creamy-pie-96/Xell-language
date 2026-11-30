@@ -30,6 +30,7 @@ namespace xell
     private:
         std::vector<Token> tokens_;
         size_t pos_;
+        bool stopAtInCaseIs_ = false;
 
         // Token navigation
         const Token &current() const;

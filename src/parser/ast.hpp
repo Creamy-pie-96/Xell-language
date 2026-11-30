@@ -237,10 +237,13 @@ namespace xell
     struct CallExpr : Expr
     {
         std::string callee;
+        ExprPtr calleeExpr;        // non-null for computed calls like fns[0](x) or get_fn()(x)
         std::vector<ExprPtr> args;
         bool isMethodCall = false; // true when rewritten from obj->method(args)
         CallExpr(std::string callee, std::vector<ExprPtr> args, int ln = 0)
             : callee(std::move(callee)), args(std::move(args)) { line = ln; }
+        CallExpr(ExprPtr calleeExpr, std::vector<ExprPtr> args, int ln = 0)
+            : calleeExpr(std::move(calleeExpr)), args(std::move(args)) { line = ln; }
     };
 
     struct IndexAccess : Expr

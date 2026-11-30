@@ -74,7 +74,7 @@ namespace xell
         registerListBuiltins(t);
         registerMapBuiltins(t);
         registerBytesBuiltins(t);
-        registerGeneratorBuiltins(t);
+        registerGeneratorBuiltins(t, output);
         registerDateTimeBuiltins(t);
         registerRegexBuiltins(t);
         registerFSBuiltins(t);
@@ -154,7 +154,7 @@ namespace xell
         regModule("bytes", false, [&](BuiltinTable &t)
                   { registerBytesBuiltins(t); });
         regModule("generator", false, [&](BuiltinTable &t)
-                  { registerGeneratorBuiltins(t); });
+                  { registerGeneratorBuiltins(t, output); });
         regModule("shell", false, [&](BuiltinTable &t)
                   { registerShellBuiltins(t, output); });
         regModule("casting", false, [&](BuiltinTable &t)
