@@ -28,6 +28,7 @@ namespace xell
         case XType::INSTANCE:
         case XType::STRUCT_DEF:
         case XType::MODULE:
+        case XType::GENERATOR:
             return true;
         default:
             return false;
@@ -262,6 +263,18 @@ namespace xell
             break;
         }
 
+        case XType::GENERATOR:
+        {
+            auto *gen = static_cast<XGenerator *>(data->payload);
+            if (gen && gen->state && gen->state->yieldedValue)
+            {
+                XData *child = gen->state->yieldedValue->rawData();
+                if (child)
+                    callback(child);
+            }
+            break;
+        }
+
         default:
             // Non-container types have no children
             break;
@@ -316,6 +329,7 @@ namespace xell
             long dataRefs = 0;
         };
         std::unordered_map<const XModule *, ModEntry> modMap;
+        std::unordered_set<const GeneratorState *> seenGens;
 
         for (XData *p = head_; p; p = p->gc_next)
         {
@@ -331,6 +345,14 @@ namespace xell
                 {
                     auto [it, inserted] = modMap.emplace(modPtr->get(), ModEntry{*modPtr, 0});
                     it->second.dataRefs++;
+                }
+            }
+            else if (p->type == XType::GENERATOR && p->payload)
+            {
+                auto *gen = static_cast<XGenerator *>(p->payload);
+                if (gen && gen->state && seenGens.insert(gen->state.get()).second)
+                {
+                    registerEnv(gen->state->env);
                 }
             }
         }
@@ -483,6 +505,12 @@ namespace xell
                     }
                     markEnvChain((*modPtr)->ownedEnv);
                 }
+            }
+            else if (root->type == XType::GENERATOR && root->payload)
+            {
+                auto *gen = static_cast<XGenerator *>(root->payload);
+                if (gen && gen->state)
+                    markEnvChain(gen->state->env);
             }
         }
 

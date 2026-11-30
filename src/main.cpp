@@ -119,121 +119,7 @@ static std::map<std::string, std::string> invertMapping(const std::map<std::stri
 static std::string replaceWords(const std::string &source,
                                 const std::map<std::string, std::string> &wordMap)
 {
-    if (wordMap.empty())
-        return source;
-
-    // Build a regex alternation of all source words, longest first for greedy match
-    std::vector<std::string> words;
-    words.reserve(wordMap.size());
-    for (auto &[from, to] : wordMap)
-        words.push_back(from);
-    // Sort by length descending so longer words match first
-    std::sort(words.begin(), words.end(),
-              [](const std::string &a, const std::string &b)
-              { return a.size() > b.size(); });
-
-    std::string pattern = "\\b(";
-    for (size_t i = 0; i < words.size(); i++)
-    {
-        if (i > 0)
-            pattern += "|";
-        pattern += words[i];
-    }
-    pattern += ")\\b";
-
-    std::regex re(pattern);
-    std::string result;
-    result.reserve(source.size());
-
-    auto begin = std::sregex_iterator(source.begin(), source.end(), re);
-    auto end = std::sregex_iterator();
-
-    size_t lastPos = 0;
-    bool inString = false;
-
-    // We need string-awareness: don't replace inside string literals.
-    // Use a simple character-by-character approach instead.
-    result.clear();
-
-    // Character-by-character approach with word boundary detection
-    size_t i = 0;
-    while (i < source.size())
-    {
-        // Track strings
-        if (source[i] == '"' && (i == 0 || source[i - 1] != '\\'))
-        {
-            inString = !inString;
-            result += source[i];
-            i++;
-            continue;
-        }
-        if (inString)
-        {
-            result += source[i];
-            i++;
-            continue;
-        }
-
-        // Skip comments (# to end of line)
-        if (source[i] == '#')
-        {
-            while (i < source.size() && source[i] != '\n')
-            {
-                result += source[i];
-                i++;
-            }
-            continue;
-        }
-
-        // Skip arrow comments (-> ... <-)
-        if (source[i] == '-' && i + 1 < source.size() && source[i + 1] == '>')
-        {
-            result += source[i];
-            result += source[i + 1];
-            i += 2;
-            while (i < source.size())
-            {
-                if (source[i] == '<' && i + 1 < source.size() && source[i + 1] == '-')
-                {
-                    result += source[i];
-                    result += source[i + 1];
-                    i += 2;
-                    break;
-                }
-                result += source[i];
-                i++;
-            }
-            continue;
-        }
-
-        // Check for word boundary — start of an identifier
-        if (std::isalpha(source[i]) || source[i] == '_')
-        {
-            size_t wordStart = i;
-            std::string word;
-            while (i < source.size() && (std::isalnum(source[i]) || source[i] == '_'))
-            {
-                word += source[i];
-                i++;
-            }
-
-            auto it = wordMap.find(word);
-            if (it != wordMap.end())
-            {
-                result += it->second;
-            }
-            else
-            {
-                result += word;
-            }
-            continue;
-        }
-
-        result += source[i];
-        i++;
-    }
-
-    return result;
+    return dialect::replaceWords(source, wordMap);
 }
 
 /// Parse @convert directive from first 5 non-blank lines of source.
@@ -1247,11 +1133,13 @@ static int runKernel()
             {
                 stderrStr = e.what();
                 status = "error";
+                interpreter.clearOutput();
             }
             catch (const std::exception &e)
             {
                 stderrStr = std::string("Fatal: ") + e.what();
                 status = "error";
+                interpreter.clearOutput();
             }
 
             xell::json::Object resp;
@@ -1337,18 +1225,19 @@ static void writeModuleJson(std::ostream &out, const ModuleInfo &mod,
                             const std::string &convertXesy,
                             int indent)
 {
+    using xell::json::detail::escapeString;
     std::string pad(indent, ' ');
-    out << pad << "\"" << mod.name << "\": {\n";
-    out << pad << "  \"file\": \"" << fileName << "\",\n";
-    out << pad << "  \"hash\": \"" << hash << "\",\n";
+    out << pad << escapeString(mod.name) << ": {\n";
+    out << pad << "  \"file\": " << escapeString(fileName) << ",\n";
+    out << pad << "  \"hash\": " << escapeString(hash) << ",\n";
     if (!convertXesy.empty())
-        out << pad << "  \"convert\": \"" << convertXesy << "\",\n";
+        out << pad << "  \"convert\": " << escapeString(convertXesy) << ",\n";
     out << pad << "  \"exports\": [";
     for (size_t i = 0; i < mod.exports.size(); i++)
     {
         if (i)
             out << ", ";
-        out << "\"" << mod.exports[i] << "\"";
+        out << escapeString(mod.exports[i]);
     }
     out << "],\n";
     out << pad << "  \"submodules\": {";
@@ -1568,7 +1457,7 @@ static int makeModule(int argc, char *argv[])
         std::ostringstream meta;
         meta << "{\n";
         meta << "  \"xell_meta_version\": 1,\n";
-        meta << "  \"directory\": \"" << dir << "\",\n";
+        meta << "  \"directory\": " << xell::json::detail::escapeString(dir) << ",\n";
         meta << "  \"modules\": {\n";
 
         bool firstModule = true;

@@ -220,11 +220,98 @@ namespace xell
             std::exception_ptr error;
         };
 
+        struct MutexState
+        {
+            std::mutex mtx;
+            std::mutex stateMtx;
+            bool locked = false;
+            std::thread::id owner{};
+
+            void lock(int line)
+            {
+                auto tid = std::this_thread::get_id();
+                {
+                    std::lock_guard<std::mutex> lk(stateMtx);
+                    if (locked && owner == tid)
+                        throw RuntimeError("Mutex deadlock: thread attempted to lock a mutex it already holds", line);
+                }
+                mtx.lock();
+                {
+                    std::lock_guard<std::mutex> lk(stateMtx);
+                    locked = true;
+                    owner = tid;
+                }
+            }
+
+            bool tryLock()
+            {
+                auto tid = std::this_thread::get_id();
+                {
+                    std::lock_guard<std::mutex> lk(stateMtx);
+                    if (locked && owner == tid)
+                        return false;
+                }
+                if (!mtx.try_lock())
+                    return false;
+                {
+                    std::lock_guard<std::mutex> lk(stateMtx);
+                    locked = true;
+                    owner = tid;
+                }
+                return true;
+            }
+
+            void unlock(int line)
+            {
+                auto tid = std::this_thread::get_id();
+                {
+                    std::lock_guard<std::mutex> lk(stateMtx);
+                    if (!locked)
+                        throw RuntimeError("Mutex error: cannot unlock a mutex that is not locked", line);
+                    if (owner != tid)
+                        throw RuntimeError("Mutex error: thread cannot unlock a mutex owned by another thread", line);
+                    locked = false;
+                    owner = std::thread::id{};
+                }
+                mtx.unlock();
+            }
+
+            bool isLocked()
+            {
+                std::lock_guard<std::mutex> lk(stateMtx);
+                return locked;
+            }
+        };
+
+        struct MutexRegistry
+        {
+            std::mutex mtx;
+            std::unordered_map<int, std::shared_ptr<MutexState>> handles;
+            int nextId = 1;
+
+            int create()
+            {
+                std::lock_guard<std::mutex> lk(mtx);
+                int id = nextId++;
+                handles[id] = std::make_shared<MutexState>();
+                return id;
+            }
+
+            std::shared_ptr<MutexState> get(int id, int line)
+            {
+                std::lock_guard<std::mutex> lk(mtx);
+                auto it = handles.find(id);
+                if (it == handles.end())
+                    throw ValueError("unknown mutex handle", line);
+                return it->second;
+            }
+        };
+
         std::unordered_map<int, std::shared_ptr<ThreadTask>> threadTasks_;
-        std::unordered_map<int, std::shared_ptr<std::mutex>> mutexHandles_;
+        std::shared_ptr<MutexRegistry> mutexRegistry_ = std::make_shared<MutexRegistry>();
+        std::shared_ptr<XStructDef> mutexStructDef_;
         std::mutex threadStateMutex_;
         int nextThreadTaskId_ = 1;
-        int nextMutexHandleId_ = 1;
 
         void cleanupThreadTasks();
 

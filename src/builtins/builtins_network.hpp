@@ -161,8 +161,13 @@ namespace xell
             std::string cmd = "curl -s -w '\\n%{http_code}' -D -";
             if (args.size() == 2 && args[1].isMap())
             {
+                auto lk = args[1].lock();
                 for (auto it = args[1].asMap().begin(); it.valid(); it.next())
+                {
+                    if (!it.key().isString() || !it.value().isString())
+                        throw TypeError("http_get() header keys and values must be strings", line);
                     cmd += " -H '" + it.key().asString() + ": " + it.value().asString() + "'";
+                }
             }
             cmd += " '" + url + "' 2>/dev/null";
             std::string raw = captureNetCmd(cmd);
@@ -170,8 +175,11 @@ namespace xell
             std::vector<std::string> argv = {"curl", "-s", "-w", "\n%{http_code}", "-D", "-"};
             if (args.size() == 2 && args[1].isMap())
             {
+                auto lk = args[1].lock();
                 for (auto it = args[1].asMap().begin(); it.valid(); it.next())
                 {
+                    if (!it.key().isString() || !it.value().isString())
+                        throw TypeError("http_get() header keys and values must be strings", line);
                     argv.push_back("-H");
                     argv.push_back(it.key().asString() + ": " + it.value().asString());
                 }
@@ -250,8 +258,11 @@ namespace xell
             bool hasContentType = false;
             if (args.size() == 3 && args[2].isMap())
             {
+                auto lk = args[2].lock();
                 for (auto it = args[2].asMap().begin(); it.valid(); it.next())
                 {
+                    if (!it.key().isString() || !it.value().isString())
+                        throw TypeError("http_post() header keys and values must be strings", line);
                     cmd += " -H '" + it.key().asString() + ": " + it.value().asString() + "'";
                     std::string lower = it.key().asString();
                     std::transform(lower.begin(), lower.end(), lower.begin(), ::tolower);
@@ -268,8 +279,11 @@ namespace xell
             bool hasContentType = false;
             if (args.size() == 3 && args[2].isMap())
             {
+                auto lk = args[2].lock();
                 for (auto it = args[2].asMap().begin(); it.valid(); it.next())
                 {
+                    if (!it.key().isString() || !it.value().isString())
+                        throw TypeError("http_post() header keys and values must be strings", line);
                     argv.push_back("-H");
                     argv.push_back(it.key().asString() + ": " + it.value().asString());
                     std::string lower = it.key().asString();
@@ -333,8 +347,13 @@ namespace xell
             std::string cmd = "curl -s -w '\\n%{http_code}' -X PUT";
             if (args.size() == 3 && args[2].isMap())
             {
+                auto lk = args[2].lock();
                 for (auto it = args[2].asMap().begin(); it.valid(); it.next())
+                {
+                    if (!it.key().isString() || !it.value().isString())
+                        throw TypeError("http_put() header keys and values must be strings", line);
                     cmd += " -H '" + it.key().asString() + ": " + it.value().asString() + "'";
+                }
             }
             cmd += " -d '" + body + "' '" + url + "' 2>/dev/null";
             std::string raw = captureNetCmd(cmd);
@@ -342,8 +361,11 @@ namespace xell
             std::vector<std::string> argv = {"curl", "-s", "-w", "\n%{http_code}", "-X", "PUT"};
             if (args.size() == 3 && args[2].isMap())
             {
+                auto lk = args[2].lock();
                 for (auto it = args[2].asMap().begin(); it.valid(); it.next())
                 {
+                    if (!it.key().isString() || !it.value().isString())
+                        throw TypeError("http_put() header keys and values must be strings", line);
                     argv.push_back("-H");
                     argv.push_back(it.key().asString() + ": " + it.value().asString());
                 }
@@ -390,8 +412,13 @@ namespace xell
             std::string cmd = "curl -s -w '\\n%{http_code}' -X DELETE";
             if (args.size() == 2 && args[1].isMap())
             {
+                auto lk = args[1].lock();
                 for (auto it = args[1].asMap().begin(); it.valid(); it.next())
+                {
+                    if (!it.key().isString() || !it.value().isString())
+                        throw TypeError("http_delete() header keys and values must be strings", line);
                     cmd += " -H '" + it.key().asString() + ": " + it.value().asString() + "'";
+                }
             }
             cmd += " '" + url + "' 2>/dev/null";
             std::string raw = captureNetCmd(cmd);
@@ -399,8 +426,11 @@ namespace xell
             std::vector<std::string> argv = {"curl", "-s", "-w", "\n%{http_code}", "-X", "DELETE"};
             if (args.size() == 2 && args[1].isMap())
             {
+                auto lk = args[1].lock();
                 for (auto it = args[1].asMap().begin(); it.valid(); it.next())
                 {
+                    if (!it.key().isString() || !it.value().isString())
+                        throw TypeError("http_delete() header keys and values must be strings", line);
                     argv.push_back("-H");
                     argv.push_back(it.key().asString() + ": " + it.value().asString());
                 }
@@ -759,7 +789,10 @@ namespace xell
                 throw TypeError("nc() port must be an integer", line);
 
             std::string host = args[0].asString();
-            int port = (int)args[1].asInt();
+            int64_t port64 = args[1].asInt();
+            if (port64 < 1 || port64 > 65535)
+                throw ValueError("nc() port must be in 1..65535", line);
+            int port = static_cast<int>(port64);
 
             // Use native sockets for a quick connect test
 #ifdef _WIN32
@@ -826,7 +859,10 @@ namespace xell
                 throw TypeError("telnet_connect() port must be an integer", line);
 
             std::string host = args[0].asString();
-            int port = (int)args[1].asInt();
+            int64_t port64 = args[1].asInt();
+            if (port64 < 1 || port64 > 65535)
+                throw ValueError("nc() port must be in 1..65535", line);
+            int port = static_cast<int>(port64);
 
 #ifdef _WIN32
             WSADATA wsaData;

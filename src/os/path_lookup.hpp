@@ -18,6 +18,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <cstdlib>
+#include <mutex>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -128,12 +129,25 @@ namespace xell
 
     inline bool isExecutableOnPath(const std::string &cmd)
     {
-        // Cache results to avoid repeated filesystem access
+        // Cache results to avoid repeated filesystem access (thread-safe, invalidated if PATH changes)
+        static std::mutex cacheMtx;
+        static std::string cachedPathEnv;
         static std::unordered_map<std::string, bool> cache;
 
-        auto it = cache.find(cmd);
-        if (it != cache.end())
-            return it->second;
+        const char *pathEnv = std::getenv("PATH");
+        std::string curPathEnv = pathEnv ? pathEnv : "";
+
+        {
+            std::lock_guard<std::mutex> lk(cacheMtx);
+            if (curPathEnv != cachedPathEnv)
+            {
+                cache.clear();
+                cachedPathEnv = curPathEnv;
+            }
+            auto it = cache.find(cmd);
+            if (it != cache.end())
+                return it->second;
+        }
 
         bool found = false;
 
@@ -149,18 +163,18 @@ namespace xell
         }
 #else
         // Unix: walk $PATH directories, check X_OK
-        const char *pathEnv = std::getenv("PATH");
-        if (pathEnv)
+        if (!curPathEnv.empty())
         {
-            std::string paths(pathEnv);
             size_t pos = 0;
-            while (pos < paths.size())
+            while (pos <= curPathEnv.size())
             {
-                size_t sep = paths.find(':', pos);
+                size_t sep = curPathEnv.find(':', pos);
                 if (sep == std::string::npos)
-                    sep = paths.size();
+                    sep = curPathEnv.size();
 
-                std::string dir = paths.substr(pos, sep - pos);
+                std::string dir = curPathEnv.substr(pos, sep - pos);
+                if (dir.empty())
+                    dir = ".";
                 std::string full = dir + "/" + cmd;
 
                 if (access(full.c_str(), X_OK) == 0)
@@ -168,12 +182,18 @@ namespace xell
                     found = true;
                     break;
                 }
+                if (sep == curPathEnv.size())
+                    break;
                 pos = sep + 1;
             }
         }
 #endif
 
-        cache[cmd] = found;
+        {
+            std::lock_guard<std::mutex> lk(cacheMtx);
+            if (curPathEnv == cachedPathEnv)
+                cache[cmd] = found;
+        }
         return found;
     }
 

@@ -84,14 +84,15 @@ namespace xell
                 throw TypeError("byte_at() expects an integer index", line);
 
             const auto &data = args[0].asBytes().data;
-            int idx = static_cast<int>(args[1].asNumber());
+            int64_t idx = args[1].isInt() ? args[1].asInt() : static_cast<int64_t>(args[1].asNumber());
+            int64_t sz = static_cast<int64_t>(data.size());
             if (idx < 0)
-                idx += static_cast<int>(data.size());
-            if (idx < 0 || idx >= static_cast<int>(data.size()))
+                idx += sz;
+            if (idx < 0 || idx >= sz)
                 throw IndexError("byte index " + std::to_string(idx) + " out of range (size " +
                                      std::to_string(data.size()) + ")",
                                  line);
-            return XObject::makeInt(static_cast<int64_t>(data[idx]));
+            return XObject::makeInt(static_cast<int64_t>(data[static_cast<size_t>(idx)]));
         };
 
         // byte_len(bytes) — get byte length
@@ -126,22 +127,30 @@ namespace xell
                 throw ArityError("bytes_slice", 2, (int)args.size(), line);
             if (!args[0].isBytes())
                 throw TypeError("bytes_slice() expects bytes as first argument", line);
+            if (!args[1].isNumber())
+                throw TypeError("bytes_slice() expects a numeric start index", line);
+            if (args.size() == 3 && !args[2].isNumber())
+                throw TypeError("bytes_slice() expects a numeric end index", line);
 
             const auto &data = args[0].asBytes().data;
-            int start = static_cast<int>(args[1].asNumber());
-            int end = (args.size() == 3) ? static_cast<int>(args[2].asNumber()) : static_cast<int>(data.size());
+            int64_t sz = static_cast<int64_t>(data.size());
+            int64_t start = args[1].isInt() ? args[1].asInt() : static_cast<int64_t>(args[1].asNumber());
+            int64_t end = (args.size() == 3)
+                              ? (args[2].isInt() ? args[2].asInt() : static_cast<int64_t>(args[2].asNumber()))
+                              : sz;
 
             if (start < 0)
-                start += static_cast<int>(data.size());
+                start += sz;
             if (end < 0)
-                end += static_cast<int>(data.size());
-            start = std::max(0, std::min(start, static_cast<int>(data.size())));
-            end = std::max(0, std::min(end, static_cast<int>(data.size())));
+                end += sz;
+            start = std::max<int64_t>(0, std::min(start, sz));
+            end = std::max<int64_t>(0, std::min(end, sz));
 
             if (start >= end)
                 return XObject::makeBytes(std::vector<uint8_t>{});
 
-            std::vector<uint8_t> slice(data.begin() + start, data.begin() + end);
+            std::vector<uint8_t> slice(data.begin() + static_cast<size_t>(start),
+                                       data.begin() + static_cast<size_t>(end));
             return XObject::makeBytes(std::move(slice));
         };
 

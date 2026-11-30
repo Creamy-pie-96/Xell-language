@@ -177,6 +177,9 @@ namespace xell
         // Overloaded variants of this function (same name, different signature)
         std::vector<XObject> overloads;
 
+        // Optional native implementation (e.g. built-in Mutex methods)
+        std::function<XObject(std::vector<XObject> &, int)> nativeImpl;
+
         XFunction(std::string name, std::vector<std::string> params,
                   const std::vector<std::unique_ptr<Stmt>> *body,
                   std::shared_ptr<Environment> closureEnv = nullptr)
@@ -220,6 +223,8 @@ namespace xell
     // a worker thread that blocks at each yield point until next() is called.
     // ========================================================================
 
+    struct Environment;
+
     struct GeneratorState
     {
         std::mutex callMtx; // serializes concurrent next()/for/await on this generator
@@ -233,6 +238,7 @@ namespace xell
             DONE
         } phase = IDLE;
         XObject *yieldedValue = nullptr; // heap-allocated to avoid incomplete type
+        std::shared_ptr<Environment> env; // generator's execution environment (GC-tracked)
         std::vector<std::string> pendingOutput;
         std::exception_ptr error; // captures exceptions from generator body
         std::thread worker;
@@ -273,6 +279,9 @@ namespace xell
         int32_t gc_refs = 0;        // temporary: trial-deletion ref count
         bool gc_tracked = false;    // is this on the GC tracking list?
         bool gc_collecting = false; // being freed by GC (skip in release())
+
+        // ---- Per-object synchronization (for shared-mutable concurrency) ----
+        mutable std::recursive_mutex mtx;
 
         XData(XType type, void *payload)
             : refCount(1), type(type), payload(payload) {}
@@ -485,6 +494,14 @@ namespace xell
         /// global allocation counter accurate.
         static void notifyGCFreed(size_t count);
 
+        /// Acquire per-object recursive mutex (no-op if data_ is null).
+        [[nodiscard]] std::unique_lock<std::recursive_mutex> lock() const
+        {
+            if (data_)
+                return std::unique_lock<std::recursive_mutex>(data_->mtx);
+            return {};
+        }
+
         /// Raw access to underlying XData (for GC traversal only).
         XData *rawData() const { return data_; }
 
@@ -589,6 +606,15 @@ namespace xell
         void clear();
 
         Table::Iterator begin() const { return table.begin(); }
+
+        std::vector<std::pair<XObject, XObject>> entries() const
+        {
+            std::vector<std::pair<XObject, XObject>> out;
+            out.reserve(size());
+            for (auto it = begin(); it.valid(); it.next())
+                out.emplace_back(it.key(), it.value());
+            return out;
+        }
     };
 
     // ========================================================================

@@ -362,7 +362,24 @@ namespace xell
                 return XObject::makeString(args[0].asString() + ": not found");
             return XObject::makeString(args[0].asString() + " is " + result);
 #else
-            std::string result = captureShellCmd("type " + args[0].asString() + " 2>/dev/null");
+            ProcessOptions popts;
+            popts.captureStdout = true;
+            popts.captureStderr = false;
+            popts.stdinMode = "closed";
+            std::string result;
+            try
+            {
+                auto res = ShellRunner::run({"/bin/sh", "-c", "type -- \"$1\" 2>/dev/null", "sh", args[0].asString()}, popts, line);
+                if (res.exitCode == 0)
+                {
+                    result = res.stdoutStr;
+                    while (!result.empty() && (result.back() == '\n' || result.back() == '\r'))
+                        result.pop_back();
+                }
+            }
+            catch (...)
+            {
+            }
             if (result.empty())
                 return XObject::makeString(args[0].asString() + ": not found");
             return XObject::makeString(result);
@@ -380,9 +397,37 @@ namespace xell
             // Windows: use help
             std::string result = captureShellCmd("help " + args[0].asString() + " 2>nul");
 #else
-            // Use man with col to strip formatting codes
-            std::string result = captureShellCmd("man " + args[0].asString() +
-                                                 " 2>/dev/null | col -bx 2>/dev/null");
+            ProcessOptions popts;
+            popts.captureStdout = true;
+            popts.captureStderr = false;
+            popts.stdinMode = "closed";
+            std::string result;
+            try
+            {
+                auto res = ShellRunner::run({"man", "--", args[0].asString()}, popts, line);
+                if (res.exitCode == 0)
+                {
+                    // Strip backspace overstrikes (equivalent to `col -bx`)
+                    result.reserve(res.stdoutStr.size());
+                    for (char ch : res.stdoutStr)
+                    {
+                        if (ch == '\b')
+                        {
+                            if (!result.empty())
+                                result.pop_back();
+                        }
+                        else
+                        {
+                            result.push_back(ch);
+                        }
+                    }
+                    while (!result.empty() && (result.back() == '\n' || result.back() == '\r'))
+                        result.pop_back();
+                }
+            }
+            catch (...)
+            {
+            }
 #endif
             if (result.empty())
                 return XObject::makeString("No manual entry for " + args[0].asString());

@@ -129,6 +129,13 @@ namespace xell
             case XType::FLOAT:
             {
                 double d = val.asFloat();
+                if (!std::isnan(d) && d >= -9223372036854775808.0 &&
+                    d < 9223372036854775808.0 && d == std::trunc(d))
+                {
+                    int64_t iv = static_cast<int64_t>(d);
+                    h = applySeeded(&iv, sizeof(iv));
+                    break;
+                }
                 if (d == 0.0)
                     d = 0.0;
                 h = applySeeded(&d, sizeof(d));
@@ -137,8 +144,29 @@ namespace xell
             case XType::COMPLEX:
             {
                 XComplex c = val.asComplex();
-                double parts[2] = {c.real, c.imag};
+                if (c.imag == 0.0)
+                {
+                    double d = c.real;
+                    if (!std::isnan(d) && d >= -9223372036854775808.0 &&
+                        d < 9223372036854775808.0 && d == std::trunc(d))
+                    {
+                        int64_t iv = static_cast<int64_t>(d);
+                        h = applySeeded(&iv, sizeof(iv));
+                        break;
+                    }
+                    if (d == 0.0)
+                        d = 0.0;
+                    h = applySeeded(&d, sizeof(d));
+                    break;
+                }
+                double parts[2] = {c.real == 0.0 ? 0.0 : c.real, c.imag};
                 h = applySeeded(parts, sizeof(parts));
+                break;
+            }
+            case XType::BYTES:
+            {
+                const auto &b = val.asBytes().data;
+                h = applySeeded(b.data(), b.size());
                 break;
             }
             case XType::BOOL:

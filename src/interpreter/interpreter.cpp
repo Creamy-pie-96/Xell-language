@@ -358,7 +358,6 @@ namespace xell
             std::lock_guard<std::mutex> lock(threadStateMutex_);
             tasks = threadTasks_;
             threadTasks_.clear();
-            mutexHandles_.clear();
         }
 
         for (auto &[_, task] : tasks)
@@ -539,7 +538,11 @@ namespace xell
                 throw TypeError("map() expects a list as first argument", line);
             if (!args[1].isFunction())
                 throw TypeError("map() expects a function as second argument", line);
-            const auto &list = args[0].asList();
+            XList list;
+            {
+                auto lk = args[0].lock();
+                list = args[0].asList();
+            }
             const auto &fn = args[1].asFunction();
             XList result;
             for (const auto &item : list)
@@ -559,7 +562,11 @@ namespace xell
                 throw TypeError("filter() expects a list as first argument", line);
             if (!args[1].isFunction())
                 throw TypeError("filter() expects a function as second argument", line);
-            const auto &list = args[0].asList();
+            XList list;
+            {
+                auto lk = args[0].lock();
+                list = args[0].asList();
+            }
             const auto &fn = args[1].asFunction();
             XList result;
             for (const auto &item : list)
@@ -581,7 +588,11 @@ namespace xell
                 throw TypeError("reduce() expects a list as first argument", line);
             if (!args[1].isFunction())
                 throw TypeError("reduce() expects a function as second argument", line);
-            const auto &list = args[0].asList();
+            XList list;
+            {
+                auto lk = args[0].lock();
+                list = args[0].asList();
+            }
             const auto &fn = args[1].asFunction();
             XObject acc = args[2];
             for (const auto &item : list)
@@ -601,7 +612,11 @@ namespace xell
                 throw TypeError("any() expects a list as first argument", line);
             if (!args[1].isFunction())
                 throw TypeError("any() expects a function as second argument", line);
-            const auto &list = args[0].asList();
+            XList list;
+            {
+                auto lk = args[0].lock();
+                list = args[0].asList();
+            }
             const auto &fn = args[1].asFunction();
             for (const auto &item : list)
             {
@@ -621,7 +636,11 @@ namespace xell
                 throw TypeError("all() expects a list as first argument", line);
             if (!args[1].isFunction())
                 throw TypeError("all() expects a function as second argument", line);
-            const auto &list = args[0].asList();
+            XList list;
+            {
+                auto lk = args[0].lock();
+                list = args[0].asList();
+            }
             const auto &fn = args[1].asFunction();
             for (const auto &item : list)
             {
@@ -662,7 +681,8 @@ namespace xell
                 chain.push_back(e);
             for (auto it = chain.rbegin(); it != chain.rend(); ++it)
             {
-                for (const auto &kv : (*it)->vars())
+                auto varsSnap = (*it)->snapshotVars();
+                for (const auto &kv : varsSnap)
                     snapshotEnv->define(kv.first, kv.second);
             }
 
@@ -675,6 +695,7 @@ namespace xell
             fnCopy.isGenerator = fn.isGenerator;
             fnCopy.isAsync = fn.isAsync;
             fnCopy.typeAnnotations = fn.typeAnnotations;
+            fnCopy.nativeImpl = fn.nativeImpl;
             fnCopy.overloads = fn.overloads;
 
             std::vector<XObject> fnArgs;
@@ -713,6 +734,7 @@ namespace xell
                 try
                 {
                     Interpreter worker;
+                    worker.mutexRegistry_ = mutexRegistry_;
                     worker.setStreamOutput(streamOutput_);
                     for (const auto &modName : activeTier2Modules)
                         worker.loadModule(modName);
@@ -765,6 +787,10 @@ namespace xell
                 task->joined = true;
             }
 
+            // Trigger any GC collection that was deferred while background threads were active
+            if (GCHeap::instance().trackedCount() > 0)
+                GCHeap::instance().collect();
+
             for (const auto &out : task->output)
                 output_.push_back(out);
             task->output.clear();
@@ -803,10 +829,7 @@ namespace xell
                                  {
             if (!args.empty())
                 throw ArityError("mutex_create", 0, (int)args.size(), line);
-            std::lock_guard<std::mutex> lock(threadStateMutex_);
-            int handle = nextMutexHandleId_++;
-            mutexHandles_[handle] = std::make_shared<std::mutex>();
-            return XObject::makeInt(handle); });
+            return XObject::makeInt(mutexRegistry_->create()); });
 
         registerThreadingBuiltin("mutex_lock", [this](std::vector<XObject> &args, int line) -> XObject
                                  {
@@ -815,15 +838,8 @@ namespace xell
             if (!args[0].isInt())
                 throw TypeError("mutex_lock() expects a mutex handle integer", line);
 
-            std::shared_ptr<std::mutex> mtx;
-            {
-                std::lock_guard<std::mutex> lock(threadStateMutex_);
-                auto it = mutexHandles_.find((int)args[0].asInt());
-                if (it == mutexHandles_.end())
-                    throw ValueError("unknown mutex handle", line);
-                mtx = it->second;
-            }
-            mtx->lock();
+            auto state = mutexRegistry_->get((int)args[0].asInt(), line);
+            state->lock(line);
             return XObject::makeNone(); });
 
         registerThreadingBuiltin("mutex_unlock", [this](std::vector<XObject> &args, int line) -> XObject
@@ -833,15 +849,8 @@ namespace xell
             if (!args[0].isInt())
                 throw TypeError("mutex_unlock() expects a mutex handle integer", line);
 
-            std::shared_ptr<std::mutex> mtx;
-            {
-                std::lock_guard<std::mutex> lock(threadStateMutex_);
-                auto it = mutexHandles_.find((int)args[0].asInt());
-                if (it == mutexHandles_.end())
-                    throw ValueError("unknown mutex handle", line);
-                mtx = it->second;
-            }
-            mtx->unlock();
+            auto state = mutexRegistry_->get((int)args[0].asInt(), line);
+            state->unlock(line);
             return XObject::makeNone(); });
 
         registerThreadingBuiltin("mutex_try_lock", [this](std::vector<XObject> &args, int line) -> XObject
@@ -851,15 +860,69 @@ namespace xell
             if (!args[0].isInt())
                 throw TypeError("mutex_try_lock() expects a mutex handle integer", line);
 
-            std::shared_ptr<std::mutex> mtx;
+            auto state = mutexRegistry_->get((int)args[0].asInt(), line);
+            return XObject::makeBool(state->tryLock()); });
+
+        // Mutex() -> RAII-capable Mutex instance (works with `let Mutex() be m:` or m->lock()/m->unlock())
+        {
+            auto def = std::make_shared<XStructDef>();
+            def->name = "Mutex";
+            def->isClass = true;
+            def->fields.push_back({"_handle", XObject::makeInt(0), AccessLevel::PRIVATE});
+
+            std::shared_ptr<MutexRegistry> reg = mutexRegistry_;
+            auto makeMethod = [&](const std::string &mname,
+                                  std::function<XObject(const std::shared_ptr<MutexState> &, const XObject &, int)> fn)
             {
-                std::lock_guard<std::mutex> lock(threadStateMutex_);
-                auto it = mutexHandles_.find((int)args[0].asInt());
-                if (it == mutexHandles_.end())
-                    throw ValueError("unknown mutex handle", line);
-                mtx = it->second;
-            }
-            return XObject::makeBool(mtx->try_lock()); });
+                XObject fnObj = XObject::makeFunction(mname, {"self"}, nullptr, nullptr);
+                const_cast<XFunction &>(fnObj.asFunction()).nativeImpl =
+                    [reg, fn, mname](std::vector<XObject> &margs, int mline) -> XObject
+                {
+                    if (margs.size() != 1 || !margs[0].isInstance())
+                        throw ArityError(mname, 0, (int)margs.size() - 1, mline);
+                    int handleId = 0;
+                    {
+                        auto lk = margs[0].lock();
+                        auto it = margs[0].asInstance().fields.find("_handle");
+                        if (it == margs[0].asInstance().fields.end() || !it->second.isInt())
+                            throw RuntimeError("invalid Mutex instance", mline);
+                        handleId = (int)it->second.asInt();
+                    }
+                    auto state = reg->get(handleId, mline);
+                    return fn(state, margs[0], mline);
+                };
+                XStructMethodInfo mi;
+                mi.name = mname;
+                mi.access = AccessLevel::PUBLIC;
+                mi.fnObject = fnObj;
+                def->methods.push_back(std::move(mi));
+            };
+
+            makeMethod("lock", [](const std::shared_ptr<MutexState> &s, const XObject &, int ln)
+                       { s->lock(ln); return XObject::makeNone(); });
+            makeMethod("unlock", [](const std::shared_ptr<MutexState> &s, const XObject &, int ln)
+                       { s->unlock(ln); return XObject::makeNone(); });
+            makeMethod("try_lock", [](const std::shared_ptr<MutexState> &s, const XObject &, int)
+                       { return XObject::makeBool(s->tryLock()); });
+            makeMethod("is_locked", [](const std::shared_ptr<MutexState> &s, const XObject &, int)
+                       { return XObject::makeBool(s->isLocked()); });
+            makeMethod("__enter__", [](const std::shared_ptr<MutexState> &s, const XObject &self, int ln)
+                       { s->lock(ln); return self; });
+            makeMethod("__exit__", [](const std::shared_ptr<MutexState> &s, const XObject &, int ln)
+                       { s->unlock(ln); return XObject::makeNone(); });
+
+            mutexStructDef_ = def;
+        }
+
+        registerThreadingBuiltin("Mutex", [this](std::vector<XObject> &args, int line) -> XObject
+                                 {
+            if (!args.empty())
+                throw ArityError("Mutex", 0, (int)args.size(), line);
+            XInstance inst;
+            inst.typeName = "Mutex";
+            inst.structDef = mutexStructDef_;
+            inst.fields["_handle"] = XObject::makeInt(mutexRegistry_->create());
+            return XObject::makeInstance(std::move(inst)); });
 
         moduleRegistry_.registerModule("threading", threadingNames, true);
 
@@ -947,15 +1010,24 @@ namespace xell
             if (obj.isString())
                 return XObject::makeInt((int64_t)obj.asString().size());
             if (obj.isList())
+            {
+                auto lk = obj.lock();
                 return XObject::makeInt((int64_t)obj.asList().size());
+            }
             if (obj.isTuple())
                 return XObject::makeInt((int64_t)obj.asTuple().size());
             if (obj.isSet())
+            {
+                auto lk = obj.lock();
                 return XObject::makeInt((int64_t)obj.asSet().size());
+            }
             if (obj.isFrozenSet())
                 return XObject::makeInt((int64_t)obj.asFrozenSet().size());
             if (obj.isMap())
+            {
+                auto lk = obj.lock();
                 return XObject::makeInt((int64_t)obj.asMap().size());
+            }
             throw TypeError("len() expects a string, list, tuple, set, frozen_set, or map", line);
         };
         allBuiltins_["len"] = builtins_["len"];
@@ -979,7 +1051,12 @@ namespace xell
                 return XObject::makeBool(collection.asString().find(element.asString()) != std::string::npos);
             if (collection.isList())
             {
-                for (const auto &item : collection.asList())
+                XList snap;
+                {
+                    auto lk = collection.lock();
+                    snap = collection.asList();
+                }
+                for (const auto &item : snap)
                     if (item.equals(element))
                         return XObject::makeBool(true);
                 return XObject::makeBool(false);
@@ -992,11 +1069,17 @@ namespace xell
                 return XObject::makeBool(false);
             }
             if (collection.isSet())
+            {
+                auto lk = collection.lock();
                 return XObject::makeBool(collection.asSet().has(element));
+            }
             if (collection.isFrozenSet())
                 return XObject::makeBool(collection.asFrozenSet().has(element));
             if (collection.isMap())
+            {
+                auto lk = collection.lock();
                 return XObject::makeBool(collection.asMap().has(element));
+            }
             throw TypeError("contains() expects a string, list, tuple, set, frozen_set, or map as first argument", line);
         };
         allBuiltins_["contains"] = builtins_["contains"];
@@ -1604,7 +1687,10 @@ namespace xell
         src = normalizeIterableSource(src, line);
 
         if (src.isList())
+        {
+            auto lk = src.lock();
             return src.asList();
+        }
         if (src.isTuple())
         {
             auto &tup = src.asTuple();
@@ -1612,18 +1698,29 @@ namespace xell
         }
         if (src.isMap())
         {
+            std::vector<std::pair<XObject, XObject>> entries;
+            {
+                auto lk = src.lock();
+                entries.reserve(src.asMap().size());
+                for (auto it = src.asMap().begin(); it.valid(); it.next())
+                    entries.emplace_back(it.key(), it.value());
+            }
             std::vector<XObject> items;
-            for (auto it = src.asMap().begin(); it.valid(); it.next())
+            items.reserve(entries.size());
+            for (auto &kv : entries)
             {
                 std::vector<XObject> pair;
-                pair.push_back(it.key().clone());
-                pair.push_back(it.value().clone());
+                pair.push_back(kv.first.clone());
+                pair.push_back(kv.second.clone());
                 items.push_back(XObject::makeList(std::move(pair)));
             }
             return items;
         }
         if (src.isSet())
+        {
+            auto lk = src.lock();
             return src.asSet().elements();
+        }
         if (src.isFrozenSet())
             return src.asFrozenSet().elements();
         if (src.isString())
@@ -4747,8 +4844,18 @@ namespace xell
             // Function-valued field: obj->cb(args)
             if (node->isMethodCall)
             {
-                auto fit = inst.fields.find(node->callee);
-                if (fit != inst.fields.end())
+                XObject fieldFn;
+                bool hasFieldFn = false;
+                {
+                    auto lk = args[0].lock();
+                    auto fit = inst.fields.find(node->callee);
+                    if (fit != inst.fields.end())
+                    {
+                        fieldFn = fit->second;
+                        hasFieldFn = true;
+                    }
+                }
+                if (hasFieldFn)
                 {
                     if (inst.structDef)
                     {
@@ -4756,7 +4863,6 @@ namespace xell
                         if (fi && fieldOwner)
                             checkAccess(fi->access, node->callee, *fieldOwner, node->line);
                     }
-                    XObject fieldFn = fit->second;
                     std::vector<XObject> callArgs;
                     callArgs.reserve(args.size() - 1);
                     for (size_t i = 1; i < args.size(); i++)
@@ -5176,6 +5282,9 @@ namespace xell
                                     std::shared_ptr<XStructDef> parentClassDef,
                                     const std::vector<std::pair<std::string, XObject>> *namedArgs)
     {
+        if (fn.nativeImpl)
+            return fn.nativeImpl(args, line);
+
         // ---- Keyword argument resolution ----
         // If named args are provided, reorder/fill them into the positional args
         // vector to match parameter names. Done BEFORE generator check so kwargs
@@ -5519,6 +5628,7 @@ namespace xell
 
         if (obj.isList())
         {
+            auto lk = obj.lock();
             const auto &list = obj.asList();
             return list[resolveIndex64(idx, list.size(), "list", node->line)];
         }
@@ -5531,6 +5641,7 @@ namespace xell
 
         if (obj.isMap())
         {
+            auto lk = obj.lock();
             // Map keys can be any hashable type — look up by XObject key
             const XObject *val = obj.asMap().get(idx);
             if (!val)
@@ -5641,6 +5752,7 @@ namespace xell
         // List slicing
         if (obj.isList())
         {
+            auto lk = obj.lock();
             const auto &list = obj.asList();
             auto [start, end, s] = resolveSlice((int)list.size(), hasStart, rawStart, hasEnd, rawEnd, step);
             std::vector<XObject> result;
@@ -5706,6 +5818,7 @@ namespace xell
 
         if (obj.isMap())
         {
+            auto lk = obj.lock();
             const XObject *val = obj.asMap().get(node->member);
             if (!val)
                 throw KeyError(node->member, node->line);
@@ -5753,8 +5866,18 @@ namespace xell
                 }
             }
 
-            auto it = inst.fields.find(node->member);
-            if (it != inst.fields.end())
+            XObject fieldVal;
+            bool hasField = false;
+            {
+                auto lk = obj.lock();
+                auto it = inst.fields.find(node->member);
+                if (it != inst.fields.end())
+                {
+                    fieldVal = it->second;
+                    hasField = true;
+                }
+            }
+            if (hasField)
             {
                 // Check field access level
                 if (inst.structDef && inst.structDef->isClass)
@@ -5763,7 +5886,7 @@ namespace xell
                     if (fi && ownerClass)
                         checkAccess(fi->access, node->member, *ownerClass, node->line);
                 }
-                return it->second;
+                return fieldVal;
             }
 
             // Check if it's a method name (for passing methods as values)
@@ -6894,8 +7017,16 @@ namespace xell
                 return XObject::makeString(left.toString() + right.toString());
             if (left.isList() && right.isList())
             {
-                XList result = left.asList();
-                const auto &rhs = right.asList();
+                XList result;
+                {
+                    auto lk = left.lock();
+                    result = left.asList();
+                }
+                XList rhs;
+                {
+                    auto lk = right.lock();
+                    rhs = right.asList();
+                }
                 result.insert(result.end(), rhs.begin(), rhs.end());
                 return XObject::makeList(std::move(result));
             }
@@ -7077,12 +7208,21 @@ namespace xell
                     else
                     {
                         auto it = inst.fields.find(node->member);
-                        if (it != inst.fields.end())
+                        bool foundField = false;
+                        {
+                            auto lk = obj.lock();
+                            auto it = inst.fields.find(node->member);
+                            if (it != inst.fields.end())
+                            {
+                                current = it->second;
+                                foundField = true;
+                            }
+                        }
+                        if (foundField)
                         {
                             auto [fi, ownerClass] = inst.structDef->findFieldWithOwner(node->member);
                             if (fi && ownerClass)
                                 checkAccess(fi->access, node->member, *ownerClass, node->line);
-                            current = it->second;
                         }
                         else
                         {
@@ -7092,15 +7232,23 @@ namespace xell
                 }
                 else
                 {
-                    auto it = inst.fields.find(node->member);
-                    if (it != inst.fields.end())
-                        current = it->second;
-                    else
+                    bool foundField = false;
+                    {
+                        auto lk = obj.lock();
+                        auto it = inst.fields.find(node->member);
+                        if (it != inst.fields.end())
+                        {
+                            current = it->second;
+                            foundField = true;
+                        }
+                    }
+                    if (!foundField)
                         throw AttributeError("'" + inst.typeName + "' has no field '" + node->member + "'", node->line);
                 }
             }
             else if (obj.isMap())
             {
+                auto lk = obj.lock();
                 const XObject *found = obj.asMap().get(node->member);
                 if (found)
                     current = *found;
@@ -7186,7 +7334,10 @@ namespace xell
             }
             if (!found)
                 throw AttributeError("'" + inst.typeName + "' has no field '" + node->member + "'", node->line);
-            inst.fields[node->member] = std::move(value);
+            {
+                auto lk = obj.lock();
+                inst.fields[node->member] = std::move(value);
+            }
             return;
         }
 
@@ -7194,6 +7345,7 @@ namespace xell
         {
             // Map member assignment: m->key = value
             XObject key = XObject::makeString(node->member);
+            auto lk = obj.lock();
             obj.asMapMut().set(key, std::move(value));
             return;
         }
@@ -7232,11 +7384,13 @@ namespace xell
             XObject current;
             if (obj.isList())
             {
+                auto lk = obj.lock();
                 const auto &list = obj.asList();
                 current = list[resolveIndex64(idx, list.size(), "list", node->line)];
             }
             else if (obj.isMap())
             {
+                auto lk = obj.lock();
                 const XObject *found = obj.asMap().get(idx);
                 if (found)
                     current = *found;
@@ -7267,6 +7421,7 @@ namespace xell
 
         if (obj.isList())
         {
+            auto lk = obj.lock();
             auto &list = obj.asListMut();
             size_t index = resolveIndex64(idx, list.size(), "list", node->line);
             list[index] = std::move(value);
@@ -7275,6 +7430,7 @@ namespace xell
 
         if (obj.isMap())
         {
+            auto lk = obj.lock();
             obj.asMapMut().set(idx, std::move(value));
             return;
         }
@@ -7451,6 +7607,7 @@ namespace xell
         // but ~GeneratorState::join() is what terminates the thread — deadlock.
         // Raw pointer is safe because ~GeneratorState() joins the thread before cleanup.
         GeneratorState *stateRaw = gen.state.get();
+        gen.state->env = genEnv;
         const auto *body = fn.body;
 
         // Collect active Tier 2 modules so the generator interpreter has the same builtins
@@ -7468,7 +7625,7 @@ namespace xell
             }
         }
 
-        gen.state->worker = std::thread([stateRaw, body, genEnv, activeTier2Modules]()
+        gen.state->worker = std::thread([stateRaw, body, activeTier2Modules]()
                                         {
             // Wait for first next() call
             {
@@ -7486,8 +7643,8 @@ namespace xell
             genInterp.output_ = {};  // generator captures output separately
             genInterp.activeGeneratorState_ = stateRaw;
 
-            // We execute in the generator's env
-            ScopedRestore<std::shared_ptr<Environment>> envGuard(genInterp.currentEnv_, genEnv);
+            // We execute in the generator's env (owned by GeneratorState)
+            ScopedRestore<std::shared_ptr<Environment>> envGuard(genInterp.currentEnv_, stateRaw->env);
 
             try {
                 if (body) {
@@ -7675,15 +7832,19 @@ namespace xell
         // Instance (error object) → extract type and message, re-throw as C++ exception
         if (val.isInstance())
         {
-            const auto &inst = val.asInstance();
             std::string msg = "user error";
-            std::string type = inst.typeName;
-            auto msgIt = inst.fields.find("message");
-            if (msgIt != inst.fields.end() && msgIt->second.isString())
-                msg = msgIt->second.asString();
-            auto typeIt = inst.fields.find("type");
-            if (typeIt != inst.fields.end() && typeIt->second.isString())
-                type = typeIt->second.asString();
+            std::string type;
+            {
+                auto lk = val.lock();
+                const auto &inst = val.asInstance();
+                type = inst.typeName;
+                auto msgIt = inst.fields.find("message");
+                if (msgIt != inst.fields.end() && msgIt->second.isString())
+                    msg = msgIt->second.asString();
+                auto typeIt = inst.fields.find("type");
+                if (typeIt != inst.fields.end() && typeIt->second.isString())
+                    type = typeIt->second.asString();
+            }
 
             // Dispatch to matching C++ error class
             if (type == "TypeError")
@@ -7718,13 +7879,16 @@ namespace xell
         // Map → structured error with "message" and optional "type" keys (backward compat)
         if (val.isMap())
         {
-            const auto &m = val.asMap();
             std::string msg = "user error";
             std::string type = "RuntimeError";
-            if (auto *mp = m.get("message"))
-                msg = mp->isString() ? mp->asString() : mp->toString();
-            if (auto *tp = m.get("type"))
-                type = tp->isString() ? tp->asString() : tp->toString();
+            {
+                auto lk = val.lock();
+                const auto &m = val.asMap();
+                if (auto *mp = m.get("message"))
+                    msg = mp->isString() ? mp->asString() : mp->toString();
+                if (auto *tp = m.get("type"))
+                    type = tp->isString() ? tp->asString() : tp->toString();
+            }
 
             // Dispatch to the matching C++ error class when the type matches
             // a known category, so catch blocks see the correct type.
@@ -8034,7 +8198,10 @@ namespace xell
             {
                 std::vector<XObject> items;
                 if (src.isList())
+                {
+                    auto lk = src.lock();
                     items = src.asList();
+                }
                 else if (src.isTuple())
                 {
                     const auto &tup = src.asTuple();

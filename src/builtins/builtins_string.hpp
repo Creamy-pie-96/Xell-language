@@ -57,7 +57,11 @@ namespace xell
             if (!args[1].isString())
                 throw TypeError("join() expects a string separator as second argument", line);
 
-            const auto &list = args[0].asList();
+            XList list;
+            {
+                auto lk = args[0].lock();
+                list = args[0].asList();
+            }
             const std::string &sep = args[1].asString();
             std::string result;
             for (size_t i = 0; i < list.size(); ++i)
@@ -223,7 +227,11 @@ namespace xell
             }
             if (args[0].isList())
             {
-                const auto &list = args[0].asList();
+                XList list;
+                {
+                    auto lk = args[0].lock();
+                    list = args[0].asList();
+                }
                 for (size_t i = 0; i < list.size(); ++i)
                     if (list[i].equals(args[1]))
                         return XObject::makeInt((int64_t)i);
@@ -307,7 +315,7 @@ namespace xell
             std::string s = args[0].asString();
             int n = (int)args[1].asNumber();
             const std::string &ch = args[2].asString();
-            if (ch.empty())
+            if (ch.empty() || (int)s.size() >= n)
                 return XObject::makeString(std::move(s));
             while ((int)s.size() < n)
                 s = ch + s;
@@ -329,7 +337,7 @@ namespace xell
             std::string s = args[0].asString();
             int n = (int)args[1].asNumber();
             const std::string &ch = args[2].asString();
-            if (ch.empty())
+            if (ch.empty() || (int)s.size() >= n)
                 return XObject::makeString(std::move(s));
             while ((int)s.size() < n)
                 s += ch;
@@ -353,7 +361,11 @@ namespace xell
             }
             if (args[0].isList())
             {
-                XList list = args[0].asList();
+                XList list;
+                {
+                    auto lk = args[0].lock();
+                    list = args[0].asList();
+                }
                 std::reverse(list.begin(), list.end());
                 return XObject::makeList(std::move(list));
             }
@@ -385,8 +397,13 @@ namespace xell
             }
             if (args[0].isList())
             {
+                XList list;
+                {
+                    auto lk = args[0].lock();
+                    list = args[0].asList();
+                }
                 int64_t cnt = 0;
-                for (const auto &elem : args[0].asList())
+                for (const auto &elem : list)
                     if (elem.equals(args[1]))
                         ++cnt;
                 return XObject::makeInt(cnt);
@@ -402,13 +419,22 @@ namespace xell
             if (args[0].isString())
                 return XObject::makeBool(args[0].asString().empty());
             if (args[0].isList())
+            {
+                auto lk = args[0].lock();
                 return XObject::makeBool(args[0].asList().empty());
+            }
             if (args[0].isTuple())
                 return XObject::makeBool(args[0].asTuple().empty());
             if (args[0].isMap())
+            {
+                auto lk = args[0].lock();
                 return XObject::makeBool(args[0].asMap().size() == 0);
+            }
             if (args[0].isSet())
+            {
+                auto lk = args[0].lock();
                 return XObject::makeBool(args[0].asSet().size() == 0);
+            }
             if (args[0].isFrozenSet())
                 return XObject::makeBool(args[0].asFrozenSet().size() == 0);
             throw TypeError("is_empty() expects a string, list, tuple, map, set, or frozen_set", line);

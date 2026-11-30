@@ -28,6 +28,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <string>
+#include <mutex>
 
 namespace xell
 {
@@ -45,9 +46,12 @@ namespace xell
         /// Throws UndefinedVariableError if not found anywhere.
         XObject get(const std::string &name, int line) const
         {
-            auto it = vars_.find(name);
-            if (it != vars_.end())
-                return it->second;
+            {
+                std::lock_guard<std::recursive_mutex> lk(mtx_);
+                auto it = vars_.find(name);
+                if (it != vars_.end())
+                    return it->second;
+            }
             if (parent_)
                 return parent_->get(name, line);
             throw UndefinedVariableError(name, line);
@@ -62,6 +66,7 @@ namespace xell
             Environment *env = this;
             while (env)
             {
+                std::lock_guard<std::recursive_mutex> lk(env->mtx_);
                 auto it = env->vars_.find(name);
                 if (it != env->vars_.end())
                 {
@@ -74,18 +79,21 @@ namespace xell
                 env = env->parent_.get();
             }
             // Not found anywhere — create in current scope
+            std::lock_guard<std::recursive_mutex> lk(mtx_);
             vars_[name] = std::move(value);
         }
 
         /// Force-define in the current scope (for params, for-loop vars, etc.)
         void define(const std::string &name, XObject value)
         {
+            std::lock_guard<std::recursive_mutex> lk(mtx_);
             vars_[name] = std::move(value);
         }
 
         /// Define an immutable variable in the current scope
         void defineImmutable(const std::string &name, XObject value)
         {
+            std::lock_guard<std::recursive_mutex> lk(mtx_);
             vars_[name] = std::move(value);
             immutables_.insert(name);
         }
@@ -93,8 +101,11 @@ namespace xell
         /// Check whether a variable is immutable
         bool isImmutable(const std::string &name) const
         {
-            if (immutables_.count(name))
-                return true;
+            {
+                std::lock_guard<std::recursive_mutex> lk(mtx_);
+                if (immutables_.count(name))
+                    return true;
+            }
             if (parent_)
                 return parent_->isImmutable(name);
             return false;
@@ -103,8 +114,11 @@ namespace xell
         /// Check whether a variable exists anywhere in the chain
         bool has(const std::string &name) const
         {
-            if (vars_.count(name))
-                return true;
+            {
+                std::lock_guard<std::recursive_mutex> lk(mtx_);
+                if (vars_.count(name))
+                    return true;
+            }
             if (parent_)
                 return parent_->has(name);
             return false;
@@ -113,12 +127,14 @@ namespace xell
         /// Check whether a variable exists in this scope only (no parent walk)
         bool hasLocal(const std::string &name) const
         {
+            std::lock_guard<std::recursive_mutex> lk(mtx_);
             return vars_.count(name) > 0;
         }
 
         /// Collect variable names defined in THIS scope only (no parent walk)
         std::vector<std::string> allLocalNames() const
         {
+            std::lock_guard<std::recursive_mutex> lk(mtx_);
             std::vector<std::string> names;
             names.reserve(vars_.size());
             for (auto &kv : vars_)
@@ -137,6 +153,7 @@ namespace xell
             const Environment *env = this;
             while (env)
             {
+                std::lock_guard<std::recursive_mutex> lk(env->mtx_);
                 for (auto &kv : env->vars_)
                     names.push_back(kv.first);
                 env = env->parent_.get();
@@ -147,7 +164,15 @@ namespace xell
         /// Direct access to the variable map (for GC cycle-collector traversal)
         const std::unordered_map<std::string, XObject> &vars() const { return vars_; }
 
+        /// Thread-safe snapshot of the variable map
+        std::unordered_map<std::string, XObject> snapshotVars() const
+        {
+            std::lock_guard<std::recursive_mutex> lk(mtx_);
+            return vars_;
+        }
+
     private:
+        mutable std::recursive_mutex mtx_;
         std::unordered_map<std::string, XObject> vars_;
         std::unordered_set<std::string> immutables_;
         std::shared_ptr<Environment> parent_;

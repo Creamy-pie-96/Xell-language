@@ -15,6 +15,7 @@
 #include "builtin_registry.hpp"
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <sstream>
 
 namespace xell
@@ -394,14 +395,20 @@ namespace xell
         // ---- Capitalized aliases for existing type converters ----
 
         // Int() — alias for int()
-        t["Int"] = [](std::vector<XObject> &args, int line) -> XObject
+        auto safeDoubleToInt = [](double d, int line) -> int64_t
+        {
+            if (!std::isfinite(d) || d < -9223372036854775808.0 || d >= 9223372036854775808.0)
+                throw ConversionError("cannot convert out-of-range/non-finite float to Int", line);
+            return static_cast<int64_t>(d);
+        };
+        t["Int"] = [safeDoubleToInt](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() != 1)
                 throw ArityError("Int", 1, (int)args.size(), line);
             if (args[0].isInt())
                 return args[0];
             if (args[0].isFloat())
-                return XObject::makeInt(static_cast<int64_t>(args[0].asFloat()));
+                return XObject::makeInt(safeDoubleToInt(args[0].asFloat(), line));
             if (args[0].isString())
             {
                 XObject parsed;
@@ -410,12 +417,12 @@ namespace xell
                 if (parsed.isInt())
                     return parsed;
                 if (parsed.isFloat())
-                    return XObject::makeInt(static_cast<int64_t>(parsed.asFloat()));
+                    return XObject::makeInt(safeDoubleToInt(parsed.asFloat(), line));
                 if (parsed.isComplex())
                 {
                     if (parsed.asComplex().imag != 0.0)
                         throw ConversionError("cannot convert complex with non-zero imaginary part to Int", line);
-                    return XObject::makeInt(static_cast<int64_t>(parsed.asComplex().real));
+                    return XObject::makeInt(safeDoubleToInt(parsed.asComplex().real, line));
                 }
                 throw ConversionError("cannot convert '" + args[0].asString() + "' to Int", line);
             }
@@ -425,7 +432,7 @@ namespace xell
             {
                 if (args[0].asComplex().imag != 0.0)
                     throw ConversionError("cannot convert complex with non-zero imaginary part to Int", line);
-                return XObject::makeInt(static_cast<int64_t>(args[0].asComplex().real));
+                return XObject::makeInt(safeDoubleToInt(args[0].asComplex().real, line));
             }
             throw ConversionError("cannot convert " + std::string(xtype_name(args[0].type())) + " to Int", line);
         };
@@ -502,7 +509,7 @@ namespace xell
             }
             if (args.size() == 2)
             {
-                if (!args[0].isNumeric() || !args[1].isNumeric())
+                if (!args[0].isNumber() || !args[1].isNumber())
                     throw TypeError("Complex() expects two numbers (real, imag)", line);
                 return XObject::makeComplex(args[0].asNumber(), args[1].asNumber());
             }

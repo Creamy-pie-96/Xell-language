@@ -179,6 +179,142 @@ static void testThreadingModule()
             "mutex_unlock(999999)"));
         XASSERT(expectError<ValueError>(
             "mutex_try_lock(999999)")); });
+
+    runTest("shared mutable list across threads (no deep copy, race-free)", []()
+            {
+        auto out = runXell(
+            "shared = []\n"
+            "fn worker(lst, start):\n"
+            "  for i in range(start, start + 100):\n"
+            "    push(lst, i)\n"
+            "  ;\n"
+            ";\n"
+            "h1 = thread_spawn(worker, shared, 0)\n"
+            "h2 = thread_spawn(worker, shared, 100)\n"
+            "thread_join(h1)\n"
+            "thread_join(h2)\n"
+            "print(len(shared))");
+        XASSERT_EQ(out[0], std::string("200")); });
+
+    runTest("shared mutable map across threads", []()
+            {
+        auto out = runXell(
+            "m = {}\n"
+            "fn worker(mp, prefix):\n"
+            "  for i in range(0, 50):\n"
+            "    mp[prefix + str(i)] = i\n"
+            "  ;\n"
+            ";\n"
+            "h1 = thread_spawn(worker, m, \"a_\")\n"
+            "h2 = thread_spawn(worker, m, \"b_\")\n"
+            "thread_join(h1)\n"
+            "thread_join(h2)\n"
+            "print(len(m))");
+        XASSERT_EQ(out[0], std::string("100")); });
+
+    runTest("shared mutable set across threads", []()
+            {
+        auto out = runXell(
+            "s = to_set([])\n"
+            "fn worker(st, start):\n"
+            "  for i in range(start, start + 50):\n"
+            "    add(st, i)\n"
+            "  ;\n"
+            ";\n"
+            "h1 = thread_spawn(worker, s, 0)\n"
+            "h2 = thread_spawn(worker, s, 25)\n"
+            "thread_join(h1)\n"
+            "thread_join(h2)\n"
+            "print(len(s))");
+        XASSERT_EQ(out[0], std::string("75")); });
+
+    runTest("Mutex RAII with let ... be and compound check-then-insert", []()
+            {
+        auto out = runXell(
+            "mtx = Mutex()\n"
+            "shared = []\n"
+            "fn worker(lst, m):\n"
+            "  for i in range(0, 50):\n"
+            "    let m be _:\n"
+            "      if not contains(lst, i):\n"
+            "        push(lst, i)\n"
+            "      ;\n"
+            "    ;\n"
+            "  ;\n"
+            ";\n"
+            "h1 = thread_spawn(worker, shared, mtx)\n"
+            "h2 = thread_spawn(worker, shared, mtx)\n"
+            "thread_join(h1)\n"
+            "thread_join(h2)\n"
+            "print(len(shared))\n"
+            "print(mtx->is_locked())");
+        XASSERT_EQ(out[0], std::string("50"));
+        XASSERT_EQ(out[1], std::string("false")); });
+
+    runTest("Mutex RAII releases on exception inside let ... be", []()
+            {
+        auto out = runXell(
+            "mtx = Mutex()\n"
+            "try:\n"
+            "  let mtx be _:\n"
+            "    throw \"boom\"\n"
+            "  ;\n"
+            "; catch e:\n"
+            "  print(mtx->is_locked())\n"
+            ";\n"
+            "print(mtx->try_lock())\n"
+            "mtx->unlock()");
+        XASSERT_EQ(out[0], std::string("false"));
+        XASSERT_EQ(out[1], std::string("true")); });
+
+    runTest("Mutex detects same-thread deadlock and invalid unlock", []()
+            {
+        XASSERT(expectError<RuntimeError>(
+            "m = Mutex()\n"
+            "m->lock()\n"
+            "m->lock()"));
+        XASSERT(expectError<RuntimeError>(
+            "m = Mutex()\n"
+            "m->unlock()"));
+        XASSERT(expectError<RuntimeError>(
+            "m = Mutex()\n"
+            "m->lock()\n"
+            "fn bad(lk): lk->unlock() ;\n"
+            "h = thread_spawn(bad, m)\n"
+            "thread_join(h)")); });
+
+    runTest("mutex_create handle shared across threads", []()
+            {
+        auto out = runXell(
+            "h_mtx = mutex_create()\n"
+            "box = {\"count\": 0}\n"
+            "fn inc(b, hm):\n"
+            "  for i in range(0, 100):\n"
+            "    mutex_lock(hm)\n"
+            "    b[\"count\"] = b[\"count\"] + 1\n"
+            "    mutex_unlock(hm)\n"
+            "  ;\n"
+            ";\n"
+            "t1 = thread_spawn(inc, box, h_mtx)\n"
+            "t2 = thread_spawn(inc, box, h_mtx)\n"
+            "thread_join(t1)\n"
+            "thread_join(t2)\n"
+            "print(box[\"count\"])");
+        XASSERT_EQ(out[0], std::string("200")); });
+
+    runTest("nested shared containers and GC cycle cleanup after threads", []()
+            {
+        auto out = runXell(
+            "nested = {\"items\": []}\n"
+            "fn worker(n, v):\n"
+            "  push(n[\"items\"], v)\n"
+            ";\n"
+            "h1 = thread_spawn(worker, nested, [1, 2])\n"
+            "h2 = thread_spawn(worker, nested, [3, 4])\n"
+            "thread_join(h1)\n"
+            "thread_join(h2)\n"
+            "print(len(nested[\"items\"]))");
+        XASSERT_EQ(out[0], std::string("2")); });
 }
 
 int main()

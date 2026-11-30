@@ -25,6 +25,7 @@ namespace xell
                 throw ArityError("delete_key", 2, (int)args.size(), line);
             if (!args[0].isMap())
                 throw TypeError("delete_key() expects a map as first argument", line);
+            auto lk = args[0].lock();
             auto &map = args[0].asMapMut();
             const XObject *val = map.get(args[1]);
             XObject result = val ? val->clone() : XObject::makeNone();
@@ -39,6 +40,7 @@ namespace xell
                 throw ArityError("get", 2, (int)args.size(), line);
             if (!args[0].isMap())
                 throw TypeError("get() expects a map as first argument", line);
+            auto lk = args[0].lock();
             const auto &map = args[0].asMap();
             const XObject *val = map.get(args[1]);
             if (val)
@@ -53,13 +55,20 @@ namespace xell
                 throw ArityError("merge", 2, (int)args.size(), line);
             if (!args[0].isMap() || !args[1].isMap())
                 throw TypeError("merge() expects two maps", line);
+            std::vector<std::pair<XObject, XObject>> e1, e2;
+            {
+                auto lk1 = args[0].lock();
+                e1 = args[0].asMap().entries();
+            }
+            {
+                auto lk2 = args[1].lock();
+                e2 = args[1].asMap().entries();
+            }
             XMap result;
-            // Copy all from map1
-            for (auto it = args[0].asMap().begin(); it.valid(); it.next())
-                result.set(it.key(), it.value());
-            // Copy/overwrite from map2
-            for (auto it = args[1].asMap().begin(); it.valid(); it.next())
-                result.set(it.key(), it.value());
+            for (const auto &kv : e1)
+                result.set(kv.first, kv.second);
+            for (const auto &kv : e2)
+                result.set(kv.first, kv.second);
             return XObject::makeMap(std::move(result));
         };
 
@@ -70,6 +79,7 @@ namespace xell
                 throw ArityError("entries", 1, (int)args.size(), line);
             if (!args[0].isMap())
                 throw TypeError("entries() expects a map", line);
+            auto lk = args[0].lock();
             XList result;
             for (auto it = args[0].asMap().begin(); it.valid(); it.next())
             {

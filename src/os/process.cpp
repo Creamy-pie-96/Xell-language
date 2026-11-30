@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 #include <array>
+#include <thread>
 
 #ifdef _WIN32
 // ======================= WINDOWS IMPLEMENTATION =============================
@@ -122,16 +123,19 @@ namespace xell
             CloseHandle(hStdoutWrite);
             CloseHandle(hStderrWrite);
 
-            // Read stdout
+            // Read stdout and stderr concurrently to avoid pipe buffer deadlock
             std::string stdoutStr, stderrStr;
+            std::thread errThread([&]() {
+                char ebuf[4096];
+                DWORD eRead;
+                while (ReadFile(hStderrRead, ebuf, sizeof(ebuf), &eRead, NULL) && eRead > 0)
+                    stderrStr.append(ebuf, eRead);
+            });
             char buffer[4096];
             DWORD bytesRead;
-
             while (ReadFile(hStdoutRead, buffer, sizeof(buffer), &bytesRead, NULL) && bytesRead > 0)
                 stdoutStr.append(buffer, bytesRead);
-
-            while (ReadFile(hStderrRead, buffer, sizeof(buffer), &bytesRead, NULL) && bytesRead > 0)
-                stderrStr.append(buffer, bytesRead);
+            errThread.join();
 
             WaitForSingleObject(pi.hProcess, INFINITE);
 
@@ -160,6 +164,7 @@ namespace xell
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <signal.h>
+#include <poll.h>
 
 namespace xell
 {
@@ -239,18 +244,52 @@ namespace xell
             close(stdoutPipe[1]);
             close(stderrPipe[1]);
 
-            // Read stdout
+            // Read stdout and stderr concurrently using poll() to prevent pipe deadlock
             std::string stdoutStr, stderrStr;
             char buffer[4096];
-            ssize_t n;
+            struct pollfd fds[2];
+            fds[0].fd = stdoutPipe[0];
+            fds[0].events = POLLIN;
+            fds[1].fd = stderrPipe[0];
+            fds[1].events = POLLIN;
+            int openCount = 2;
 
-            while ((n = read(stdoutPipe[0], buffer, sizeof(buffer))) > 0)
-                stdoutStr.append(buffer, static_cast<size_t>(n));
-            close(stdoutPipe[0]);
-
-            while ((n = read(stderrPipe[0], buffer, sizeof(buffer))) > 0)
-                stderrStr.append(buffer, static_cast<size_t>(n));
-            close(stderrPipe[0]);
+            while (openCount > 0)
+            {
+                int ret = poll(fds, 2, -1);
+                if (ret < 0)
+                {
+                    if (errno == EINTR)
+                        continue;
+                    break;
+                }
+                for (int i = 0; i < 2; i++)
+                {
+                    if (fds[i].fd < 0)
+                        continue;
+                    if (fds[i].revents & (POLLIN | POLLHUP | POLLERR))
+                    {
+                        ssize_t n = read(fds[i].fd, buffer, sizeof(buffer));
+                        if (n > 0)
+                        {
+                            if (i == 0)
+                                stdoutStr.append(buffer, static_cast<size_t>(n));
+                            else
+                                stderrStr.append(buffer, static_cast<size_t>(n));
+                        }
+                        else if (n == 0 || (n < 0 && errno != EINTR))
+                        {
+                            close(fds[i].fd);
+                            fds[i].fd = -1;
+                            openCount--;
+                        }
+                    }
+                }
+            }
+            if (fds[0].fd >= 0)
+                close(fds[0].fd);
+            if (fds[1].fd >= 0)
+                close(fds[1].fd);
 
             // Wait for child
             int status = 0;

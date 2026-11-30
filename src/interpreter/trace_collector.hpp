@@ -231,7 +231,16 @@ namespace xell
                     out += "\\t";
                     break;
                 default:
-                    out += c;
+                    if (static_cast<unsigned char>(c) < 0x20)
+                    {
+                        char buf[8];
+                        std::snprintf(buf, sizeof(buf), "\\u%04x", static_cast<unsigned char>(c));
+                        out += buf;
+                    }
+                    else
+                    {
+                        out += c;
+                    }
                     break;
                 }
             }
@@ -675,7 +684,7 @@ namespace xell
             Snapshot snap;
             snap.name = name;
             snap.line = line;
-            snap.sequence = nextSequence_ - 1; // current sequence
+            snap.sequence = nextSequence_; // sequence of the BREAKPOINT_HIT event emitted below
             snap.module = currentModule_;
             snap.callStack = callStack;
 
@@ -916,7 +925,16 @@ namespace xell
                     out += "\\t";
                     break;
                 default:
-                    out += c;
+                    if (static_cast<unsigned char>(c) < 0x20)
+                    {
+                        char buf[8];
+                        std::snprintf(buf, sizeof(buf), "\\u%04x", static_cast<unsigned char>(c));
+                        out += buf;
+                    }
+                    else
+                    {
+                        out += c;
+                    }
                     break;
                 }
             }

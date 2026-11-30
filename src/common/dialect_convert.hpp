@@ -102,13 +102,19 @@ namespace dialect
         size_t i = 0;
         while (i < source.size())
         {
-            // Track strings
-            if (source[i] == '"' && (i == 0 || source[i - 1] != '\\'))
+            // Track strings (count consecutive backslashes so "\\" is not treated as escaped quote)
+            if (source[i] == '"')
             {
-                inString = !inString;
-                result += source[i];
-                i++;
-                continue;
+                size_t bs = 0;
+                while (bs < i && source[i - 1 - bs] == '\\')
+                    bs++;
+                if (bs % 2 == 0)
+                {
+                    inString = !inString;
+                    result += source[i];
+                    i++;
+                    continue;
+                }
             }
             if (inString)
             {

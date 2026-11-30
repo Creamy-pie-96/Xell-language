@@ -21,15 +21,24 @@ namespace xell
             if (obj.isString())
                 return XObject::makeInt((int64_t)obj.asString().size());
             if (obj.isList())
+            {
+                auto lk = obj.lock();
                 return XObject::makeInt((int64_t)obj.asList().size());
+            }
             if (obj.isTuple())
                 return XObject::makeInt((int64_t)obj.asTuple().size());
             if (obj.isSet())
+            {
+                auto lk = obj.lock();
                 return XObject::makeInt((int64_t)obj.asSet().size());
+            }
             if (obj.isFrozenSet())
                 return XObject::makeInt((int64_t)obj.asFrozenSet().size());
             if (obj.isMap())
+            {
+                auto lk = obj.lock();
                 return XObject::makeInt((int64_t)obj.asMap().size());
+            }
             throw TypeError("len() expects a string, list, tuple, set, frozen_set, or map", line);
         };
 
@@ -48,6 +57,7 @@ namespace xell
                 throw ImmutabilityError("cannot modify a frozen set — frozen sets are immutable", line);
             if (!args[0].isList())
                 throw TypeError("push() expects a list as first argument", line);
+            auto lk = args[0].lock();
             args[0].asListMut().push_back(args[1]);
             return XObject::makeNone();
         };
@@ -60,6 +70,7 @@ namespace xell
                 throw ImmutabilityError("cannot modify a frozen set — frozen sets are immutable", line);
             if (!args[0].isList())
                 throw TypeError("pop() expects a list", line);
+            auto lk = args[0].lock();
             auto &list = args[0].asListMut();
             if (list.empty())
                 throw IndexError("pop from empty list", line);
@@ -74,6 +85,7 @@ namespace xell
                 throw ArityError("keys", 1, (int)args.size(), line);
             if (!args[0].isMap())
                 throw TypeError("keys() expects a map", line);
+            auto lk = args[0].lock();
             XList result;
             for (auto it = args[0].asMap().begin(); it.valid(); it.next())
             {
@@ -88,6 +100,7 @@ namespace xell
                 throw ArityError("values", 1, (int)args.size(), line);
             if (!args[0].isMap())
                 throw TypeError("values() expects a map", line);
+            auto lk = args[0].lock();
             XList result;
             for (auto it = args[0].asMap().begin(); it.valid(); it.next())
             {
@@ -183,13 +196,15 @@ namespace xell
             {
                 if (!args[1].isNumber())
                     throw TypeError("list index must be a number", line);
-                int idx = (int)args[1].asNumber();
+                int64_t idx = args[1].isInt() ? args[1].asInt() : static_cast<int64_t>(args[1].asNumber());
+                auto lk = args[0].lock();
                 auto &list = args[0].asListMut();
+                int64_t sz = static_cast<int64_t>(list.size());
                 if (idx < 0)
-                    idx += (int)list.size();
-                if (idx < 0 || idx >= (int)list.size())
+                    idx += sz;
+                if (idx < 0 || idx >= sz)
                     throw IndexError("list index " + std::to_string(idx) + " out of range", line);
-                list[idx] = args[2];
+                list[static_cast<size_t>(idx)] = args[2];
                 return XObject::makeNone();
             }
             if (args[0].isMap())
@@ -198,6 +213,7 @@ namespace xell
                     throw HashError("map key must be hashable (immutable type), got " +
                                         std::string(xtype_name(args[1].type())),
                                     line);
+                auto lk = args[0].lock();
                 args[0].asMapMut().set(args[1], args[2]);
                 return XObject::makeNone();
             }
@@ -209,9 +225,15 @@ namespace xell
             if (args.size() != 2)
                 throw ArityError("has", 2, (int)args.size(), line);
             if (args[0].isMap())
+            {
+                auto lk = args[0].lock();
                 return XObject::makeBool(args[0].asMap().has(args[1]));
+            }
             if (args[0].isSet())
+            {
+                auto lk = args[0].lock();
                 return XObject::makeBool(args[0].asSet().has(args[1]));
+            }
             if (args[0].isFrozenSet())
                 return XObject::makeBool(args[0].asFrozenSet().has(args[1]));
             throw TypeError("has() expects a map, set, or frozen_set as first argument", line);
@@ -231,6 +253,7 @@ namespace xell
                 throw HashError("set elements must be hashable (immutable), got " +
                                     std::string(xtype_name(args[1].type())),
                                 line);
+            auto lk = args[0].lock();
             args[0].asSetMut().add(args[1]);
             return XObject::makeNone();
         };
@@ -242,21 +265,29 @@ namespace xell
             if (args[0].isFrozenSet())
                 throw ImmutabilityError("cannot modify a frozen set — frozen sets are immutable", line);
             if (args[0].isSet())
+            {
+                auto lk = args[0].lock();
                 return XObject::makeBool(args[0].asSetMut().remove(args[1]));
+            }
             if (args[0].isMap())
+            {
+                auto lk = args[0].lock();
                 return XObject::makeBool(args[0].asMapMut().remove(args[1]));
+            }
             if (args[0].isList())
             {
                 if (!args[1].isNumber())
                     throw TypeError("remove() list index must be a number", line);
-                int idx = (int)args[1].asNumber();
+                int64_t idx = args[1].isInt() ? args[1].asInt() : static_cast<int64_t>(args[1].asNumber());
+                auto lk = args[0].lock();
                 auto &list = args[0].asListMut();
+                int64_t sz = static_cast<int64_t>(list.size());
                 if (idx < 0)
-                    idx += (int)list.size();
-                if (idx < 0 || idx >= (int)list.size())
+                    idx += sz;
+                if (idx < 0 || idx >= sz)
                     throw IndexError("list index " + std::to_string(idx) + " out of range", line);
-                XObject removed = list[idx];
-                list.erase(list.begin() + idx);
+                XObject removed = list[static_cast<size_t>(idx)];
+                list.erase(list.begin() + static_cast<ptrdiff_t>(idx));
                 return removed;
             }
             throw TypeError("remove() expects a list, set, or map", line);
@@ -276,7 +307,12 @@ namespace xell
             XSet s;
             if (args[0].isList())
             {
-                for (const auto &elem : args[0].asList())
+                XList listSnap;
+                {
+                    auto lk = args[0].lock();
+                    listSnap = args[0].asList();
+                }
+                for (const auto &elem : listSnap)
                 {
                     if (!isHashable(elem))
                         throw HashError("set elements must be hashable, got " +
@@ -314,6 +350,7 @@ namespace xell
                 throw ArityError("to_tuple", 1, (int)args.size(), line);
             if (args[0].isList())
             {
+                auto lk = args[0].lock();
                 XTuple tup(args[0].asList().begin(), args[0].asList().end());
                 return XObject::makeTuple(std::move(tup));
             }
@@ -321,6 +358,7 @@ namespace xell
                 return args[0]; // already a tuple
             if (args[0].isSet())
             {
+                auto lk = args[0].lock();
                 auto elems = args[0].asSet().elements();
                 XTuple tup(elems.begin(), elems.end());
                 return XObject::makeTuple(std::move(tup));
@@ -347,6 +385,7 @@ namespace xell
             }
             if (args[0].isSet())
             {
+                auto lk = args[0].lock();
                 auto elems = args[0].asSet().elements();
                 XList list(elems.begin(), elems.end());
                 return XObject::makeList(std::move(list));
@@ -367,7 +406,10 @@ namespace xell
             auto getElems = [&](const XObject &o) -> std::vector<XObject>
             {
                 if (o.isSet())
+                {
+                    auto lk = o.lock();
                     return o.asSet().elements();
+                }
                 if (o.isFrozenSet())
                     return o.asFrozenSet().elements();
                 throw TypeError("union_set() expects sets or frozen_sets", line);
@@ -387,7 +429,10 @@ namespace xell
             auto getElems = [&](const XObject &o) -> std::vector<XObject>
             {
                 if (o.isSet())
+                {
+                    auto lk = o.lock();
                     return o.asSet().elements();
+                }
                 if (o.isFrozenSet())
                     return o.asFrozenSet().elements();
                 throw TypeError("intersect() expects sets or frozen_sets", line);
@@ -395,7 +440,10 @@ namespace xell
             auto hasElem = [&](const XObject &o, const XObject &e) -> bool
             {
                 if (o.isSet())
+                {
+                    auto lk = o.lock();
                     return o.asSet().has(e);
+                }
                 if (o.isFrozenSet())
                     return o.asFrozenSet().has(e);
                 return false;
@@ -416,7 +464,10 @@ namespace xell
             auto getElems = [&](const XObject &o) -> std::vector<XObject>
             {
                 if (o.isSet())
+                {
+                    auto lk = o.lock();
                     return o.asSet().elements();
+                }
                 if (o.isFrozenSet())
                     return o.asFrozenSet().elements();
                 throw TypeError("diff() expects sets or frozen_sets", line);
@@ -424,7 +475,10 @@ namespace xell
             auto hasElem = [&](const XObject &o, const XObject &e) -> bool
             {
                 if (o.isSet())
+                {
+                    auto lk = o.lock();
                     return o.asSet().has(e);
+                }
                 if (o.isFrozenSet())
                     return o.asFrozenSet().has(e);
                 return false;

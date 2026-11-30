@@ -118,7 +118,7 @@ namespace xell
             }
             else
             {
-                ret = runArchiveArgv({"zip", "-j", dest, src}, "", line);
+                ret = runArchiveArgv({"zip", "-j", dest, "--", src}, "", line);
             }
 #endif
             if (ret != 0)
@@ -156,7 +156,7 @@ namespace xell
                               src + "' -DestinationPath '" + dest + "' -Force\" 2>&1";
             int ret = runArchiveCmd(cmd);
 #else
-            int ret = runArchiveArgv({"unzip", "-o", src, "-d", dest}, "", line);
+            int ret = runArchiveArgv({"unzip", "-o", "--", src, "-d", dest}, "", line);
 #endif
             if (ret != 0)
                 throw RuntimeError("unzip_archive() failed (exit code " + std::to_string(ret) + ")", line);
@@ -263,7 +263,7 @@ namespace xell
                               path + ".gz', $ms.ToArray())\" 2>&1";
             int ret = runArchiveCmd(cmd);
 #else
-            int ret = runArchiveArgv({"gzip", "-f", path}, "", line);
+            int ret = runArchiveArgv({"gzip", "-f", "--", path}, "", line);
 #endif
             if (ret != 0)
                 throw RuntimeError("gzip_compress() failed", line);
@@ -297,7 +297,7 @@ namespace xell
                               outPath + "'); $gz.CopyTo($out); $gz.Close(); $out.Close(); $fs.Close()\" 2>&1";
             int ret = runArchiveCmd(cmd);
 #else
-            int ret = runArchiveArgv({"gunzip", "-f", "-k", path}, "", line);
+            int ret = runArchiveArgv({"gunzip", "-f", "-k", "--", path}, "", line);
 #endif
             if (ret != 0)
                 throw RuntimeError("gunzip_decompress() failed", line);
@@ -321,7 +321,7 @@ namespace xell
 #ifdef _WIN32
             throw RuntimeError("bzip2_compress() not available on Windows without bzip2", line);
 #else
-            int ret = runArchiveArgv({"bzip2", "-f", "-k", path}, "", line);
+            int ret = runArchiveArgv({"bzip2", "-f", "-k", "--", path}, "", line);
             if (ret != 0)
                 throw RuntimeError("bzip2_compress() failed", line);
             return XObject::makeString(path + ".bz2");
@@ -351,7 +351,7 @@ namespace xell
 #ifdef _WIN32
             throw RuntimeError("bunzip2_decompress() not available on Windows without bzip2", line);
 #else
-            int ret = runArchiveArgv({"bunzip2", "-f", "-k", path}, "", line);
+            int ret = runArchiveArgv({"bunzip2", "-f", "-k", "--", path}, "", line);
             if (ret != 0)
                 throw RuntimeError("bunzip2_decompress() failed", line);
             return XObject::makeString(outPath);
@@ -375,7 +375,7 @@ namespace xell
 #ifdef _WIN32
             throw RuntimeError("xz_compress() not available on Windows without xz", line);
 #else
-            int ret = runArchiveArgv({"xz", "-f", "-k", path}, "", line);
+            int ret = runArchiveArgv({"xz", "-f", "-k", "--", path}, "", line);
             if (ret != 0)
                 throw RuntimeError("xz_compress() failed", line);
             return XObject::makeString(path + ".xz");
@@ -405,7 +405,7 @@ namespace xell
 #ifdef _WIN32
             throw RuntimeError("xz_decompress() not available on Windows without xz", line);
 #else
-            int ret = runArchiveArgv({"xz", "-d", "-f", "-k", path}, "", line);
+            int ret = runArchiveArgv({"xz", "-d", "-f", "-k", "--", path}, "", line);
             if (ret != 0)
                 throw RuntimeError("xz_decompress() failed", line);
             return XObject::makeString(outPath);

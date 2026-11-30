@@ -25,8 +25,16 @@ namespace xell
                 throw ArityError("now", 0, (int)args.size(), line);
 
             auto now = std::chrono::system_clock::now();
-            std::time_t t = std::chrono::system_clock::to_time_t(now);
-            std::tm *tm = std::localtime(&t);
+            std::time_t tt = std::chrono::system_clock::to_time_t(now);
+            std::tm tmBuf{};
+#ifdef _WIN32
+            if (localtime_s(&tmBuf, &tt) != 0)
+                throw RuntimeError("now() failed to get local time", line);
+#else
+            if (!localtime_r(&tt, &tmBuf))
+                throw RuntimeError("now() failed to get local time", line);
+#endif
+            std::tm *tm = &tmBuf;
 
             XMap result;
             result.set("year", XObject::makeInt(1900 + tm->tm_year));

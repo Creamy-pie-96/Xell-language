@@ -17,6 +17,13 @@
 namespace xell
 {
 
+    inline int64_t safeDoubleToInt64(double d, const char *fnName, int line)
+    {
+        if (!std::isfinite(d) || d < -9223372036854775808.0 || d >= 9223372036854775808.0)
+            throw ConversionError(std::string(fnName) + "() float out of int64 range or non-finite", line);
+        return static_cast<int64_t>(d);
+    }
+
     inline void registerMathBuiltins(BuiltinTable &t)
     {
         t["floor"] = [](std::vector<XObject> &args, int line) -> XObject
@@ -25,7 +32,7 @@ namespace xell
                 throw ArityError("floor", 1, (int)args.size(), line);
             if (!args[0].isNumber())
                 throw TypeError("floor() expects a number", line);
-            return XObject::makeInt(static_cast<int64_t>(std::floor(args[0].asNumber())));
+            return XObject::makeInt(safeDoubleToInt64(std::floor(args[0].asNumber()), "floor", line));
         };
 
         t["ceil"] = [](std::vector<XObject> &args, int line) -> XObject
@@ -34,7 +41,7 @@ namespace xell
                 throw ArityError("ceil", 1, (int)args.size(), line);
             if (!args[0].isNumber())
                 throw TypeError("ceil() expects a number", line);
-            return XObject::makeInt(static_cast<int64_t>(std::ceil(args[0].asNumber())));
+            return XObject::makeInt(safeDoubleToInt64(std::ceil(args[0].asNumber()), "ceil", line));
         };
 
         // round(x) or round(x, n) — round to n decimal places
@@ -45,7 +52,7 @@ namespace xell
             if (!args[0].isNumber())
                 throw TypeError("round() expects a number", line);
             if (args.size() == 1)
-                return XObject::makeInt(static_cast<int64_t>(std::round(args[0].asNumber())));
+                return XObject::makeInt(safeDoubleToInt64(std::round(args[0].asNumber()), "round", line));
             // round(x, n) — round to n decimal places
             if (!args[1].isNumber())
                 throw TypeError("round() precision must be a number", line);
@@ -61,6 +68,8 @@ namespace xell
             if (args[0].isInt())
             {
                 int64_t val = args[0].asInt();
+                if (val == std::numeric_limits<int64_t>::min())
+                    return XObject::makeFloat(9223372036854775808.0);
                 return XObject::makeInt(val < 0 ? -val : val);
             }
             if (args[0].isFloat())
@@ -95,13 +104,35 @@ namespace xell
                 throw ArityError("pow", 2, (int)args.size(), line);
             if (!args[0].isNumber() || !args[1].isNumber())
                 throw TypeError("pow() expects two numbers", line);
-            // If both are int and exponent >= 0, return int
+            // If both are int and exponent >= 0, use exponentiation by squaring
             if (args[0].isInt() && args[1].isInt() && args[1].asInt() >= 0)
             {
                 int64_t base = args[0].asInt(), exp = args[1].asInt();
+                if (exp == 0)
+                    return XObject::makeInt(1);
+                if (base == 0)
+                    return XObject::makeInt(0);
+                if (base == 1)
+                    return XObject::makeInt(1);
+                if (base == -1)
+                    return XObject::makeInt((exp % 2 == 0) ? 1 : -1);
                 int64_t result = 1;
-                for (int64_t i = 0; i < exp; ++i)
-                    result *= base;
+                int64_t cur = base;
+                int64_t e = exp;
+                while (e > 0)
+                {
+                    if (e & 1)
+                    {
+                        if (__builtin_mul_overflow(result, cur, &result))
+                            return XObject::makeFloat(std::pow(static_cast<double>(base), static_cast<double>(exp)));
+                    }
+                    e >>= 1;
+                    if (e > 0)
+                    {
+                        if (__builtin_mul_overflow(cur, cur, &cur))
+                            return XObject::makeFloat(std::pow(static_cast<double>(base), static_cast<double>(exp)));
+                    }
+                }
                 return XObject::makeInt(result);
             }
             return XObject::makeFloat(std::pow(args[0].asNumber(), args[1].asNumber()));
@@ -585,10 +616,13 @@ namespace xell
                 throw ArityError("hex", 1, (int)args.size(), line);
             if (!args[0].isInt() && !args[0].isFloat())
                 throw TypeError("hex() expects an integer", line);
-            int64_t val = (int64_t)args[0].asNumber();
+            int64_t val = args[0].isInt() ? args[0].asInt() : safeDoubleToInt64(args[0].asNumber(), "hex", line);
             std::ostringstream oss;
             if (val < 0)
-                oss << "-" << std::hex << (-val);
+            {
+                uint64_t uval = -static_cast<uint64_t>(val);
+                oss << "-" << std::hex << uval;
+            }
             else
                 oss << std::hex << val;
             return XObject::makeString(oss.str());
@@ -601,11 +635,11 @@ namespace xell
                 throw ArityError("bin", 1, (int)args.size(), line);
             if (!args[0].isInt() && !args[0].isFloat())
                 throw TypeError("bin() expects an integer", line);
-            int64_t val = (int64_t)args[0].asNumber();
+            int64_t val = args[0].isInt() ? args[0].asInt() : safeDoubleToInt64(args[0].asNumber(), "bin", line);
             if (val == 0)
                 return XObject::makeString("0");
             bool negative = val < 0;
-            uint64_t uval = negative ? (uint64_t)(-val) : (uint64_t)val;
+            uint64_t uval = negative ? -static_cast<uint64_t>(val) : static_cast<uint64_t>(val);
             std::string result;
             while (uval > 0)
             {
@@ -655,15 +689,16 @@ namespace xell
                 throw ArityError("gcd", 2, (int)args.size(), line);
             if (!args[0].isInt() || !args[1].isInt())
                 throw TypeError("gcd() expects two integers", line);
-            int64_t a = std::abs(args[0].asInt());
-            int64_t b = std::abs(args[1].asInt());
+            int64_t sa = args[0].asInt(), sb = args[1].asInt();
+            uint64_t a = sa < 0 ? -static_cast<uint64_t>(sa) : static_cast<uint64_t>(sa);
+            uint64_t b = sb < 0 ? -static_cast<uint64_t>(sb) : static_cast<uint64_t>(sb);
             while (b != 0)
             {
-                int64_t temp = b;
+                uint64_t temp = b;
                 b = a % b;
                 a = temp;
             }
-            return XObject::makeInt(a);
+            return XObject::makeInt(static_cast<int64_t>(a));
         };
 
         // lcm(a, b) — least common multiple
@@ -673,19 +708,19 @@ namespace xell
                 throw ArityError("lcm", 2, (int)args.size(), line);
             if (!args[0].isInt() || !args[1].isInt())
                 throw TypeError("lcm() expects two integers", line);
-            int64_t a = std::abs(args[0].asInt());
-            int64_t b = std::abs(args[1].asInt());
+            int64_t sa = args[0].asInt(), sb = args[1].asInt();
+            uint64_t a = sa < 0 ? -static_cast<uint64_t>(sa) : static_cast<uint64_t>(sa);
+            uint64_t b = sb < 0 ? -static_cast<uint64_t>(sb) : static_cast<uint64_t>(sb);
             if (a == 0 || b == 0)
                 return XObject::makeInt(0);
-            // Compute GCD first
-            int64_t orig_a = a, orig_b = b;
+            uint64_t orig_a = a, orig_b = b;
             while (b != 0)
             {
-                int64_t temp = b;
+                uint64_t temp = b;
                 b = a % b;
                 a = temp;
             }
-            return XObject::makeInt((orig_a / a) * orig_b);
+            return XObject::makeInt(static_cast<int64_t>((orig_a / a) * orig_b));
         };
     }
 

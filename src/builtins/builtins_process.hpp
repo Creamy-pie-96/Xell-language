@@ -14,6 +14,7 @@
 
 #include "builtin_registry.hpp"
 #include "../lib/errors/error.hpp"
+#include "../shell/shell_runner.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -186,9 +187,19 @@ namespace xell
             int ret = system(cmd.c_str());
             return XObject::makeInt((int64_t)ret);
 #else
-            std::string cmd = "killall " + args[0].asString() + " 2>/dev/null";
-            int ret = system(cmd.c_str());
-            return XObject::makeInt((int64_t)WEXITSTATUS(ret));
+            ProcessOptions popts;
+            popts.captureStdout = false;
+            popts.captureStderr = false;
+            popts.stdinMode = "closed";
+            try
+            {
+                auto res = ShellRunner::run({"killall", "--", args[0].asString()}, popts, line);
+                return XObject::makeInt((int64_t)res.exitCode);
+            }
+            catch (...)
+            {
+                return XObject::makeInt(1);
+            }
 #endif
         };
 
@@ -205,9 +216,19 @@ namespace xell
             // No direct pkill on Windows
             return XObject::makeInt(0);
 #else
-            std::string cmd = "pkill " + args[0].asString() + " 2>/dev/null";
-            int ret = system(cmd.c_str());
-            return XObject::makeInt((int64_t)WEXITSTATUS(ret));
+            ProcessOptions popts;
+            popts.captureStdout = false;
+            popts.captureStderr = false;
+            popts.stdinMode = "closed";
+            try
+            {
+                auto res = ShellRunner::run({"pkill", "--", args[0].asString()}, popts, line);
+                return XObject::makeInt((int64_t)res.exitCode);
+            }
+            catch (...)
+            {
+                return XObject::makeInt(1);
+            }
 #endif
         };
 
@@ -315,10 +336,25 @@ namespace xell
 #ifdef _WIN32
             return XObject::makeString(captureCmd("tasklist /v"));
 #else
-            std::string cmd = "pstree";
+            std::vector<std::string> argv = {"pstree"};
             if (args.size() == 1 && args[0].isInt())
-                cmd += " " + std::to_string(args[0].asInt());
-            return XObject::makeString(captureCmd(cmd + " 2>/dev/null"));
+                argv.push_back(std::to_string(args[0].asInt()));
+            ProcessOptions popts;
+            popts.captureStdout = true;
+            popts.captureStderr = false;
+            popts.stdinMode = "closed";
+            try
+            {
+                auto res = ShellRunner::run(argv, popts, line);
+                std::string out = res.stdoutStr;
+                while (!out.empty() && (out.back() == '\n' || out.back() == '\r'))
+                    out.pop_back();
+                return XObject::makeString(out);
+            }
+            catch (...)
+            {
+                return XObject::makeString("");
+            }
 #endif
         };
 
@@ -383,8 +419,21 @@ namespace xell
             m.set("command", args[0]);
             return XObject::makeMap(std::move(m));
 #else
-            std::string cmd = "nohup " + args[0].asString() + " > /dev/null 2>&1 & echo $!";
-            std::string pidStr = captureCmd(cmd);
+            ProcessOptions popts;
+            popts.captureStdout = true;
+            popts.captureStderr = false;
+            popts.stdinMode = "closed";
+            std::string pidStr;
+            try
+            {
+                auto res = ShellRunner::run(
+                    {"/bin/sh", "-c", "nohup /bin/sh -c \"$1\" > /dev/null 2>&1 & echo $!", "sh", args[0].asString()},
+                    popts, line);
+                pidStr = res.stdoutStr;
+            }
+            catch (...)
+            {
+            }
             XMap m;
             m.set("command", args[0]);
             try
@@ -419,9 +468,19 @@ namespace xell
             int ret = system(args[0].asString().c_str());
             return XObject::makeInt((int64_t)ret);
 #else
-            std::string cmd = "nice -n " + std::to_string(level) + " " + args[0].asString();
-            int ret = system(cmd.c_str());
-            return XObject::makeInt((int64_t)WEXITSTATUS(ret));
+            ProcessOptions popts;
+            popts.captureStdout = false;
+            popts.captureStderr = false;
+            popts.stdinMode = "inherit";
+            try
+            {
+                auto res = ShellRunner::run({"nice", "-n", std::to_string(level), "/bin/sh", "-c", args[0].asString()}, popts, line);
+                return XObject::makeInt((int64_t)res.exitCode);
+            }
+            catch (...)
+            {
+                return XObject::makeInt(1);
+            }
 #endif
         };
 
@@ -640,19 +699,23 @@ namespace xell
             XMap m;
             m.set("uid", XObject::makeInt((int64_t)::getuid()));
             m.set("gid", XObject::makeInt((int64_t)::getgid()));
-            struct passwd *pw = getpwuid(::getuid());
+            struct passwd pwdBuf, *pw = nullptr;
+            char pwStr[1024];
+            getpwuid_r(::getuid(), &pwdBuf, pwStr, sizeof(pwStr), &pw);
             m.set("user", XObject::makeString(pw ? pw->pw_name : "unknown"));
 
-            // Get supplementary groups
-            int ngroups = 64;
-            std::vector<gid_t> groups(ngroups);
-            if (getgroups(ngroups, groups.data()) >= 0)
+            // Get supplementary groups using actual count returned by getgroups()
+            int ngroups = getgroups(0, nullptr);
+            if (ngroups > 0)
             {
+                std::vector<gid_t> groups(static_cast<size_t>(ngroups));
+                int actual = getgroups(ngroups, groups.data());
                 std::vector<XObject> grpList;
-                for (int i = 0; i < ngroups; i++)
+                for (int i = 0; i < actual; i++)
                 {
-                    struct group *gr = getgrgid(groups[i]);
-                    if (gr)
+                    struct group grpBuf, *gr = nullptr;
+                    char grStr[1024];
+                    if (getgrgid_r(groups[i], &grpBuf, grStr, sizeof(grStr), &gr) == 0 && gr)
                         grpList.push_back(XObject::makeString(gr->gr_name));
                 }
                 m.set("groups", XObject::makeList(std::move(grpList)));
@@ -679,7 +742,9 @@ namespace xell
                 return XObject::makeString(std::string(buf));
             return XObject::makeString("unknown");
 #else
-            struct passwd *pw = getpwuid(::getuid());
+            struct passwd pwdBuf, *pw = nullptr;
+            char pwStr[1024];
+            getpwuid_r(::getuid(), &pwdBuf, pwStr, sizeof(pwStr), &pw);
             return XObject::makeString(pw ? pw->pw_name : "unknown");
 #endif
         };
@@ -761,16 +826,29 @@ namespace xell
             if (!args[0].isString())
                 throw TypeError("time_cmd() expects a string command", line);
             auto start = std::chrono::steady_clock::now();
+#ifdef _WIN32
             int ret = system(args[0].asString().c_str());
+            int exitCode = ret;
+#else
+            int exitCode = 1;
+            ProcessOptions popts;
+            popts.captureStdout = false;
+            popts.captureStderr = false;
+            popts.stdinMode = "inherit";
+            try
+            {
+                auto res = ShellRunner::run({"/bin/sh", "-c", args[0].asString()}, popts, line);
+                exitCode = res.exitCode;
+            }
+            catch (...)
+            {
+            }
+#endif
             auto end = std::chrono::steady_clock::now();
             auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
             XMap m;
             m.set("elapsed_ms", XObject::makeInt((int64_t)ms));
-#ifdef _WIN32
-            m.set("exit_code", XObject::makeInt((int64_t)ret));
-#else
-            m.set("exit_code", XObject::makeInt((int64_t)WEXITSTATUS(ret)));
-#endif
+            m.set("exit_code", XObject::makeInt((int64_t)exitCode));
             return XObject::makeMap(std::move(m));
         };
 
@@ -796,7 +874,26 @@ namespace xell
             {
                 if (i > 0)
                     std::this_thread::sleep_for(std::chrono::seconds(intervalSecs));
+#ifdef _WIN32
                 results.push_back(XObject::makeString(captureCmd(args[0].asString())));
+#else
+                ProcessOptions popts;
+                popts.captureStdout = true;
+                popts.captureStderr = false;
+                popts.stdinMode = "closed";
+                try
+                {
+                    auto res = ShellRunner::run({"/bin/sh", "-c", args[0].asString()}, popts, line);
+                    std::string out = res.stdoutStr;
+                    while (!out.empty() && (out.back() == '\n' || out.back() == '\r'))
+                        out.pop_back();
+                    results.push_back(XObject::makeString(out));
+                }
+                catch (...)
+                {
+                    results.push_back(XObject::makeString(""));
+                }
+#endif
             }
             return XObject::makeList(std::move(results));
         };
@@ -814,8 +911,22 @@ namespace xell
 #ifdef _WIN32
             throw RuntimeError("strace() is not available on Windows", line);
 #else
-            std::string cmd = "strace -c " + args[0].asString() + " 2>&1";
-            return XObject::makeString(captureCmd(cmd));
+            ProcessOptions popts;
+            popts.captureStdout = true;
+            popts.captureStderr = true;
+            popts.stdinMode = "closed";
+            try
+            {
+                auto res = ShellRunner::run({"strace", "-c", "/bin/sh", "-c", args[0].asString()}, popts, line);
+                std::string out = res.stdoutStr + res.stderrStr;
+                while (!out.empty() && (out.back() == '\n' || out.back() == '\r'))
+                    out.pop_back();
+                return XObject::makeString(out);
+            }
+            catch (...)
+            {
+                return XObject::makeString("");
+            }
 #endif
         };
 

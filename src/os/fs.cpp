@@ -33,9 +33,13 @@ namespace xell
         // ---- remove_path ----------------------------------------------------
         void remove_path(const std::string &path)
         {
-            if (!fs::exists(path))
-                throw FileNotFoundError(path, 0);
             std::error_code ec;
+            if (!fs::exists(path, ec))
+            {
+                if (ec)
+                    throw IOError("cannot access '" + path + "': " + ec.message(), 0);
+                throw FileNotFoundError(path, 0);
+            }
             fs::remove_all(path, ec);
             if (ec)
                 throw IOError("cannot remove '" + path + "': " + ec.message(), 0);
@@ -44,9 +48,13 @@ namespace xell
         // ---- copy_path ------------------------------------------------------
         void copy_path(const std::string &src, const std::string &dst)
         {
-            if (!fs::exists(src))
-                throw FileNotFoundError(src, 0);
             std::error_code ec;
+            if (!fs::exists(src, ec))
+            {
+                if (ec)
+                    throw IOError("cannot access '" + src + "': " + ec.message(), 0);
+                throw FileNotFoundError(src, 0);
+            }
             fs::copy(src, dst,
                      fs::copy_options::recursive | fs::copy_options::overwrite_existing,
                      ec);
@@ -57,9 +65,13 @@ namespace xell
         // ---- move_path ------------------------------------------------------
         void move_path(const std::string &src, const std::string &dst)
         {
-            if (!fs::exists(src))
-                throw FileNotFoundError(src, 0);
             std::error_code ec;
+            if (!fs::exists(src, ec))
+            {
+                if (ec)
+                    throw IOError("cannot access '" + src + "': " + ec.message(), 0);
+                throw FileNotFoundError(src, 0);
+            }
             fs::rename(src, dst, ec);
             if (ec)
                 throw IOError("cannot move '" + src + "' to '" + dst + "': " + ec.message(), 0);
@@ -68,55 +80,77 @@ namespace xell
         // ---- path_exists ----------------------------------------------------
         bool path_exists(const std::string &path)
         {
-            return fs::exists(path);
+            std::error_code ec;
+            return fs::exists(path, ec);
         }
 
         // ---- is_file --------------------------------------------------------
         bool is_file(const std::string &path)
         {
-            return fs::is_regular_file(path);
+            std::error_code ec;
+            return fs::is_regular_file(path, ec);
         }
 
         // ---- is_dir ---------------------------------------------------------
         bool is_dir(const std::string &path)
         {
-            return fs::is_directory(path);
+            std::error_code ec;
+            return fs::is_directory(path, ec);
         }
 
         // ---- list_dir (names only) ------------------------------------------
         std::vector<std::string> list_dir(const std::string &path)
         {
-            if (!fs::exists(path))
+            std::error_code ec;
+            if (!fs::exists(path, ec))
+            {
+                if (ec)
+                    throw IOError("cannot access '" + path + "': " + ec.message(), 0);
                 throw FileNotFoundError(path, 0);
-            if (!fs::is_directory(path))
+            }
+            if (!fs::is_directory(path, ec))
                 throw IOError("'" + path + "' is not a directory", 0);
 
             std::vector<std::string> result;
-            for (const auto &entry : fs::directory_iterator(path))
+            for (const auto &entry : fs::directory_iterator(path, ec))
                 result.push_back(entry.path().filename().string());
+            if (ec)
+                throw IOError("cannot list '" + path + "': " + ec.message(), 0);
             return result;
         }
 
         // ---- list_dir_full (full paths) -------------------------------------
         std::vector<std::string> list_dir_full(const std::string &path)
         {
-            if (!fs::exists(path))
+            std::error_code ec;
+            if (!fs::exists(path, ec))
+            {
+                if (ec)
+                    throw IOError("cannot access '" + path + "': " + ec.message(), 0);
                 throw FileNotFoundError(path, 0);
-            if (!fs::is_directory(path))
+            }
+            if (!fs::is_directory(path, ec))
                 throw IOError("'" + path + "' is not a directory", 0);
 
             std::vector<std::string> result;
-            for (const auto &entry : fs::directory_iterator(path))
+            for (const auto &entry : fs::directory_iterator(path, ec))
                 result.push_back(entry.path().string());
+            if (ec)
+                throw IOError("cannot list '" + path + "': " + ec.message(), 0);
             return result;
         }
 
         // ---- read_file ------------------------------------------------------
         std::string read_file(const std::string &path)
         {
-            if (!fs::exists(path))
+            std::error_code ec;
+            if (!fs::exists(path, ec))
+            {
+                if (ec)
+                    throw IOError("cannot access '" + path + "': " + ec.message(), 0);
                 throw FileNotFoundError(path, 0);
-            if (!fs::is_regular_file(path))
+            }
+            if (!fs::is_regular_file(path, ec))
                 throw IOError("'" + path + "' is not a regular file", 0);
 
             std::ifstream in(path, std::ios::binary);

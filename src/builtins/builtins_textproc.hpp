@@ -13,6 +13,7 @@
 
 #include "builtin_registry.hpp"
 #include "../lib/errors/error.hpp"
+#include "../shell/shell_runner.hpp"
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -212,13 +213,15 @@ namespace xell
                 throw TypeError("grep_recursive() expects two strings (pattern, dir)", line);
             std::string pattern = args[0].asString();
             std::string dir = args[1].asString();
-            if (!std::filesystem::exists(dir))
+            std::error_code ec;
+            if (!std::filesystem::exists(dir, ec))
                 throw FileNotFoundError(dir, line);
-            if (!std::filesystem::is_directory(dir))
+            if (!std::filesystem::is_directory(dir, ec))
                 throw IOError("grep_recursive(): not a directory: " + dir, line);
 
             std::vector<XObject> results;
-            for (auto &entry : std::filesystem::recursive_directory_iterator(dir))
+            for (auto &entry : std::filesystem::recursive_directory_iterator(
+                     dir, std::filesystem::directory_options::skip_permission_denied, ec))
             {
                 if (!entry.is_regular_file())
                     continue;
@@ -321,8 +324,14 @@ namespace xell
                 throw TypeError("awk() expects strings (program, path)", line);
             std::string program = args[0].asString();
             std::string delim = " ";
-            if (args.size() == 3 && args[2].isString())
+            if (args.size() == 3)
+            {
+                if (!args[2].isString())
+                    throw TypeError("awk() delimiter must be a string", line);
                 delim = args[2].asString();
+                if (delim.empty())
+                    throw ValueError("awk() delimiter cannot be empty", line);
+            }
 
             std::ifstream ifs(args[1].asString());
             if (!ifs)
@@ -435,6 +444,8 @@ namespace xell
                 throw TypeError("cut() expects a list of field indices", line);
 
             std::string delim = args[1].asString();
+            if (delim.empty())
+                throw ValueError("cut() delimiter cannot be empty", line);
             auto &fieldList = args[2].asList();
             std::vector<int> fieldIndices;
             for (auto &f : fieldList)
@@ -615,16 +626,17 @@ namespace xell
                 {
                     if (i + 2 < s.size() && s[i + 1] == '-')
                     {
-                        char start = s[i], end = s[i + 2];
+                        int start = static_cast<unsigned char>(s[i]);
+                        int end = static_cast<unsigned char>(s[i + 2]);
                         if (start <= end)
                         {
-                            for (char c = start; c <= end; c++)
-                                result += c;
+                            for (int c = start; c <= end; c++)
+                                result += static_cast<char>(c);
                         }
                         else
                         {
-                            for (char c = start; c >= end; c--)
-                                result += c;
+                            for (int c = start; c >= end; c--)
+                                result += static_cast<char>(c);
                         }
                         i += 2;
                     }
@@ -737,7 +749,7 @@ namespace xell
                 }
                 else if (op.type == '+')
                 {
-                    if (idx <= (int)lines.size())
+                    if (idx >= 0 && idx <= (int)lines.size())
                         lines.insert(lines.begin() + idx, op.add);
                 }
                 else if (op.type == '~' && idx >= 0 && idx < (int)lines.size())
@@ -848,33 +860,57 @@ namespace xell
             if (!args[1].isList())
                 throw TypeError("xargs() expects a list of items", line);
             std::string tmpl = args[0].asString();
-            auto &items = args[1].asList();
+            XList items;
+            {
+                auto lk = args[1].lock();
+                items = args[1].asList();
+            }
+            auto quoteShellArg = [](const std::string &s) -> std::string
+            {
+                std::string q = "'";
+                for (char c : s)
+                {
+                    if (c == '\'')
+                        q += "'\\''";
+                    else
+                        q += c;
+                }
+                q += "'";
+                return q;
+            };
             std::vector<XObject> results;
-            for (auto &item : items)
+            for (const auto &item : items)
             {
                 std::string val = item.isString() ? item.asString() : item.toString();
-                // Replace {} with the item value
+                std::string quotedVal = quoteShellArg(val);
+                // Replace all {} with the safely quoted item value
                 std::string cmd = tmpl;
-                size_t pos = cmd.find("{}");
-                if (pos != std::string::npos)
-                    cmd.replace(pos, 2, val);
-                else
-                    cmd += " " + val;
-
-                // Execute using popen
-                FILE *fp = popen(cmd.c_str(), "r");
-                std::string output;
-                if (fp)
+                size_t pos = 0;
+                bool replaced = false;
+                while ((pos = cmd.find("{}", pos)) != std::string::npos)
                 {
-                    char buf[1024];
-                    while (fgets(buf, sizeof(buf), fp))
-                        output += buf;
-                    int code = pclose(fp);
+                    cmd.replace(pos, 2, quotedVal);
+                    pos += quotedVal.size();
+                    replaced = true;
+                }
+                if (!replaced)
+                    cmd += " " + quotedVal;
+
+                ProcessOptions popts;
+                popts.captureStdout = true;
+                popts.captureStderr = false;
+                popts.stdinMode = "closed";
+                try
+                {
+                    auto res = ShellRunner::run({"/bin/sh", "-c", cmd}, popts, line);
                     XMap m;
                     m.set("command", XObject::makeString(cmd));
-                    m.set("exit_code", XObject::makeInt(WEXITSTATUS(code)));
-                    m.set("stdout", XObject::makeString(output));
+                    m.set("exit_code", XObject::makeInt((int64_t)res.exitCode));
+                    m.set("stdout", XObject::makeString(res.stdoutStr));
                     results.push_back(XObject::makeMap(std::move(m)));
+                }
+                catch (...)
+                {
                 }
             }
             return XObject::makeList(std::move(results));

@@ -16,6 +16,7 @@
 
 #include "builtin_registry.hpp"
 #include <algorithm>
+#include <cmath>
 #include <numeric>
 
 namespace xell
@@ -30,6 +31,7 @@ namespace xell
                 throw ArityError("shift", 1, (int)args.size(), line);
             if (!args[0].isList())
                 throw TypeError("shift() expects a list", line);
+            auto lk = args[0].lock();
             auto &list = args[0].asListMut();
             if (list.empty())
                 throw IndexError("shift from empty list", line);
@@ -45,6 +47,7 @@ namespace xell
                 throw ArityError("unshift", 2, (int)args.size(), line);
             if (!args[0].isList())
                 throw TypeError("unshift() expects a list as first argument", line);
+            auto lk = args[0].lock();
             args[0].asListMut().insert(args[0].asListMut().begin(), args[1]);
             return XObject::makeNone();
         };
@@ -58,15 +61,17 @@ namespace xell
                 throw TypeError("insert() expects a list as first argument", line);
             if (!args[1].isNumber())
                 throw TypeError("insert() expects a numeric index", line);
+            auto lk = args[0].lock();
             auto &list = args[0].asListMut();
-            int idx = (int)args[1].asNumber();
+            int64_t idx = args[1].isInt() ? args[1].asInt() : static_cast<int64_t>(args[1].asNumber());
+            int64_t sz = static_cast<int64_t>(list.size());
             if (idx < 0)
-                idx += (int)list.size();
+                idx += sz;
             if (idx < 0)
                 idx = 0;
-            if (idx > (int)list.size())
-                idx = (int)list.size();
-            list.insert(list.begin() + idx, args[2]);
+            if (idx > sz)
+                idx = sz;
+            list.insert(list.begin() + static_cast<ptrdiff_t>(idx), args[2]);
             return XObject::makeNone();
         };
 
@@ -77,6 +82,7 @@ namespace xell
                 throw ArityError("remove_val", 2, (int)args.size(), line);
             if (!args[0].isList())
                 throw TypeError("remove_val() expects a list as first argument", line);
+            auto lk = args[0].lock();
             auto &list = args[0].asListMut();
             for (auto it = list.begin(); it != list.end(); ++it)
             {
@@ -89,38 +95,54 @@ namespace xell
             return XObject::makeBool(false);
         };
 
+        // Strict weak ordering helper for heterogeneous sort() / sort_desc()
+        auto lessThan = [](const XObject &a, const XObject &b) -> bool
+        {
+            bool aNum = a.isNumber();
+            bool bNum = b.isNumber();
+            if (aNum && bNum)
+            {
+                double da = a.asNumber();
+                double db = b.asNumber();
+                bool aNan = std::isnan(da);
+                bool bNan = std::isnan(db);
+                if (aNan || bNan)
+                    return !aNan && bNan; // NaNs sort after finite numbers
+                if (da != db)
+                    return da < db;
+                return false;
+            }
+            if (aNum != bNum)
+                return aNum; // numbers sort before non-numbers
+            if (a.type() != b.type())
+                return static_cast<uint8_t>(a.type()) < static_cast<uint8_t>(b.type());
+            return a.toString() < b.toString();
+        };
+
         // sort(list) → sort ascending (in-place), returns the list
-        t["sort"] = [](std::vector<XObject> &args, int line) -> XObject
+        t["sort"] = [lessThan](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() != 1)
                 throw ArityError("sort", 1, (int)args.size(), line);
             if (!args[0].isList())
                 throw TypeError("sort() expects a list", line);
+            auto lk = args[0].lock();
             auto &list = args[0].asListMut();
-            std::sort(list.begin(), list.end(), [line](const XObject &a, const XObject &b)
-                      {
-                if (!a.isNumeric() || !b.isNumeric()) {
-                    // Fall back to string comparison for non-numerics
-                    return a.toString() < b.toString();
-                }
-                return a.asNumber() < b.asNumber(); });
+            std::sort(list.begin(), list.end(), lessThan);
             return args[0];
         };
 
         // sort_desc(list) → sort descending (in-place), returns the list
-        t["sort_desc"] = [](std::vector<XObject> &args, int line) -> XObject
+        t["sort_desc"] = [lessThan](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() != 1)
                 throw ArityError("sort_desc", 1, (int)args.size(), line);
             if (!args[0].isList())
                 throw TypeError("sort_desc() expects a list", line);
+            auto lk = args[0].lock();
             auto &list = args[0].asListMut();
-            std::sort(list.begin(), list.end(), [line](const XObject &a, const XObject &b)
-                      {
-                if (!a.isNumeric() || !b.isNumeric()) {
-                    return a.toString() > b.toString();
-                }
-                return a.asNumber() > b.asNumber(); });
+            std::sort(list.begin(), list.end(), [&](const XObject &a, const XObject &b)
+                      { return lessThan(b, a); });
             return args[0];
         };
 
@@ -134,23 +156,26 @@ namespace xell
             if (!args[1].isNumber())
                 throw TypeError("slice() expects a numeric start index", line);
 
+            auto lk = args[0].lock();
             const auto &list = args[0].asList();
-            int start = (int)args[1].asNumber();
-            int end = (args.size() == 3 && args[2].isNumber())
-                          ? (int)args[2].asNumber()
-                          : (int)list.size();
+            int64_t sz = static_cast<int64_t>(list.size());
+            int64_t start = args[1].isInt() ? args[1].asInt() : static_cast<int64_t>(args[1].asNumber());
+            int64_t end = (args.size() == 3 && args[2].isNumber())
+                              ? (args[2].isInt() ? args[2].asInt() : static_cast<int64_t>(args[2].asNumber()))
+                              : sz;
 
             if (start < 0)
-                start += (int)list.size();
+                start += sz;
             if (end < 0)
-                end += (int)list.size();
-            start = std::max(0, std::min(start, (int)list.size()));
-            end = std::max(0, std::min(end, (int)list.size()));
+                end += sz;
+            start = std::max<int64_t>(0, std::min(start, sz));
+            end = std::max<int64_t>(0, std::min(end, sz));
 
             if (start >= end)
                 return XObject::makeList(XList{});
 
-            XList result(list.begin() + start, list.begin() + end);
+            XList result(list.begin() + static_cast<ptrdiff_t>(start),
+                         list.begin() + static_cast<ptrdiff_t>(end));
             return XObject::makeList(std::move(result));
         };
 
@@ -161,12 +186,20 @@ namespace xell
                 throw ArityError("flatten", 1, (int)args.size(), line);
             if (!args[0].isList())
                 throw TypeError("flatten() expects a list", line);
+            XList snap;
+            {
+                auto lk = args[0].lock();
+                snap = args[0].asList();
+            }
             XList result;
-            for (const auto &item : args[0].asList())
+            for (const auto &item : snap)
             {
                 if (item.isList())
+                {
+                    auto lk2 = item.lock();
                     for (const auto &sub : item.asList())
                         result.push_back(sub);
+                }
                 else
                     result.push_back(item);
             }
@@ -180,8 +213,13 @@ namespace xell
                 throw ArityError("unique", 1, (int)args.size(), line);
             if (!args[0].isList())
                 throw TypeError("unique() expects a list", line);
+            XList snap;
+            {
+                auto lk = args[0].lock();
+                snap = args[0].asList();
+            }
             XList result;
-            for (const auto &item : args[0].asList())
+            for (const auto &item : snap)
             {
                 bool found = false;
                 for (const auto &existing : result)
@@ -203,6 +241,7 @@ namespace xell
                 throw ArityError("first", 1, (int)args.size(), line);
             if (!args[0].isList())
                 throw TypeError("first() expects a list", line);
+            auto lk = args[0].lock();
             const auto &list = args[0].asList();
             if (list.empty())
                 throw IndexError("first() on empty list", line);
@@ -216,6 +255,7 @@ namespace xell
                 throw ArityError("last", 1, (int)args.size(), line);
             if (!args[0].isList())
                 throw TypeError("last() expects a list", line);
+            auto lk = args[0].lock();
             const auto &list = args[0].asList();
             if (list.empty())
                 throw IndexError("last() on empty list", line);
@@ -229,8 +269,15 @@ namespace xell
                 throw ArityError("zip", 2, (int)args.size(), line);
             if (!args[0].isList() || !args[1].isList())
                 throw TypeError("zip() expects two lists", line);
-            const auto &a = args[0].asList();
-            const auto &b = args[1].asList();
+            XList a, b;
+            {
+                auto lk1 = args[0].lock();
+                a = args[0].asList();
+            }
+            {
+                auto lk2 = args[1].lock();
+                b = args[1].asList();
+            }
             size_t len = std::min(a.size(), b.size());
             XList result;
             for (size_t i = 0; i < len; ++i)
@@ -250,6 +297,7 @@ namespace xell
                 throw ArityError("sum", 1, (int)args.size(), line);
             if (!args[0].isList())
                 throw TypeError("sum() expects a list", line);
+            auto lk = args[0].lock();
             const auto &list = args[0].asList();
             // Check if any are floats/complex
             bool hasFloat = false;
@@ -301,13 +349,16 @@ namespace xell
                 // min(list)
                 if (!args[0].isList())
                     throw TypeError("min() with one argument expects a list", line);
+                auto lk = args[0].lock();
                 const auto &list = args[0].asList();
                 if (list.empty())
                     throw IndexError("min() on empty list", line);
+                if (!list[0].isNumber())
+                    throw TypeError("min() expects numeric elements", line);
                 const XObject *best = &list[0];
                 for (size_t i = 1; i < list.size(); ++i)
                 {
-                    if (!list[i].isNumeric())
+                    if (!list[i].isNumber())
                         throw TypeError("min() expects numeric elements", line);
                     if (list[i].asNumber() < (*best).asNumber())
                         best = &list[i];
@@ -317,7 +368,7 @@ namespace xell
             if (args.size() == 2)
             {
                 // min(a, b)
-                if (!args[0].isNumeric() || !args[1].isNumeric())
+                if (!args[0].isNumber() || !args[1].isNumber())
                     throw TypeError("min() expects numbers", line);
                 return args[0].asNumber() <= args[1].asNumber() ? args[0] : args[1];
             }
@@ -332,13 +383,16 @@ namespace xell
                 // max(list)
                 if (!args[0].isList())
                     throw TypeError("max() with one argument expects a list", line);
+                auto lk = args[0].lock();
                 const auto &list = args[0].asList();
                 if (list.empty())
                     throw IndexError("max() on empty list", line);
+                if (!list[0].isNumber())
+                    throw TypeError("max() expects numeric elements", line);
                 const XObject *best = &list[0];
                 for (size_t i = 1; i < list.size(); ++i)
                 {
-                    if (!list[i].isNumeric())
+                    if (!list[i].isNumber())
                         throw TypeError("max() expects numeric elements", line);
                     if (list[i].asNumber() > (*best).asNumber())
                         best = &list[i];
@@ -348,7 +402,7 @@ namespace xell
             if (args.size() == 2)
             {
                 // max(a, b)
-                if (!args[0].isNumeric() || !args[1].isNumeric())
+                if (!args[0].isNumber() || !args[1].isNumber())
                     throw TypeError("max() expects numbers", line);
                 return args[0].asNumber() >= args[1].asNumber() ? args[0] : args[1];
             }
@@ -362,13 +416,14 @@ namespace xell
                 throw ArityError("avg", 1, (int)args.size(), line);
             if (!args[0].isList())
                 throw TypeError("avg() expects a list", line);
+            auto lk = args[0].lock();
             const auto &list = args[0].asList();
             if (list.empty())
                 throw IndexError("avg() on empty list", line);
             double total = 0;
             for (const auto &item : list)
             {
-                if (!item.isNumeric())
+                if (!item.isNumber())
                     throw TypeError("avg() expects a list of numbers", line);
                 total += item.asNumber();
             }
@@ -384,15 +439,24 @@ namespace xell
             if (obj.isString())
                 return XObject::makeInt((int64_t)obj.asString().size());
             if (obj.isList())
+            {
+                auto lk = obj.lock();
                 return XObject::makeInt((int64_t)obj.asList().size());
+            }
             if (obj.isTuple())
                 return XObject::makeInt((int64_t)obj.asTuple().size());
             if (obj.isSet())
+            {
+                auto lk = obj.lock();
                 return XObject::makeInt((int64_t)obj.asSet().size());
+            }
             if (obj.isFrozenSet())
                 return XObject::makeInt((int64_t)obj.asFrozenSet().size());
             if (obj.isMap())
+            {
+                auto lk = obj.lock();
                 return XObject::makeInt((int64_t)obj.asMap().size());
+            }
             if (obj.isBytes())
                 return XObject::makeInt((int64_t)obj.asBytes().data.size());
             throw TypeError("size() expects a collection type", line);
@@ -414,8 +478,16 @@ namespace xell
                 start = (int64_t)args[1].asNumber();
             }
 
-            const auto &items = args[0].isList() ? args[0].asList()
-                                                 : std::vector<XObject>(args[0].asTuple().begin(), args[0].asTuple().end());
+            std::vector<XObject> items;
+            if (args[0].isList())
+            {
+                auto lk = args[0].lock();
+                items = args[0].asList();
+            }
+            else
+            {
+                items.assign(args[0].asTuple().begin(), args[0].asTuple().end());
+            }
             std::vector<XObject> result;
             for (size_t i = 0; i < items.size(); i++)
             {
@@ -435,8 +507,15 @@ namespace xell
             if (!args[0].isList() || !args[1].isList())
                 throw TypeError("zip_longest() expects two lists", line);
 
-            const auto &a = args[0].asList();
-            const auto &b = args[1].asList();
+            XList a, b;
+            {
+                auto lk1 = args[0].lock();
+                a = args[0].asList();
+            }
+            {
+                auto lk2 = args[1].lock();
+                b = args[1].asList();
+            }
             XObject fill = (args.size() == 3) ? args[2].clone() : XObject::makeNone();
 
             size_t maxLen = std::max(a.size(), b.size());

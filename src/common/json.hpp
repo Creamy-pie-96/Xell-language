@@ -467,12 +467,23 @@ namespace json
                 std::string numStr = src.substr(startPos, pos - startPos);
                 if (isFloat)
                 {
-                    double val = std::stod(numStr);
-                    if (std::isinf(val) || std::isnan(val))
+                    try
                     {
-                        throw ParseError("Number out of range (infinite/NaN)", startLine, startCol);
+                        double val = std::stod(numStr);
+                        if (std::isinf(val) || std::isnan(val))
+                        {
+                            throw ParseError("Number out of range (infinite/NaN)", startLine, startCol);
+                        }
+                        return Value(val);
                     }
-                    return Value(val);
+                    catch (const ParseError &)
+                    {
+                        throw;
+                    }
+                    catch (...)
+                    {
+                        throw ParseError("Number out of range", startLine, startCol);
+                    }
                 }
                 else
                 {
@@ -483,12 +494,23 @@ namespace json
                     }
                     catch (...)
                     {
-                        double val = std::stod(numStr);
-                        if (std::isinf(val) || std::isnan(val))
+                        try
                         {
-                            throw ParseError("Number out of range (infinite/NaN)", startLine, startCol);
+                            double val = std::stod(numStr);
+                            if (std::isinf(val) || std::isnan(val))
+                            {
+                                throw ParseError("Number out of range (infinite/NaN)", startLine, startCol);
+                            }
+                            return Value(val);
                         }
-                        return Value(val);
+                        catch (const ParseError &)
+                        {
+                            throw;
+                        }
+                        catch (...)
+                        {
+                            throw ParseError("Number out of range", startLine, startCol);
+                        }
                     }
                 }
             }

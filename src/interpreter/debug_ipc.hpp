@@ -303,9 +303,9 @@ namespace xell
                                           const std::string &extra = "")
         {
             std::ostringstream ss;
-            ss << "{\"event\":\"" << event << "\"";
+            ss << "{\"event\":" << xell::json::detail::escapeString(event);
             if (!name.empty())
-                ss << ",\"name\":\"" << name << "\"";
+                ss << ",\"name\":" << xell::json::detail::escapeString(name);
             if (line >= 0)
                 ss << ",\"line\":" << line;
             if (seq >= 0)
@@ -437,6 +437,8 @@ namespace xell
             while (total < msg.size())
             {
                 ssize_t n = ::write(clientFd_, msg.data() + total, msg.size() - total);
+                if (n < 0 && errno == EINTR)
+                    continue;
                 if (n <= 0)
                 {
                     connected_ = false;
@@ -456,6 +458,8 @@ namespace xell
             while (true)
             {
                 ssize_t n = ::read(clientFd_, buf, sizeof(buf));
+                if (n < 0 && errno == EINTR)
+                    continue;
                 if (n <= 0)
                 {
                     connected_ = false;
@@ -649,10 +653,10 @@ namespace xell
             pid_ = pid;
             path_ = "/tmp/xell-debug-" + std::to_string(pid) + ".sock";
 
+#ifndef _WIN32
             // Remove stale socket
             ::unlink(path_.c_str());
 
-#ifndef _WIN32
             serverFd_ = ::socket(AF_UNIX, SOCK_STREAM, 0);
             if (serverFd_ < 0)
                 return "";
@@ -695,6 +699,9 @@ namespace xell
             clientFd_ = ::accept(serverFd_, nullptr, nullptr);
             if (clientFd_ >= 0)
             {
+                int cflags = ::fcntl(clientFd_, F_GETFL, 0);
+                if (cflags >= 0)
+                    ::fcntl(clientFd_, F_SETFL, cflags & ~O_NONBLOCK);
                 connected_ = true;
                 return true;
             }
@@ -745,6 +752,8 @@ namespace xell
             while (true)
             {
                 ssize_t n = ::read(clientFd_, buf, sizeof(buf));
+                if (n < 0 && errno == EINTR)
+                    continue;
                 if (n <= 0)
                 {
                     connected_ = false;

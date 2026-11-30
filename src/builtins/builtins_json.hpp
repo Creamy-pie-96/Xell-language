@@ -121,8 +121,13 @@ namespace xell
                 return json::Value(obj.asString());
             case XType::LIST:
             {
+                XList snap;
+                {
+                    auto lk = obj.lock();
+                    snap = obj.asList();
+                }
                 json::Array arr;
-                for (const auto &elem : obj.asList())
+                for (const auto &elem : snap)
                 {
                     arr.push_back(xobjectToJson(elem, visited, line));
                 }
@@ -139,12 +144,19 @@ namespace xell
             }
             case XType::MAP:
             {
-                json::Object map;
-                const auto &m = obj.asMap();
-                for (auto it = m.begin(); it.valid(); it.next())
+                std::vector<std::pair<XObject, XObject>> entries;
                 {
-                    std::string key = it.key().isString() ? it.key().asString() : it.key().toString();
-                    map[key] = xobjectToJson(it.value(), visited, line);
+                    auto lk = obj.lock();
+                    const auto &m = obj.asMap();
+                    entries.reserve(m.size());
+                    for (auto it = m.begin(); it.valid(); it.next())
+                        entries.emplace_back(it.key(), it.value());
+                }
+                json::Object map;
+                for (const auto &kv : entries)
+                {
+                    std::string key = kv.first.isString() ? kv.first.asString() : kv.first.toString();
+                    map[key] = xobjectToJson(kv.second, visited, line);
                 }
                 return json::Value(std::move(map));
             }
@@ -152,7 +164,16 @@ namespace xell
             case XType::FROZEN_SET:
             {
                 json::Array arr;
-                auto elems = obj.isSet() ? obj.asSet().elements() : obj.asFrozenSet().elements();
+                XList elems;
+                if (obj.isSet())
+                {
+                    auto lk = obj.lock();
+                    elems = obj.asSet().elements();
+                }
+                else
+                {
+                    elems = obj.asFrozenSet().elements();
+                }
                 for (const auto &elem : elems)
                 {
                     arr.push_back(xobjectToJson(elem, visited, line));
@@ -688,46 +709,47 @@ namespace xell
                             }
                             else
                             {
-                                // Handle dotted section names: [a.b.c] → nested maps
-                                // Split by '.'
+                                // Handle dotted section names: [a.b.c] → nested maps (merging into existing maps)
                                 std::vector<std::string> parts;
                                 std::istringstream ss(sName);
                                 std::string part;
                                 while (std::getline(ss, part, '.'))
                                     parts.push_back(trim(part));
 
-                                if (parts.size() == 1)
+                                if (!parts.empty())
                                 {
-                                    finalRoot.set(parts[0], XObject::makeMap(std::move(sMap)));
-                                }
-                                else
-                                {
-                                    // Build nested: last part gets the map, earlier parts wrap
-                                    XObject nested = XObject::makeMap(std::move(sMap));
-                                    for (int p = (int)parts.size() - 2; p >= 0; --p)
+                                    std::function<XMap(XMap, size_t)> mergeInto = [&](XMap target, size_t idx) -> XMap
                                     {
-                                        XMap wrapper;
-                                        // Check if this level already exists in root
-                                        if (p == 0)
+                                        if (idx + 1 == parts.size())
                                         {
-                                            XObject *existingParent = finalRoot.get(parts[0]);
-                                            if (existingParent && existingParent->isMap())
+                                            XObject *existingLeaf = target.get(parts[idx]);
+                                            if (existingLeaf && existingLeaf->isMap())
                                             {
-                                                // Merge into existing map
                                                 XMap merged;
-                                                for (auto mit = existingParent->asMap().begin(); mit.valid(); mit.next())
+                                                for (auto mit = existingLeaf->asMap().begin(); mit.valid(); mit.next())
                                                     merged.set(mit.key(), mit.value());
-                                                // Add nested under parts[1]
-                                                merged.set(parts[1], nested);
-                                                finalRoot.set(parts[0], XObject::makeMap(std::move(merged)));
-                                                goto nextSection;
+                                                for (auto mit = sMap.begin(); mit.valid(); mit.next())
+                                                    merged.set(mit.key(), mit.value());
+                                                target.set(parts[idx], XObject::makeMap(std::move(merged)));
                                             }
+                                            else
+                                            {
+                                                target.set(parts[idx], XObject::makeMap(std::move(sMap)));
+                                            }
+                                            return target;
                                         }
-                                        wrapper.set(parts[p + 1], std::move(nested));
-                                        nested = XObject::makeMap(std::move(wrapper));
-                                    }
-                                    finalRoot.set(parts[0], std::move(nested));
-                                nextSection:;
+                                        XMap child;
+                                        XObject *existingChild = target.get(parts[idx]);
+                                        if (existingChild && existingChild->isMap())
+                                        {
+                                            for (auto mit = existingChild->asMap().begin(); mit.valid(); mit.next())
+                                                child.set(mit.key(), mit.value());
+                                        }
+                                        child = mergeInto(std::move(child), idx + 1);
+                                        target.set(parts[idx], XObject::makeMap(std::move(child)));
+                                        return target;
+                                    };
+                                    finalRoot = mergeInto(std::move(finalRoot), 0);
                                 }
                             }
                             ++sIdx;
@@ -1403,7 +1425,11 @@ namespace xell
                 throw TypeError("csv_write() first argument must be a file path string", line);
             if (!args[1].isList())
                 throw TypeError("csv_write() second argument must be a list of maps", line);
-            const auto &rows = args[1].asList();
+            XList rows;
+            {
+                auto lk = args[1].lock();
+                rows = args[1].asList();
+            }
             if (rows.empty())
             {
                 // Write empty file
@@ -1416,8 +1442,15 @@ namespace xell
             if (!rows[0].isMap())
                 throw TypeError("csv_write() list elements must be maps", line);
             std::vector<std::string> headers;
-            for (auto it = rows[0].asMap().begin(); it.valid(); it.next())
-                headers.push_back(it.key().asString());
+            {
+                auto lk = rows[0].lock();
+                for (auto it = rows[0].asMap().begin(); it.valid(); it.next())
+                {
+                    if (!it.key().isString())
+                        throw TypeError("csv_write() map keys must be strings", line);
+                    headers.push_back(it.key().asString());
+                }
+            }
 
             std::ofstream file(args[0].asString());
             if (!file.is_open())
@@ -1465,9 +1498,19 @@ namespace xell
                 {
                     if (i > 0)
                         file << ",";
-                    const XObject *val = row.asMap().get(headers[i]);
-                    if (val)
-                        file << escapeField(val->toString());
+                    XObject valCopy;
+                    bool hasVal = false;
+                    {
+                        auto lk = row.lock();
+                        const XObject *val = row.asMap().get(headers[i]);
+                        if (val)
+                        {
+                            valCopy = *val;
+                            hasVal = true;
+                        }
+                    }
+                    if (hasVal)
+                        file << escapeField(valCopy.toString());
                 }
                 file << "\n";
             }

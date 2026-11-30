@@ -313,11 +313,13 @@ namespace xell
             // No-op on Windows
             return XObject::makeNone();
 #else
-            struct passwd *pw = getpwnam(args[1].asString().c_str());
-            if (!pw)
+            struct passwd pwdBuf, *pw = nullptr;
+            char pwStr[1024];
+            if (getpwnam_r(args[1].asString().c_str(), &pwdBuf, pwStr, sizeof(pwStr), &pw) != 0 || !pw)
                 throw IOError("chown() unknown user: " + args[1].asString(), line);
-            struct group *gr = getgrnam(args[2].asString().c_str());
-            if (!gr)
+            struct group grpBuf, *gr = nullptr;
+            char grStr[1024];
+            if (getgrnam_r(args[2].asString().c_str(), &grpBuf, grStr, sizeof(grStr), &gr) != 0 || !gr)
                 throw IOError("chown() unknown group: " + args[2].asString(), line);
             if (::chown(args[0].asString().c_str(), pw->pw_uid, gr->gr_gid) != 0)
                 throw IOError("chown() failed on: " + args[0].asString(), line);
@@ -335,8 +337,9 @@ namespace xell
 #ifdef _WIN32
             return XObject::makeNone();
 #else
-            struct group *gr = getgrnam(args[1].asString().c_str());
-            if (!gr)
+            struct group grpBuf, *gr = nullptr;
+            char grStr[1024];
+            if (getgrnam_r(args[1].asString().c_str(), &grpBuf, grStr, sizeof(grStr), &gr) != 0 || !gr)
                 throw IOError("chgrp() unknown group: " + args[1].asString(), line);
             if (::chown(args[0].asString().c_str(), (uid_t)-1, gr->gr_gid) != 0)
                 throw IOError("chgrp() failed on: " + args[0].asString(), line);
@@ -475,11 +478,12 @@ namespace xell
             if (!args[0].isString() || !args[1].isString())
                 throw TypeError("find() expects two strings (dir, pattern)", line);
             fs::path dir(args[0].asString());
-            if (!fs::exists(dir))
+            std::error_code ec;
+            if (!fs::exists(dir, ec))
                 throw FileNotFoundError(args[0].asString(), line);
 
             std::string pattern = args[1].asString();
-            // Convert glob to regex: * → .*, ? → ., . → \.
+            // Convert glob to regex, escaping all regex metacharacters
             std::string regexStr;
             for (char c : pattern)
             {
@@ -487,15 +491,19 @@ namespace xell
                     regexStr += ".*";
                 else if (c == '?')
                     regexStr += ".";
-                else if (c == '.')
-                    regexStr += "\\.";
+                else if (std::string("\\.^$|()[]{}+").find(c) != std::string::npos)
+                {
+                    regexStr += '\\';
+                    regexStr += c;
+                }
                 else
                     regexStr += c;
             }
 
             std::regex re(regexStr);
             std::vector<XObject> results;
-            for (auto &entry : fs::recursive_directory_iterator(dir))
+            for (auto &entry : fs::recursive_directory_iterator(
+                     dir, fs::directory_options::skip_permission_denied, ec))
             {
                 std::string name = entry.path().filename().string();
                 if (std::regex_match(name, re))
@@ -573,10 +581,11 @@ namespace xell
 
             if (dir.empty())
                 dir = ".";
-            if (!fs::exists(dir))
+            std::error_code ec;
+            if (!fs::exists(dir, ec))
                 return XObject::makeList({});
 
-            // Convert glob to regex
+            // Convert glob to regex, escaping all regex metacharacters
             std::string regexStr;
             for (char c : filePattern)
             {
@@ -584,15 +593,18 @@ namespace xell
                     regexStr += ".*";
                 else if (c == '?')
                     regexStr += ".";
-                else if (c == '.')
-                    regexStr += "\\.";
+                else if (std::string("\\.^$|()[]{}+").find(c) != std::string::npos)
+                {
+                    regexStr += '\\';
+                    regexStr += c;
+                }
                 else
                     regexStr += c;
             }
 
             std::regex re(regexStr);
             std::vector<XObject> results;
-            for (auto &entry : fs::directory_iterator(dir))
+            for (auto &entry : fs::directory_iterator(dir, fs::directory_options::skip_permission_denied, ec))
             {
                 std::string name = entry.path().filename().string();
                 if (std::regex_match(name, re))

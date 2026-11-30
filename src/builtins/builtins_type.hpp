@@ -45,17 +45,32 @@ namespace xell
             if (args[0].isInt())
                 return args[0];
             if (args[0].isFloat())
-                return XObject::makeInt(static_cast<int64_t>(args[0].asFloat()));
+            {
+                double d = args[0].asFloat();
+                if (!std::isfinite(d) || d < -9223372036854775808.0 || d >= 9223372036854775808.0)
+                    throw ConversionError("cannot convert out-of-range/non-finite float to int", line);
+                return XObject::makeInt(static_cast<int64_t>(d));
+            }
             if (args[0].isString())
             {
+                const std::string &s = args[0].asString();
                 try
                 {
-                    int64_t i = std::stoll(args[0].asString());
+                    size_t pos = 0;
+                    int64_t i = std::stoll(s, &pos);
+                    while (pos < s.size() && std::isspace(static_cast<unsigned char>(s[pos])))
+                        ++pos;
+                    if (pos != s.size())
+                        throw ConversionError("cannot convert '" + s + "' to int", line);
                     return XObject::makeInt(i);
+                }
+                catch (const ConversionError &)
+                {
+                    throw;
                 }
                 catch (...)
                 {
-                    throw ConversionError("cannot convert '" + args[0].asString() + "' to int", line);
+                    throw ConversionError("cannot convert '" + s + "' to int", line);
                 }
             }
             if (args[0].isBool())
@@ -74,14 +89,24 @@ namespace xell
                 return XObject::makeFloat(static_cast<double>(args[0].asInt()));
             if (args[0].isString())
             {
+                const std::string &s = args[0].asString();
                 try
                 {
-                    double d = std::stod(args[0].asString());
+                    size_t pos = 0;
+                    double d = std::stod(s, &pos);
+                    while (pos < s.size() && std::isspace(static_cast<unsigned char>(s[pos])))
+                        ++pos;
+                    if (pos != s.size())
+                        throw ConversionError("cannot convert '" + s + "' to float", line);
                     return XObject::makeFloat(d);
+                }
+                catch (const ConversionError &)
+                {
+                    throw;
                 }
                 catch (...)
                 {
-                    throw ConversionError("cannot convert '" + args[0].asString() + "' to float", line);
+                    throw ConversionError("cannot convert '" + s + "' to float", line);
                 }
             }
             if (args[0].isBool())

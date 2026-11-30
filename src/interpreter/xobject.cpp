@@ -808,10 +808,15 @@ namespace xell
             return makeString(asString());
         case XType::LIST:
         {
+            XList snap;
+            {
+                auto lk = lock();
+                snap = asList();
+            }
             XObject cloned = makeList();
             memo[rawData()] = cloned;
-            cloned.asListMut().reserve(asList().size());
-            for (const auto &elem : asList())
+            cloned.asListMut().reserve(snap.size());
+            for (const auto &elem : snap)
             {
                 cloned.asListMut().push_back(elem.clone(memo));
             }
@@ -831,9 +836,14 @@ namespace xell
         }
         case XType::SET:
         {
+            std::vector<XObject> snap;
+            {
+                auto lk = lock();
+                snap = asSet().elements();
+            }
             XObject cloned = makeSet();
             memo[rawData()] = cloned;
-            for (const auto &elem : asSet().elements())
+            for (const auto &elem : snap)
             {
                 cloned.asSetMut().add(elem.clone(memo));
             }
@@ -852,11 +862,16 @@ namespace xell
         }
         case XType::MAP:
         {
+            std::vector<std::pair<XObject, XObject>> snap;
+            {
+                auto lk = lock();
+                snap = asMap().entries();
+            }
             XObject cloned = makeMap();
             memo[rawData()] = cloned;
-            for (auto mapIt = asMap().begin(); mapIt.valid(); mapIt.next())
+            for (const auto &kv : snap)
             {
-                cloned.asMapMut().set(mapIt.key().clone(memo), mapIt.value().clone(memo));
+                cloned.asMapMut().set(kv.first.clone(memo), kv.second.clone(memo));
             }
             return cloned;
         }
@@ -873,6 +888,7 @@ namespace xell
             dst.isGenerator = fn.isGenerator;
             dst.isAsync = fn.isAsync;
             dst.typeAnnotations = fn.typeAnnotations;
+            dst.nativeImpl = fn.nativeImpl;
             dst.overloads.reserve(fn.overloads.size());
             for (const auto &ov : fn.overloads)
                 dst.overloads.push_back(ov.clone(memo));
@@ -896,10 +912,19 @@ namespace xell
             return *this;
         case XType::INSTANCE:
         {
-            const auto &inst = asInstance();
-            XObject cloned = makeInstance(XInstance(inst.typeName, inst.structDef));
+            std::string tname;
+            std::shared_ptr<XStructDef> sdef;
+            std::unordered_map<std::string, XObject> fieldsSnap;
+            {
+                auto lk = lock();
+                const auto &inst = asInstance();
+                tname = inst.typeName;
+                sdef = inst.structDef;
+                fieldsSnap = inst.fields;
+            }
+            XObject cloned = makeInstance(XInstance(tname, sdef));
             memo[rawData()] = cloned;
-            for (const auto &[k, v] : inst.fields)
+            for (const auto &[k, v] : fieldsSnap)
                 cloned.asInstanceMut().fields[k] = v.clone(memo);
             return cloned;
         }
@@ -992,7 +1017,11 @@ namespace xell
 
             std::ostringstream oss;
             oss << "[";
-            const auto &list = asList();
+            XList list;
+            {
+                auto lk = lock();
+                list = asList();
+            }
             for (size_t i = 0; i < list.size(); i++)
             {
                 if (i > 0)
@@ -1037,8 +1066,13 @@ namespace xell
 
         case XType::SET:
         {
-            if (asSet().empty())
-                return "set()";
+            std::vector<XObject> elems;
+            {
+                auto lk = lock();
+                if (asSet().empty())
+                    return "set()";
+                elems = asSet().elements();
+            }
             if (visited.count(rawData()))
                 return "[...]";
             visited.insert(rawData());
@@ -1050,7 +1084,6 @@ namespace xell
 
             std::ostringstream oss;
             oss << "{";
-            auto elems = asSet().elements();
             for (size_t i = 0; i < elems.size(); i++)
             {
                 if (i > 0)
@@ -1104,24 +1137,28 @@ namespace xell
                 ~Guard() { s.erase(p); }
             } guard{visited, rawData()};
 
+            std::vector<std::pair<XObject, XObject>> entriesSnap;
+            {
+                auto lk = lock();
+                entriesSnap = asMap().entries();
+            }
             std::ostringstream oss;
             oss << "{";
-            size_t i = 0;
-            for (auto it = asMap().begin(); it.valid(); it.next(), i++)
+            for (size_t i = 0; i < entriesSnap.size(); i++)
             {
                 if (i > 0)
                     oss << ", ";
                 // Show key: strings without quotes (identifier-like), others as toString
-                if (it.key().isString())
-                    oss << it.key().asString();
+                if (entriesSnap[i].first.isString())
+                    oss << entriesSnap[i].first.asString();
                 else
-                    oss << it.key().toString(visited);
+                    oss << entriesSnap[i].first.toString(visited);
                 oss << ": ";
                 // Show value: strings with quotes
-                if (it.value().isString())
-                    oss << "\"" << it.value().asString() << "\"";
+                if (entriesSnap[i].second.isString())
+                    oss << "\"" << entriesSnap[i].second.asString() << "\"";
                 else
-                    oss << it.value().toString(visited);
+                    oss << entriesSnap[i].second.toString(visited);
             }
             oss << "}";
             return oss.str();
@@ -1182,16 +1219,25 @@ namespace xell
                 ~Guard() { s.erase(p); }
             } guard{visited, rawData()};
 
-            const auto &inst = asInstance();
+            std::string typeName;
+            std::shared_ptr<XStructDef> sdef;
+            std::unordered_map<std::string, XObject> fieldsSnap;
+            {
+                auto lk = lock();
+                const auto &inst = asInstance();
+                typeName = inst.typeName;
+                sdef = inst.structDef;
+                fieldsSnap = inst.fields;
+            }
             std::ostringstream oss;
-            oss << inst.typeName << "(";
+            oss << typeName << "(";
             // Default print format: StructName(field1=val1, field2=val2)
-            const auto &def = *inst.structDef;
+            const auto &def = *sdef;
             bool first = true;
             for (const auto &fi : def.fields)
             {
-                auto it = inst.fields.find(fi.name);
-                if (it != inst.fields.end())
+                auto it = fieldsSnap.find(fi.name);
+                if (it != fieldsSnap.end())
                 {
                     if (!first)
                         oss << ", ";
@@ -1254,9 +1300,21 @@ namespace xell
             // If either is complex, compare as complex
             if (isComplex() || other.isComplex())
             {
-                XComplex a = isComplex() ? asComplex() : XComplex(asNumber(), 0.0);
-                XComplex b = other.isComplex() ? other.asComplex() : XComplex(other.asNumber(), 0.0);
-                return a == b;
+                if (isComplex() && other.isComplex())
+                    return asComplex() == other.asComplex();
+                const XComplex &c = isComplex() ? asComplex() : other.asComplex();
+                const XObject &nonC = isComplex() ? other : *this;
+                if (c.imag != 0.0)
+                    return false;
+                if (nonC.isFloat())
+                    return c.real == nonC.asFloat();
+                // int vs complex(real, 0): exact comparison without losing precision on int64_t
+                if (std::isnan(c.real) || c.real >= 9223372036854775808.0 || c.real < -9223372036854775808.0)
+                    return false;
+                double di = std::trunc(c.real);
+                if (c.real != di)
+                    return false;
+                return nonC.asInt() == static_cast<int64_t>(di);
             }
             // Both float: exact double comparison
             if (isFloat() && other.isFloat())
@@ -1306,8 +1364,15 @@ namespace xell
                 ~Guard() { s.erase(p); }
             } guard{visited, {p1, p2}};
 
-            const auto &a = asList();
-            const auto &b = other.asList();
+            XList a, b;
+            {
+                auto lk = lock();
+                a = asList();
+            }
+            {
+                auto lk = other.lock();
+                b = other.asList();
+            }
             if (a.size() != b.size())
                 return false;
             for (size_t i = 0; i < a.size(); i++)
@@ -1358,13 +1423,22 @@ namespace xell
                 ~Guard() { s.erase(p); }
             } guard{visited, {p1, p2}};
 
-            const auto &a = asSet();
-            const auto &b = other.asSet();
-            if (a.size() != b.size())
-                return false;
-            for (const auto &elem : a.elements())
+            std::vector<XObject> aElems;
+            size_t bSize = 0;
             {
-                if (!b.has(elem))
+                auto lk = lock();
+                aElems = asSet().elements();
+            }
+            {
+                auto lk = other.lock();
+                bSize = other.asSet().size();
+            }
+            if (aElems.size() != bSize)
+                return false;
+            for (const auto &elem : aElems)
+            {
+                auto lk = other.lock();
+                if (!other.asSet().has(elem))
                     return false;
             }
             return true;
@@ -1410,14 +1484,32 @@ namespace xell
                 ~Guard() { s.erase(p); }
             } guard{visited, {p1, p2}};
 
-            const auto &a = asMap();
-            const auto &b = other.asMap();
-            if (a.size() != b.size())
-                return false;
-            for (auto it = a.begin(); it.valid(); it.next())
+            std::vector<std::pair<XObject, XObject>> aEntries;
+            size_t bSize = 0;
             {
-                const XObject *bVal = b.get(it.key());
-                if (!bVal || !it.value().equals(*bVal, visited))
+                auto lk = lock();
+                aEntries = asMap().entries();
+            }
+            {
+                auto lk = other.lock();
+                bSize = other.asMap().size();
+            }
+            if (aEntries.size() != bSize)
+                return false;
+            for (const auto &kv : aEntries)
+            {
+                XObject bVal;
+                bool found = false;
+                {
+                    auto lk = other.lock();
+                    const XObject *p = other.asMap().get(kv.first);
+                    if (p)
+                    {
+                        bVal = *p;
+                        found = true;
+                    }
+                }
+                if (!found || !kv.second.equals(bVal, visited))
                     return false;
             }
             return true;
@@ -1452,16 +1544,28 @@ namespace xell
             } guard{visited, {p1, p2}};
 
             // Field-by-field comparison: same type + same field values
-            const auto &a = asInstance();
-            const auto &b = other.asInstance();
-            if (a.typeName != b.typeName)
-                return false;
-            if (a.fields.size() != b.fields.size())
-                return false;
-            for (const auto &[key, val] : a.fields)
+            std::string aType, bType;
+            std::unordered_map<std::string, XObject> aFields, bFields;
             {
-                auto it = b.fields.find(key);
-                if (it == b.fields.end() || !val.equals(it->second, visited))
+                auto lk = lock();
+                const auto &a = asInstance();
+                aType = a.typeName;
+                aFields = a.fields;
+            }
+            {
+                auto lk = other.lock();
+                const auto &b = other.asInstance();
+                bType = b.typeName;
+                bFields = b.fields;
+            }
+            if (aType != bType)
+                return false;
+            if (aFields.size() != bFields.size())
+                return false;
+            for (const auto &[key, val] : aFields)
+            {
+                auto it = bFields.find(key);
+                if (it == bFields.end() || !val.equals(it->second, visited))
                     return false;
             }
             return true;
@@ -1633,15 +1737,6 @@ namespace xell
                 return hashXObject(XObject::makeFloat(c.real), hashFn);
             double parts[2] = {c.real == 0.0 ? 0.0 : c.real, c.imag};
             return hashFn(parts, sizeof(parts));
-        }
-        {
-            // Hash real and imaginary parts separately and combine
-            const XComplex &c = obj.asComplex();
-            double real = c.real == 0.0 ? 0.0 : c.real;
-            double imag = c.imag == 0.0 ? 0.0 : c.imag;
-            size_t h1 = hashFn(&real, sizeof(real));
-            size_t h2 = hashFn(&imag, sizeof(imag));
-            return hash::hash_combine(h1, h2);
         }
         case XType::BOOL:
         {

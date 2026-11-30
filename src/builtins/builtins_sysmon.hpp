@@ -14,6 +14,7 @@
 
 #include "builtin_registry.hpp"
 #include "../lib/errors/error.hpp"
+#include "../shell/shell_runner.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -435,7 +436,22 @@ namespace xell
 #ifdef _WIN32
             return XObject::makeString("fdisk not available on Windows");
 #else
-            return XObject::makeString(captureSysCmd("fdisk -l " + args[0].asString() + " 2>/dev/null"));
+            ProcessOptions popts;
+            popts.captureStdout = true;
+            popts.captureStderr = false;
+            popts.stdinMode = "closed";
+            try
+            {
+                auto res = ShellRunner::run({"fdisk", "-l", "--", args[0].asString()}, popts, line);
+                std::string out = res.stdoutStr;
+                while (!out.empty() && (out.back() == '\n' || out.back() == '\r'))
+                    out.pop_back();
+                return XObject::makeString(out);
+            }
+            catch (...)
+            {
+                return XObject::makeString("");
+            }
 #endif
         };
 
@@ -451,9 +467,22 @@ namespace xell
 #ifdef _WIN32
             throw RuntimeError("mount_fs() is not available on Windows", line);
 #else
-            std::string cmd = "mount " + args[0].asString() + " " + args[1].asString() + " 2>&1";
-            std::string result = captureSysCmd(cmd);
-            return XObject::makeString(result);
+            ProcessOptions popts;
+            popts.captureStdout = true;
+            popts.captureStderr = true;
+            popts.stdinMode = "closed";
+            try
+            {
+                auto res = ShellRunner::run({"mount", "--", args[0].asString(), args[1].asString()}, popts, line);
+                std::string out = res.stdoutStr + res.stderrStr;
+                while (!out.empty() && (out.back() == '\n' || out.back() == '\r'))
+                    out.pop_back();
+                return XObject::makeString(out);
+            }
+            catch (...)
+            {
+                return XObject::makeString("");
+            }
 #endif
         };
 
@@ -469,8 +498,22 @@ namespace xell
 #ifdef _WIN32
             throw RuntimeError("umount_fs() is not available on Windows", line);
 #else
-            std::string cmd = "umount " + args[0].asString() + " 2>&1";
-            return XObject::makeString(captureSysCmd(cmd));
+            ProcessOptions popts;
+            popts.captureStdout = true;
+            popts.captureStderr = true;
+            popts.stdinMode = "closed";
+            try
+            {
+                auto res = ShellRunner::run({"umount", "--", args[0].asString()}, popts, line);
+                std::string out = res.stdoutStr + res.stderrStr;
+                while (!out.empty() && (out.back() == '\n' || out.back() == '\r'))
+                    out.pop_back();
+                return XObject::makeString(out);
+            }
+            catch (...)
+            {
+                return XObject::makeString("");
+            }
 #endif
         };
 
@@ -564,7 +607,13 @@ namespace xell
                 // Current month calendar — pure C++ implementation
                 auto now = std::chrono::system_clock::now();
                 time_t t = std::chrono::system_clock::to_time_t(now);
-                struct tm *tm = localtime(&t);
+                struct tm tmBuf{};
+#ifdef _WIN32
+                localtime_s(&tmBuf, &t);
+#else
+                localtime_r(&t, &tmBuf);
+#endif
+                struct tm *tm = &tmBuf;
                 int month = tm->tm_mon + 1;
                 int year = tm->tm_year + 1900;
 
@@ -643,7 +692,13 @@ namespace xell
             }
             auto now = std::chrono::system_clock::now();
             time_t t = std::chrono::system_clock::to_time_t(now);
-            struct tm *tm = localtime(&t);
+            struct tm tmBuf{};
+#ifdef _WIN32
+            localtime_s(&tmBuf, &t);
+#else
+            localtime_r(&t, &tmBuf);
+#endif
+            struct tm *tm = &tmBuf;
             char buf[256];
             strftime(buf, sizeof(buf), fmt.c_str(), tm);
             return XObject::makeString(std::string(buf));
