@@ -19,9 +19,12 @@
 #include <fstream>
 #include <sstream>
 #include <cctype>
+#include <cstdio>
+#include <filesystem>
 #include <regex>
 #include "../terminal/types.hpp"
 #include "../theme/theme_loader.hpp"
+#include "common/dialect_convert.hpp"
 #include "snippet_engine.hpp"
 
 namespace xterm
@@ -57,98 +60,157 @@ namespace xterm
     class CompletionDB
     {
     public:
-        void loadFromJSON(const std::string &path)
+        bool loadFromJSON(const std::string &path)
         {
             std::ifstream file(path);
             if (!file.is_open())
-            {
-                loadDefaults();
-                return;
-            }
+                return false;
 
             std::string content((std::istreambuf_iterator<char>(file)),
                                 std::istreambuf_iterator<char>());
 
             parseLanguageData(content);
             loadBuiltinMembers(); // populate type members for -> access
+            return !allItems_.empty();
         }
 
-        void loadDefaults()
+        /// Dynamically load canonical keywords, builtins, and operators directly
+        /// from `xell --dump-lang-meta` (Single Source of Truth, zero hardcoding).
+        bool loadFromXellBinary(const std::string &xellBin = "xell")
         {
-            // Core keywords
-            const char *keywords[] = {
-                "fn", "let", "be", "if", "elif", "else", "for", "in", "while",
-                "ret", "give", "bring", "as", "from", "class", "extends",
-                "new", "self", "super", "static", "abstract", "interface",
-                "implements", "mixin", "with", "struct", "module", "use",
-                "try", "catch", "finally", "throw", "is", "not", "and", "or",
-                "true", "false", "none", "skip", "stop", "del", "typeof",
-                "switch", "case", "default", "enum", "property", "get", "set",
-                "decorator", "print", "input", "assert"};
+            if (xellBin.empty())
+                return false;
+            std::string cmd = "\"" + xellBin + "\" --dump-lang-meta 2>/dev/null";
+#ifdef _WIN32
+            FILE *fp = _popen(cmd.c_str(), "r");
+#else
+            FILE *fp = popen(cmd.c_str(), "r");
+#endif
+            if (!fp)
+                return false;
 
-            for (auto kw : keywords)
+            std::string jsonOut;
+            char buf[4096];
+            while (fgets(buf, sizeof(buf), fp))
+                jsonOut += buf;
+#ifdef _WIN32
+            int rc = _pclose(fp);
+#else
+            int rc = pclose(fp);
+#endif
+            if (rc != 0 || jsonOut.empty())
+                return false;
+
+            try
             {
-                CompletionItem item;
-                item.label = kw;
-                item.kind = CompletionKind::Keyword;
-                item.detail = "keyword";
-                allItems_.push_back(item);
+                auto root = xell::json::parse(jsonOut);
+                if (!root.isObject())
+                    return false;
+
+                if (root.has("keywords") && root["keywords"].isObject())
+                {
+                    for (const auto &kv : root["keywords"].asObject())
+                    {
+                        CompletionItem item;
+                        item.label = kv.first;
+                        item.kind = CompletionKind::Keyword;
+                        item.detail = "keyword";
+                        allItems_.push_back(std::move(item));
+                    }
+                }
+
+                if (root.has("builtins") && root["builtins"].isObject())
+                {
+                    for (const auto &[modName, modVal] : root["builtins"].asObject())
+                    {
+                        if (!modVal.isObject() || !modVal.has("functions") || !modVal["functions"].isArray())
+                            continue;
+                        for (const auto &fnVal : modVal["functions"].asArray())
+                        {
+                            if (!fnVal.isString())
+                                continue;
+                            CompletionItem item;
+                            item.label = fnVal.asString();
+                            item.kind = CompletionKind::Builtin;
+                            item.category = modName;
+                            item.detail = modName + " builtin";
+                            item.signature = item.label + "()";
+                            allItems_.push_back(std::move(item));
+                        }
+                    }
+                }
+
+                if (root.has("operators") && root["operators"].isArray())
+                {
+                    for (const auto &opVal : root["operators"].asArray())
+                    {
+                        if (opVal.isString())
+                            addOperatorItem(opVal.asString(), "operator");
+                    }
+                }
+
+                loadBuiltinMembers();
+                return !allItems_.empty();
+            }
+            catch (...)
+            {
+                return false;
+            }
+        }
+
+        /// Detect @grammar in the active buffer and resolve its .xesy [KeyWords].
+        void applyDialect(const std::vector<std::string> &lines,
+                          const std::string &sourceFilePath = "")
+        {
+            std::ostringstream top;
+            int nonBlank = 0;
+            for (const auto &ln : lines)
+            {
+                top << ln << "\n";
+                bool hasNonWs = false;
+                for (char ch : ln)
+                {
+                    if (ch != ' ' && ch != '\t' && ch != '\r')
+                    {
+                        hasNonWs = true;
+                        break;
+                    }
+                }
+                if (hasNonWs && ++nonBlank >= 6)
+                    break;
             }
 
-            // Common builtins
-            struct BuiltinDef
-            {
-                const char *name;
-                const char *cat;
-                const char *sig;
-            };
-            BuiltinDef builtins[] = {
-                {"len", "collection", "len(collection)"},
-                {"push", "list", "push(list, item)"},
-                {"pop", "list", "pop(list)"},
-                {"append", "list", "append(list, item)"},
-                {"sort", "list", "sort(list)"},
-                {"reverse", "list", "reverse(list)"},
-                {"join", "string", "join(list, sep)"},
-                {"split", "string", "split(str, sep)"},
-                {"contains", "collection", "contains(collection, item)"},
-                {"keys", "map", "keys(map)"},
-                {"values", "map", "values(map)"},
-                {"range", "generator", "range(start, end, step?)"},
-                {"to_int", "casting", "to_int(value)"},
-                {"to_float", "casting", "to_float(value)"},
-                {"to_str", "casting", "to_str(value)"},
-                {"typeof", "type", "typeof(value)"},
-                {"abs", "math", "abs(number)"},
-                {"round", "math", "round(number, decimals?)"},
-                {"min", "math", "min(a, b)"},
-                {"max", "math", "max(a, b)"},
-                {"read", "fs", "read(path)"},
-                {"write", "fs", "write(path, content)"},
-                {"exists", "fs", "exists(path)"},
-                {"mkdir", "fs", "mkdir(path)"},
-                {"sleep", "util", "sleep(seconds)"},
-                {"exec", "shell", "exec(command)"},
-            };
+            auto gd = dialect::parseGrammarDirective(top.str());
+            std::string key = sourceFilePath + "|" + (gd.found ? gd.xesyPath : "");
+            if (key == lastDialectKey_)
+                return;
 
-            for (auto &b : builtins)
+            lastDialectKey_ = key;
+            dialectCanonToCustom_.clear();
+            dialectCustomToCanon_.clear();
+
+            if (!gd.found)
+                return;
+
+            try
             {
-                CompletionItem item;
-                item.label = b.name;
-                item.kind = CompletionKind::Builtin;
-                item.category = b.cat;
-                item.signature = b.sig;
-                item.detail = std::string(b.cat) + " builtin";
-                allItems_.push_back(item);
+                std::string xesyPath = dialect::resolveXesyPath(sourceFilePath, gd.xesyPath);
+                if (xesyPath.empty() || !std::filesystem::exists(xesyPath))
+                    return;
+
+                auto cfg = dialect::resolveXesyChain(xesyPath);
+                for (const auto &[canon, custom] : cfg.keywords)
+                {
+                    if (!custom.empty())
+                    {
+                        dialectCanonToCustom_[canon] = custom;
+                        dialectCustomToCanon_[custom] = canon;
+                    }
+                }
             }
-
-            // Fallback operator completions (used when language_data.json is missing)
-            const char *ops[] = {
-                "$", "->", "=>", "=", "==", "!=", "<", ">", "<=", ">=",
-                "+", "-", "*", "/", "%", "**", "++", "--",
-                "|>", "&&", "||", "&", "|", "^", "~", "@"};
-            for (auto op : ops)
-                addOperatorItem(op, "operator");
+            catch (...)
+            {
+            }
         }
 
         void addUserSymbol(const std::string &name, CompletionKind kind,
@@ -190,18 +252,37 @@ namespace xterm
             clearUserSymbols();
             std::unordered_set<std::string> seen;
 
-            // Regex patterns for Xell constructs
-            static const std::regex fnPattern(R"(^\s*fn\s+([a-zA-Z_]\w*))");
-            static const std::regex letBePattern(R"(^\s*(?:let|be)\s+([a-zA-Z_]\w*))");
-            static const std::regex classPattern(R"(^\s*(?:class|struct)\s+([a-zA-Z_]\w*))");
-            static const std::regex modulePattern(R"(^\s*module\s+([a-zA-Z_]\w*))");
-            static const std::regex bringPattern(R"(^\s*bring\s+([a-zA-Z_]\w*))");
-            static const std::regex forPattern(R"(^\s*for\s+([a-zA-Z_]\w*)\s+in\b)");
-            static const std::regex catchPattern(R"(^\s*catch\s+([a-zA-Z_]\w*))");
+            auto kwAlias = [&](const std::string &canon) -> std::string
+            {
+                auto it = dialectCanonToCustom_.find(canon);
+                if (it != dialectCanonToCustom_.end() && !it->second.empty())
+                    return it->second;
+                return canon;
+            };
+            auto escRegex = [](const std::string &s) -> std::string
+            {
+                std::string out;
+                for (char c : s)
+                {
+                    if (std::string("\\.^$|()[]{}*+?").find(c) != std::string::npos)
+                        out += '\\';
+                    out += c;
+                }
+                return out;
+            };
+
+            // Dynamic regex patterns (respect active @grammar [KeyWords])
+            const std::regex fnPattern("^\\s*" + escRegex(kwAlias("fn")) + "\\s+([a-zA-Z_]\\w*)");
+            const std::regex letBePattern("^\\s*(?:" + escRegex(kwAlias("let")) + "|" + escRegex(kwAlias("be")) + ")\\s+([a-zA-Z_]\\w*)");
+            const std::regex classPattern("^\\s*(?:" + escRegex(kwAlias("class")) + "|" + escRegex(kwAlias("struct")) + ")\\s+([a-zA-Z_]\\w*)");
+            const std::regex modulePattern("^\\s*" + escRegex(kwAlias("module")) + "\\s+([a-zA-Z_]\\w*)");
+            const std::regex bringPattern("^\\s*" + escRegex(kwAlias("bring")) + "\\s+([a-zA-Z_]\\w*)");
+            const std::regex forPattern("^\\s*" + escRegex(kwAlias("for")) + "\\s+([a-zA-Z_]\\w*)\\s+" + escRegex(kwAlias("in")) + "\\b");
+            const std::regex catchPattern("^\\s*" + escRegex(kwAlias("catch")) + "\\s+([a-zA-Z_]\\w*)");
             // Variable assignment: name = value (but not ==, =>, or inside expressions)
             static const std::regex varPattern(R"(^\s*([a-zA-Z_]\w*)\s*=(?!=)(?!>))");
             // Lambda: name => body
-            static const std::regex lambdaPattern(R"(^\s*(?:let|be)?\s*([a-zA-Z_]\w*)\s*=>\s*)");
+            const std::regex lambdaPattern("^\\s*(?:" + escRegex(kwAlias("let")) + "|" + escRegex(kwAlias("be")) + ")?\\s*([a-zA-Z_]\\w*)\\s*=>\\s*");
 
             auto tryMatch = [&](const std::string &line, const std::regex &pat, CompletionKind kind)
             {
@@ -347,15 +428,25 @@ namespace xterm
                 return -1; // no match
             };
 
-            // Score all items
+            // Score all items (projecting active @grammar [KeyWords] dynamically)
             for (auto &item : allItems_)
             {
-                int s = score(item);
+                CompletionItem candidate = item;
+                if (candidate.kind == CompletionKind::Keyword && !dialectCanonToCustom_.empty())
+                {
+                    auto it = dialectCanonToCustom_.find(candidate.label);
+                    if (it != dialectCanonToCustom_.end() && !it->second.empty())
+                    {
+                        candidate.detail = "keyword (" + candidate.label + ")";
+                        candidate.label = it->second;
+                        candidate.insertText = it->second;
+                    }
+                }
+                int s = score(candidate);
                 if (s >= 0)
                 {
-                    CompletionItem copy = item;
-                    copy.score = s;
-                    results.push_back(copy);
+                    candidate.score = s;
+                    results.push_back(std::move(candidate));
                 }
             }
             for (auto &item : userItems_)
@@ -508,6 +599,9 @@ namespace xterm
 
     private:
         std::vector<CompletionItem> allItems_;
+        std::unordered_map<std::string, std::string> dialectCanonToCustom_;
+        std::unordered_map<std::string, std::string> dialectCustomToCanon_;
+        std::string lastDialectKey_;
         std::vector<CompletionItem> userItems_;
         std::vector<CompletionItem> snippetItems_;
         std::unordered_map<std::string, std::vector<CompletionItem>> moduleMembers_;

@@ -1,6 +1,6 @@
 #include "module_resolver.hpp"
 #include "../common/json.hpp"
-#include "../lexer/lexer.hpp"
+#include "../common/frontend_compiler.hpp"
 #include "../lib/errors/error.hpp"
 #include <fstream>
 #include <sstream>
@@ -195,21 +195,27 @@ namespace xell
 
                 try
                 {
-                    Lexer lexer(content);
-                    auto tokens = lexer.tokenize();
-                    for (size_t i = 0; i + 2 < tokens.size(); ++i)
+                    auto prog = FrontendCompiler::parse(
+                        content, CompileOptions{entry.path().string()});
+                    if (prog)
                     {
-                        if (tokens[i].type == TokenType::MODULE &&
-                            tokens[i + 1].type == TokenType::IDENTIFIER &&
-                            tokens[i + 2].type == TokenType::COLON)
+                        for (const auto &stmt : prog->statements)
                         {
-                            result[tokens[i + 1].value] = entry.path().string();
+                            if (auto *md = dynamic_cast<const ModuleDef *>(stmt.get()))
+                            {
+                                result[md->name] = entry.path().string();
+                            }
+                            else if (auto *exp = dynamic_cast<const ExportDecl *>(stmt.get()))
+                            {
+                                if (auto *emd = dynamic_cast<const ModuleDef *>(exp->declaration.get()))
+                                    result[emd->name] = entry.path().string();
+                            }
                         }
                     }
                 }
                 catch (...)
                 {
-                    // Skip files that fail to lex during directory scan
+                    // Skip files that fail to parse during directory scan
                 }
             }
         }

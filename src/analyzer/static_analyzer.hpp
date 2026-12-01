@@ -13,8 +13,7 @@
 // =============================================================================
 
 #include "../parser/ast.hpp"
-#include "../lexer/lexer.hpp"
-#include "../parser/parser.hpp"
+#include "../common/frontend_compiler.hpp"
 #include "../common/json.hpp"
 #include <string>
 #include <vector>
@@ -1391,14 +1390,12 @@ namespace xell
 
             try
             {
-                Lexer lexer(source);
-                auto tokens = lexer.tokenize();
                 std::vector<CollectedParseError> errors;
-                Parser parser(tokens);
-                auto program = parser.parseLint(errors);
+                auto program = FrontendCompiler::parseLint(
+                    source, errors, CompileOptions{resolvedPath});
 
                 // Look for module definitions and collect their exports
-                for (auto &stmt : program.statements)
+                for (auto &stmt : program->statements)
                 {
                     if (auto *mod = dynamic_cast<const ModuleDef *>(stmt.get()))
                     {
@@ -1512,15 +1509,13 @@ namespace xell
 
             try
             {
-                Lexer lexer(source);
-                auto tokens = lexer.tokenize();
                 std::vector<CollectedParseError> errors;
-                Parser parser(tokens);
-                auto program = parser.parseLint(errors);
+                auto program = FrontendCompiler::parseLint(
+                    source, errors, CompileOptions{resolvedPath});
 
                 // Find exported functions matching the imported items
                 std::unordered_set<std::string> itemSet(items.begin(), items.end());
-                for (auto &stmt : program.statements)
+                for (auto &stmt : program->statements)
                     collectArityFromImported(stmt.get(), itemSet, resolvedPath);
             }
             catch (...)
@@ -1575,14 +1570,12 @@ namespace xell
 
             try
             {
-                Lexer lexer(source);
-                auto tokens = lexer.tokenize();
                 std::vector<CollectedParseError> errors;
-                Parser parser(tokens);
-                auto program = parser.parseLint(errors);
+                auto program = FrontendCompiler::parseLint(
+                    source, errors, CompileOptions{resolvedPath});
 
                 std::unordered_set<std::string> itemSet(items.begin(), items.end());
-                for (auto &stmt : program.statements)
+                for (auto &stmt : program->statements)
                     collectArityFromImported(stmt.get(), itemSet, resolvedPath);
             }
             catch (...)
@@ -1669,15 +1662,12 @@ namespace xell
 
             try
             {
-                Lexer lexer(source);
-                auto tokens = lexer.tokenize();
-
                 std::vector<CollectedParseError> errors;
-                Parser parser(tokens);
-                auto program = parser.parseLint(errors);
+                auto program = FrontendCompiler::parseLint(
+                    source, errors, CompileOptions{resolvedPath});
 
                 // Collect all top-level definitions from the imported file
-                for (auto &stmt : program.statements)
+                for (auto &stmt : program->statements)
                     collectImportedDefinitions(stmt.get());
             }
             catch (...)

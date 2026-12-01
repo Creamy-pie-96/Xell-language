@@ -9,6 +9,8 @@
 
 import { Diagnostic, DiagnosticSeverity, Connection } from 'vscode-languageserver/node';
 import { spawn } from 'child_process';
+import * as path from 'path';
+import { fileURLToPath } from 'url';
 
 export class XellDiagnostics {
     private connection: Connection;
@@ -26,7 +28,11 @@ export class XellDiagnostics {
         this.pending.set(key, controller);
 
         try {
-            const stderr = await this.runXell(text, xellPath, controller.signal);
+            let cwd: string | undefined;
+            if (key.startsWith('file://')) {
+                try { cwd = path.dirname(fileURLToPath(key)); } catch { /* ignore */ }
+            }
+            const stderr = await this.runXell(text, xellPath, controller.signal, cwd);
             if (controller.signal.aborted) return [];
             return this.parseErrors(stderr, text);
         } catch {
@@ -38,7 +44,7 @@ export class XellDiagnostics {
         }
     }
 
-    private runXell(text: string, xellPath: string, signal: AbortSignal): Promise<string> {
+    private runXell(text: string, xellPath: string, signal: AbortSignal, cwd?: string): Promise<string> {
         return new Promise((resolve, reject) => {
             if (signal.aborted) { reject(new Error('Aborted')); return; }
 
@@ -46,6 +52,7 @@ export class XellDiagnostics {
                 stdio: ['pipe', 'pipe', 'pipe'],
                 timeout: 5000,
                 windowsHide: true,
+                ...(cwd ? { cwd } : {}),
             });
 
             let stderr = '';

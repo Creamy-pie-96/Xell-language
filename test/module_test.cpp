@@ -1809,24 +1809,31 @@ static void testDialectReader()
     std::string testXesy = "/tmp/test_dialect_" + std::to_string(getpid()) + ".xesy";
     {
         std::ofstream f(testXesy);
-        f << "{\n"
-          << "  \"_meta\": {\n"
-          << "    \"dialect_name\": \"Test Dialect\"\n"
-          << "  },\n"
-          << "  \"fn\": \"funcao\",\n"
-          << "  \"give\": \"retornar\",\n"
-          << "  \"ignored_empty\": \"\"\n"
-          << "}\n";
+        f << "[Meta]\n"
+          << "dialect_name = \"Test Dialect\"\n"
+          << "inherits = \"default\"\n"
+          << "layout = \"xell\"\n"
+          << "\n"
+          << "[KeyWords]\n"
+          << "fn = \"funcao\"\n"
+          << "give = \"retornar\"\n"
+          << "ignored_empty = \"\"\n"
+          << "\n"
+          << "[PEG]\n"
+          << "# custom peg rules\n";
     }
 
-    auto mapping = dialect::parseXesyFile(testXesy);
+    auto cfg = dialect::parseXesyFile(testXesy);
     std::filesystem::remove(testXesy);
 
-    XASSERT_EQ(mapping.size(), (size_t)2);
-    XASSERT_EQ(mapping["fn"], std::string("funcao"));
-    XASSERT_EQ(mapping["give"], std::string("retornar"));
-    XASSERT(mapping.find("_meta") == mapping.end());
-    XASSERT(mapping.find("ignored_empty") == mapping.end());
+    XASSERT_EQ(cfg.meta.dialectName, std::string("Test Dialect"));
+    XASSERT_EQ(cfg.meta.inherits, std::string("default"));
+    XASSERT_EQ(cfg.meta.layout, std::string("xell"));
+    XASSERT_EQ(cfg.keywords.size(), (size_t)2);
+    XASSERT_EQ(cfg.keywords["fn"], std::string("funcao"));
+    XASSERT_EQ(cfg.keywords["give"], std::string("retornar"));
+    XASSERT(cfg.keywords.find("ignored_empty") == cfg.keywords.end());
+    XASSERT(!cfg.contentHash.empty());
 }
 
 static void testModuleMetadataReader()

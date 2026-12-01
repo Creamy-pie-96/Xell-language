@@ -3,8 +3,7 @@
 #include "debug_ipc.hpp"
 #include "../builtins/register_all.hpp"
 #include "../module/xmodule.hpp"
-#include "../lexer/lexer.hpp"
-#include "../parser/parser.hpp"
+#include "../common/frontend_compiler.hpp"
 #include "../os/os.hpp"
 #include "../shell/shell_adapter.hpp"
 #include "../shell/shell_runner.hpp"
@@ -327,7 +326,8 @@ namespace xell
     // ========================================================================
 
     Interpreter::Interpreter()
-        : globalEnv_(std::make_shared<Environment>()),
+        : stdGlobalsEnv_(std::make_shared<Environment>()),
+          globalEnv_(std::make_shared<Environment>(stdGlobalsEnv_)),
           currentEnv_(globalEnv_)
     {
         prevInterpreter_ = currentInterpreter_;
@@ -370,12 +370,17 @@ namespace xell
     void Interpreter::reset()
     {
         cleanupThreadTasks();
-        globalEnv_ = std::make_shared<Environment>();
+        stdGlobalsEnv_ = std::make_shared<Environment>();
+        globalEnv_ = std::make_shared<Environment>(stdGlobalsEnv_);
         currentEnv_ = globalEnv_;
         output_.clear();
         callDepth_ = 0;
         importedFiles_.clear();
-        importedModules_.clear();
+        currentProgram_.reset();
+        loadedPrograms_.clear();
+        importedFileEnvs_.clear();
+        moduleLinker_.clear();
+        sourceMap_.clear();
         callStack_.clear();
         // Note: trace_ is a non-owning pointer; don't delete it here.
         // The owner (main/IDE) manages TraceCollector lifetime.
@@ -402,6 +407,26 @@ namespace xell
 
     void Interpreter::run(const Program &program)
     {
+        auto nonOwning = std::shared_ptr<const Program>(&program, [](const Program *) {});
+        run(nonOwning);
+    }
+
+    void Interpreter::run(std::shared_ptr<const Program> program)
+    {
+        if (!program)
+            return;
+        tracebackCaptured_ = false;
+        lastTraceback_.clear();
+        auto savedProgram = currentProgram_;
+        currentProgram_ = program;
+        loadedPrograms_.push_back(program);
+        struct ProgramGuard
+        {
+            std::shared_ptr<const Program> &cur;
+            std::shared_ptr<const Program> prev;
+            ~ProgramGuard() { cur = std::move(prev); }
+        } progGuard{currentProgram_, std::move(savedProgram)};
+
         currentEnv_ = globalEnv_;
 
         // Inject module dunders into global scope
@@ -457,7 +482,7 @@ namespace xell
 
         try
         {
-            for (const auto &stmt : program.statements)
+            for (const auto &stmt : program->statements)
             {
                 exec(stmt.get());
 
@@ -522,10 +547,10 @@ namespace xell
         registerBuiltinsWithModules(builtins_, allBuiltins_, moduleRegistry_,
                                     output_, shellState_);
 
-        // ---- Math constants (injected into global environment) ----
-        globalEnv_->define("PI", XObject::makeFloat(3.14159265358979323846));
-        globalEnv_->define("E", XObject::makeFloat(2.71828182845904523536));
-        globalEnv_->define("INF", XObject::makeFloat(std::numeric_limits<double>::infinity()));
+        // ---- Math constants (injected into shared standard globals environment) ----
+        stdGlobalsEnv_->define("PI", XObject::makeFloat(3.14159265358979323846));
+        stdGlobalsEnv_->define("E", XObject::makeFloat(2.71828182845904523536));
+        stdGlobalsEnv_->define("INF", XObject::makeFloat(std::numeric_limits<double>::infinity()));
 
         // ---- Higher-order function builtins (need interpreter access) ----
 
@@ -688,6 +713,7 @@ namespace xell
 
             XObject fnCopyObj = XObject::makeFunction(fn.name, fn.params, fn.body, snapshotEnv);
             XFunction &fnCopy = const_cast<XFunction &>(fnCopyObj.asFunction());
+            fnCopy.owningProgram = fn.owningProgram;
             fnCopy.defaults = fn.defaults;
             fnCopy.isVariadic = fn.isVariadic;
             fnCopy.variadicName = fn.variadicName;
@@ -1152,10 +1178,21 @@ namespace xell
             errorClasses_[typeName] = makeErrorClass(typeName, errorBase);
         }
 
-        // Expose Error and subclasses as global names for isinstance/type checks
+        // Expose Error and subclasses in shared standard globals for isinstance/type checks
         for (const auto &[name, def] : errorClasses_)
         {
-            globalEnv_->define(name, XObject::makeStructDef(def));
+            stdGlobalsEnv_->define(name, XObject::makeStructDef(def));
+        }
+    }
+
+    void Interpreter::seedStandardGlobals(Environment &env)
+    {
+        env.define("PI", XObject::makeFloat(3.14159265358979323846));
+        env.define("E", XObject::makeFloat(2.71828182845904523536));
+        env.define("INF", XObject::makeFloat(std::numeric_limits<double>::infinity()));
+        for (const auto &[name, def] : errorClasses_)
+        {
+            env.define(name, XObject::makeStructDef(def));
         }
     }
 
@@ -2965,6 +3002,7 @@ namespace xell
 
         // Store default parameter AST pointers (non-owning) and variadic info
         XFunction &fnRef = const_cast<XFunction &>(fn.asFunction());
+        fnRef.owningProgram = currentProgram_;
         fnRef.defaults.clear();
         for (const auto &d : node->defaults)
         {
@@ -3194,73 +3232,148 @@ namespace xell
             if (importedFiles_.count(resolvedPath) || moduleResolver_.isImporting(resolvedPath))
                 throw BringError("Circular import detected: '" + rawPath + "'", node->line);
 
-            std::ifstream f(resolvedPath);
-            if (!f.is_open())
-                throw BringError("Cannot open file '" + rawPath + "' (resolved to '" + resolvedPath + "')", node->line);
-            std::ostringstream ss;
-            ss << f.rdbuf();
-            std::string source = ss.str();
+            std::string callerModId = !sourceFile_.empty() ? ModuleResolver::canonicalize(sourceFile_) : "<main>";
 
-            // Preprocess: convert dialect → canonical if @convert is present
-            source = dialect::applyConvertIfNeeded(source, resolvedPath);
-
-            auto mod = std::make_unique<ImportedModule>();
-            mod->interp = std::make_unique<Interpreter>();
-            mod->interp->sourceFile_ = resolvedPath;
-            mod->interp->importedFiles_ = importedFiles_;
-            mod->interp->importedFiles_.insert(resolvedPath);
-            mod->interp->moduleResolver_.shareImportState(moduleResolver_);
-
-            // Cross-module debug: share trace collector with child interpreter
-            std::string prevModule;
-            if (trace_)
+            std::shared_ptr<Environment> modEnv;
+            auto cachedEnvIt = importedFileEnvs_.find(resolvedPath);
+            if (cachedEnvIt != importedFileEnvs_.end())
             {
-                mod->interp->setTraceCollector(trace_);
-                prevModule = trace_->currentModule();
-                // Derive module name from filename (e.g. "math" from "math.xel")
-                std::string modName = resolvedPath;
-                auto slashPos = modName.rfind('/');
-                if (slashPos != std::string::npos)
-                    modName = modName.substr(slashPos + 1);
-                auto dotPos = modName.rfind('.');
-                if (dotPos != std::string::npos)
-                    modName = modName.substr(0, dotPos);
-                trace_->setCurrentModule(modName);
+                moduleLinker_.addDependency(callerModId, resolvedPath, node->line);
+                modEnv = cachedEnvIt->second;
             }
+            else
+            {
+                std::ifstream f(resolvedPath);
+                if (!f.is_open())
+                    throw BringError("Cannot open file '" + rawPath + "' (resolved to '" + resolvedPath + "')", node->line);
+                std::ostringstream ss;
+                ss << f.rdbuf();
+                std::string source = ss.str();
 
-            try
-            {
-                Lexer lexer(source);
-                auto tokens = lexer.tokenize();
-                Parser parser(tokens);
-                mod->program = parser.parse();
-                mod->interp->run(mod->program);
-            }
-            catch (const XellError &e)
-            {
-                // Restore module context before re-throwing
+                moduleLinker_.addDependency(callerModId, resolvedPath, node->line);
+
+                // Execute module in the shared runtime with an isolated module Environment
+                // inheriting shared standard globals (PI, E, INF, Error classes).
+                modEnv = std::make_shared<Environment>(stdGlobalsEnv_);
+                modEnv->define("__name__", XObject::makeString(resolvedPath));
+                modEnv->define("__file__", XObject::makeString(resolvedPath));
+                modEnv->define("__args__", XObject::makeNone());
+
+                // Cross-module debug: update module context on shared trace collector
+                std::string prevModule;
                 if (trace_)
                 {
-                    trace_->setCurrentModule(prevModule);
-                    mod->interp->setTraceCollector(nullptr);
+                    prevModule = trace_->currentModule();
+                    std::string modName = resolvedPath;
+                    auto slashPos = modName.rfind('/');
+                    if (slashPos != std::string::npos)
+                        modName = modName.substr(slashPos + 1);
+                    auto dotPos = modName.rfind('.');
+                    if (dotPos != std::string::npos)
+                        modName = modName.substr(0, dotPos);
+                    trace_->setCurrentModule(modName);
                 }
-                throw BringError("Error in '" + rawPath + "': " + e.what(), node->line);
-            }
 
-            // Restore parent module context and detach trace from child
-            if (trace_)
-            {
-                trace_->setCurrentModule(prevModule);
-                mod->interp->setTraceCollector(nullptr);
-            }
+                bool insertedImport = importedFiles_.insert(resolvedPath).second;
+                bool markedResolving = false;
+                if (!moduleResolver_.isImporting(resolvedPath))
+                {
+                    moduleResolver_.markImporting(resolvedPath);
+                    markedResolving = true;
+                }
 
-            Environment &childEnv = mod->interp->globals();
+                {
+                    auto savedGlobal = globalEnv_;
+                    auto savedCurrent = currentEnv_;
+                    auto savedSource = sourceFile_;
+                    auto savedResolverSource = moduleResolver_.sourceFile();
+                    bool savedMain = isMainFile_;
+                    auto savedExports = std::move(exportedNames_);
+                    auto savedProg = currentProgram_;
+                    const XStructDef *savedExecClass = executingMethodClass_;
+
+                    struct SharedModuleGuard
+                    {
+                        Interpreter &self;
+                        std::shared_ptr<Environment> prevGlobal;
+                        std::shared_ptr<Environment> prevCurrent;
+                        std::string prevSource;
+                        std::string prevResolverSource;
+                        bool prevMain;
+                        std::unordered_set<std::string> prevExports;
+                        std::shared_ptr<const Program> prevProg;
+                        const XStructDef *prevExecClass;
+                        std::string modPath;
+                        bool rmImport;
+                        bool rmResolve;
+                        std::string prevTraceMod;
+                        ~SharedModuleGuard()
+                        {
+                            self.globalEnv_ = std::move(prevGlobal);
+                            self.currentEnv_ = std::move(prevCurrent);
+                            self.sourceFile_ = std::move(prevSource);
+                            self.moduleResolver_.setSourceFile(prevResolverSource);
+                            self.isMainFile_ = prevMain;
+                            self.exportedNames_ = std::move(prevExports);
+                            self.currentProgram_ = std::move(prevProg);
+                            self.executingMethodClass_ = prevExecClass;
+                            if (rmImport)
+                                self.importedFiles_.erase(modPath);
+                            if (rmResolve)
+                                self.moduleResolver_.unmarkImporting(modPath);
+                            if (self.trace_)
+                                self.trace_->setCurrentModule(prevTraceMod);
+                        }
+                    } modGuard{*this, std::move(savedGlobal), std::move(savedCurrent),
+                               std::move(savedSource), std::move(savedResolverSource),
+                               savedMain, std::move(savedExports),
+                               std::move(savedProg), savedExecClass, resolvedPath,
+                               insertedImport, markedResolving, prevModule};
+
+                    exportedNames_.clear();
+                    globalEnv_ = modEnv;
+                    currentEnv_ = modEnv;
+                    sourceFile_ = resolvedPath;
+                    moduleResolver_.setSourceFile(resolvedPath);
+                    isMainFile_ = false;
+                    executingMethodClass_ = nullptr;
+
+                    try
+                    {
+                        auto modIR = FrontendCompiler::compileIR(
+                            source, CompileOptions{resolvedPath, "", false, 1, &sourceMap_});
+                        moduleLinker_.registerModule(modIR);
+                        auto modProgram = modIR->program;
+                        loadedPrograms_.push_back(modProgram);
+                        currentProgram_ = modProgram;
+                        for (const auto &stmt : modProgram->statements)
+                        {
+                            exec(stmt.get());
+                        }
+                    }
+                    catch (const XellError &e)
+                    {
+                        moduleLinker_.removeDependency(callerModId, resolvedPath);
+                        throw BringError("Error in '" + rawPath + "': " + e.what(), node->line);
+                    }
+                    catch (...)
+                    {
+                        moduleLinker_.removeDependency(callerModId, resolvedPath);
+                        throw;
+                    }
+                }
+
+                importedFileEnvs_[resolvedPath] = modEnv;
+            }
+            Environment &childEnv = *modEnv;
 
             if (part.bringAll)
             {
-                auto names = childEnv.allNames();
+                auto names = childEnv.allLocalNames();
                 for (const auto &name : names)
                 {
+                    if (name == "__name__" || name == "__file__" || name == "__args__")
+                        continue;
                     try
                     {
                         XObject val = childEnv.get(name, node->line);
@@ -3291,8 +3404,6 @@ namespace xell
                     }
                 }
             }
-
-            importedModules_.push_back(std::move(mod));
         };
 
         // Helper: bring from builtin module (injects functions directly)
@@ -3722,24 +3833,19 @@ namespace xell
         std::string source((std::istreambuf_iterator<char>(f)),
                            std::istreambuf_iterator<char>());
 
-        // Preprocess: convert dialect → canonical if @convert is present
-        source = dialect::applyConvertIfNeeded(source, filePath);
+        std::string canonicalFile = ModuleResolver::canonicalize(filePath);
+        std::string callerModId = !sourceFile_.empty() ? ModuleResolver::canonicalize(sourceFile_) : "<main>";
+        moduleLinker_.addDependency(callerModId, canonicalFile, 0);
 
-        // Create a child interpreter that shares our module resolver cache
-        auto child = std::make_unique<Interpreter>();
-        child->setSourceFile(filePath);
-        child->setIsMainFile(false);
-        child->importedFiles_ = importedFiles_;
-        child->importedFiles_.insert(ModuleResolver::canonicalize(filePath));
-        child->moduleResolver_.shareImportState(moduleResolver_);
+        auto modEnv = std::make_shared<Environment>(stdGlobalsEnv_);
+        modEnv->define("__name__", XObject::makeString(filePath));
+        modEnv->define("__file__", XObject::makeString(filePath));
+        modEnv->define("__args__", XObject::makeNone());
 
-        // Cross-module debug: share trace collector with child interpreter
         std::string prevModule;
         if (trace_)
         {
-            child->setTraceCollector(trace_);
             prevModule = trace_->currentModule();
-            // Derive module name from filename (e.g. "math" from "math.xel")
             std::string modName = filePath;
             auto slashPos = modName.rfind('/');
             if (slashPos != std::string::npos)
@@ -3750,30 +3856,87 @@ namespace xell
             trace_->setCurrentModule(modName);
         }
 
-        // The child already has the importing guard shared above.
-        // Session-cached modules will be accessible through the resolver.
-
-        // Lex, parse, execute
-        Lexer lexer(source);
-        auto tokens = lexer.tokenize();
-        Parser parser(tokens);
-        auto program = parser.parse();
-        child->run(program);
-
-        // Restore parent module context and detach trace
-        if (trace_)
+        bool insertedImport = importedFiles_.insert(canonicalFile).second;
         {
-            trace_->setCurrentModule(prevModule);
-            child->setTraceCollector(nullptr);
+            auto savedGlobal = globalEnv_;
+            auto savedCurrent = currentEnv_;
+            auto savedSource = sourceFile_;
+            auto savedResolverSource = moduleResolver_.sourceFile();
+            bool savedMain = isMainFile_;
+            auto savedExports = std::move(exportedNames_);
+            auto savedProg = currentProgram_;
+            const XStructDef *savedExecClass = executingMethodClass_;
+
+            struct ExecModGuard
+            {
+                Interpreter &self;
+                std::shared_ptr<Environment> prevGlobal;
+                std::shared_ptr<Environment> prevCurrent;
+                std::string prevSource;
+                std::string prevResolverSource;
+                bool prevMain;
+                std::unordered_set<std::string> prevExports;
+                std::shared_ptr<const Program> prevProg;
+                const XStructDef *prevExecClass;
+                std::string modPath;
+                bool rmImport;
+                std::string prevTraceMod;
+                ~ExecModGuard()
+                {
+                    self.globalEnv_ = std::move(prevGlobal);
+                    self.currentEnv_ = std::move(prevCurrent);
+                    self.sourceFile_ = std::move(prevSource);
+                    self.moduleResolver_.setSourceFile(prevResolverSource);
+                    self.isMainFile_ = prevMain;
+                    self.exportedNames_ = std::move(prevExports);
+                    self.currentProgram_ = std::move(prevProg);
+                    self.executingMethodClass_ = prevExecClass;
+                    if (rmImport)
+                        self.importedFiles_.erase(modPath);
+                    if (self.trace_)
+                        self.trace_->setCurrentModule(prevTraceMod);
+                }
+            } modGuard{*this, std::move(savedGlobal), std::move(savedCurrent),
+                       std::move(savedSource), std::move(savedResolverSource),
+                       savedMain, std::move(savedExports),
+                       std::move(savedProg), savedExecClass, canonicalFile,
+                       insertedImport, prevModule};
+
+            exportedNames_.clear();
+            globalEnv_ = modEnv;
+            currentEnv_ = modEnv;
+            sourceFile_ = filePath;
+            moduleResolver_.setSourceFile(filePath);
+            isMainFile_ = false;
+            executingMethodClass_ = nullptr;
+
+            try
+            {
+                auto modIR = FrontendCompiler::compileIR(
+                    source, CompileOptions{filePath, "", false, 1, &sourceMap_});
+                moduleLinker_.registerModule(modIR);
+                auto modProgram = modIR->program;
+                loadedPrograms_.push_back(modProgram);
+                currentProgram_ = modProgram;
+                for (const auto &stmt : modProgram->statements)
+                {
+                    exec(stmt.get());
+                }
+            }
+            catch (...)
+            {
+                moduleLinker_.removeDependency(callerModId, canonicalFile);
+                throw;
+            }
         }
 
-        // Collect all module objects from the child's global environment
-        auto allNames = child->globals().allNames();
+        // Collect all module objects from the module's global environment
+        auto allNames = modEnv->allNames();
         for (const auto &name : allNames)
         {
-            if (child->globals().hasLocal(name))
+            if (modEnv->hasLocal(name))
             {
-                XObject val = child->globals().get(name, 0);
+                XObject val = modEnv->get(name, 0);
                 if (val.isModule())
                 {
                     auto mod = val.asModuleShared();
@@ -3785,11 +3948,7 @@ namespace xell
             }
         }
 
-        // Keep the child alive so its environment doesn't dangle
-        auto imported = std::make_unique<ImportedModule>();
-        imported->program = std::move(program);
-        imported->interp = std::move(child);
-        importedModules_.push_back(std::move(imported));
+        importedFileEnvs_[canonicalFile] = modEnv;
 
         return result;
     }
@@ -5449,8 +5608,31 @@ namespace xell
 
         // Execute body, catching GiveSignal for return values
         callDepth_++;
-        callStack_.push_back({fn.name, line});
+        uint32_t callerFileId = currentProgram_ ? currentProgram_->fileId : 0;
+        SourceSpan callSpan{callerFileId, line, 0, line, 0};
+        std::string callerFile = (callerFileId != 0) ? sourceMap_.filePath(callerFileId) : sourceFile_;
+        callStack_.push_back({fn.name, line, callSpan, callerFile});
         auto savedEnv = currentEnv_;
+        auto savedProgram = currentProgram_;
+        auto savedSourceFile = sourceFile_;
+        struct FnProgramGuard
+        {
+            std::shared_ptr<const Program> &curProg;
+            std::shared_ptr<const Program> prevProg;
+            std::string &curFile;
+            std::string prevFile;
+            ~FnProgramGuard()
+            {
+                curProg = std::move(prevProg);
+                curFile = std::move(prevFile);
+            }
+        } fnProgGuard{currentProgram_, std::move(savedProgram), sourceFile_, std::move(savedSourceFile)};
+        if (fn.owningProgram)
+        {
+            currentProgram_ = fn.owningProgram;
+            if (fn.owningProgram->fileId != 0)
+                sourceFile_ = sourceMap_.filePath(fn.owningProgram->fileId);
+        }
         currentEnv_ = fnEnv;
 
         // @debug on fn: auto-enable tracing for this function call
@@ -6485,9 +6667,10 @@ namespace xell
     XObject Interpreter::evalLambda(const LambdaExpr *node)
     {
         auto fn = XObject::makeFunction("<lambda>", node->params, &node->body, currentEnv_);
+        XFunction &fnRef = const_cast<XFunction &>(fn.asFunction());
+        fnRef.owningProgram = currentProgram_;
         if (node->singleExpr)
         {
-            XFunction &fnRef = const_cast<XFunction &>(fn.asFunction());
             fnRef.lambdaSingleExpr = node->singleExpr.get();
         }
         return fn;
@@ -6673,6 +6856,7 @@ namespace xell
                                                &method->body, currentEnv_);
             // Copy default parameter info
             XFunction &fnRef = const_cast<XFunction &>(fnObj.asFunction());
+            fnRef.owningProgram = currentProgram_;
             fnRef.defaults.clear();
             for (const auto &d : method->defaults)
                 fnRef.defaults.push_back(d.get());
@@ -6825,6 +7009,7 @@ namespace xell
                                                &method->body, currentEnv_);
             // Copy default parameter info
             XFunction &fnRef = const_cast<XFunction &>(fnObj.asFunction());
+            fnRef.owningProgram = currentProgram_;
             fnRef.defaults.clear();
             for (const auto &d : method->defaults)
                 fnRef.defaults.push_back(d.get());
@@ -6851,6 +7036,7 @@ namespace xell
                 auto getterFn = XObject::makeFunction(
                     "__get_" + prop.name, prop.getter->params,
                     &prop.getter->body, currentEnv_);
+                const_cast<XFunction &>(getterFn.asFunction()).owningProgram = currentProgram_;
                 pi.getter = std::move(getterFn);
             }
             else
@@ -6862,6 +7048,7 @@ namespace xell
                 auto setterFn = XObject::makeFunction(
                     "__set_" + prop.name, prop.setter->params,
                     &prop.setter->body, currentEnv_);
+                const_cast<XFunction &>(setterFn.asFunction()).owningProgram = currentProgram_;
                 pi.setter = std::move(setterFn);
             }
             else
@@ -7609,6 +7796,7 @@ namespace xell
         GeneratorState *stateRaw = gen.state.get();
         gen.state->env = genEnv;
         const auto *body = fn.body;
+        auto owningProg = fn.owningProgram;
 
         // Collect active Tier 2 modules so the generator interpreter has the same builtins
         std::vector<std::string> activeTier2Modules;
@@ -7625,7 +7813,7 @@ namespace xell
             }
         }
 
-        gen.state->worker = std::thread([stateRaw, body, activeTier2Modules]()
+        gen.state->worker = std::thread([stateRaw, body, owningProg, activeTier2Modules]()
                                         {
             // Wait for first next() call
             {
@@ -8436,15 +8624,24 @@ namespace xell
 
                 auto [exprOnly, formatSpec] = splitFormatSpec(exprText);
 
-                // Lex → parse → evaluate
-                Lexer lexer(exprOnly);
-                auto tokens = lexer.tokenize();
-                Parser parser(tokens);
-                auto prog = parser.parse();
-
-                if (!prog.statements.empty())
+                // Parse → evaluate via FrontendCompiler using active module grammar
+                CompileOptions interpOpts;
+                interpOpts.filePath = sourceFile_;
+                interpOpts.startLine = line;
+                interpOpts.useCache = false;
+                if (currentProgram_ && currentProgram_->fileId != 0)
                 {
-                    if (auto *es = dynamic_cast<ExprStmt *>(prog.statements[0].get()))
+                    auto finfo = sourceMap_.get(currentProgram_->fileId);
+                    if (!finfo.grammarId.empty() && finfo.grammarId != "default")
+                    {
+                        interpOpts.grammarPath = finfo.grammarId;
+                    }
+                }
+                auto prog = FrontendCompiler::parse(exprOnly, interpOpts);
+
+                if (prog && !prog->statements.empty())
+                {
+                    if (auto *es = dynamic_cast<ExprStmt *>(prog->statements[0].get()))
                     {
                         XObject val = eval(es->expr.get());
                         if (!formatSpec.empty())
@@ -8576,10 +8773,13 @@ namespace xell
         {
             const auto &frame = lastTraceback_[i];
             ss << "  ";
-            if (!sourceFile_.empty())
-                ss << "File \"" << sourceFile_ << "\", ";
-            ss << "line " << frame.callLine
-               << ", in " << frame.functionName << "\n";
+            const std::string &fPath = !frame.filePath.empty() ? frame.filePath : sourceFile_;
+            if (!fPath.empty() && fPath != "<unknown>")
+                ss << "File \"" << fPath << "\", ";
+            ss << "line " << frame.callLine;
+            if (frame.callSpan.col > 0)
+                ss << ":" << frame.callSpan.col;
+            ss << ", in " << frame.functionName << "\n";
         }
         return ss.str();
     }

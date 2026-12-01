@@ -37,7 +37,7 @@ import { TextDocument } from 'vscode-languageserver-textdocument';
 import { XellDiagnostics } from './diagnostics';
 import { XELL_KEYWORDS, XELL_BUILTINS, ALL_COMPLETIONS, LANG_DATA } from './completions';
 import { HOVER_INFO } from './hover';
-import { getDialect, invalidateDialect, invalidateByXesyPath, clearDialectCache, translate, translateDocument, toCustom, getCustomKeywords, isCustomKeyword, DialectInfo } from './dialectMap';
+import { getDialect, invalidateDialect, invalidateByXesyPath, clearDialectCache, translate, toCustom, getCustomKeywords, isCustomKeyword, DialectInfo } from './dialectMap';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
@@ -357,27 +357,10 @@ async function validateTextDocument(
         });
     }
 
-    // Subprocess diagnostics (stage 2)
+    // Subprocess diagnostics (stage 2) — `xell --check` parses @grammar natively
     if (options.includeSubprocess && diagnosticsEngine) {
-        // When a dialect is active, translate custom keywords → canonical
-        // before sending to `xell --check` (which reads from stdin and has
-        // no file context to resolve @convert directives).
-        let lintText = text;
-        if (dialect) {
-            lintText = translateDocument(text, dialect);
-            // Strip the @convert decorator line so the C++ parser doesn't
-            // treat it as an unrecognised decorator.
-            const convertLineIdx = dialect.decoratorLineIndex;
-            if (convertLineIdx >= 0) {
-                const lintLines = lintText.split('\n');
-                if (convertLineIdx < lintLines.length) {
-                    lintLines[convertLineIdx] = '# @convert (stripped by LSP)';
-                    lintText = lintLines.join('\n');
-                }
-            }
-        }
         const subprocessDiags = await diagnosticsEngine.validate(
-            lintText,
+            text,
             resolveXellPath(settings.xellPath),
             textDocument.uri
         );

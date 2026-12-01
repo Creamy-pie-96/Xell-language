@@ -27,6 +27,7 @@
 // They must be on the include path (CMake will handle this).
 #include "lexer/lexer.hpp"
 #include "lexer/token.hpp"
+#include "common/dialect_convert.hpp"
 
 namespace xterm
 {
@@ -167,14 +168,84 @@ namespace xterm
         }
 
         // Highlight an entire buffer → one vector of spans per line
-        std::vector<std::vector<ColoredSpan>> highlightAll(const std::vector<std::string> &lines)
+        std::vector<std::vector<ColoredSpan>> highlightAll(const std::vector<std::string> &lines,
+                                                             const std::string &sourceFilePath = "")
         {
+            updateDialectFromBuffer(lines, sourceFilePath);
             resetMultilineState();
             std::vector<std::vector<ColoredSpan>> result;
             result.reserve(lines.size());
             for (auto &line : lines)
                 result.push_back(highlightLine(line));
             return result;
+        }
+
+        /// Detect @grammar directive in the buffer and map custom [KeyWords] to
+        /// their canonical keyword highlight styles. Returns true if the active
+        /// dialect changed (so callers can invalidate cached lines).
+        bool updateDialectFromBuffer(const std::vector<std::string> &lines,
+                                     const std::string &sourceFilePath = "")
+        {
+            std::ostringstream top;
+            int nonBlank = 0;
+            for (const auto &ln : lines)
+            {
+                top << ln << "\n";
+                bool hasNonWs = false;
+                for (char ch : ln)
+                {
+                    if (ch != ' ' && ch != '\t' && ch != '\r')
+                    {
+                        hasNonWs = true;
+                        break;
+                    }
+                }
+                if (hasNonWs && ++nonBlank >= 6)
+                    break;
+            }
+
+            auto gd = dialect::parseGrammarDirective(top.str());
+            std::string key = sourceFilePath + "|" + (gd.found ? gd.xesyPath : "");
+            if (key == lastDialectKey_)
+                return false;
+
+            lastDialectKey_ = key;
+            customKeywordStyleCache_.clear();
+            lineCache_.clear();
+
+            if (!gd.found)
+                return true;
+
+            try
+            {
+                std::string xesyPath = dialect::resolveXesyPath(sourceFilePath, gd.xesyPath);
+                if (xesyPath.empty() || !std::filesystem::exists(xesyPath))
+                    return true;
+
+                auto cfg = dialect::resolveXesyChain(xesyPath);
+                auto fallbackStyle = getTokenStyle(theme_, "keyword.control.xell");
+                CachedStyle defaultKwStyle{fallbackStyle.fg, fallbackStyle.bold, fallbackStyle.italic};
+
+                for (const auto &[canon, custom] : cfg.keywords)
+                {
+                    if (custom.empty())
+                        continue;
+                    CachedStyle kwStyle = defaultKwStyle;
+                    xell::Lexer kwLex(canon);
+                    auto toks = kwLex.tokenize();
+                    if (!toks.empty() && toks[0].type != xell::TokenType::IDENTIFIER &&
+                        toks[0].type != xell::TokenType::EOF_TOKEN)
+                    {
+                        kwStyle = getStyleForToken(toks[0]);
+                    }
+                    customKeywordStyleCache_[custom] = kwStyle;
+                }
+            }
+            catch (...)
+            {
+                // Incomplete/invalid .xesy while user is typing — keep editor responsive
+            }
+            return true;
         }
 
     private:
@@ -195,6 +266,10 @@ namespace xterm
 
         // Builtin function names → style (all 400+ builtins from the grammar)
         std::unordered_map<std::string, CachedStyle> builtinStyleCache_;
+
+        // Active @grammar custom keyword → canonical keyword style
+        std::unordered_map<std::string, CachedStyle> customKeywordStyleCache_;
+        std::string lastDialectKey_;
 
         // Style caches for special patterns
         CachedStyle functionCallStyle_;
@@ -378,6 +453,12 @@ namespace xterm
                         {
                             // Decorator name → same as decorator style
                             style = decoratorStyle_;
+                        }
+                        else if (auto ckit = customKeywordStyleCache_.find(tok.value);
+                                 ckit != customKeywordStyleCache_.end())
+                        {
+                            // Custom @grammar [KeyWords] alias → canonical keyword style
+                            style = ckit->second;
                         }
                         else if (precededByDot && nextIsLParen)
                         {

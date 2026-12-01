@@ -881,6 +881,7 @@ namespace xell
             XObject cloned = makeFunction(fn.name, fn.params, fn.body, fn.closureEnv);
             memo[rawData()] = cloned;
             auto &dst = const_cast<XFunction &>(cloned.asFunction());
+            dst.owningProgram = fn.owningProgram;
             dst.defaults = fn.defaults;
             dst.isVariadic = fn.isVariadic;
             dst.variadicName = fn.variadicName;

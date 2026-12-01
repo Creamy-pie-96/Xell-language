@@ -190,8 +190,8 @@
         "color": "#008080",
         "bold": false,
         "italic": false,
-        "label": "Type builtins (complex, conjugate, float, imag, int, magnitude, num, real, str, type, type, typeof)",
-        "example": "complex, conjugate, float, imag, int, magnitude, num, real, str, type, type, typeof"
+        "label": "Type builtins (complex, conjugate, float, imag, int, magnitude, num, real, str, type, typeof)",
+        "example": "complex, conjugate, float, imag, int, magnitude, num, real, str, type, typeof"
       },
       {
         "id": "builtin_math",
@@ -226,7 +226,7 @@
         "color": "#eeeeee",
         "bold": false,
         "italic": false,
-        "label": "Bytes builtins (byte_at, byte_len, bytes, bytes, bytes_concat, bytes_slice, decode, encode, to_bytes)",
+        "label": "Bytes builtins (byte_at, byte_len, bytes, bytes_concat, bytes_slice, decode, encode, to_bytes)",
         "example": "byte_at, byte_len, bytes"
       },
       {
@@ -235,7 +235,7 @@
         "color": "#eeeeee",
         "bold": false,
         "italic": false,
-        "label": "Casting builtins (Bool, Complex, Float, Int, List, Set, String, Tuple, auto, iSet, number)",
+        "label": "Casting builtins (Bool, Complex, Float, Int, List, Set, String, Tuple, auto, iSet, number, ~List, ~Set, ~Tuple, ~iSet)",
         "example": "Bool, Complex, Float"
       },
       {
@@ -271,8 +271,8 @@
         "color": "#eeeeee",
         "bold": false,
         "italic": false,
-        "label": "Hash builtins (hash, hash_seed, hash_seed, hash_seed, is_hashable)",
-        "example": "hash, hash_seed, hash_seed"
+        "label": "Hash builtins (hash, hash_seed, is_hashable)",
+        "example": "hash, hash_seed, is_hashable"
       },
       {
         "id": "builtin_json",
@@ -302,12 +302,12 @@
         "example": "delete_key, entries, from_entries"
       },
       {
-        "id": "builtin_network",
-        "scope": "support.function.network.xell",
+        "id": "builtin_net",
+        "scope": "support.function.net.xell",
         "color": "#eeeeee",
         "bold": false,
         "italic": false,
-        "label": "Network builtins (dns_lookup, download, host_lookup, http_delete, http_get, http_post, http_put, ifconfig, ip_cmd, iptables, local_ip, nc, netstat, nslookup, ping, public_ip, route, rsync, ss, telnet_connect, traceroute, ufw, whois)",
+        "label": "Net builtins (dns_lookup, download, host_lookup, http_delete, http_get, http_post, http_put, ifconfig, ip_cmd, iptables, local_ip, nc, netstat, nslookup, ping, public_ip, route, rsync, ss, telnet_connect, traceroute, ufw, whois)",
         "example": "dns_lookup, download, host_lookup"
       },
       {

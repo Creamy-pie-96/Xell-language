@@ -68,6 +68,7 @@ namespace xell
     class XObject;
     struct Stmt;
     struct Expr;
+    struct Program;
     class Environment;
     struct XNativeFunction;
 
@@ -154,7 +155,8 @@ namespace xell
     {
         std::string name;
         std::vector<std::string> params;
-        const std::vector<std::unique_ptr<Stmt>> *body; // non-owning pointer to AST
+        const std::vector<std::unique_ptr<Stmt>> *body; // pointer into owningProgram AST
+        std::shared_ptr<const Program> owningProgram;   // keeps AST alive across modules/closures
         std::shared_ptr<Environment> closureEnv;        // lexical scope at definition
 
         // Default parameter values (evaluated at call time from AST pointers)

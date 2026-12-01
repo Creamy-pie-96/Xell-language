@@ -349,26 +349,9 @@ async function validateTextDocument(textDocument, options = { includeSubprocess:
             source: 'xell'
         });
     }
-    // Subprocess diagnostics (stage 2)
+    // Subprocess diagnostics (stage 2) — `xell --check` parses @grammar natively
     if (options.includeSubprocess && diagnosticsEngine) {
-        // When a dialect is active, translate custom keywords → canonical
-        // before sending to `xell --check` (which reads from stdin and has
-        // no file context to resolve @convert directives).
-        let lintText = text;
-        if (dialect) {
-            lintText = (0, dialectMap_1.translateDocument)(text, dialect);
-            // Strip the @convert decorator line so the C++ parser doesn't
-            // treat it as an unrecognised decorator.
-            const convertLineIdx = dialect.decoratorLineIndex;
-            if (convertLineIdx >= 0) {
-                const lintLines = lintText.split('\n');
-                if (convertLineIdx < lintLines.length) {
-                    lintLines[convertLineIdx] = '# @convert (stripped by LSP)';
-                    lintText = lintLines.join('\n');
-                }
-            }
-        }
-        const subprocessDiags = await diagnosticsEngine.validate(lintText, resolveXellPath(settings.xellPath), textDocument.uri);
+        const subprocessDiags = await diagnosticsEngine.validate(text, resolveXellPath(settings.xellPath), textDocument.uri);
         diagnostics.push(...subprocessDiags.slice(0, settings.maxNumberOfProblems - diagnostics.length));
     }
     // Coalesce stale validations: only publish for latest document version.

@@ -123,7 +123,10 @@ namespace xterm
                 std::string snipPath = resolveAssetPath("xell_snippets.json");
                 std::cerr << "[autocomplete] language_data: " << langPath << "\n";
                 std::cerr << "[autocomplete] snippets:      " << snipPath << "\n";
-                acDB_.loadFromJSON(langPath);
+                if (!acDB_.loadFromJSON(langPath))
+                {
+                    acDB_.loadFromXellBinary(findXellBinary());
+                }
                 snippetEngine_.loadSnippets(snipPath);
                 acDB_.loadSnippets(snippetEngine_);
                 std::cerr << "[autocomplete] loaded " << snippetEngine_.snippets().size()
@@ -1653,8 +1656,15 @@ namespace xterm
                 int exitCode = 0;
                 std::string symbolsJson;
                 std::string diagnosticOutput;
+                std::string cmd = xellBin + " --check-symbols";
+                if (!filePath.empty())
+                {
+                    auto dir = std::filesystem::path(filePath).parent_path().string();
+                    if (!dir.empty())
+                        cmd = "cd \"" + dir + "\" && " + cmd;
+                }
                 captureCommandSplitOutput(
-                    xellBin + " --check-symbols", fullContent, exitCode,
+                    cmd, fullContent, exitCode,
                     symbolsJson, diagnosticOutput);
 
                 return LintWorkerResult{exitCode, std::move(symbolsJson), std::move(diagnosticOutput), filePath, fullContent}; });
@@ -2485,10 +2495,10 @@ namespace xterm
 
             // AST symbols are loaded during lint (--check-symbols).
             // As fallback, regex-scan the buffer if no AST symbols available yet.
-            if (acDB_.userSymbolCount() == 0)
+            if (const auto *buf = editor_.activeBuffer())
             {
-                const auto *buf = editor_.activeBuffer();
-                if (buf)
+                acDB_.applyDialect(buf->lines(), buf->filePath());
+                if (acDB_.userSymbolCount() == 0)
                     acDB_.scanBuffer(buf->lines());
             }
 

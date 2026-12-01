@@ -19,7 +19,7 @@ namespace xell
     class Parser
     {
     public:
-        explicit Parser(const std::vector<Token> &tokens);
+        explicit Parser(const std::vector<Token> &tokens, uint32_t fileId = 0);
         Program parse();
 
         /// Error-recovering parse: returns a partial AST + all parse errors.
@@ -30,6 +30,7 @@ namespace xell
     private:
         std::vector<Token> tokens_;
         size_t pos_;
+        uint32_t fileId_ = 0;
         bool stopAtInCaseIs_ = false;
 
         // Token navigation
@@ -50,6 +51,7 @@ namespace xell
 
         // Statements
         StmtPtr parseStatement();
+        StmtPtr parseStatementImpl();
         StmtPtr parseAssignment(const std::string &name, int line);
         StmtPtr parseIfStmt();
         StmtPtr parseForStmt();
@@ -74,6 +76,7 @@ namespace xell
 
         // Expressions (precedence climbing)
         ExprPtr parseExpression();
+        ExprPtr parseExpressionImpl();
         ExprPtr parseShellOr();  // ||
         ExprPtr parseShellAnd(); // &&
         ExprPtr parsePipe();     // |>

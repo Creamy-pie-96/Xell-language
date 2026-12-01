@@ -12,8 +12,8 @@ namespace xell
     // Constructor
     // ============================================================
 
-    Parser::Parser(const std::vector<Token> &tokens)
-        : tokens_(tokens), pos_(0) {}
+    Parser::Parser(const std::vector<Token> &tokens, uint32_t fileId)
+        : tokens_(tokens), pos_(0), fileId_(fileId) {}
 
     // ============================================================
     // Token navigation
@@ -59,7 +59,10 @@ namespace xell
                               ? "Expected " + tokenTypeToString(type) + " but got " +
                                     tokenTypeToString(current().type) + " ('" + current().value + "')"
                               : errorMsg;
-        throw ParseError(msg, current().line);
+        SourceSpan errSpan{fileId_, current().line, current().col,
+                           current().endLine > 0 ? current().endLine : current().line,
+                           current().endCol};
+        throw ParseError(msg, errSpan);
     }
 
     void Parser::skipNewlines()
@@ -243,6 +246,7 @@ namespace xell
     Program Parser::parse()
     {
         Program program;
+        program.fileId = fileId_;
         skipNewlines();
         while (!isAtEnd())
         {
@@ -259,6 +263,7 @@ namespace xell
     Program Parser::parseLint(std::vector<CollectedParseError> &errors)
     {
         Program program;
+        program.fileId = fileId_;
         skipNewlines();
         while (!isAtEnd())
         {
@@ -362,6 +367,26 @@ namespace xell
     // ============================================================
 
     StmtPtr Parser::parseStatement()
+    {
+        skipNewlines();
+        Token startTok = current();
+        auto stmt = parseStatementImpl();
+        if (stmt)
+        {
+            const Token &endTok = (pos_ > 0) ? tokens_[pos_ - 1] : startTok;
+            stmt->span = SourceSpan{
+                fileId_,
+                startTok.line,
+                startTok.col,
+                endTok.endLine > 0 ? endTok.endLine : endTok.line,
+                endTok.endCol};
+            if (stmt->line == 0)
+                stmt->line = startTok.line;
+        }
+        return stmt;
+    }
+
+    StmtPtr Parser::parseStatementImpl()
     {
         skipNewlines();
 
@@ -2534,6 +2559,25 @@ namespace xell
     // ============================================================
 
     ExprPtr Parser::parseExpression()
+    {
+        Token startTok = current();
+        auto expr = parseExpressionImpl();
+        if (expr)
+        {
+            const Token &endTok = (pos_ > 0) ? tokens_[pos_ - 1] : startTok;
+            expr->span = SourceSpan{
+                fileId_,
+                startTok.line,
+                startTok.col,
+                endTok.endLine > 0 ? endTok.endLine : endTok.line,
+                endTok.endCol};
+            if (expr->line == 0)
+                expr->line = startTok.line;
+        }
+        return expr;
+    }
+
+    ExprPtr Parser::parseExpressionImpl()
     {
         auto expr = parseShellOr();
 

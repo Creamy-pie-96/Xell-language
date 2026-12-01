@@ -8,8 +8,7 @@
 //   xell --check [file]   Lint: shallow parse-only check (file or stdin)
 //   xell --lint [file]    Alias for --check
 //   xell --check-string <code>  Lint raw source string (no file I/O)
-//   xell --convert <file> [map.xesy]   Convert dialect → canonical in-place
-//   xell --revert  <file> [map.xesy]   Restore dialect from canonical
+//   xell --dump-lang-meta [file]       Dump canonical or file-resolved language metadata as JSON
 //   xell --gen_xesy [output.xesy]      Generate template mapping file
 //   xell --terminal       Launch the Xell Terminal (SDL2 GUI)
 //   xell --ide             Alias for --terminal
@@ -32,8 +31,7 @@
 #include <algorithm>
 #include <filesystem>
 
-#include "lexer/lexer.hpp"
-#include "parser/parser.hpp"
+#include "common/frontend_compiler.hpp"
 #include "interpreter/interpreter.hpp"
 #include "interpreter/debug_ipc.hpp"
 #include "analyzer/static_analyzer.hpp"
@@ -42,6 +40,7 @@
 #include "repl/repl.hpp"
 #include "hash/hash_algorithm.hpp"
 #include "common/dialect_convert.hpp"
+#include "builtins/register_all.hpp"
 
 // ---- Helpers ----------------------------------------------------------------
 
@@ -73,12 +72,11 @@ static void printHelp()
     std::cout << "  xell --check [file]   Lint: parse-only check (file or stdin)\n";
     std::cout << "  xell --lint [file]    Alias for --check\n";
     std::cout << "  xell --check-string <code>  Lint raw source string (no file I/O)\n";
-    std::cout << "  xell --convert <file> [map.xesy]\n";
-    std::cout << "                        Convert dialect file to canonical Xell in-place\n";
-    std::cout << "  xell --revert <file> [map.xesy]\n";
-    std::cout << "                        Restore dialect from canonical, re-add @convert\n";
     std::cout << "  xell --gen_xesy [output.xesy]\n";
-    std::cout << "                        Generate a template .xesy mapping file\n";
+    std::cout << "                        Generate a sectioned .xesy grammar template\n";
+    std::cout << "  xell --peg <file.xel> Parse using the PEG frontend (default grammar)\n";
+    std::cout << "  xell --cache-dir <dir> Override ModuleIR cache directory\n";
+    std::cout << "  xell --no-cache       Disable ModuleIR disk caching\n";
     std::cout << "  xell --make_module <path> ...\n";
     std::cout << "                        Register modules & build .xell_meta + cache\n";
     std::cout << "  xell --make_module --update <path> ...\n";
@@ -91,321 +89,7 @@ static void printHelp()
     std::cout << "  xell --help           Show this help\n";
 }
 
-// ---- @convert dialect system ------------------------------------------------
-// Core utilities live in common/dialect_convert.hpp (shared with interpreter).
-// The functions below are main.cpp-specific wrappers that call std::exit(1)
-// on errors (appropriate for CLI commands but not for the interpreter).
-
-/// CLI version of parseXesyFile using dialect::parseXesyFile.
-static std::map<std::string, std::string> parseXesyFile(const std::string &path)
-{
-    return dialect::parseXesyFile(path);
-}
-
-/// Invert a mapping: canonical→custom becomes custom→canonical
-static std::map<std::string, std::string> invertMapping(const std::map<std::string, std::string> &mapping)
-{
-    std::map<std::string, std::string> inverted;
-    for (auto &[canonical, custom] : mapping)
-    {
-        if (!custom.empty())
-            inverted[custom] = canonical;
-    }
-    return inverted;
-}
-
-/// Replace all mapped words in source (whole-word boundary matching).
-/// `wordMap` maps from_word → to_word.
-static std::string replaceWords(const std::string &source,
-                                const std::map<std::string, std::string> &wordMap)
-{
-    return dialect::replaceWords(source, wordMap);
-}
-
-/// Parse @convert directive from first 5 non-blank lines of source.
-/// Returns: path string if found (may be empty if no path given), or empty optional if not found.
-struct ConvertDirective
-{
-    bool found = false;
-    std::string mappingPath; // empty if @convert with no path
-    int lineIndex = -1;      // 0-based line index of the @convert line
-};
-
-static ConvertDirective parseConvertDirective(const std::string &source)
-{
-    ConvertDirective result;
-    std::istringstream stream(source);
-    std::string line;
-    int lineNum = 0;
-    int nonBlankCount = 0;
-
-    while (std::getline(stream, line) && nonBlankCount < 5)
-    {
-        // Trim leading whitespace
-        size_t start = line.find_first_not_of(" \t\r");
-        if (start == std::string::npos)
-        {
-            lineNum++;
-            continue; // blank line
-        }
-        nonBlankCount++;
-
-        std::string trimmed = line.substr(start);
-
-        // Match: @convert "path" or @convert (no arg)
-        if (trimmed.rfind("@convert", 0) == 0)
-        {
-            result.found = true;
-            result.lineIndex = lineNum;
-
-            // Extract path from @convert "..."
-            auto quoteStart = trimmed.find('"', 8);
-            if (quoteStart != std::string::npos)
-            {
-                auto quoteEnd = trimmed.find('"', quoteStart + 1);
-                if (quoteEnd != std::string::npos)
-                {
-                    result.mappingPath = trimmed.substr(quoteStart + 1, quoteEnd - quoteStart - 1);
-                }
-            }
-            return result;
-        }
-
-        lineNum++;
-    }
-    return result;
-}
-
-/// Remove the @convert line from source text (by line index)
-static std::string stripConvertLine(const std::string &source, int lineIndex)
-{
-    std::istringstream stream(source);
-    std::string line;
-    std::ostringstream result;
-    int lineNum = 0;
-    bool first = true;
-
-    while (std::getline(stream, line))
-    {
-        if (lineNum != lineIndex)
-        {
-            if (!first)
-                result << "\n";
-            result << line;
-            first = false;
-        }
-        lineNum++;
-    }
-    return result.str();
-}
-
-/// Find a .xesy file in the same directory as the given file
-static std::string findXesyInDirectory(const std::string &filePath)
-{
-    namespace fs = std::filesystem;
-    fs::path dir = fs::path(filePath).parent_path();
-    if (dir.empty())
-        dir = ".";
-
-    for (auto &entry : fs::directory_iterator(dir))
-    {
-        if (entry.is_regular_file() && entry.path().extension() == ".xesy")
-        {
-            return entry.path().string();
-        }
-    }
-    return "";
-}
-
-/// Resolve mapping path relative to the code file's directory
-static std::string resolveXesyPath(const std::string &codeFilePath, const std::string &mappingPath)
-{
-    if (mappingPath.empty())
-    {
-        // Auto-detect: find *.xesy in same directory
-        return findXesyInDirectory(codeFilePath);
-    }
-
-    namespace fs = std::filesystem;
-    fs::path mp(mappingPath);
-    if (mp.is_absolute())
-        return mp.string();
-
-    // Resolve relative to code file's directory
-    fs::path codeDir = fs::path(codeFilePath).parent_path();
-    if (codeDir.empty())
-        codeDir = ".";
-    return (codeDir / mp).string();
-}
-
-/// Apply @convert: CLI version that exits on missing .xesy.
-/// For interpreter-side use, see dialect::applyConvertIfNeeded().
-static std::string applyConvertIfNeeded(const std::string &source, const std::string &filePath)
-{
-    auto directive = parseConvertDirective(source);
-    if (!directive.found)
-        return source;
-
-    std::string xesyPath = resolveXesyPath(filePath, directive.mappingPath);
-    if (xesyPath.empty() || !std::filesystem::exists(xesyPath))
-    {
-        if (directive.mappingPath.empty())
-        {
-            std::cerr << "[XELL ERROR] Line " << (directive.lineIndex + 1)
-                      << " — @convert: No .xesy mapping file found in '"
-                      << std::filesystem::path(filePath).parent_path().string()
-                      << "'. Create one with: xell --gen_xesy\n";
-        }
-        else
-        {
-            std::cerr << "[XELL ERROR] Line " << (directive.lineIndex + 1)
-                      << " — @convert: Cannot find mapping file '"
-                      << directive.mappingPath << "'\n";
-        }
-        std::exit(1);
-    }
-
-    // Load mapping and invert (canonical→custom → custom→canonical)
-    auto canonicalToCustom = parseXesyFile(xesyPath);
-    auto customToCanonical = invertMapping(canonicalToCustom);
-
-    // Strip @convert line, then replace words
-    std::string stripped = stripConvertLine(source, directive.lineIndex);
-    return replaceWords(stripped, customToCanonical);
-}
-
-// ---- xell --convert: convert dialect file to canonical in-place -------------
-
-static int convertFile(const std::string &filePath, const std::string &explicitXesy = "")
-{
-    namespace fs = std::filesystem;
-
-    std::string source = readFile(filePath);
-    auto directive = parseConvertDirective(source);
-
-    if (!directive.found)
-    {
-        std::cerr << "Error: No @convert directive found in '" << filePath << "'\n";
-        return 1;
-    }
-
-    // Determine the mapping path
-    std::string xesyPathArg = explicitXesy.empty() ? directive.mappingPath : explicitXesy;
-    std::string xesyPath = resolveXesyPath(filePath, xesyPathArg);
-    if (xesyPath.empty() || !fs::exists(xesyPath))
-    {
-        std::cerr << "Error: Cannot find mapping file. ";
-        if (xesyPathArg.empty())
-            std::cerr << "No .xesy file in directory.\n";
-        else
-            std::cerr << "'" << xesyPathArg << "' not found.\n";
-        return 1;
-    }
-
-    // Load and invert
-    auto canonicalToCustom = parseXesyFile(xesyPath);
-    auto customToCanonical = invertMapping(canonicalToCustom);
-
-    // Strip @convert line, then replace
-    std::string stripped = stripConvertLine(source, directive.lineIndex);
-    std::string converted = replaceWords(stripped, customToCanonical);
-
-    // Write converted file
-    std::ofstream out(filePath, std::ios::trunc);
-    if (!out.is_open())
-    {
-        std::cerr << "Error: Cannot write to '" << filePath << "'\n";
-        return 1;
-    }
-    out << converted;
-    out.close();
-
-    // Save revert info (so --revert knows which .xesy to use)
-    std::string revertPath = filePath + ".xesy.revert";
-    std::ofstream revertFile(revertPath);
-    revertFile << fs::absolute(xesyPath).string() << "\n";
-    revertFile.close();
-
-    std::cout << "✓ Converted '" << filePath << "' to canonical Xell\n";
-    std::cout << "  Mapping: " << xesyPath << "\n";
-    std::cout << "  Revert info saved to: " << revertPath << "\n";
-    return 0;
-}
-
-// ---- xell --revert: restore dialect from canonical file ---------------------
-
-static int revertFile(const std::string &filePath, const std::string &explicitXesy = "")
-{
-    namespace fs = std::filesystem;
-
-    std::string source = readFile(filePath);
-
-    // Determine mapping path: explicit arg > .xesy.revert sidecar > auto-detect
-    std::string xesyPath;
-    if (!explicitXesy.empty())
-    {
-        xesyPath = resolveXesyPath(filePath, explicitXesy);
-    }
-    else
-    {
-        // Try .xesy.revert sidecar
-        std::string revertInfoPath = filePath + ".xesy.revert";
-        if (fs::exists(revertInfoPath))
-        {
-            std::ifstream rf(revertInfoPath);
-            std::getline(rf, xesyPath);
-        }
-        else
-        {
-            xesyPath = findXesyInDirectory(filePath);
-        }
-    }
-
-    if (xesyPath.empty() || !fs::exists(xesyPath))
-    {
-        std::cerr << "Error: Cannot find mapping file for revert.\n";
-        std::cerr << "Specify explicitly: xell --revert " << filePath << " <map.xesy>\n";
-        return 1;
-    }
-
-    // Load forward map (canonical→custom)
-    auto canonicalToCustom = parseXesyFile(xesyPath);
-
-    // Replace canonical → custom
-    std::string reverted = replaceWords(source, canonicalToCustom);
-
-    // Compute relative path from code file dir to xesy file
-    fs::path codeDir = fs::path(filePath).parent_path();
-    if (codeDir.empty())
-        codeDir = ".";
-    fs::path relXesy = fs::relative(fs::absolute(xesyPath), fs::absolute(codeDir));
-    std::string xesyRef = relXesy.string();
-
-    // Prepend @convert directive
-    std::string output = "@convert \"" + xesyRef + "\"\n" + reverted;
-
-    // Write back
-    std::ofstream out(filePath, std::ios::trunc);
-    if (!out.is_open())
-    {
-        std::cerr << "Error: Cannot write to '" << filePath << "'\n";
-        return 1;
-    }
-    out << output;
-    out.close();
-
-    // Remove revert sidecar if it exists
-    std::string revertInfoPath = filePath + ".xesy.revert";
-    if (fs::exists(revertInfoPath))
-        fs::remove(revertInfoPath);
-
-    std::cout << "✓ Reverted '" << filePath << "' to dialect syntax\n";
-    std::cout << "  Mapping: " << xesyPath << "\n";
-    std::cout << "  @convert directive re-added\n";
-    return 0;
-}
-
-// ---- xell --gen_xesy: generate template mapping file ------------------------
+// ---- xell --gen_xesy: generate sectioned .xesy grammar template -------------
 
 static int genXesy(const std::string &outputPath = "")
 {
@@ -417,21 +101,10 @@ static int genXesy(const std::string &outputPath = "")
     if (fs::path(outFile).extension() != ".xesy")
         outFile += ".xesy";
 
-    // Collect all canonical keyword names from the lexer's keywordMap
-    // We replicate the list here since we can't call the static function directly.
-    // This stays in sync because gen_xell_grammar.py can also generate .xesy templates.
-    std::vector<std::string> keywords = {
-        "fn", "give", "if", "elif", "else", "for", "while", "in",
-        "break", "continue", "try", "catch", "finally", "incase", "let", "be", "loop",
-        "bring", "from", "as", "module", "export", "requires",
-        "enum", "struct", "class", "inherits", "immutable",
-        "private", "protected", "public", "static",
-        "interface", "implements", "abstract", "mixin", "with",
-        "yield", "async", "await",
-        "true", "false", "none",
-        "and", "or", "not",
-        "is", "eq", "ne", "gt", "lt", "ge", "le",
-        "of"};
+    // Collect all canonical keyword names dynamically from the PEG grammar's keyword table.
+    std::vector<std::string> keywords;
+    for (const auto &kv : xell::peg_frontend::keywordRuleNames())
+        keywords.push_back(kv.first);
 
     // Common builtins
     std::vector<std::string> builtins = {
@@ -458,38 +131,31 @@ static int genXesy(const std::string &outputPath = "")
         return 1;
     }
 
-    out << "{\n";
-    out << "  \"_meta\": {\n";
-    out << "    \"dialect_name\": \"My Dialect\",\n";
-    out << "    \"author\": \"\",\n";
-    out << "    \"xell_version\": \"0.1.0\",\n";
-    out << "    \"description\": \"Custom keyword mapping for Xell. Fill in values to map canonical keywords to your dialect.\"\n";
-    out << "  },\n\n";
+    out << "[Meta]\n";
+    out << "dialect_name = \"My Custom Xell Dialect\"\n";
+    out << "author = \"\"\n";
+    out << "xell_version = \"0.1.0\"\n";
+    out << "inherits = \"default\"\n";
+    out << "layout = \"xell\"\n";
+    out << "version = \"1\"\n\n";
 
-    out << "  \"_comment_keywords\": \"=== Language Keywords ===\",\n";
+    out << "[KeyWords]\n";
+    out << "# Uncomment and customize any canonical keyword below (word-boundary safe):\n";
     for (size_t i = 0; i < keywords.size(); i++)
     {
-        out << "  \"" << keywords[i] << "\": \"\"";
-        if (i + 1 < keywords.size() || !builtins.empty())
-            out << ",";
-        out << "\n";
+        out << "# " << keywords[i] << " = \"\"\n";
     }
 
-    out << "\n  \"_comment_builtins\": \"=== Built-in Functions ===\",\n";
-    for (size_t i = 0; i < builtins.size(); i++)
-    {
-        out << "  \"" << builtins[i] << "\": \"\"";
-        if (i + 1 < builtins.size())
-            out << ",";
-        out << "\n";
-    }
-
-    out << "}\n";
+    out << "\n[PEG]\n";
+    out << "# Add or override PEG rules using cpp-peglib syntax with { ast_name: CanonicalNode }\n";
+    out << "# and semantic slot tags (e.g. slot_cond, slot_body, slot_else_body).\n";
+    out << "# Example:\n";
+    out << "# IfStmt <- SlotBody 'only if' SlotCond (KW_ELSE ':' SlotElseBody)? ';' { ast_name: IfStmt }\n";
     out.close();
 
-    std::cout << "✓ Generated template mapping file: " << outFile << "\n";
-    std::cout << "  Fill in the values with your dialect words, then use:\n";
-    std::cout << "    @convert \"" << outFile << "\"    (at the top of your .xel file)\n";
+    std::cout << "✓ Generated sectioned grammar template: " << outFile << "\n";
+    std::cout << "  Customize [KeyWords] / [PEG], then add at the top of your .xel file:\n";
+    std::cout << "    @grammar \"" << outFile << "\"\n";
     return 0;
 }
 
@@ -543,7 +209,6 @@ struct ScopedWorkingDirectory
 static int traceFile(const std::string &path, const std::string &sourceDirOverride = "")
 {
     std::string source = readFile(path);
-    source = applyConvertIfNeeded(source, path);
 
     ScopedWorkingDirectory cwdGuard(resolveExecutionCwd(path, sourceDirOverride));
 
@@ -554,10 +219,8 @@ static int traceFile(const std::string &path, const std::string &sourceDirOverri
 
     try
     {
-        xell::Lexer lexer(source);
-        auto tokens = lexer.tokenize();
-        xell::Parser parser(tokens);
-        auto program = parser.parse();
+        auto program = xell::FrontendCompiler::parse(
+            source, xell::CompileOptions{path, "", false, 1, &interpreter.sourceMap()});
 
         if (!sourceDirOverride.empty())
         {
@@ -604,7 +267,6 @@ static int traceFile(const std::string &path, const std::string &sourceDirOverri
 static int debugFile_exec(const std::string &path, const std::string &sourceDirOverride = "")
 {
     std::string source = readFile(path);
-    source = applyConvertIfNeeded(source, path);
 
     ScopedWorkingDirectory cwdGuard(resolveExecutionCwd(path, sourceDirOverride));
 
@@ -655,10 +317,8 @@ static int debugFile_exec(const std::string &path, const std::string &sourceDirO
 
     try
     {
-        xell::Lexer lexer(source);
-        auto tokens = lexer.tokenize();
-        xell::Parser parser(tokens);
-        auto program = parser.parse();
+        auto program = xell::FrontendCompiler::parse(
+            source, xell::CompileOptions{path, "", false, 1, &interpreter.sourceMap()});
 
         if (!sourceDirOverride.empty())
         {
@@ -719,9 +379,6 @@ static int executeFile(const std::string &path, const std::vector<std::string> &
 {
     std::string source = readFile(path);
 
-    // Auto-detect @convert and convert dialect → canonical in-memory
-    source = applyConvertIfNeeded(source, path);
-
     ScopedWorkingDirectory cwdGuard(resolveExecutionCwd(path, sourceDirOverride));
 
     xell::Interpreter interpreter;
@@ -736,10 +393,8 @@ static int executeFile(const std::string &path, const std::vector<std::string> &
 
     try
     {
-        xell::Lexer lexer(source);
-        auto tokens = lexer.tokenize();
-        xell::Parser parser(tokens);
-        auto program = parser.parse();
+        auto program = xell::FrontendCompiler::parse(
+            source, xell::CompileOptions{path, "", false, 1, &interpreter.sourceMap()});
 
         // When running from a temp file (e.g. IDE's Ctrl+Enter / Ctrl+D),
         // use --source-dir to resolve modules from the original project
@@ -792,29 +447,26 @@ static std::string readStdin()
 }
 
 static int lintSource(const std::string &source, const std::string &sourceDir = "",
-                      bool emitSymbols = false)
+                      bool emitSymbols = false, const std::string &filePath = "")
 {
     // Shallow check: lex + parse (with recovery) + static analysis — no execution.
     // This is fast and safe for the LSP to call on every keystroke.
     int exitCode = 0;
 
-    // --- Step 1: Lex ---
-    std::vector<xell::Token> tokens;
+    // --- Step 1 & 2: Lex & Parse with error recovery ---
+    std::vector<xell::CollectedParseError> parseErrors;
+    std::shared_ptr<xell::Program> program;
     try
     {
-        xell::Lexer lexer(source);
-        tokens = lexer.tokenize();
+        xell::CompileOptions opts;
+        opts.filePath = filePath;
+        program = xell::FrontendCompiler::parseLint(source, parseErrors, opts);
     }
     catch (const xell::XellError &e)
     {
         std::cerr << e.what() << "\n";
         return 1;
     }
-
-    // --- Step 2: Parse with error recovery ---
-    std::vector<xell::CollectedParseError> parseErrors;
-    xell::Parser parser(tokens);
-    auto program = parser.parseLint(parseErrors);
 
     // Emit parse errors
     for (auto &pe : parseErrors)
@@ -828,7 +480,7 @@ static int lintSource(const std::string &source, const std::string &sourceDir = 
     xell::StaticAnalyzer analyzer;
     if (!sourceDir.empty())
         analyzer.setSourceDir(sourceDir);
-    auto diagnostics = analyzer.analyze(program);
+    auto diagnostics = analyzer.analyze(*program);
 
     for (auto &d : diagnostics)
     {
@@ -851,7 +503,7 @@ static int lintSource(const std::string &source, const std::string &sourceDir = 
     if (emitSymbols)
     {
         xell::SymbolCollector collector;
-        auto symbols = collector.collect(program);
+        auto symbols = collector.collect(*program);
 
         // Inject module exports discovered by the static analyzer
         // (these come from resolved imports, not the current file's AST)
@@ -910,15 +562,163 @@ static int lintSource(const std::string &source, const std::string &sourceDir = 
     return exitCode;
 }
 
+static int dumpLangMeta(const std::string &targetPath)
+{
+    namespace fs = std::filesystem;
+
+    if (!targetPath.empty())
+    {
+        try
+        {
+            std::string absTarget = fs::absolute(targetPath).string();
+            dialect::XesyConfig cfg;
+            std::string resolvedXesy;
+            bool hasCustom = false;
+
+            if (absTarget.size() >= 5 && absTarget.substr(absTarget.size() - 5) == ".xesy")
+            {
+                resolvedXesy = absTarget;
+                cfg = dialect::resolveXesyChain(resolvedXesy);
+                hasCustom = true;
+            }
+            else
+            {
+                std::string source = readFile(absTarget);
+                auto gd = dialect::parseGrammarDirective(source);
+                if (gd.found)
+                {
+                    resolvedXesy = dialect::resolveXesyPath(absTarget, gd.xesyPath);
+                    if (!resolvedXesy.empty() && fs::exists(resolvedXesy))
+                    {
+                        cfg = dialect::resolveXesyChain(resolvedXesy);
+                        hasCustom = true;
+                    }
+                    else
+                    {
+                        std::cerr << "Error: Cannot resolve .xesy grammar '" << gd.xesyPath
+                                  << "' from '" << absTarget << "'\n";
+                        return 1;
+                    }
+                }
+            }
+
+            std::cout << "{\n";
+            std::cout << "  \"file\": " << xell::json::detail::escapeString(absTarget) << ",\n";
+            std::cout << "  \"has_custom_grammar\": " << (hasCustom ? "true" : "false") << ",\n";
+            std::cout << "  \"xesy_path\": " << xell::json::detail::escapeString(resolvedXesy) << ",\n";
+            std::cout << "  \"meta\": {\n";
+            std::cout << "    \"dialect_name\": " << xell::json::detail::escapeString(cfg.meta.dialectName) << ",\n";
+            std::cout << "    \"inherits\": " << xell::json::detail::escapeString(cfg.meta.inherits) << ",\n";
+            std::cout << "    \"layout\": " << xell::json::detail::escapeString(cfg.meta.layout.empty() ? "xell" : cfg.meta.layout) << ",\n";
+            std::cout << "    \"content_hash\": " << xell::json::detail::escapeString(cfg.contentHash) << "\n";
+            std::cout << "  },\n";
+            std::cout << "  \"keywords\": {\n";
+            bool first = true;
+            for (const auto &[canon, custom] : cfg.keywords)
+            {
+                if (!first)
+                    std::cout << ",\n";
+                first = false;
+                std::cout << "    " << xell::json::detail::escapeString(canon) << ": "
+                          << xell::json::detail::escapeString(custom);
+            }
+            std::cout << "\n  },\n";
+            std::cout << "  \"custom_to_canonical\": {\n";
+            first = true;
+            for (const auto &[canon, custom] : cfg.keywords)
+            {
+                if (custom.empty())
+                    continue;
+                if (!first)
+                    std::cout << ",\n";
+                first = false;
+                std::cout << "    " << xell::json::detail::escapeString(custom) << ": "
+                          << xell::json::detail::escapeString(canon);
+            }
+            std::cout << "\n  }\n";
+            std::cout << "}\n";
+            return 0;
+        }
+        catch (const xell::XellError &e)
+        {
+            std::cerr << e.what() << "\n";
+            return 1;
+        }
+    }
+
+    // Canonical metadata directly from C++ compiler & builtin tables
+    xell::BuiltinTable activeBuiltins, allBuiltins;
+    xell::ModuleRegistry registry;
+    std::vector<std::string> dummyOut;
+    xell::ShellState dummyShell;
+    xell::registerBuiltinsWithModules(activeBuiltins, allBuiltins, registry, dummyOut, dummyShell);
+
+    const auto &kwRules = xell::peg_frontend::keywordRuleNames();
+    std::vector<std::string> operators = {
+        "+", "-", "*", "/", "%", "**", "++", "--",
+        "=", "+=", "-=", "*=", "/=", "%=",
+        "==", "!=", "<", ">", "<=", ">=",
+        "&&", "||", "|>", "->", "=>", "$", "@", "~"};
+
+    std::cout << "{\n";
+    std::cout << "  \"keywords\": {\n";
+    {
+        bool first = true;
+        for (const auto &[kw, rule] : kwRules)
+        {
+            if (!first)
+                std::cout << ",\n";
+            first = false;
+            std::cout << "    " << xell::json::detail::escapeString(kw) << ": { \"rule\": "
+                      << xell::json::detail::escapeString(rule) << " }";
+        }
+    }
+    std::cout << "\n  },\n";
+
+    std::cout << "  \"builtins\": {\n";
+    {
+        auto modNames = registry.allModuleNames();
+        bool firstMod = true;
+        for (const auto &mod : modNames)
+        {
+            if (!firstMod)
+                std::cout << ",\n";
+            firstMod = false;
+            auto fns = registry.moduleFunctions(mod);
+            std::sort(fns.begin(), fns.end());
+            std::cout << "    " << xell::json::detail::escapeString(mod) << ": {\n";
+            std::cout << "      \"tier2\": " << (registry.isTier2(mod) ? "true" : "false") << ",\n";
+            std::cout << "      \"functions\": [";
+            for (size_t i = 0; i < fns.size(); ++i)
+            {
+                if (i > 0)
+                    std::cout << ", ";
+                std::cout << xell::json::detail::escapeString(fns[i]);
+            }
+            std::cout << "]\n    }";
+        }
+    }
+    std::cout << "\n  },\n";
+
+    std::cout << "  \"operators\": [";
+    for (size_t i = 0; i < operators.size(); ++i)
+    {
+        if (i > 0)
+            std::cout << ", ";
+        std::cout << xell::json::detail::escapeString(operators[i]);
+    }
+    std::cout << "]\n";
+    std::cout << "}\n";
+    return 0;
+}
+
 static int checkFile(const std::string &path, bool emitSymbols = false)
 {
     std::string source = readFile(path);
-    // Auto-detect @convert and convert dialect → canonical in-memory
-    source = applyConvertIfNeeded(source, path);
     // Always resolve to absolute path first so parent_path is never empty
     std::string absPath = std::filesystem::absolute(path).string();
     std::string dir = std::filesystem::path(absPath).parent_path().string();
-    return lintSource(source, dir, emitSymbols);
+    return lintSource(source, dir, emitSymbols, absPath);
 }
 
 static int checkStdin(bool emitSymbols = false)
@@ -1112,10 +912,8 @@ static int runKernel()
 
             try
             {
-                xell::Lexer lexer(code);
-                auto tokens = lexer.tokenize();
-                xell::Parser parser(tokens);
-                auto program = parser.parse();
+                auto program = xell::FrontendCompiler::parse(
+                    code, xell::CompileOptions{"<kernel>", "", false, 1, &interpreter.sourceMap()});
 
                 interpreter.run(program);
 
@@ -1374,40 +1172,41 @@ static int makeModule(int argc, char *argv[])
         {
             // Read source
             std::string source = readFile(filePath);
-            std::string hash = xell::hash::sha256_string(source);
             std::string relFile = fs::path(filePath).filename().string();
 
-            // Detect & record @convert dialect info before preprocessing
-            auto convertDir = dialect::parseConvertDirective(source);
+            // Detect & record @grammar directive info
+            auto gramDir = dialect::parseGrammarDirective(source);
             std::string convertXesy;
-            if (convertDir.found)
+            std::string hashInput = source;
+            if (gramDir.found)
             {
-                std::string resolvedXesy = dialect::resolveXesyPath(filePath, convertDir.mappingPath);
+                std::string resolvedXesy = dialect::resolveXesyPath(filePath, gramDir.xesyPath);
                 if (!resolvedXesy.empty() && fs::exists(resolvedXesy))
                 {
-                    // Store relative path for .xell_meta
                     convertXesy = fs::path(resolvedXesy).filename().string();
+                    hashInput += "\n---xesy---\n" + readFile(resolvedXesy);
                 }
-                // Preprocess: convert dialect → canonical for parsing
-                source = dialect::applyConvertIfNeeded(source, filePath);
             }
+            std::string hash = xell::hash::sha256_string(hashInput);
 
-            // Check update mode — skip if hash matches
+            // Check update mode — skip if .xell_meta already has matching combined hash
             if (updateMode)
             {
-                fs::path cacheDir = fs::path(dir) / "__xelcache__";
-                fs::path hashFile = cacheDir / (fs::path(filePath).filename().string() + ".hash");
-                if (fs::exists(hashFile))
+                bool matched = false;
+                for (const auto &[modName, modVal] : preservedModules)
                 {
-                    std::ifstream hf(hashFile);
-                    std::string storedHash;
-                    std::getline(hf, storedHash);
-                    if (storedHash == hash)
+                    (void)modName;
+                    if (modVal.getString("file") == relFile && modVal.getString("hash") == hash)
                     {
-                        std::cout << "  ⏭  " << filePath << " (unchanged)\n";
-                        skippedFiles.insert(relFile);
-                        continue;
+                        matched = true;
+                        break;
                     }
+                }
+                if (matched)
+                {
+                    std::cout << "  ⏭  " << filePath << " (unchanged)\n";
+                    skippedFiles.insert(relFile);
+                    continue;
                 }
             }
 
@@ -1416,14 +1215,12 @@ static int makeModule(int argc, char *argv[])
             // Parse
             try
             {
-                xell::Lexer lexer(source);
-                auto tokens = lexer.tokenize();
-                xell::Parser parser(tokens);
-                auto program = parser.parse();
+                auto program = xell::FrontendCompiler::parse(
+                    source, xell::CompileOptions{filePath});
 
                 // Collect module definitions with hierarchy
                 std::vector<ModuleInfo> modules;
-                for (const auto &stmt : program.statements)
+                for (const auto &stmt : program->statements)
                     collectModuleDefs(stmt.get(), modules);
 
                 for (const auto &mod : modules)
@@ -1435,17 +1232,6 @@ static int makeModule(int argc, char *argv[])
                     totalModules++;
                     std::cout << "  \xe2\x9c\x93 " << mod.name << " (from " << relFile << ")\n";
                 }
-
-                // Write __xelcache__/ hash file
-                fs::path cacheDir = fs::path(dir) / "__xelcache__";
-                fs::create_directories(cacheDir);
-
-                std::ofstream hashOut(cacheDir / (relFile + ".hash"));
-                hashOut << hash;
-
-                std::ofstream xelcOut(cacheDir / (relFile + "c"));
-                xelcOut << "# xelc bytecode placeholder — will be replaced when bytecode VM is implemented\n";
-                xelcOut << "# source_hash: " << hash << "\n";
             }
             catch (const xell::XellError &e)
             {
@@ -1506,6 +1292,40 @@ static int makeModule(int argc, char *argv[])
 
 int main(int argc, char *argv[])
 {
+    std::vector<char *> filteredArgv;
+    filteredArgv.push_back(argv[0]);
+    for (int i = 1; i < argc; ++i)
+    {
+        std::string a = argv[i];
+        if (a == "--peg")
+        {
+            xell::FrontendCompiler::globalUsePeg() = true;
+        }
+        else if (a == "--no-cache")
+        {
+            xell::FrontendCompiler::globalNoCache() = true;
+        }
+        else if (a == "--cache-dir")
+        {
+            if (i + 1 >= argc)
+            {
+                std::cerr << "Error: --cache-dir requires a directory argument\n";
+                return 1;
+            }
+            xell::FrontendCompiler::globalCacheDir() = argv[++i];
+        }
+        else
+        {
+            // Stop parsing global flags at the first non-global-flag argument
+            // so script flags (e.g. `xell script.xel --peg`) reach __args__.
+            for (int j = i; j < argc; ++j)
+                filteredArgv.push_back(argv[j]);
+            break;
+        }
+    }
+    argc = static_cast<int>(filteredArgv.size());
+    argv = filteredArgv.data();
+
     if (argc == 1)
     {
         // No arguments — start REPL
@@ -1564,6 +1384,12 @@ int main(int argc, char *argv[])
         return checkStdin(true);
     }
 
+    if (arg1 == "--dump-lang-meta")
+    {
+        std::string target = (argc >= 3) ? argv[2] : "";
+        return dumpLangMeta(target);
+    }
+
     // --check-string "raw code" — lint code passed directly as a string
     // (no file I/O, used by the IDE for live linting on buffer changes)
     if (arg1 == "--check-string")
@@ -1594,28 +1420,6 @@ int main(int argc, char *argv[])
         return makeModule(argc, argv);
     }
 
-    if (arg1 == "--convert")
-    {
-        if (argc < 3)
-        {
-            std::cerr << "Usage: xell --convert <file.xel> [map.xesy]\n";
-            return 1;
-        }
-        std::string xesy = (argc >= 4) ? argv[3] : "";
-        return convertFile(argv[2], xesy);
-    }
-
-    if (arg1 == "--revert")
-    {
-        if (argc < 3)
-        {
-            std::cerr << "Usage: xell --revert <file.xel> [map.xesy]\n";
-            return 1;
-        }
-        std::string xesy = (argc >= 4) ? argv[3] : "";
-        return revertFile(argv[2], xesy);
-    }
-
     if (arg1 == "--gen_xesy")
     {
         std::string output = (argc >= 3) ? argv[2] : "";
@@ -1635,10 +1439,8 @@ int main(int argc, char *argv[])
         interpreter.setStreamOutput(true);
         try
         {
-            xell::Lexer lexer(code);
-            auto tokens = lexer.tokenize();
-            xell::Parser parser(tokens);
-            auto program = parser.parse();
+            auto program = xell::FrontendCompiler::parse(
+                code, xell::CompileOptions{"<eval>", "", false, 1, &interpreter.sourceMap()});
             interpreter.run(program);
             return 0;
         }

@@ -339,13 +339,18 @@ namespace xell
         TokenType type;
         std::string value;
         int line;
+        int col = 0;
+        int endLine = 0;
+        int endCol = 0;
         std::vector<ShellSegment> segments;
 
-        Token(TokenType type, std::string value, int line)
-            : type(type), value(std::move(value)), line(line) {}
+        Token(TokenType type, std::string value, int line, int col = 0, int endLine = 0, int endCol = 0)
+            : type(type), value(std::move(value)), line(line), col(col), endLine(endLine), endCol(endCol) {}
 
-        Token(TokenType type, std::string value, int line, std::vector<ShellSegment> segments)
-            : type(type), value(std::move(value)), line(line), segments(std::move(segments)) {}
+        Token(TokenType type, std::string value, int line, std::vector<ShellSegment> segments,
+              int col = 0, int endLine = 0, int endCol = 0)
+            : type(type), value(std::move(value)), line(line), col(col), endLine(endLine), endCol(endCol),
+              segments(std::move(segments)) {}
     };
 
 } // namespace xell

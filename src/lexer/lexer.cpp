@@ -103,7 +103,7 @@ namespace xell
         : Lexer(source, 1) {}
 
     Lexer::Lexer(const std::string &source, int startLine)
-        : source_(source), pos_(0), line_(startLine), nestingDepth_(0),
+        : source_(source), pos_(0), line_(startLine), col_(1), nestingDepth_(0),
           shellLexState_(ShellLexState::NONE), shellArgsParenDepth_(0) {}
 
     // ---- Character helpers ------------------------------------------------------
@@ -128,7 +128,14 @@ namespace xell
         if (!isAtEnd())
         {
             if (source_[pos_] == '\n')
+            {
                 line_++;
+                col_ = 1;
+            }
+            else
+            {
+                col_++;
+            }
             pos_++;
         }
     }
@@ -1397,6 +1404,11 @@ namespace xell
 
             char c = current();
             int tokenLine = line_;
+            int tokenCol = col_;
+            size_t prevTokenCount = tokens.size();
+
+            do
+            {
 
             // Reset shellLexState_ if next character is not part of the expected shell block sequence
             if (c != '\n')
@@ -1905,7 +1917,7 @@ namespace xell
                 while (pos_ < source_.size() && source_[pos_] != '\n')
                 {
                     cmd += source_[pos_];
-                    ++pos_;
+                    advance();
                 }
                 // Trim trailing whitespace
                 while (!cmd.empty() && (cmd.back() == ' ' || cmd.back() == '\r' || cmd.back() == '\t'))
@@ -1916,6 +1928,14 @@ namespace xell
 
             // Unknown character
             throw LexerError("Unexpected character '" + std::string(1, c) + "'", tokenLine);
+            } while (false);
+
+            for (size_t k = prevTokenCount; k < tokens.size(); ++k)
+            {
+                tokens[k].col = tokenCol;
+                tokens[k].endLine = line_;
+                tokens[k].endCol = col_;
+            }
         }
 
         // Remove trailing NEWLINE before EOF
@@ -1924,7 +1944,7 @@ namespace xell
             tokens.pop_back();
         }
 
-        tokens.emplace_back(TokenType::EOF_TOKEN, "", line_);
+        tokens.emplace_back(TokenType::EOF_TOKEN, "", line_, col_, line_, col_);
         return tokens;
     }
 

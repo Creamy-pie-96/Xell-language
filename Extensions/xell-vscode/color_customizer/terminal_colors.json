@@ -440,7 +440,7 @@
       "italic": false
     },
     {
-      "scope": "support.function.network.xell",
+      "scope": "support.function.net.xell",
       "fg": "#00ffff",
       "bold": false,
       "italic": false
@@ -640,7 +640,11 @@
       "Tuple",
       "auto",
       "iSet",
-      "number"
+      "number",
+      "~List",
+      "~Set",
+      "~Tuple",
+      "~iSet"
     ],
     "support.function.builtin.xell": [
       "add",
@@ -815,7 +819,7 @@
       "to_float",
       "to_int"
     ],
-    "support.function.network.xell": [
+    "support.function.net.xell": [
       "dns_lookup",
       "download",
       "host_lookup",

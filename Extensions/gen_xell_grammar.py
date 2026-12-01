@@ -406,11 +406,11 @@ def build_tmlanguage(kw_classes, builtin_cats):
         }]
     }
 
-    # @convert dialect decorator
+    # @grammar dialect decorator
     repo["convert-decorator"] = {
-        "comment": "@convert \"dialect.xesy\" — dialect mapping directive",
+        "comment": "@grammar \"dialect.xesy\" — dialect grammar directive",
         "patterns": [{
-            "match": "^\\s*(@convert)\\s+(\"[^\"]*\")",
+            "match": "^\\s*(@grammar)\\s+(\"[^\"]*\"|'[^']*')",
             "captures": {
                 "1": {"name": "keyword.other.decorator.xell"},
                 "2": {"name": "string.quoted.double.xell"},
@@ -1358,12 +1358,12 @@ def build_snippets(kw_classes, builtin_cats, tier2_modules):
 
     # ── Core language constructs (static) ────────────────────────────
 
-    # ── @convert dialect directive ────────────────────────────
+    # ── @grammar dialect directive ────────────────────────────
 
-    snips["Convert Dialect Decorator"] = {
-        "prefix": "@convert",
-        "body": '@convert "${1:dialect.xesy}"',
-        "description": "Declare a dialect mapping file. Place at the top of a .xel file.",
+    snips["Grammar Dialect Directive"] = {
+        "prefix": "@grammar",
+        "body": '@grammar "${1:dialect.xesy}"',
+        "description": "Declare a sectioned .xesy grammar/dialect file. Place at the top of a .xel file.",
     }
 
     # ── Debug decorators ────────────────────────────────────
@@ -1839,13 +1839,12 @@ def build_language_data(kw_classes, builtin_cats, keywords, operators):
     # All keyword names as a set (for diagnostics keyword filtering)
     data["allKeywordNames"] = sorted(keywords)
 
-    # @convert dialect system — canonical name lists for .xesy generation
+    # @grammar dialect system — canonical name lists for .xesy generation
     all_builtin_names = sorted({n for names in builtin_cats.values() for n in names})
     data["convertDirective"] = {
-        "syntax": '@convert "path.xesy"',
-        "description": "Declare a .xesy dialect mapping file at the top of a .xel file. "
-                       "The file maps canonical Xell keywords/builtins to custom names. "
-                       "Empty values mean 'keep canonical'.",
+        "syntax": '@grammar "path.xesy"',
+        "description": "Declare a sectioned .xesy grammar/dialect file at the top of a .xel file. "
+                       "Supports [Meta], [KeyWords], and [PEG] sections.",
         "canonicalKeywords": sorted(keywords),
         "canonicalBuiltins": all_builtin_names,
     }
@@ -1992,35 +1991,27 @@ def install_extension():
 
 def build_xesy_template(keywords, builtin_cats):
     """
-    Build a .xesy template JSON string from the dynamically extracted
-    keywords and builtins. This matches the output of the C++ --gen_xesy
-    command but is always in sync with the C++ sources.
+    Build a sectioned .xesy template from the dynamically extracted keywords.
+    Matches the sectioned format used by `xell --gen_xesy` and `dialect_convert.hpp`.
     """
     lines = []
-    lines.append("{")
-    lines.append('  "_meta": {')
-    lines.append('    "dialect_name": "My Dialect",')
-    lines.append('    "author": "",')
-    lines.append('    "xell_version": "0.1.0",')
-    lines.append('    "description": "Custom keyword mapping for Xell. Fill in values to map canonical keywords to your dialect."')
-    lines.append("  },")
+    lines.append("# Xell Custom Syntax / Dialect Definition (.xesy)")
+    lines.append("# Use at the top of a .xel file: @grammar \"your_dialect.xesy\"")
     lines.append("")
-
-    # Collect all builtins in a flat sorted list
-    all_builtins = sorted({n for names in builtin_cats.values() for n in names})
-
-    lines.append('  "_comment_keywords": "=== Language Keywords ===",')
-    for i, kw in enumerate(sorted(keywords)):
-        trailing = "," if (i + 1 < len(keywords) or all_builtins) else ""
-        lines.append(f'  "{kw}": ""{trailing}')
-
+    lines.append("[Meta]")
+    lines.append('dialect_name = "My Dialect"')
+    lines.append('author = ""')
+    lines.append('xell_version = "0.1.0"')
+    lines.append('inherits = "default"')
+    lines.append('layout = "xell"')
+    lines.append('version = "1"')
     lines.append("")
-    lines.append('  "_comment_builtins": "=== Built-in Functions ===",')
-    for i, name in enumerate(all_builtins):
-        trailing = "," if i + 1 < len(all_builtins) else ""
-        lines.append(f'  "{name}": ""{trailing}')
-
-    lines.append("}")
+    lines.append("[KeyWords]")
+    for kw in sorted(keywords):
+        lines.append(f'{kw} = "{kw}"')
+    lines.append("")
+    lines.append("[PEG]")
+    lines.append("# Optional custom PEG rule overrides using named slots (e.g. slot_cond, slot_body)")
     return "\n".join(lines) + "\n"
 
 
@@ -2035,12 +2026,40 @@ def gen_xesy_to_file(output_path, keywords, builtin_cats):
         f.write(content)
     print(f"[gen_grammar] ✓ Generated .xesy template: {out}")
     print(f"  Fill in values with your dialect words, then use:")
-    print(f'    @convert "{out.name}"    (at the top of your .xel file)')
+    print(f'    @grammar "{out.name}"    (at the top of your .xel file)')
 
 
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 # 6. MAIN
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+def fetch_lang_meta_from_xell():
+    """
+    Query the compiled `xell --dump-lang-meta` binary as the Single Source of Truth
+    for canonical keywords, builtin modules/functions, and operators.
+    Returns parsed dict or None if the xell binary is not yet built.
+    """
+    candidates = [
+        ROOT / "build" / "xell",
+        ROOT / "build_release" / "xell",
+        ROOT / "build_release_fixed" / "xell",
+    ]
+    which_xell = shutil.which("xell")
+    if which_xell:
+        candidates.append(Path(which_xell))
+
+    for bin_path in candidates:
+        if bin_path and Path(bin_path).is_file():
+            try:
+                res = subprocess.run(
+                    [str(bin_path), "--dump-lang-meta"],
+                    capture_output=True, text=True, timeout=10, check=True
+                )
+                return json.loads(res.stdout)
+            except Exception as e:
+                print(f"[gen_grammar] Warning: {bin_path} --dump-lang-meta failed: {e}")
+    return None
+
 
 def main():
     check_mode = "--check" in sys.argv
@@ -2052,10 +2071,29 @@ def main():
         sys.exit(1)
 
     token_src = read_file(TOKEN_HPP)
-    keywords = extract_keywords_dynamic(token_src)
+    xell_meta = fetch_lang_meta_from_xell()
+    if xell_meta:
+        keywords = sorted(xell_meta.get("keywords", {}).keys())
+        builtin_cats = {
+            mod: info.get("functions", [])
+            for mod, info in sorted(xell_meta.get("builtins", {}).items())
+        }
+        tier2_modules = sorted(
+            mod for mod, info in xell_meta.get("builtins", {}).items()
+            if info.get("tier2")
+        )
+        print(f"[gen_grammar] Loaded language metadata from `xell --dump-lang-meta`")
+    else:
+        keywords = extract_keywords_dynamic(token_src)
+        builtin_cats = extract_all_builtins()
+        tier2_modules = extract_tier2_modules()
+
     kw_classes = classify_keywords(token_src)
-    builtin_cats = extract_all_builtins()
-    tier2_modules = extract_tier2_modules()
+    # Include any PEG-only keywords from xell --dump-lang-meta that aren't in TokenType
+    known_kw_in_classes = {kw for kws in kw_classes.values() for kw in kws}
+    extra_peg_kws = [kw for kw in keywords if kw not in known_kw_in_classes]
+    if extra_peg_kws:
+        kw_classes.setdefault("control", []).extend(extra_peg_kws)
     operators = extract_operators_from_lexer()
 
     all_builtins = []

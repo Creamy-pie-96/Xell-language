@@ -5,6 +5,7 @@
 #include <memory>
 #include <utility>
 #include "../common/access_level.hpp"
+#include "../common/source_span.hpp"
 #include "../lexer/token.hpp"
 
 namespace xell
@@ -27,12 +28,14 @@ namespace xell
     struct Expr
     {
         int line = 0;
+        SourceSpan span;
         virtual ~Expr() = default;
     };
 
     struct Stmt
     {
         int line = 0;
+        SourceSpan span;
         virtual ~Stmt() = default;
     };
 
@@ -954,6 +957,7 @@ namespace xell
     struct Program
     {
         std::vector<StmtPtr> statements;
+        uint32_t fileId = 0;
     };
 
 } // namespace xell

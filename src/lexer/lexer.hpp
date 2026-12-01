@@ -18,6 +18,7 @@ namespace xell
         std::string source_;
         size_t pos_;
         int line_;
+        int col_;
         int nestingDepth_; // tracks () [] {} nesting — suppress NEWLINE inside
 
         char current() const;

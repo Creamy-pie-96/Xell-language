@@ -247,7 +247,21 @@ else
     fi
 fi
 
-# ---- Step 5: Build + Install xell-terminal (if SDL2 available) ----
+# ---- Step 5: Generate grammar & language metadata from xell ----
+
+step "5/7" "Generating grammar & language metadata from xell..."
+
+if [ -n "$PYTHON_BIN" ]; then
+    if "$PYTHON_BIN" "$SCRIPT_DIR/Extensions/gen_xell_grammar.py" 2>&1 | sed 's/^/  /'; then
+        ok "Grammar and language metadata generated from xell --dump-lang-meta"
+    else
+        warn "Grammar generation failed — continuing with existing files"
+    fi
+else
+    warn "Skipping grammar generation (python not found)"
+fi
+
+# ---- Step 5b: Build + Install xell-terminal (if SDL2 available) ----
 
 step "5/7" "Building xell-terminal..."
 
@@ -350,24 +364,13 @@ else
     warn "xell-terminal source not found — skipping"
 fi
 
-# ---- Step 6: Generate grammar + Build VS Code extension ----
+# ---- Step 6: Build VS Code extension ----
 
 step "6/7" "Building VS Code extension..."
 
 EXT_DIR="$SCRIPT_DIR/Extensions/xell-vscode"
 
 if [ "$HAS_NODE" = true ] && [ "$HAS_NPM" = true ]; then
-    # Run grammar generator
-    if [ -n "$PYTHON_BIN" ]; then
-        if "$PYTHON_BIN" "$SCRIPT_DIR/Extensions/gen_xell_grammar.py" 2>&1 | sed 's/^/  /'; then
-            ok "Grammar generated from C++ sources"
-        else
-            fail "Grammar generation failed"
-        fi
-    else
-        warn "Skipping grammar generation (python not found)"
-    fi
-
     cd "$EXT_DIR"
     npm install --silent 2>&1 | tail -1
     npx tsc -b 2>&1 || true

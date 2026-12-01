@@ -12,6 +12,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { execFileSync } from 'child_process';
 import * as url from 'url';
 
 // ── Types ────────────────────────────────────────────────
@@ -57,13 +58,12 @@ export function extractConvertDirective(text: string): { found: boolean; path: s
         if (!trimmed) continue;
         nonBlankSeen++;
 
-        if (trimmed.startsWith('@convert')) {
-            // Extract quoted path: @convert "path.xesy"
-            const match = trimmed.match(/^@convert\s+"([^"]+)"/);
+        if (trimmed.startsWith('@grammar')) {
+            // Extract quoted path: @grammar "path.xesy" or @grammar 'path.xesy'
+            const match = trimmed.match(/^@grammar\s+(?:"([^"]+)"|'([^']+)')/);
             if (match) {
-                return { found: true, path: match[1], line: trimmed, lineIndex: i };
+                return { found: true, path: match[1] || match[2] || '', line: trimmed, lineIndex: i };
             }
-            // @convert with no argument
             return { found: true, path: '', line: trimmed, lineIndex: i };
         }
     }
@@ -115,25 +115,28 @@ export function resolveXesyPath(fileUri: string, mappingPath: string): string | 
 // ── .xesy File Loading ───────────────────────────────────
 
 /**
- * Load a .xesy JSON file and build forward+inverse maps.
- * Empty values are skipped (canonical stays as-is).
+ * Resolve a .xesy file using `xell --dump-lang-meta <xesyPath>` (Single Source of Truth).
  */
-export function loadXesyFile(xesyPath: string): DialectInfo | null {
+export function loadXesyFile(xesyPath: string, xellPath = 'xell'): DialectInfo | null {
     try {
-        const raw = fs.readFileSync(xesyPath, 'utf-8');
+        const raw = execFileSync(xellPath, ['--dump-lang-meta', xesyPath], {
+            encoding: 'utf-8',
+            timeout: 3000,
+            windowsHide: true,
+        });
         const data = JSON.parse(raw);
 
         const canonicalToCustom: Record<string, string> = {};
         const customToCanonical: Record<string, string> = {};
 
-        for (const [key, value] of Object.entries(data)) {
-            // Skip metadata keys and empty values
-            if (key.startsWith('_')) continue;
-            if (typeof value !== 'string' || !value.trim()) continue;
-
-            const customWord = value.trim();
-            canonicalToCustom[key] = customWord;
-            customToCanonical[customWord] = key;
+        if (data && typeof data.keywords === 'object') {
+            for (const [canon, custom] of Object.entries(data.keywords)) {
+                if (typeof custom === 'string' && custom.trim()) {
+                    const c = custom.trim();
+                    canonicalToCustom[canon] = c;
+                    customToCanonical[c] = canon;
+                }
+            }
         }
 
         const stat = fs.statSync(xesyPath);
@@ -158,11 +161,11 @@ export function loadXesyFile(xesyPath: string): DialectInfo | null {
  * Get or load the dialect mapping for a file.
  * Returns null if the file has no @convert or if loading fails.
  */
-export function getDialect(fileUri: string, text: string): DialectInfo | null {
+export function getDialect(fileUri: string, text: string, xellPath = 'xell'): DialectInfo | null {
     const directive = extractConvertDirective(text);
 
     if (!directive.found) {
-        // No @convert — cache as null and return
+        // No @grammar — cache as null and return
         const prev = dialectCache.get(fileUri);
         if (prev !== undefined && prev === null) return null;
         dialectCache.set(fileUri, null);
@@ -183,14 +186,14 @@ export function getDialect(fileUri: string, text: string): DialectInfo | null {
         }
     }
 
-    // Resolve and load
+    // Resolve and load via `xell --dump-lang-meta`
     const xesyPath = resolveXesyPath(fileUri, directive.path);
     if (!xesyPath) {
         dialectCache.set(fileUri, null);
         return null;
     }
 
-    const info = loadXesyFile(xesyPath);
+    const info = loadXesyFile(xesyPath, xellPath);
     if (!info) {
         dialectCache.set(fileUri, null);
         return null;

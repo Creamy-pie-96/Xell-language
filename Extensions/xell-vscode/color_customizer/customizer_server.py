@@ -195,11 +195,18 @@ class CustomizerHandler(SimpleHTTPRequestHandler):
         self._send_json({"rules": [], "source": "none"})
 
     def _handle_token_data(self):
-        """Serve token_data.json explicitly."""
+        """Serve token_data.json dynamically (regenerating via gen_xell_grammar.py if missing in dev mode)."""
         token_file = os.path.join(SCRIPT_DIR, "token_data.json")
+        if not os.path.exists(token_file):
+            gen_script = os.path.join(REPO_ROOT, "Extensions", "gen_xell_grammar.py")
+            if os.path.exists(gen_script):
+                try:
+                    subprocess.run([sys.executable, gen_script], capture_output=True, timeout=15)
+                except Exception:
+                    pass
         if os.path.exists(token_file):
             try:
-                with open(token_file, "r") as f:
+                with open(token_file, "r", encoding="utf-8") as f:
                     data = json.load(f)
                 self._send_json(data)
             except Exception as e:
@@ -355,7 +362,45 @@ class CustomizerHandler(SimpleHTTPRequestHandler):
             f.write(new_content)
         return {"status": "ok", "message": "Colors saved to extension.ts! Rebuild to apply."}
 
-    # ── USER MODE: patch VS Code settings.json ──
+    @staticmethod
+    def _strip_jsonc(text):
+        """Strip // line comments, /* */ block comments, and trailing commas outside JSON strings."""
+        out = []
+        i = 0
+        n = len(text)
+        in_str = False
+        while i < n:
+            ch = text[i]
+            if in_str:
+                out.append(ch)
+                if ch == "\\" and i + 1 < n:
+                    i += 1
+                    out.append(text[i])
+                elif ch == '"':
+                    in_str = False
+                i += 1
+                continue
+            if ch == '"':
+                in_str = True
+                out.append(ch)
+                i += 1
+            elif ch == "/" and i + 1 < n and text[i + 1] == "/":
+                i += 2
+                while i < n and text[i] not in ("\r", "\n"):
+                    i += 1
+            elif ch == "/" and i + 1 < n and text[i + 1] == "*":
+                i += 2
+                while i + 1 < n and not (text[i] == "*" and text[i + 1] == "/"):
+                    i += 1
+                i += 2
+            else:
+                out.append(ch)
+                i += 1
+        cleaned = "".join(out)
+        # Remove trailing commas before } or ] outside strings
+        return re.sub(r",(\s*[}\]])", r"\1", cleaned)
+
+    # ── USER MODE: patch VS Code settings.json (JSONC-safe) ──
     def _save_to_vscode_settings(self, rules):
         if not VSCODE_SETTINGS:
             return {"status": "error", "message": "Could not locate VS Code settings.json on this OS."}
@@ -367,49 +412,28 @@ class CustomizerHandler(SimpleHTTPRequestHandler):
                 entry["settings"]["fontStyle"] = fs
             tm_rules.append(entry)
 
-        new_block = json.dumps({"textMateRules": tm_rules}, indent=6)
-        new_block_inner = new_block.strip()[1:-1].strip()
+        data = {}
+        if os.path.exists(VSCODE_SETTINGS):
+            with open(VSCODE_SETTINGS, "r", encoding="utf-8") as f:
+                raw = f.read().strip()
+            if raw:
+                try:
+                    data = json.loads(self._strip_jsonc(raw))
+                except Exception as e:
+                    return {"status": "error", "message": f"settings.json appears malformed: {e}"}
+                if not isinstance(data, dict):
+                    return {"status": "error", "message": "settings.json root must be a JSON object"}
 
-        if not os.path.exists(VSCODE_SETTINGS):
-            os.makedirs(os.path.dirname(VSCODE_SETTINGS), exist_ok=True)
-            content = '{\n    "editor.tokenColorCustomizations": {\n'
-            content += '      ' + new_block_inner + '\n'
-            content += '    }\n}\n'
-            with open(VSCODE_SETTINGS, "w") as f:
-                f.write(content)
-            return {"status": "ok",
-                    "message": f"Colors saved to VS Code settings!\n{VSCODE_SETTINGS}\nReload VS Code to see changes."}
+        tcc = data.get("editor.tokenColorCustomizations")
+        if not isinstance(tcc, dict):
+            tcc = {}
+        tcc["textMateRules"] = tm_rules
+        data["editor.tokenColorCustomizations"] = tcc
 
-        with open(VSCODE_SETTINGS, "r") as f:
-            content = f.read()
-
-        pattern = r'"editor\.tokenColorCustomizations"\s*:\s*'
-        match = re.search(pattern, content)
-        if match:
-            start = content.index("{", match.end())
-            depth = 0
-            end = start
-            for i in range(start, len(content)):
-                if content[i] == "{": depth += 1
-                elif content[i] == "}":
-                    depth -= 1
-                    if depth == 0:
-                        end = i + 1
-                        break
-            replacement = "{\n      " + new_block_inner + "\n    }"
-            content = content[:match.end()] + replacement + content[end:]
-        else:
-            last_brace = content.rstrip().rfind("}")
-            if last_brace == -1:
-                return {"status": "error", "message": "settings.json appears malformed"}
-            before = content[:last_brace].rstrip()
-            needs_comma = before and before[-1] not in (",", "{")
-            comma = "," if needs_comma else ""
-            inject = f'{comma}\n    "editor.tokenColorCustomizations": {{\n      {new_block_inner}\n    }}\n'
-            content = content[:last_brace] + inject + content[last_brace:]
-
-        with open(VSCODE_SETTINGS, "w") as f:
-            f.write(content)
+        os.makedirs(os.path.dirname(VSCODE_SETTINGS), exist_ok=True)
+        with open(VSCODE_SETTINGS, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=4)
+            f.write("\n")
         return {"status": "ok",
                 "message": f"Colors saved to VS Code settings!\n{VSCODE_SETTINGS}\nReload VS Code to see changes."}
 

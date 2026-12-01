@@ -16,8 +16,7 @@
 #include "line_editor.hpp"
 #include "history.hpp"
 #include "completer.hpp"
-#include "../lexer/lexer.hpp"
-#include "../parser/parser.hpp"
+#include "../common/frontend_compiler.hpp"
 #include "../interpreter/interpreter.hpp"
 #include "../os/os.hpp"
 #include <iostream>
@@ -778,10 +777,8 @@ namespace xell
                 // Clear output buffer before execution
                 interpreter_.clearOutput();
 
-                Lexer lexer(code);
-                auto tokens = lexer.tokenize();
-                Parser parser(tokens);
-                auto program = parser.parse();
+                auto program = FrontendCompiler::parse(
+                    code, CompileOptions{"<repl>", "", false, 1, &interpreter_.sourceMap()});
                 interpreter_.run(program);
 
                 // Print any new output

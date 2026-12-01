@@ -11,6 +11,7 @@
 
 #include <stdexcept>
 #include <string>
+#include "../../common/source_span.hpp"
 
 namespace xell
 {
@@ -27,14 +28,29 @@ namespace xell
     public:
         XellError(const std::string &category, const std::string &message, int line)
             : std::runtime_error(formatMessage(category, message, line)),
-              line_(line), category_(category), detail_(message) {}
+              line_(line), category_(category), detail_(message)
+        {
+            span_.line = line;
+        }
+
+        XellError(const std::string &category, const std::string &message, const SourceSpan &span)
+            : std::runtime_error(formatMessage(category, message, span.line)),
+              line_(span.line), span_(span), category_(category), detail_(message) {}
 
         int line() const noexcept { return line_; }
+        const SourceSpan &span() const noexcept { return span_; }
+        void setSpan(const SourceSpan &s) noexcept
+        {
+            span_ = s;
+            if (s.line > 0)
+                line_ = s.line;
+        }
         const std::string &category() const noexcept { return category_; }
         const std::string &detail() const noexcept { return detail_; }
 
     private:
         int line_;
+        SourceSpan span_;
         std::string category_;
         std::string detail_;
 
@@ -68,6 +84,8 @@ namespace xell
     public:
         ParseError(const std::string &message, int line)
             : XellError("ParseError", message, line) {}
+        ParseError(const std::string &message, const SourceSpan &span)
+            : XellError("ParseError", message, span) {}
     };
 
     // ========================================================================

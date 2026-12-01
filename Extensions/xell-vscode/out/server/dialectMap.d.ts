@@ -31,15 +31,14 @@ export declare function extractConvertDirective(text: string): {
  */
 export declare function resolveXesyPath(fileUri: string, mappingPath: string): string | null;
 /**
- * Load a .xesy JSON file and build forward+inverse maps.
- * Empty values are skipped (canonical stays as-is).
+ * Resolve a .xesy file using `xell --dump-lang-meta <xesyPath>` (Single Source of Truth).
  */
-export declare function loadXesyFile(xesyPath: string): DialectInfo | null;
+export declare function loadXesyFile(xesyPath: string, xellPath?: string): DialectInfo | null;
 /**
  * Get or load the dialect mapping for a file.
  * Returns null if the file has no @convert or if loading fails.
  */
-export declare function getDialect(fileUri: string, text: string): DialectInfo | null;
+export declare function getDialect(fileUri: string, text: string, xellPath?: string): DialectInfo | null;
 /**
  * Remove a file's dialect from the cache (called on document close).
  */

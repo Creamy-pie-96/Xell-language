@@ -1126,6 +1126,14 @@ namespace xterm
 
             int limit = std::min(maxRow, buffer_.lineCount() - 1);
             int start = std::max(0, firstInvalidCommentRow_);
+            if (start == 0)
+            {
+                if (highlighter_.updateDialectFromBuffer(buffer_.lines(), buffer_.filePath()))
+                {
+                    for (auto &e : lineCache_)
+                        e.valid = false;
+                }
+            }
             if (start > limit)
                 return;
 

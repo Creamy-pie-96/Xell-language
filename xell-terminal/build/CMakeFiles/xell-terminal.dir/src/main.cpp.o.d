@@ -398,6 +398,16 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/../highlight/highlighter.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/../src/lexer/lexer.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/../src/lexer/token.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/../src/common/dialect_convert.hpp \
+ /usr/include/c++/13/map /usr/include/c++/13/bits/stl_multimap.h \
+ /usr/include/c++/13/unordered_set \
+ /usr/include/c++/13/bits/unordered_set.h \
+ /home/DATA/CODE/code/Xell/xell-terminal/../src/common/json.hpp \
+ /usr/include/c++/13/variant \
+ /home/DATA/CODE/code/Xell/xell-terminal/../src/common/../hash/hash_algorithm.hpp \
+ /usr/include/c++/13/cstring \
+ /home/DATA/CODE/code/Xell/xell-terminal/../src/common/../lib/errors/error.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/../src/common/../lib/errors/../../common/source_span.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/editor_widget.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/editor_input.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/../ui/file_tree.hpp \
@@ -447,12 +457,10 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/visual_effects.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/config_manager.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/autocomplete.hpp \
- /usr/include/c++/13/unordered_set \
- /usr/include/c++/13/bits/unordered_set.h \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/snippet_engine.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/dashboard_panel.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/debug_client.hpp \
- /usr/include/c++/13/cstring /usr/include/x86_64-linux-gnu/sys/socket.h \
+ /usr/include/x86_64-linux-gnu/sys/socket.h \
  /usr/include/x86_64-linux-gnu/bits/socket.h \
  /usr/include/x86_64-linux-gnu/bits/socket_type.h \
  /usr/include/x86_64-linux-gnu/bits/sockaddr.h \

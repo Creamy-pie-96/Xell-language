@@ -169,3 +169,7 @@ add_test(NAME threading_test COMMAND threading_test)
 add_executable(audit_class_variable_test test/audit_class_variable_test.cpp)
 target_link_libraries(audit_class_variable_test xell_lib)
 add_test(NAME audit_class_variable_test COMMAND audit_class_variable_test)
+
+add_executable(peg_pipeline_test test/peg_pipeline_test.cpp)
+target_link_libraries(peg_pipeline_test xell_lib)
+add_test(NAME peg_pipeline_test COMMAND peg_pipeline_test)

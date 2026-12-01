@@ -439,6 +439,11 @@
             }
         },
         {
+            "name": "shell",
+            "kind": "Keyword",
+            "detail": "shell keyword"
+        },
+        {
             "name": "static",
             "kind": "Keyword",
             "detail": "Static member",
@@ -574,11 +579,6 @@
             "kind": "Function"
         },
         {
-            "name": "bytes",
-            "category": "bytes",
-            "kind": "Function"
-        },
-        {
             "name": "bytes_concat",
             "category": "bytes",
             "kind": "Function"
@@ -659,7 +659,32 @@
             "kind": "Function"
         },
         {
+            "name": "~List",
+            "category": "casting",
+            "kind": "Function"
+        },
+        {
+            "name": "~Set",
+            "category": "casting",
+            "kind": "Function"
+        },
+        {
+            "name": "~Tuple",
+            "category": "casting",
+            "kind": "Function"
+        },
+        {
+            "name": "~iSet",
+            "category": "casting",
+            "kind": "Function"
+        },
+        {
             "name": "add",
+            "category": "collection",
+            "kind": "Function"
+        },
+        {
+            "name": "clone",
             "category": "collection",
             "kind": "Function"
         },
@@ -1057,16 +1082,6 @@
         },
         {
             "name": "hash",
-            "category": "hash",
-            "kind": "Function"
-        },
-        {
-            "name": "hash_seed",
-            "category": "hash",
-            "kind": "Function"
-        },
-        {
-            "name": "hash_seed",
             "category": "hash",
             "kind": "Function"
         },
@@ -1667,117 +1682,117 @@
         },
         {
             "name": "dns_lookup",
-            "category": "network",
+            "category": "net",
             "kind": "Function"
         },
         {
             "name": "download",
-            "category": "network",
+            "category": "net",
             "kind": "Function"
         },
         {
             "name": "host_lookup",
-            "category": "network",
+            "category": "net",
             "kind": "Function"
         },
         {
             "name": "http_delete",
-            "category": "network",
+            "category": "net",
             "kind": "Function"
         },
         {
             "name": "http_get",
-            "category": "network",
+            "category": "net",
             "kind": "Function"
         },
         {
             "name": "http_post",
-            "category": "network",
+            "category": "net",
             "kind": "Function"
         },
         {
             "name": "http_put",
-            "category": "network",
+            "category": "net",
             "kind": "Function"
         },
         {
             "name": "ifconfig",
-            "category": "network",
+            "category": "net",
             "kind": "Function"
         },
         {
             "name": "ip_cmd",
-            "category": "network",
+            "category": "net",
             "kind": "Function"
         },
         {
             "name": "iptables",
-            "category": "network",
+            "category": "net",
             "kind": "Function"
         },
         {
             "name": "local_ip",
-            "category": "network",
+            "category": "net",
             "kind": "Function"
         },
         {
             "name": "nc",
-            "category": "network",
+            "category": "net",
             "kind": "Function"
         },
         {
             "name": "netstat",
-            "category": "network",
+            "category": "net",
             "kind": "Function"
         },
         {
             "name": "nslookup",
-            "category": "network",
+            "category": "net",
             "kind": "Function"
         },
         {
             "name": "ping",
-            "category": "network",
+            "category": "net",
             "kind": "Function"
         },
         {
             "name": "public_ip",
-            "category": "network",
+            "category": "net",
             "kind": "Function"
         },
         {
             "name": "route",
-            "category": "network",
+            "category": "net",
             "kind": "Function"
         },
         {
             "name": "rsync",
-            "category": "network",
+            "category": "net",
             "kind": "Function"
         },
         {
             "name": "ss",
-            "category": "network",
+            "category": "net",
             "kind": "Function"
         },
         {
             "name": "telnet_connect",
-            "category": "network",
+            "category": "net",
             "kind": "Function"
         },
         {
             "name": "traceroute",
-            "category": "network",
+            "category": "net",
             "kind": "Function"
         },
         {
             "name": "ufw",
-            "category": "network",
+            "category": "net",
             "kind": "Function"
         },
         {
             "name": "whois",
-            "category": "network",
+            "category": "net",
             "kind": "Function"
         },
         {
@@ -2915,18 +2930,6 @@
             }
         },
         {
-            "name": "type",
-            "category": "type",
-            "kind": "Function",
-            "hover": {
-                "sig": "type(value)",
-                "detail": "Return the type name of value as a string.",
-                "params": [
-                    "value \u2014 any value"
-                ]
-            }
-        },
-        {
             "name": "typeof",
             "category": "type",
             "kind": "Function",
@@ -3288,6 +3291,7 @@
         "protected",
         "public",
         "requires",
+        "shell",
         "static",
         "struct",
         "throw",
@@ -3298,8 +3302,8 @@
         "yield"
     ],
     "convertDirective": {
-        "syntax": "@convert \"path.xesy\"",
-        "description": "Declare a .xesy dialect mapping file at the top of a .xel file. The file maps canonical Xell keywords/builtins to custom names. Empty values mean 'keep canonical'.",
+        "syntax": "@grammar \"path.xesy\"",
+        "description": "Declare a sectioned .xesy grammar/dialect file at the top of a .xel file. Supports [Meta], [KeyWords], and [PEG] sections.",
         "canonicalKeywords": [
             "abstract",
             "and",
@@ -3351,6 +3355,7 @@
             "protected",
             "public",
             "requires",
+            "shell",
             "static",
             "struct",
             "throw",
@@ -3413,6 +3418,7 @@
             "chown",
             "clamp",
             "clear",
+            "clone",
             "complex",
             "conjugate",
             "contains",
@@ -3736,7 +3742,11 @@
             "zfill",
             "zip",
             "zip_archive",
-            "zip_longest"
+            "zip_longest",
+            "~List",
+            "~Set",
+            "~Tuple",
+            "~iSet"
         ]
     },
     "debugDecorators": [

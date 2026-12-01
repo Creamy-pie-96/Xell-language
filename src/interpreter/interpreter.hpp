@@ -22,9 +22,11 @@
 #include "../builtins/builtin_registry.hpp"
 #include "../builtins/module_registry.hpp"
 #include "../module/module_resolver.hpp"
+#include "../module/module_linker.hpp"
 #include "../parser/ast.hpp"
 #include "../lib/errors/error.hpp"
 #include "../common/dialect_convert.hpp"
+#include "../common/source_span.hpp"
 #include <string>
 #include <vector>
 #include <functional>
@@ -72,7 +74,9 @@ namespace xell
         Interpreter();
         ~Interpreter();
 
-        /// Execute a complete program
+        /// Execute a complete program (shared ownership keeps AST alive for closures/modules)
+        void run(std::shared_ptr<const Program> program);
+        /// Execute a complete program (backward-compatible reference overload)
         void run(const Program &program);
 
         /// Get captured output lines (one entry per print() call)
@@ -105,6 +109,9 @@ namespace xell
 
         /// Access to module registry (for testing / introspection)
         const ModuleRegistry &moduleRegistry() const { return moduleRegistry_; }
+
+        /// Access to module linker (for testing / introspection)
+        const module::ModuleLinker &moduleLinker() const { return moduleLinker_; }
 
         /// Set the trace collector (shared across modules for cross-module debug)
         void setTraceCollector(TraceCollector *tc) { trace_ = tc; }
@@ -139,6 +146,7 @@ namespace xell
 
     private:
         ShellState shellState_;
+        std::shared_ptr<Environment> stdGlobalsEnv_;
         std::shared_ptr<Environment> globalEnv_;
         std::shared_ptr<Environment> currentEnv_;
         std::vector<std::string> output_;
@@ -146,6 +154,7 @@ namespace xell
         BuiltinTable allBuiltins_; // ALL builtins (Tier 1 + Tier 2)
         ModuleRegistry moduleRegistry_;
         ModuleResolver moduleResolver_;
+        module::ModuleLinker moduleLinker_;
         int callDepth_ = 0;
         static constexpr int MAX_CALL_DEPTH = 1000;
         std::string sourceFile_;                        // current file path (for bring resolution)
@@ -163,12 +172,17 @@ namespace xell
         {
             std::string functionName; // e.g. "validate", "<module>", "MyClass.__init__"
             int callLine;             // line where the function was called from
+            SourceSpan callSpan;      // full span including fileId & col
+            std::string filePath;     // resolved file path at call site
         };
         std::vector<CallFrame> callStack_;     // Live call stack (function frames)
         std::vector<CallFrame> lastTraceback_; // Snapshot at point of error (before unwind)
         bool tracebackCaptured_ = false;       // True once snapshot taken for current error
 
     public:
+        /// Access the source map table (for resolving fileId -> path/grammar)
+        SourceMapTable &sourceMap() { return sourceMap_; }
+        const SourceMapTable &sourceMap() const { return sourceMap_; }
         /// Get a formatted traceback string from the last captured traceback.
         /// Used by the REPL / main to display Python-style tracebacks.
         std::string formatTraceback(int errorLine) const;
@@ -192,15 +206,14 @@ namespace xell
         // executing top-level code or non-method functions.
         const XStructDef *executingMethodClass_ = nullptr;
 
-        // Imported modules — kept alive so their AST + Env don't dangle
-        struct ImportedModule
-        {
-            Program program;
-            std::unique_ptr<Interpreter> interp;
-        };
-        std::vector<std::unique_ptr<ImportedModule>> importedModules_;
+        // Shared-runtime program & imported module environment ownership
+        std::shared_ptr<const Program> currentProgram_;
+        std::vector<std::shared_ptr<const Program>> loadedPrograms_;
+        std::unordered_map<std::string, std::shared_ptr<Environment>> importedFileEnvs_;
+        SourceMapTable sourceMap_;
 
         void registerBuiltins();
+        void seedStandardGlobals(Environment &env);
 
         // Built-in Error class hierarchy (Gap 1.8)
         // Maps C++ error category names (e.g. "TypeError", "IndexError")
