@@ -40,7 +40,7 @@ New to Xell? Start here:
 | [RAII](core/raii.md) | Context managers | `let … be`, `__enter__`/`__exit__`, resource cleanup |
 | [Generators](core/generators.md) | Lazy sequences | `yield`, `for` over generators, `await` draining, `next()` |
 | [Async](core/async.md) | Asynchronous programming | `async fn`, `await`, awaiting generators |
-| [Shell](core/shell.md) | Shell integration | `$cmd`, `|>`, `&&`, `||`, `set_e()`, PATH fallback |
+| [Shell](core/shell.md) & [Shell Integration & OS Process](core/shell-os-process.md) | Shell integration | `$cmd`, `|>`, `&&`, `||`, `set_e()`, PATH fallback |
 | [Decorators](core/decorators.md) | Function/class decorators | `@debug`, `@breakpoint`, `@watch`, `@track`, `@profile`, `@log`, `@checkpoint`, `@safe_loop`, `@eager`, `@dataclass`, `@immutable`, `@singleton` |
 | [Built‑ins](core/builtins.md) | Core built‑in functions | `print`, `input`, `len`, `type`, `str`, `num`, `range`, `assert`, `hashme` |
 
@@ -85,6 +85,8 @@ New to Xell? Start here:
 | [Process](stdlib/stdlib-process.md) | Process management | `run`, `run_capture`, `pid`, `sleep`, `exit`, `set_e()`, `exit_code` |
 | [Math](stdlib/stdlib-math.md) | Math functions | `PI`, `E`, `floor`, `ceil`, `round`, `abs`, `sqrt`, `pow`, `sin`, `cos`, `random` |
 | [String](stdlib/stdlib-string.md) | String functions | `upper`, `lower`, `trim`, `replace`, `split`, `join`, `substr`, `pad_start` |
+| [Bytes](stdlib/stdlib-bytes.md) | Raw binary bytes | `bytes`, `to_bytes`, `encode`, `decode`, `byte_at`, `byte_len`, `bytes_concat`, `bytes_slice` |
+| [Text Processing](stdlib/stdlib-textproc.md) | Unix-style text utilities | `head`, `tail`, `grep`, `sed`, `awk`, `cut`, `sort_file`, `uniq`, `wc`, `tr`, `xargs` |
 
 ---
 

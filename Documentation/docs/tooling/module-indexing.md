@@ -17,9 +17,12 @@ Think of this as Xell's **module database** – it tells the interpreter exactly
 |-------------------|--------------|---------|
 | `xell --make_module <paths...>` | Builds `.xell_meta` and `__xelcache__/` for modules | `xell --make_module . /lib` |
 | `xell --make_module --update <paths...>` | Incrementally updates changed modules | `xell --make_module --update .` |
+| `--cache-dir <dir>` | Overrides the `ModuleIR` disk cache directory | `xell --cache-dir /tmp/xcache script.xel` |
+| `--no-cache` | Disables `ModuleIR` disk caching | `xell --no-cache script.xel` |
 | `.xell_meta` | JSON index file mapping module names to source files | `lib/.xell_meta` |
 | `__xelcache__/` | Cache directory for source hashes and bytecode | `__xelcache__/math.xel.hash` |
-| Source hash | SHA‑256 of source file for cache invalidation | Used by `--update` mode |
+| `ModuleIRCache` (`.xelir`) | Central hash-based IR disk cache (`~/.cache/xell` or `$XDG_CACHE_HOME/xell`) | `<contentHash>.xelir` |
+| `ModuleLinker` | Syntax-agnostic module registry & linker (Layer E) | Links resolved modules at runtime |
 | Slow‑path scan | Fallback when `.xell_meta` is missing | Scans all `.xel` files to find modules |
 
 ---
@@ -82,6 +85,8 @@ When `bring Math` is executed:
 2. It looks up `"Math"` in the `modules` object.
 3. If found, it loads `lib/math.xel` directly – no scanning needed.
 4. If not found, it falls back to slow‑path scanning.
+
+At runtime, parsed modules are cached in `ModuleIRCache` as `<contentHash>.xelir` files (in `~/.cache/xell` or `$XDG_CACHE_HOME/xell`, overridable via `--cache-dir` or disabled via `--no-cache`) and linked by `ModuleLinker`.
 
 ---
 

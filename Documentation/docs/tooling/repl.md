@@ -109,7 +109,22 @@ The REPL maintains a history of all commands entered during the session.
 - **Up arrow** (`↑`): Recall the previous command.
 - **Down arrow** (`↓`): Recall the next command (if you've scrolled back).
 
-History is **not** persisted across sessions (it lives only in memory).
+History is persisted across sessions in `~/.xell_history` (loaded on startup and saved incrementally).
+
+---
+
+## REPL Commands (`:commands`)
+
+The REPL supports built-in colon commands:
+
+| Command | Alias | What it does |
+|---------|-------|--------------|
+| `:help` | `:h` | Show REPL help |
+| `:quit` | `:q` | Exit the REPL |
+| `:clear` | `:cls` | Clear the terminal screen |
+| `:reset` | – | Reset the environment (variables, history, caches) |
+| `:history` | `:hist` | Show command history |
+| `:vars` | `:env` | Show defined variables in the current environment |
 
 ---
 

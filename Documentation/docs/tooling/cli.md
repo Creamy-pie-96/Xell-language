@@ -22,9 +22,11 @@ Xell provides a rich command‑line interface for running scripts, linting, debu
 | `--check-symbols [file]` | Lints + outputs symbol map JSON | `$ xell --check-symbols script.xel` |
 | `--trace-vars <file>` | Runs with variable lifecycle tracing | `$ xell --trace-vars script.xel` |
 | `--debug <file>` | Runs with debug IPC server | `$ xell --debug script.xel` |
-| `--convert <file> [map.xesy]` | Converts dialect file to canonical | `$ xell --convert script.xel` |
-| `--revert <file> [map.xesy]` | Restores dialect from canonical | `$ xell --revert script.xel` |
 | `--gen_xesy [output.xesy]` | Generates template mapping file | `$ xell --gen_xesy dialect.xesy` |
+| `--peg <file.xel>` | Parses using the PEG frontend (default grammar) | `$ xell --peg script.xel` |
+| `--cache-dir <dir>` | Overrides ModuleIR cache directory | `$ xell --cache-dir /tmp/xcache script.xel` |
+| `--no-cache` | Disables ModuleIR disk caching | `$ xell --no-cache script.xel` |
+| `--dump-lang-meta [file]` | Dumps canonical or file-resolved language metadata as JSON | `$ xell --dump-lang-meta` |
 | `--make_module [--update] <paths...>` | Builds `.xell_meta` and cache | `$ xell --make_module .` |
 | `--terminal` | Launches the Xell Terminal GUI | `$ xell --terminal` |
 | `--ide` | Alias for `--terminal` | `$ xell --ide` |

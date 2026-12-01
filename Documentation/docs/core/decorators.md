@@ -139,7 +139,7 @@ print("This shows after 5 seconds pause")
 Evaluates the expression after every statement and triggers an event when it becomes true.
 
 ```xell
-let counter = 0
+counter = 0
 @watch("counter > 100")
 for i in range(200):
     counter += 1
@@ -187,7 +187,7 @@ Controls which variables, functions, classes, or categories are traced.
 ```xell
 @track var(result) loop
 fn compute():
-    let result = 0
+    result = 0
     for i in range(100):
         result += i
     ;
@@ -232,7 +232,7 @@ Prints a message with optional interpolation and conditional execution.
 Interpolation uses `{variable}` placeholders:
 
 ```xell
-let name = "Xell"
+name = "Xell"
 @log "Hello, {name}"   # prints: Hello, Xell
 ```
 
@@ -246,14 +246,19 @@ Saves the entire state (all visible variables) for time‑travel debugging. Used
 @checkpoint("after_update")
 ```
 
-### `@safe_loop` – Loop Break Guarantee
+### `@safe_loop` / `@safe_loop(N)` – Loop Break & Iteration Guarantee
 
-Ensures that a loop contains a `break` statement; if not, a runtime error is thrown.
+Ensures that a loop contains a `break` statement; if not, a runtime error is thrown. You can also pass an iteration limit `@safe_loop(N)` (`max_iterations = N`) to throw an error if the loop exceeds `N` iterations:
 
 ```xell
 @safe_loop
 loop :
     if condition : break
+;
+
+@safe_loop(1000)
+while cond :
+    # ...
 ;
 ```
 
@@ -268,6 +273,8 @@ Forces a module to be loaded immediately rather than lazily (future optimisation
 ```
 
 ### `@dataclass` – Data Class Marker
+
+Automatically generates `__init__`, `__eq__`, and `__print__` methods for a class based on its declared fields:
 
 Marks a class as a data class. Currently a placeholder – it documents intent and may be used by future code generation.
 
@@ -288,7 +295,7 @@ Makes **every instance** of the class immutable (all fields read‑only after co
     timeout = 30
 ;
 
-let c = Config()
+c = Config()
 c->timeout = 60   # ❌ throws ImmutabilityError
 ```
 
@@ -301,8 +308,8 @@ Ensures that only one instance of the class is ever created. Subsequent calls to
     fn __init__(self): print("Creating App") ;
 ;
 
-let a = App()   # prints "Creating App"
-let b = App()   # returns the same instance (no print)
+a = App()   # prints "Creating App"
+b = App()   # returns the same instance (no print)
 ```
 
 ---
@@ -315,7 +322,7 @@ Any function can be used as a decorator. It receives the decorated object (funct
 fn trace(fn):
     fn wrapped(*args):
         print("Calling " + fn->name)
-        let result = fn(...args)
+        result = fn(...args)
         print("Returned " + str(result))
         give result
     ;
@@ -342,7 +349,7 @@ Returned 5
 
 ```xell
 @debug
-let x = 10   # ❌ decorator can only be applied to fn/class/loop/bring
+x = 10   # ❌ decorator can only be applied to fn/class/loop/bring
 ```
 
 **Why it fails:** The parser only accepts decorators before `fn`, `class`, `abstract`, `mixin`, `loop`, or `bring` statements.

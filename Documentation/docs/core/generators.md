@@ -15,7 +15,7 @@ Any function that contains a `yield` expression becomes a **generator**. It retu
 
 ```xell
 fn count_up_to(limit):
-    let i = 0
+    i = 0
     while i < limit:
         yield i
         i = i + 1
@@ -26,7 +26,9 @@ fn count_up_to(limit):
 - The function body can contain any statements.
 - `yield` suspends execution and produces a value.
 - The function's local state (variables, execution position) is preserved between yields.
-- When the function ends (or hits a `give`), the generator is exhausted.
+- When the function ends (or hits a `give`), the generator is exhausted; any value passed to `give` is discarded.
+- **AST detection (`containsYield`):** A function is treated as a generator if `yield` appears in its AST (with `containsYield` limits: nested `fn`/lambda bodies do not make the outer function a generator).
+- **Execution details:** Output produced during a generator step is buffered in `pendingOutput` and flushed when resumed; multi-source `for` loops (`for a, b in gen1, gen2`) advance each generator in lockstep.
 
 ---
 
@@ -37,7 +39,7 @@ fn count_up_to(limit):
 The most common way to consume a generator:
 
 ```xell
-let gen = count_up_to(3)
+gen = count_up_to(3)
 for val in gen:
     print(val)   # 0, 1, 2
 ;
@@ -50,11 +52,11 @@ for val in gen:
 You can manually advance a generator using `next()`:
 
 ```xell
-let gen = count_up_to(3)
-let val1 = next(gen)   # 0
-let val2 = next(gen)   # 1
-let val3 = next(gen)   # 2
-let val4 = next(gen)   # none (exhausted)
+gen = count_up_to(3)
+val1 = next(gen)   # 0
+val2 = next(gen)   # 1
+val3 = next(gen)   # 2
+val4 = next(gen)   # none (exhausted)
 ```
 
 - `next()` returns the next yielded value.
@@ -66,8 +68,8 @@ let val4 = next(gen)   # none (exhausted)
 Use a list comprehension or `map` to materialise all values:
 
 ```xell
-let values = [for val in count_up_to(5): give val ;]   # [0,1,2,3,4]
-let evens = map(count_up_to(10), x => x * 2)
+values = [for val in count_up_to(5): give val ;]   # [0,1,2,3,4]
+evens = map(count_up_to(10), x => x * 2)
 ```
 
 > **Caution:** Materialising a generator defeats its lazy benefits – use only for small sequences.
@@ -85,7 +87,7 @@ fn generate():
     yield 30
 ;
 
-let g = generate()
+g = generate()
 print(next(g))   # 10
 print(next(g))   # 20
 ```
@@ -123,7 +125,7 @@ fn steps():
     print("step 3")
 ;
 
-let s = steps()
+s = steps()
 print(next(s))   # prints "step 1", then prints "1"
 print(next(s))   # prints "step 2", then prints "2"
 print(next(s))   # prints "step 3", then returns none
@@ -134,7 +136,7 @@ print(next(s))   # prints "step 3", then returns none
 Once a generator is exhausted, calling `next()` again returns `none` (not an error):
 
 ```xell
-let g = count_up_to(1)
+g = count_up_to(1)
 next(g)   # 0
 next(g)   # none
 next(g)   # none
@@ -153,7 +155,7 @@ fn generate():
     give 3      # final value
 ;
 
-let g = generate()
+g = generate()
 next(g)   # 1
 next(g)   # 2
 next(g)   # 3 (final value, generator is now done)
@@ -176,7 +178,7 @@ fn faulty():
     yield 2   # never reached
 ;
 
-let g = faulty()
+g = faulty()
 next(g)   # 1
 next(g)   # throws "oops" – generator is now dead
 ```
@@ -191,14 +193,14 @@ Generators can represent infinite sequences:
 
 ```xell
 fn infinite_count():
-    let i = 0
+    i = 0
     while true:
         yield i
         i = i + 1
     ;
 ;
 
-let numbers = infinite_count()
+numbers = infinite_count()
 for n in numbers:
     if n > 10 : break
     print(n)   # 0..10
@@ -237,8 +239,8 @@ fn filter_generator(source, predicate):
     ;
 ;
 
-let numbers = count_up_to(10)
-let evens = filter_generator(numbers, x => x % 2 == 0)
+numbers = count_up_to(10)
+evens = filter_generator(numbers, x => x % 2 == 0)
 for n in evens:
     print(n)   # 0,2,4,6,8
 ;
@@ -259,7 +261,7 @@ fn negated(source):
     ;
 ;
 
-let pipeline = negated(squared(count_up_to(5)))   # [0, -1, -4, -9, -16]
+pipeline = negated(squared(count_up_to(5)))   # [0, -1, -4, -9, -16]
 ```
 
 ### 3. Reading large files
@@ -282,7 +284,7 @@ for line in read_lines("bigfile.txt"):
 
 ```xell
 fn random_sequence(seed = 0):
-    let state = seed
+    state = seed
     while true:
         state = (state * 1103515245 + 12345) % 2147483647
         yield state
@@ -298,7 +300,7 @@ Generators are the foundation of Xell's asynchronous support:
 
 ```xell
 async fn fetch_all():
-    let data = await fetch_from_api()   # waits for generator completion
+    data = await fetch_from_api()   # waits for generator completion
     give data
 ;
 ```
@@ -314,7 +316,7 @@ See [Async](async.md) for details.
 ### 1. Generators are single‑use
 
 ```xell
-let g = count_up_to(3)
+g = count_up_to(3)
 for x in g: print(x)   # 0,1,2
 for x in g: print(x)   # nothing – g is exhausted
 ```
@@ -324,7 +326,7 @@ Create a new generator for each iteration.
 ### 2. `yield` cannot be used outside functions
 
 ```xell
-let g = yield 10   # ❌ syntax error – yield only inside fn
+g = yield 10   # ❌ syntax error – yield only inside fn
 ```
 
 ### 3. Recursive generators

@@ -16,7 +16,6 @@ Built‑in modules are pre‑compiled libraries that come with Xell. They provid
 | `bring * from "module"` | Loads a built‑in module’s functions into the current scope | `bring * from "threading"` |
 | `Module->__exports__` | Lists all exported function names of a module | `threading->__exports__` |
 | `Module->__name__` | The module’s name | `threading->__name__` |
-| `Module->is_builtin` | Indicates whether a module is built‑in (read‑only) | `threading->is_builtin` → `true` |
 
 ---
 
@@ -39,7 +38,6 @@ Tier 1 modules are **always loaded** – their functions are available in the gl
 | `bytes` | Byte string operations: `bytes`, `encode`, `decode`, … |
 | `generator` | Generator utilities: `next`, `is_exhausted`, `gen_collect` |
 | `shell` | Shell‑style utilities: `error`, `clear`, `alias`, `which`, `history`, … |
-| `casting` | Smart‑cast and container conversions: `Int`, `Float`, `List`, `~List`, … |
 
 These functions are detailed in the [Built‑ins Reference](../core/builtins.md).
 
@@ -47,9 +45,11 @@ These functions are detailed in the [Built‑ins Reference](../core/builtins.md)
 
 ## Tier 2 – Require `bring`
 
-Tier 2 modules must be loaded explicitly with `bring * from "module"`. They provide specialised functionality that may have external dependencies or be less frequently used.
+Tier 2 modules must be loaded explicitly with `bring * from "module"`, which registers their functions flatly into the current scope. (Note: a bare `bring module` currently binds a placeholder `XModule` with `isBuiltin = true` without populated `exports`.) They provide specialised functionality that may have external dependencies or be less frequently used.
 
 | Module | Description |
+|--------|-------------|
+| `casting` | Smart‑cast and container conversions: `Int`, `Float`, `List`, `~List`, … |
 |--------|-------------|
 | `datetime` | Date, time, and sleep functions |
 | `regex` | Regular expression matching and replacement |

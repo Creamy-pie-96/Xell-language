@@ -268,7 +268,7 @@ Hello world 42
 Reads a line from stdin. An optional prompt string is printed before reading.
 
 ```xell
-let name = input("Enter your name: ")
+name = input("Enter your name: ")
 print("Hello, " + name)
 ```
 
@@ -305,7 +305,7 @@ print(type([]))      # list
 Converts `x` to its string representation.
 
 ```xell
-let s = str(42)   # "42"
+s = str(42)   # "42"
 ```
 
 ##### `num(x)`
@@ -340,8 +340,8 @@ to_float(42)       # 42.0
 Creates a complex number.
 
 ```xell
-let z = complex(2, 3)   # 2 + 3i
-let w = complex(5.5)    # 5.5 + 0i
+z = complex(2, 3)   # 2 + 3i
+w = complex(5.5)    # 5.5 + 0i
 ```
 
 ##### `real(z)`, `imag(z)`, `conjugate(z)`, `magnitude(z)`
@@ -495,7 +495,7 @@ String/list utilities.
 Map utilities.
 
 ```xell
-let m = { "x": 10, "y": 20 }
+m = { "x": 10, "y": 20 }
 keys(m)          # ["x", "y"]
 entries(m)       # [["x", 10], ["y", 20]]
 get(m, "z", 0)   # 0
@@ -507,10 +507,10 @@ merge(m, { "z": 30 })  # { "x": 10, "y": 20, "z": 30 }
 Sets by index (list) or key (map).
 
 ```xell
-let l = [1,2,3]
+l = [1,2,3]
 set(l, 1, 99)    # [1,99,3]
 
-let m = { "a": 1 }
+m = { "a": 1 }
 set(m, "b", 2)   # { "a": 1, "b": 2 }
 ```
 
@@ -678,7 +678,7 @@ decode(b"hello")        # "hello"
 Gets byte value (0‑255) at index.
 
 ```xell
-let b = b"hello"
+b = b"hello"
 byte_at(b, 0)           # 104
 ```
 
@@ -742,7 +742,7 @@ Exhausts the generator and returns a list of all yielded values.
 
 ```xell
 fn gen(): yield 1; yield 2; yield 3 ;
-let g = gen()
+g = gen()
 gen_collect(g)   # [1, 2, 3]
 ```
 
@@ -765,20 +765,24 @@ See [Standard Library FS](../stdlib/stdlib-fs.md) for details.
 `run`, `run_capture`, `pid`, `set_e`, `unset_e`, `exit_code`
 
 ```xell
-let result = run_capture("ls -la")
+result = run_capture("ls -la")
 print(result["exit_code"])   # 0
 print(result["stdout"])
 ```
 
 ##### Shell Utilities (Tier 1)
 
-`error`, `clear`, `reset`, `logout`, `alias`, `unalias`, `which`, `whereis`, `type_cmd`, `man`, `history`, `yes_cmd`, `true_val`, `false_val`, `source_file`
+`error`, `clear`, `reset`, `logout`, `alias`, `unalias`, `export_env`, `env_list`, `printenv`, `set_env`, `which`, `whereis`, `type_cmd`, `man`, `history`, `yes_cmd`, `true_val`, `false_val`, `source_file`
 
 ```xell
 alias("ll", "ls -la")
 ll()   # runs ls -la
 which("python")   # "/usr/bin/python"
 ```
+
+##### Casting (Tier 1)
+
+`Int`, `Float`, `String`, `Complex`, `Bool`, `List`, `Tuple`, `Set`, `iSet`, `~List`, `~Tuple`, `~Set`, `~iSet`, `number`, `auto_cast` (from `src/builtins/builtins_casting.hpp`; `~` variants auto-detect element types).
 
 ---
 
@@ -800,7 +804,7 @@ which("python")   # "/usr/bin/python"
 ```xell
 bring * from "datetime"
 
-let d = now()
+d = now()
 print(d["year"])   # 2026
 format_date(d, "%Y-%m-%d")   # "2026-07-23"
 sleep(100)   # pause 100ms
@@ -867,7 +871,7 @@ regex_replace_all("foo bar", "o", "a")   # "faa bar"
 bring * from "fs"
 
 touch("newfile.txt")
-let info = stat("newfile.txt")
+info = stat("newfile.txt")
 print(info["size"])   # 0
 tree(".")   # prints directory tree
 ```
@@ -900,7 +904,7 @@ tree(".")   # prints directory tree
 ```xell
 bring * from "textproc"
 
-let first10 = head("data.txt")
+first10 = head("data.txt")
 grep("error", "log.txt")   # returns matching lines
 wc("report.txt")   # {lines: 42, words: 512, bytes: 4096}
 ```
@@ -945,7 +949,7 @@ wc("report.txt")   # {lines: 42, words: 512, bytes: 4096}
 ```xell
 bring * from "process"
 
-let procs = ps()
+procs = ps()
 for p in procs:
     if p["name"] == "python" : print(p["pid"])
 ;
@@ -988,7 +992,7 @@ uptime()   # 12345 (seconds)
 ```xell
 bring * from "sysmon"
 
-let mem = free()
+mem = free()
 print("Free RAM: " + str(mem["free"] / 1024 / 1024) + " MB")
 cpu_usage()   # 12.5
 cal(7, 2026)   # July 2026 calendar
@@ -1027,11 +1031,11 @@ cal(7, 2026)   # July 2026 calendar
 ```xell
 bring * from "net"
 
-let result = http_get("https://api.example.com/data")
+result = http_get("https://api.example.com/data")
 print(result["status"])   # 200
 print(result["body"])
 
-let ips = dns_lookup("example.com")
+ips = dns_lookup("example.com")
 print(ips[0])   # "93.184.216.34"
 public_ip()     # "203.0.113.42"
 ```
@@ -1081,16 +1085,29 @@ gzip_compress("large_file.txt")   # creates large_file.txt.gz
 ```xell
 bring * from "json"
 
-let obj = json_parse('{"name": "Alice", "age": 30}')
+obj = json_parse('{"name": "Alice", "age": 30}')
 print(obj["name"])   # Alice
-let json = json_pretty(obj, 2)
+json = json_pretty(obj, 2)
 write("data.json", json)
 
-let rows = csv_read("data.csv")
+rows = csv_read("data.csv")
 for row in rows:
     print(row["name"])
 ;
 ```
+
+---
+
+## Core Built-in Notes & Edge Cases
+
+- **Numeric type names vs conversions:** `int`, `float`, `complex`, and `num` (in `src/builtins/builtins_type.hpp`) are lowercase Tier 1 type/conversion functions using base-10 `std::stoll`/`std::stod` (and numeric-only `complex(r, i)`). `Int`, `Float`, `Complex`, and `number` (in `src/builtins/builtins_casting.hpp`) are smart-casting functions supporting `0x`/`0o`/`0b` prefixes (`Int`), `safeDoubleToInt` overflow checks, string complex parsing (`Complex("3+4i")`), and `parseNumericValue` (`number`).
+- **`print(...)`:** Prints space-separated arguments followed by a newline and returns `0` (not `none`).
+- **`str(x)` vs `__str__`:** `str(x)` invokes `x.__str__()` on custom objects if defined, otherwise falls back to `toString`.
+- **`format(fmt, ...)`:** Supports `{}` and `{0}` placeholders and `{{` / `}}` literal braces; mismatched placeholder/argument counts raise an error.
+- **`input(prompt)`:** Prints optional `prompt` without a trailing newline, reads a line from stdin, and strips the trailing `\n`.
+- **`exit(code)`:** Terminates the program with the given integer exit code (defaults to `0`).
+- **`type(x)`:** Returns the runtime type name as a string (e.g., `"int"`, `"string"`, `"list"`).
+- **Container casts:** `list(x)`, `tuple(x)`, `set(x)`, `frozen_set(x)`, and `map(x)` convert iterables (or key-value pairs for `map`) into the target container type.
 
 ---
 
@@ -1127,7 +1144,7 @@ sort("hello")   # ❌ TypeError
 ### 5. Modifying a Frozen Set
 
 ```xell
-let s = iSet([1,2,3])
+s = iSet([1,2,3])
 add(s, 4)   # ❌ ImmutabilityError
 ```
 

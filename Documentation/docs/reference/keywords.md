@@ -90,9 +90,8 @@ This page lists every reserved keyword in Xell, organised by category. Keywords 
 | `protected` | Access control – class and subclasses | `protected: let id = 0 ;` |
 | `private` | Access control – class only | `private: let secret = "" ;` |
 | `static` | Declares a static member | `static count = 0` |
-| `get` | Defines a property getter | `get area(self): give w * h ;` |
-| `set` | Defines a property setter | `set area(self, val): ... ;` |
-| `new` | (Future) – creates an instance | – |
+| `get` | Defines a property getter *(contextual, not reserved)* | `get area(self): give w * h ;` |
+| `set` | Defines a property setter *(contextual, not reserved)* | `set area(self, val): ... ;` |
 
 ---
 
@@ -169,14 +168,24 @@ This page lists every reserved keyword in Xell, organised by category. Keywords 
 
 ---
 
+## Shell
+
+| Keyword | Description | Example |
+|---------|-------------|---------|
+| `shell` | Begins an embedded shell command block | `shell { ls -la }` |
+
+---
+
 ## Reserved for Future Use
+
+*(Note: These identifiers are planned for future use and are not currently reserved in `keywordMap()`.)*
 
 | Keyword | Status | Notes |
 |---------|--------|-------|
-| `new` | Reserved | Future constructor syntax |
-| `use` | Reserved | Alternative to `bring` |
-| `skip` | Reserved | Future `continue` alternative |
-| `stop` | Reserved | Future `break` alternative |
+| `new` | Planned | Future constructor syntax |
+| `use` | Planned | Alternative to `bring` |
+| `skip` | Planned | Future `continue` alternative |
+| `stop` | Planned | Future `break` alternative |
 
 ---
 

@@ -70,7 +70,7 @@ Xell provides a rich set of built‑in functions for working with collections �
 Returns the number of elements in a list.
 
 ```xell
-let fruits = ["apple", "banana", "cherry"]
+fruits = ["apple", "banana", "cherry"]
 print(len(fruits))   # 3
 ```
 
@@ -79,12 +79,24 @@ print(len(fruits))   # 3
 3
 ```
 
+### `clone(value)`
+
+Returns a deep copy of a collection (or value).
+
+```xell
+a = [1, 2, 3]
+b = clone(a)
+push(b, 4)
+print(a)   # [1, 2, 3]
+print(b)   # [1, 2, 3, 4]
+```
+
 ### `push(list, item)`
 
 Appends an item to the end of a list. Returns `none`.
 
 ```xell
-let numbers = [1, 2, 3]
+numbers = [1, 2, 3]
 push(numbers, 4)
 print(numbers)   # [1, 2, 3, 4]
 ```
@@ -99,8 +111,8 @@ print(numbers)   # [1, 2, 3, 4]
 Removes and returns the last element of a list. Throws `IndexError` if the list is empty.
 
 ```xell
-let numbers = [1, 2, 3]
-let last = pop(numbers)
+numbers = [1, 2, 3]
+last = pop(numbers)
 print(last)      # 3
 print(numbers)   # [1, 2]
 ```
@@ -116,8 +128,8 @@ print(numbers)   # [1, 2]
 Removes and returns the first element of a list. Throws `IndexError` if the list is empty.
 
 ```xell
-let numbers = [1, 2, 3]
-let first = shift(numbers)
+numbers = [1, 2, 3]
+first = shift(numbers)
 print(first)     # 1
 print(numbers)   # [2, 3]
 ```
@@ -133,7 +145,7 @@ print(numbers)   # [2, 3]
 Inserts an item at the front of a list. Returns `none`.
 
 ```xell
-let numbers = [2, 3]
+numbers = [2, 3]
 unshift(numbers, 1)
 print(numbers)   # [1, 2, 3]
 ```
@@ -148,7 +160,7 @@ print(numbers)   # [1, 2, 3]
 Inserts an item at a specific index. Negative indices count from the end. Returns `none`.
 
 ```xell
-let numbers = [1, 2, 4]
+numbers = [1, 2, 4]
 insert(numbers, 2, 3)
 print(numbers)   # [1, 2, 3, 4]
 
@@ -167,8 +179,8 @@ print(numbers)   # [0, 1, 2, 3, 4]
 Removes the first occurrence of `val` from the list. Returns `true` if an element was removed, `false` otherwise.
 
 ```xell
-let numbers = [1, 2, 3, 2]
-let removed = remove_val(numbers, 2)
+numbers = [1, 2, 3, 2]
+removed = remove_val(numbers, 2)
 print(removed)   # true
 print(numbers)   # [1, 3, 2]
 
@@ -188,11 +200,11 @@ false
 Sorts the list in ascending order **in‑place**. Returns the list (for chaining). Works on numbers and strings.
 
 ```xell
-let numbers = [3, 1, 4, 1, 5]
+numbers = [3, 1, 4, 1, 5]
 sort(numbers)
 print(numbers)   # [1, 1, 3, 4, 5]
 
-let words = ["banana", "apple", "cherry"]
+words = ["banana", "apple", "cherry"]
 sort(words)
 print(words)     # ["apple", "banana", "cherry"]
 ```
@@ -208,7 +220,7 @@ print(words)     # ["apple", "banana", "cherry"]
 Sorts the list in descending order **in‑place**. Returns the list (for chaining).
 
 ```xell
-let numbers = [3, 1, 4, 1, 5]
+numbers = [3, 1, 4, 1, 5]
 sort_desc(numbers)
 print(numbers)   # [5, 4, 3, 1, 1]
 ```
@@ -223,11 +235,11 @@ print(numbers)   # [5, 4, 3, 1, 1]
 Reverses the order of a list or string **in‑place**. Returns the list or string.
 
 ```xell
-let numbers = [1, 2, 3, 4]
+numbers = [1, 2, 3, 4]
 reverse(numbers)
 print(numbers)   # [4, 3, 2, 1]
 
-let text = "hello"
+text = "hello"
 reverse(text)
 print(text)      # "olleh"
 ```
@@ -243,14 +255,14 @@ olleh
 Returns a sub‑list from `start` (inclusive) to `end` (exclusive). Negative indices count from the end.
 
 ```xell
-let numbers = [0, 1, 2, 3, 4, 5]
-let sub = slice(numbers, 1, 4)
+numbers = [0, 1, 2, 3, 4, 5]
+sub = slice(numbers, 1, 4)
 print(sub)       # [1, 2, 3]
 
-let tail = slice(numbers, 2)
+tail = slice(numbers, 2)
 print(tail)      # [2, 3, 4, 5]
 
-let last_two = slice(numbers, -2)
+last_two = slice(numbers, -2)
 print(last_two)  # [4, 5]
 ```
 
@@ -266,8 +278,8 @@ print(last_two)  # [4, 5]
 Flattens a nested list by one level. Returns a new list.
 
 ```xell
-let nested = [1, [2, 3], 4, [5, 6, 7]]
-let flat = flatten(nested)
+nested = [1, [2, 3], 4, [5, 6, 7]]
+flat = flatten(nested)
 print(flat)      # [1, 2, 3, 4, 5, 6, 7]
 ```
 
@@ -281,8 +293,8 @@ print(flat)      # [1, 2, 3, 4, 5, 6, 7]
 Removes duplicate elements from a list while preserving order. Returns a new list.
 
 ```xell
-let numbers = [1, 2, 2, 3, 3, 3, 4]
-let unique_nums = unique(numbers)
+numbers = [1, 2, 2, 3, 3, 3, 4]
+unique_nums = unique(numbers)
 print(unique_nums)   # [1, 2, 3, 4]
 ```
 
@@ -296,7 +308,7 @@ print(unique_nums)   # [1, 2, 3, 4]
 Returns the first element of a list. Throws `IndexError` if the list is empty.
 
 ```xell
-let numbers = [10, 20, 30]
+numbers = [10, 20, 30]
 print(first(numbers))   # 10
 ```
 
@@ -310,7 +322,7 @@ print(first(numbers))   # 10
 Returns the last element of a list. Throws `IndexError` if the list is empty.
 
 ```xell
-let numbers = [10, 20, 30]
+numbers = [10, 20, 30]
 print(last(numbers))   # 30
 ```
 
@@ -324,9 +336,9 @@ print(last(numbers))   # 30
 Zips two lists together, producing a list of `[a, b]` pairs. The result length is the minimum of the two input lengths.
 
 ```xell
-let names = ["Alice", "Bob", "Charlie"]
-let ages = [30, 25, 35, 40]
-let pairs = zip(names, ages)
+names = ["Alice", "Bob", "Charlie"]
+ages = [30, 25, 35, 40]
+pairs = zip(names, ages)
 print(pairs)   # [["Alice", 30], ["Bob", 25], ["Charlie", 35]]
 ```
 
@@ -340,9 +352,9 @@ print(pairs)   # [["Alice", 30], ["Bob", 25], ["Charlie", 35]]
 Zips two lists, filling the shorter list with a default value. Returns a list of `[a, b]` pairs.
 
 ```xell
-let names = ["Alice", "Bob"]
-let ages = [30, 25, 35]
-let pairs = zip_longest(names, ages, "unknown")
+names = ["Alice", "Bob"]
+ages = [30, 25, 35]
+pairs = zip_longest(names, ages, "unknown")
 print(pairs)   # [["Alice", 30], ["Bob", 25], ["unknown", 35]]
 ```
 
@@ -356,8 +368,8 @@ print(pairs)   # [["Alice", 30], ["Bob", 25], ["unknown", 35]]
 Returns a list of `[index, value]` pairs, starting from `start` (default 0).
 
 ```xell
-let fruits = ["apple", "banana", "cherry"]
-let enumerated = enumerate(fruits, 1)
+fruits = ["apple", "banana", "cherry"]
+enumerated = enumerate(fruits, 1)
 print(enumerated)   # [[1, "apple"], [2, "banana"], [3, "cherry"]]
 ```
 
@@ -371,13 +383,13 @@ print(enumerated)   # [[1, "apple"], [2, "banana"], [3, "cherry"]]
 Returns the sum of all numbers in a list. Works with ints, floats, and complexes.
 
 ```xell
-let numbers = [1, 2, 3, 4]
+numbers = [1, 2, 3, 4]
 print(sum(numbers))   # 10
 
-let floats = [1.5, 2.5, 3.0]
+floats = [1.5, 2.5, 3.0]
 print(sum(floats))    # 7.0
 
-let complexes = [2 + 3i, 1 - 2i]
+complexes = [2 + 3i, 1 - 2i]
 print(sum(complexes)) # (3+1i)
 ```
 
@@ -393,10 +405,10 @@ print(sum(complexes)) # (3+1i)
 Returns the average of all numbers in a list. Always returns a `float`.
 
 ```xell
-let numbers = [1, 2, 3, 4]
+numbers = [1, 2, 3, 4]
 print(avg(numbers))   # 2.5
 
-let ints = [10, 20, 30]
+ints = [10, 20, 30]
 print(avg(ints))      # 20.0
 ```
 
@@ -411,7 +423,7 @@ print(avg(ints))      # 20.0
 `min` returns the smallest value; `max` returns the largest. Works with a list or two arguments.
 
 ```xell
-let numbers = [3, 1, 4, 1, 5]
+numbers = [3, 1, 4, 1, 5]
 print(min(numbers))   # 1
 print(max(numbers))   # 5
 
@@ -432,7 +444,7 @@ print(max(10, 20))    # 20
 Alias for `len()`. Returns the length of a string, list, tuple, set, frozen set, or map.
 
 ```xell
-let data = [1, 2, 3]
+data = [1, 2, 3]
 print(size(data))   # 3
 ```
 
@@ -450,8 +462,8 @@ print(size(data))   # 3
 Joins a list of strings into a single string using a separator.
 
 ```xell
-let words = ["apple", "banana", "cherry"]
-let result = join(words, ", ")
+words = ["apple", "banana", "cherry"]
+result = join(words, ", ")
 print(result)   # "apple, banana, cherry"
 ```
 
@@ -465,8 +477,8 @@ apple, banana, cherry
 Splits a string into a list of substrings using a separator.
 
 ```xell
-let text = "apple,banana,cherry"
-let parts = split(text, ",")
+text = "apple,banana,cherry"
+parts = split(text, ",")
 print(parts)   # ["apple", "banana", "cherry"]
 ```
 
@@ -569,8 +581,8 @@ print(range(5, 0, -1))     # [5, 4, 3, 2, 1]
 Converts a list, tuple, or frozen set to a mutable set. Deduplicates elements.
 
 ```xell
-let list = [1, 2, 2, 3]
-let s = to_set(list)
+list = [1, 2, 2, 3]
+s = to_set(list)
 print(s)   # {1, 2, 3}
 ```
 
@@ -584,8 +596,8 @@ print(s)   # {1, 2, 3}
 Converts a list, set, or frozen set to a tuple.
 
 ```xell
-let list = [1, 2, 3]
-let t = to_tuple(list)
+list = [1, 2, 3]
+t = to_tuple(list)
 print(t)   # (1, 2, 3)
 ```
 
@@ -599,8 +611,8 @@ print(t)   # (1, 2, 3)
 Converts a tuple, set, or frozen set to a list.
 
 ```xell
-let t = (1, 2, 3)
-let list = to_list(t)
+t = (1, 2, 3)
+list = to_list(t)
 print(list)   # [1, 2, 3]
 ```
 
@@ -618,7 +630,7 @@ print(list)   # [1, 2, 3]
 Returns a list of all keys in the map (insertion order preserved).
 
 ```xell
-let m = { "x": 10, "y": 20, "z": 30 }
+m = { "x": 10, "y": 20, "z": 30 }
 print(keys(m))   # ["x", "y", "z"]
 ```
 
@@ -632,7 +644,7 @@ print(keys(m))   # ["x", "y", "z"]
 Returns a list of all values in the map (insertion order preserved).
 
 ```xell
-let m = { "x": 10, "y": 20, "z": 30 }
+m = { "x": 10, "y": 20, "z": 30 }
 print(values(m))   # [10, 20, 30]
 ```
 
@@ -646,7 +658,7 @@ print(values(m))   # [10, 20, 30]
 Returns a list of `[key, value]` pairs (insertion order preserved).
 
 ```xell
-let m = { "x": 10, "y": 20 }
+m = { "x": 10, "y": 20 }
 print(entries(m))   # [["x", 10], ["y", 20]]
 ```
 
@@ -660,8 +672,8 @@ print(entries(m))   # [["x", 10], ["y", 20]]
 Builds a map from a list of `[key, value]` pairs.
 
 ```xell
-let pairs = [["a", 1], ["b", 2], ["c", 3]]
-let m = from_entries(pairs)
+pairs = [["a", 1], ["b", 2], ["c", 3]]
+m = from_entries(pairs)
 print(m)   # {"a": 1, "b": 2, "c": 3}
 ```
 
@@ -675,7 +687,7 @@ print(m)   # {"a": 1, "b": 2, "c": 3}
 Returns the value for `key`, or `default` (or `none`) if the key is not found.
 
 ```xell
-let m = { "x": 10, "y": 20 }
+m = { "x": 10, "y": 20 }
 print(get(m, "x"))       # 10
 print(get(m, "z"))       # none
 print(get(m, "z", 0))    # 0
@@ -693,9 +705,9 @@ none
 Returns a new map containing all keys from both maps. If the same key exists in both, `map2` wins.
 
 ```xell
-let m1 = { "a": 1, "b": 2 }
-let m2 = { "b": 3, "c": 4 }
-let merged = merge(m1, m2)
+m1 = { "a": 1, "b": 2 }
+m2 = { "b": 3, "c": 4 }
+merged = merge(m1, m2)
 print(merged)   # {"a": 1, "b": 3, "c": 4}
 ```
 
@@ -709,8 +721,8 @@ print(merged)   # {"a": 1, "b": 3, "c": 4}
 Removes a key from the map and returns the value that was associated with it (or `none` if the key was not found).
 
 ```xell
-let m = { "a": 1, "b": 2, "c": 3 }
-let val = delete_key(m, "b")
+m = { "a": 1, "b": 2, "c": 3 }
+val = delete_key(m, "b")
 print(val)   # 2
 print(m)     # {"a": 1, "c": 3}
 ```
@@ -726,11 +738,11 @@ print(m)     # {"a": 1, "c": 3}
 Checks if a key exists in a map or set.
 
 ```xell
-let m = { "a": 1, "b": 2 }
+m = { "a": 1, "b": 2 }
 print(has(m, "a"))   # true
 print(has(m, "c"))   # false
 
-let s = {1, 2, 3}
+s = {1, 2, 3}
 print(has(s, 2))     # true
 ```
 
@@ -747,11 +759,11 @@ true
 - For maps: sets the key `index_or_key` to `value`.
 
 ```xell
-let l = [1, 2, 3]
+l = [1, 2, 3]
 set(l, 1, 99)
 print(l)   # [1, 99, 3]
 
-let m = { "a": 1 }
+m = { "a": 1 }
 set(m, "b", 2)
 print(m)   # {"a": 1, "b": 2}
 ```
@@ -769,17 +781,17 @@ print(m)   # {"a": 1, "b": 2}
 - For maps: removes the key `index_or_key` and returns `true` if it was removed.
 
 ```xell
-let l = [1, 2, 3]
-let val = remove(l, 1)
+l = [1, 2, 3]
+val = remove(l, 1)
 print(val)   # 2
 print(l)     # [1, 3]
 
-let s = {1, 2, 3}
-let removed = remove(s, 2)
+s = {1, 2, 3}
+removed = remove(s, 2)
 print(removed)   # true
 print(s)         # {1, 3}
 
-let m = { "a": 1, "b": 2 }
+m = { "a": 1, "b": 2 }
 removed = remove(m, "a")
 print(removed)   # true
 print(m)         # {"b": 2}
@@ -804,7 +816,7 @@ true
 Adds an element to a set. Returns `none`. Throws `HashError` if the element is not hashable.
 
 ```xell
-let s = {1, 2, 3}
+s = {1, 2, 3}
 add(s, 4)
 print(s)   # {1, 2, 3, 4}
 ```
@@ -819,9 +831,9 @@ print(s)   # {1, 2, 3, 4}
 Returns a new set containing all elements from both sets.
 
 ```xell
-let s1 = {1, 2}
-let s2 = {2, 3}
-let u = union_set(s1, s2)
+s1 = {1, 2}
+s2 = {2, 3}
+u = union_set(s1, s2)
 print(u)   # {1, 2, 3}
 ```
 
@@ -835,9 +847,9 @@ print(u)   # {1, 2, 3}
 Returns a new set containing elements that are in both sets.
 
 ```xell
-let s1 = {1, 2, 3}
-let s2 = {2, 3, 4}
-let i = intersect(s1, s2)
+s1 = {1, 2, 3}
+s2 = {2, 3, 4}
+i = intersect(s1, s2)
 print(i)   # {2, 3}
 ```
 
@@ -851,9 +863,9 @@ print(i)   # {2, 3}
 Returns a new set containing elements that are in `s1` but not in `s2`.
 
 ```xell
-let s1 = {1, 2, 3, 4}
-let s2 = {3, 4, 5}
-let d = diff(s1, s2)
+s1 = {1, 2, 3, 4}
+s2 = {3, 4, 5}
+d = diff(s1, s2)
 print(d)   # {1, 2}
 ```
 
@@ -868,7 +880,7 @@ print(d)   # {1, 2}
 
 ```xell
 # Data processing pipeline
-let raw_data = [
+raw_data = [
     { "name": "Alice", "score": 85 },
     { "name": "Bob", "score": 92 },
     { "name": "Charlie", "score": 78 },
@@ -876,7 +888,7 @@ let raw_data = [
 ]
 
 # Extract all scores
-let scores = []
+scores = []
 for record in raw_data:
     push(scores, record["score"])
 ;
@@ -888,19 +900,19 @@ sort(scores)
 print("Sorted:", scores)
 
 # Average
-let average = avg(scores)
+average = avg(scores)
 print("Average:", average)
 
 # Get unique names
-let names = []
+names = []
 for record in raw_data:
     push(names, record["name"])
 ;
-let unique_names = unique(names)
+unique_names = unique(names)
 print("Unique names:", unique_names)
 
 # Build a lookup map
-let lookup = from_entries(zip(names, scores))
+lookup = from_entries(zip(names, scores))
 print("Lookup:", lookup)
 ```
 
@@ -920,7 +932,7 @@ Lookup: {"Alice": 90, "Bob": 92, "Charlie": 78}
 ### 1. Using `pop` on an Empty List
 
 ```xell
-let empty = []
+empty = []
 pop(empty)   # ❌ IndexError – pop from empty list
 ```
 
@@ -929,7 +941,7 @@ pop(empty)   # ❌ IndexError – pop from empty list
 ### 2. Using `sort` on a List with Mixed Types
 
 ```xell
-let mixed = [1, "two", 3]
+mixed = [1, "two", 3]
 sort(mixed)   # ❌ TypeError – cannot compare int and string
 ```
 
@@ -946,7 +958,7 @@ add({}, [1, 2])   # ❌ HashError – list is mutable and not hashable
 ### 4. Modifying a Frozen Set
 
 ```xell
-let fs = iSet([1, 2, 3])
+fs = iSet([1, 2, 3])
 add(fs, 4)   # ❌ ImmutabilityError – frozen sets are immutable
 ```
 
@@ -955,8 +967,8 @@ add(fs, 4)   # ❌ ImmutabilityError – frozen sets are immutable
 ### 5. Expecting `zip` to Pad Missing Values
 
 ```xell
-let a = [1, 2]
-let b = ["a"]
+a = [1, 2]
+b = ["a"]
 zip(a, b)   # Returns [[1, "a"]] – 2 is dropped
 ```
 
@@ -971,8 +983,8 @@ merge([1, 2], { "a": 1 })   # ❌ TypeError – merge expects two maps
 ### 7. Forgetting that `reverse` Modifies In‑Place
 
 ```xell
-let numbers = [1, 2, 3]
-let reversed = reverse(numbers)   # reversed is the same list, not a copy
+numbers = [1, 2, 3]
+reversed = reverse(numbers)   # reversed is the same list, not a copy
 print(reversed is numbers)   # true
 ```
 
@@ -981,9 +993,25 @@ print(reversed is numbers)   # true
 ### 8. Using `remove` with an Out‑of‑Range Index on a List
 
 ```xell
-let list = [1, 2, 3]
+list = [1, 2, 3]
 remove(list, 5)   # ❌ IndexError – index out of range
 ```
+
+### 9. Passing `remove(list, value)` vs `remove(set, value)`
+
+`remove(list, index)` removes by **integer index** on a list, whereas `remove(set, value)` removes by **value** on a set.
+
+### 10. Expecting `insert(list, -1, x)` to Append at the End
+
+Negative indices are adjusted by `+= len(list)`, so `insert(list, -1, x)` inserts **before** the last element, not after it. Use `push(list, x)` to append.
+
+### 11. Using `has()` on a List
+
+`has(collection, key_or_elem)` works on `map`, `set`, and `frozen_set` — not `list`. Use `contains(list, elem)` or `in` for lists.
+
+### 12. Calling `to_set(existing_set)`
+
+`to_set()` accepts a `list` or `tuple`; passing an already-constructed `set` throws `TypeError`.
 
 ---
 

@@ -5,9 +5,9 @@
 
 ---
 
-This page lists every error type in Xell, organised by category. All errors inherit from `XellError` (which itself inherits from `std::runtime_error`), so a single `catch (e is XellError)` will catch any Xell‑specific error.
+This page lists every error type in Xell, organised by category. All errors inherit from `Error` in Xell (wrapping the C++ `XellError` base class), so `catch (e is Error)` will catch any Xell‑specific error.
 
-Each error type is available as a **global class/struct**, so you can use them in type checks and `belong` in `incase`.
+Only the core error types registered in `Interpreter::registerErrorClasses()` are available as **global classes** (usable with `is` or `belong` in `incase`); other C++ error categories (such as `UndefinedVariableError`, `BringError`, `ProcessError`, `EnvError`, `AssertionError`, etc.) are not registered as global classes and can be matched via `e->type`.
 
 ---
 
@@ -20,10 +20,10 @@ Each error type is available as a **global class/struct**, so you can use them i
 | **Type** | `TypeError`, `ConversionError`, `HashError`, `IterationError` |
 | **Value** | `ValueError`, `IndexError`, `KeyError` |
 | **Name** | `UndefinedVariableError`, `UndefinedFunctionError` |
-| **Arithmetic** | `DivisionByZeroError`, `OverflowError` |
+| **Arithmetic** | `DivisionByZero`, `OverflowError` |
 | **Access** | `AttributeError`, `AccessError`, `ImmutabilityError` |
-| **IO / Filesystem** | `IOError`, `FileNotFoundError` |
-| **Process** | `ProcessError`, `CommandFailedError` |
+| **IO / Filesystem** | `IOError`, `FileNotFound` |
+| **Process** | `ProcessError`, `ShellProcessError`, `ShellTimeoutError`, `ShellOutputLimitError`, `CommandFailedError` |
 | **Environment** | `EnvError` |
 | **Module / Import** | `BringError`, `ModuleError`, `RequireError` |
 | **Recursion** | `RecursionError` |
@@ -35,9 +35,9 @@ Each error type is available as a **global class/struct**, so you can use them i
 
 ## Base Error
 
-### `XellError`
+### `Error` (C++ `XellError`)
 
-The base class for all Xell errors. All other error types inherit from this.
+The base class for all Xell errors. All registered error classes inherit from `Error`.
 
 ```xell
 try :
@@ -148,7 +148,7 @@ for i in 42 :        # ❌ IterationError – int is not iterable
 Thrown when a value is of the right type but inappropriate for the operation.
 
 ```xell
-mod(10, 0)           # ❌ DivisionByZeroError
+mod(10, 0)           # ❌ DivisionByZero
 range(5, 1, 0)       # ❌ ValueError – step cannot be zero
 slice([1,2,3], 2, 1) # ❌ ValueError – start > end
 ```
@@ -197,13 +197,13 @@ foo(42)              # ❌ UndefinedFunctionError – 'foo' is not defined
 
 ## Arithmetic Errors
 
-### `DivisionByZeroError`
+### `DivisionByZero`
 
 Thrown when dividing by zero (or modulo by zero).
 
 ```xell
-10 / 0               # ❌ DivisionByZeroError
-10 % 0               # ❌ DivisionByZeroError
+10 / 0               # ❌ DivisionByZero
+10 % 0               # ❌ DivisionByZero
 ```
 
 ### `OverflowError`
@@ -272,12 +272,12 @@ write("/root/file.txt", "content")   # ❌ IOError – permission denied
 read("/dev/null")                    # ❌ IOError – not a file
 ```
 
-### `FileNotFoundError`
+### `FileNotFound`
 
 Thrown when a file or directory does not exist.
 
 ```xell
-read("missing.txt")   # ❌ FileNotFoundError – 'missing.txt' does not exist
+read("missing.txt")   # ❌ FileNotFound – 'missing.txt' does not exist
 mkdir("/root/")       # ❌ IOError – permission denied
 ```
 
@@ -292,6 +292,18 @@ Thrown when an external command cannot be executed.
 ```xell
 run("nonexistent_cmd")   # ❌ ProcessError – command not found
 ```
+
+### `ShellProcessError`
+
+Inherits from `ProcessError`. Thrown when an embedded `shell { ... }` command fails, carrying `stdoutStr`, `stderrStr`, `exitCode`, `signalNum`, and `shellLine`.
+
+### `ShellTimeoutError`
+
+Inherits from `ShellProcessError`. Thrown when an embedded `shell { ... }` command exceeds its execution timeout (terminated with signal 15).
+
+### `ShellOutputLimitError`
+
+Inherits from `ShellProcessError`. Thrown when an embedded `shell { ... }` command exceeds its output size limit (terminated with signal 9).
 
 ### `CommandFailedError`
 
@@ -417,7 +429,7 @@ catch e is TypeError :
     print("Type error: " + e->message)
 catch e is IndexError or KeyError :
     print("Index/key error: " + e->message)
-catch e is DivisionByZeroError :
+catch e is DivisionByZero :
     print("Division by zero at line " + str(e->line))
 catch e :
     print("Other error: " + e->message)

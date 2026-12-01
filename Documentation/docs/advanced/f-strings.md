@@ -356,7 +356,7 @@ print(f"{complex_computation_that_takes_seconds()}")   # ❌ slow
 
 ## See Also
 
-- [Strings](../core/data-types.md#string) – string type reference
+- [Strings](../core/data-types.md) – string type reference
 - [Built‑ins Reference](../core/builtins.md) – `str()`, `print()`
 - [Magic Methods](../oop/oop-magic-methods.md) – `__str__`, `__print__`
 

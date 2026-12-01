@@ -30,7 +30,7 @@ none            # null
 A variable name is an expression that evaluates to its current value:
 
 ```xell
-let x = 10
+x = 10
 x               # 10
 ```
 
@@ -49,6 +49,38 @@ See [Operators](operators.md) for the full list.
 
 ---
 
+## Comparison, Membership, Identity, and Power Expressions
+
+- **Chained comparisons**: `1 < x < 10` (evaluates as `1 < x and x < 10`, with `x` evaluated once).
+- **Membership**: `x in container`, `x not in container`.
+- **Identity**: `a is b` (reference/identity check).
+- **Exponentiation**: `a ** b` (right-associative power operator).
+
+---
+
+## Destructuring Assignment
+
+You can unpack sequences directly without `let`:
+
+```xell
+a, b = [1, 2]
+x, y, z = (10, 20, 30)
+```
+
+---
+
+## Lambdas and Comprehensions
+
+- **Lambdas**: anonymous functions written with `fn` or arrow syntax (see [Lambdas](lambdas.md)).
+- **Comprehensions**: concise expressions to build lists, sets, or maps from iterables:
+
+```xell
+squares = [x * x for x in [1, 2, 3, 4]]
+evens = [x for x in [1, 2, 3, 4] if x % 2 == 0]
+```
+
+---
+
 ## Ternary Expression (`if` … `else`)
 
 Xell’s ternary is written as:
@@ -58,8 +90,8 @@ Xell’s ternary is written as:
 ```
 
 ```xell
-let age = 18
-let status = "adult" if age >= 18 else "minor"
+age = 18
+status = "adult" if age >= 18 else "minor"
 print(status)   # "adult"
 ```
 
@@ -72,7 +104,7 @@ This is an expression that returns either the first value (if condition is true)
 For multiple branches, use the expression‑mode `if`:
 
 ```xell
-let result = if x > 0 : "positive"
+result = if x > 0 : "positive"
              elif x == 0 : "zero"
              else : "negative" ;
 ```
@@ -85,13 +117,13 @@ let result = if x > 0 : "positive"
 
 ## `for` Expression
 
-A `for` loop can be used as an expression to collect values:
+A `for` loop can be used as an expression that returns a single value:
 
 ```xell
-let squares = for i in [1, 2, 3, 4, 5]:
-    give i * i
+first_even = for i in [1, 2, 3, 4, 5]:
+    if i % 2 == 0 : break i ;
 ;
-print(squares)   # [1, 4, 9, 16, 25]
+print(first_even)   # 2
 ```
 
 **Syntax:**
@@ -104,27 +136,19 @@ print(squares)   # [1, 4, 9, 16, 25]
 ```
 
 - The loop body is a block of statements (`;`‑terminated).
-- Use `break <value>` inside the body to yield a value and exit.
-- If a `give <default>` is present at the end, it’s used if the loop completes without a `break`.
-- The result is a **list** of all yielded values (from `break` statements).
+- Use `break <value>` inside the body to exit the loop and return `<value>`.
+- If `give <default>` is present, it is returned if the loop completes without hitting a `break`.
 - If no `break` is hit and no `give` is present, the result is `none`.
+- Note: `for` expressions return a **single value** (not a list); use list/set/map comprehensions to collect multiple values.
 
-**With `break`:**
+**With `give` default:**
 
 ```xell
-let first_even = for i in [1, 2, 3, 4, 5]:
+found = for i in [1, 3, 5]:
     if i % 2 == 0 : break i ;
+    give -1
 ;
-print(first_even)   # 2
-```
-
-**Multiple iterables (parallel):**
-
-```xell
-let pairs = for a, b in [1, 2, 3], ["a", "b", "c"]:
-    give [a, b]
-;
-print(pairs)   # [[1, "a"], [2, "b"], [3, "c"]]
+print(found)   # -1
 ```
 
 ---
@@ -134,7 +158,7 @@ print(pairs)   # [[1, "a"], [2, "b"], [3, "c"]]
 Similar to `for`, a `while` loop can be used as an expression:
 
 ```xell
-let result = while x > 0 :
+result = while x > 0 :
     if x == 5 : break "found" ;
     x = x - 1 ;
     give "not found"   # default
@@ -153,7 +177,7 @@ let result = while x > 0 :
 An infinite loop can also be an expression:
 
 ```xell
-let val = loop :
+val = loop :
     if condition : break "done" ;
     # ...
     give "timeout"   # optional default
@@ -169,7 +193,7 @@ Same rules as `while` expression.
 Pattern matching can be an expression:
 
 ```xell
-let result = incase value :
+result = incase value :
     is 0 : "zero"
     belong int : "integer"
     bind x if x > 10 : "big: " + str(x)
@@ -190,14 +214,14 @@ Inside a generator function, `yield` suspends execution and produces a value:
 
 ```xell
 fn count_up_to(n):
-    let i = 0
+    i = 0
     while i < n:
         yield i
         i = i + 1
     ;
 ;
 
-let gen = count_up_to(3)
+gen = count_up_to(3)
 for val in gen: print(val)   # 0, 1, 2
 ```
 
@@ -212,7 +236,7 @@ Used with `async fn` to wait for a generator to complete:
 
 ```xell
 async fn fetch_data():
-    let data = await async_operation()
+    data = await async_operation()
     give data
 ;
 ```
@@ -227,12 +251,12 @@ async fn fetch_data():
 Used inside list literals and function calls to unpack a list:
 
 ```xell
-let list = [1, 2, 3]
-let expanded = [0, ...list, 4]   # [0, 1, 2, 3, 4]
+list = [1, 2, 3]
+expanded = [0, ...list, 4]   # [0, 1, 2, 3, 4]
 
 fn sum(a, b, c): give a + b + c ;
-let args = [1, 2, 3]
-let total = sum(...args)         # 6
+args = [1, 2, 3]
+total = sum(...args)         # 6
 ```
 
 In function calls, `...` spreads a list into positional arguments.
@@ -251,8 +275,8 @@ Parentheses force evaluation order and group expressions:
 They also create **tuples** when used with commas:
 
 ```xell
-let t = (1, 2, 3)   # tuple
-let single = (1,)   # tuple with one element (trailing comma required)
+t = (1, 2, 3)   # tuple
+single = (1,)   # tuple with one element (trailing comma required)
 ```
 
 ---
@@ -268,7 +292,7 @@ let single = (1,)   # tuple with one element (trailing comma required)
 The same keyword (e.g., `if`, `for`, `loop`) can be used as either a statement or an expression depending on context:
 
 - **Statement mode:** `if x > 0 : print("positive") ;` (no value produced)
-- **Expression mode:** `let msg = if x > 0 : "positive" else : "negative" ;` (produces a value)
+- **Expression mode:** `msg = if x > 0 : "positive" else : "negative" ;` (produces a value)
 
 ---
 

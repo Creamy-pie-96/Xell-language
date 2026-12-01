@@ -5,17 +5,17 @@
 
 ---
 
-Xell provides two kinds of variable bindings: **mutable** (`let`) and **immutable** (`immutable`).  
+Xell provides two kinds of variable bindings: **mutable** (created via `x = expr`) and **immutable** (`immutable x = expr`).  
 Both are lexically scoped and support destructuring.
 
 ---
 
-## `let` – Mutable Binding
+## Mutable Binding (`x = expr`)
 
-Creates a variable that can be reassigned later.
+Variables are created and reassigned using `=`:
 
 ```xell
-let x = 10
+x = 10          # creates x in the current scope (if not already in an enclosing scope)
 x = 20          # reassignment is allowed
 print(x)        # 20
 ```
@@ -24,7 +24,7 @@ Variables are **block‑scoped** – they exist only within the block where they
 
 ```xell
 if true :
-    let y = 42
+    y = 42
 ;               # y goes out of scope here
 # print(y)      # error – y is not defined
 ```
@@ -56,15 +56,17 @@ immutable answer = 42
 
 ---
 
-## Assignment
+## Assignment (`Environment::set` vs `define`)
 
-Assignment (`=`) updates an existing variable in the current or nearest enclosing scope. If the variable does not exist anywhere in the scope chain, it is created in the **current** scope.
+Assignment (`x = expr`) uses `Environment::set`: it walks up the enclosing scope chain. If `x` exists in an enclosing scope (and is not `immutable`), it updates that binding in place; otherwise, it creates `x` in the **current** scope.
+
+By contrast, `Environment::define` force-defines a binding in the **current** scope (shadowing any outer variable of the same name). This is used for function parameters, `for`-loop variables, and `catch` variables.
 
 ```xell
-let x = 10        # creates in current scope
+x = 10            # creates in current scope
 
 fn outer():
-    let y = 20
+    y = 20
     fn inner():
         y = 30    # updates `y` in outer() scope (closure)
         z = 40    # creates `z` in inner() scope
@@ -91,7 +93,7 @@ Xell supports shorthand operators for modifying a variable in place:
 | `>>=` | right shift and assign |
 
 ```xell
-let count = 10
+count = 10
 count += 5       # count = 15
 count *= 2       # count = 30
 count /= 3       # count = 10
@@ -106,7 +108,7 @@ Xell supports unpacking values from lists, tuples, and maps into multiple variab
 ### List / Tuple Destructuring
 
 ```xell
-let [a, b, c] = [1, 2, 3]
+[a, b, c] = [1, 2, 3]
 print(a)    # 1
 print(b)    # 2
 print(c)    # 3
@@ -117,7 +119,7 @@ let (x, y) = (10, 20)
 **Nested destructuring:**
 
 ```xell
-let [first, [second, third]] = [1, [2, 3]]
+[first, [second, third]] = [1, [2, 3]]
 print(second)   # 2
 ```
 
@@ -126,7 +128,7 @@ print(second)   # 2
 Captures remaining elements into a list.
 
 ```xell
-let [head, ...tail] = [1, 2, 3, 4]
+[head, ...tail] = [1, 2, 3, 4]
 print(head)   # 1
 print(tail)   # [2, 3, 4]
 ```
@@ -136,8 +138,8 @@ print(tail)   # [2, 3, 4]
 Unpacks fields from a map or instance into variables.
 
 ```xell
-let point = { "x": 10, "y": 20 }
-let { x, y } = point
+point = { "x": 10, "y": 20 }
+{ x, y } = point
 print(x)    # 10
 print(y)    # 20
 ```
@@ -145,7 +147,7 @@ print(y)    # 20
 **Renaming:**
 
 ```xell
-let { x: xPos, y: yPos } = point
+{ x: xPos, y: yPos } = point
 print(xPos)   # 10
 ```
 
@@ -153,12 +155,12 @@ print(xPos)   # 10
 
 ```xell
 class Point :
-    let x = 0
-    let y = 0
+    x = 0
+    y = 0
 ;
 
-let p = Point(10, 20)
-let { x, y } = p
+p = Point(10, 20)
+{ x, y } = p
 print(x)   # 10
 ```
 
@@ -167,7 +169,7 @@ print(x)   # 10
 Use `_` to ignore a value.
 
 ```xell
-let [a, _, c] = [1, 2, 3]
+[a, _, c] = [1, 2, 3]
 print(a)   # 1
 print(c)   # 3
 ```
@@ -180,7 +182,7 @@ Xell uses **lexical scoping**. Each block (`if`, `for`, `while`, `fn`, `module`,
 
 ```xell
 fn make_counter():
-    let count = 0
+    count = 0
     fn counter():
         count += 1
         give count
@@ -188,7 +190,7 @@ fn make_counter():
     give counter
 ;
 
-let c = make_counter()
+c = make_counter()
 print(c())   # 1
 print(c())   # 2
 ```
@@ -202,7 +204,7 @@ Variables are captured by reference; closures close over the variable itself, no
 `_` is a special discard variable. It can be used in destructuring to ignore unwanted values and in `let … be` to discard a resource’s `__enter__` result.
 
 ```xell
-let [_, value] = [1, 2]   # only `value` is bound
+[_, value] = [1, 2]   # only `value` is bound
 ```
 
 Unlike other variables, `_` can be reassigned freely and does not pollute the scope.
@@ -214,7 +216,7 @@ Unlike other variables, `_` can be reassigned freely and does not pollute the sc
 ### Assignment vs. Declaration
 
 ```xell
-let x = 10
+x = 10
 x = 20      # assignment (updates existing)
 y = 30      # creates `y` in current scope (if not exists)
 ```
@@ -231,9 +233,9 @@ NAME = "Other"   # error – cannot reassign immutable
 ### Scope Shadowing
 
 ```xell
-let x = 10
+x = 10
 fn shadow():
-    let x = 20   # shadows outer x inside this function
+    x = 20   # shadows outer x inside this function
     print(x)     # 20
 ;
 print(x)         # 10 (outer x unchanged)

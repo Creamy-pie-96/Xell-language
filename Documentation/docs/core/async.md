@@ -14,7 +14,7 @@ Xell supports **asynchronous programming** through a simple `async` / `await` mo
 | Keyword/Syntax | What it does | Minimal example |
 |----------------|--------------|-----------------|
 | `async fn` | Declares a function that can contain `await` expressions | `async fn fetch(): give await get_data() ;` |
-| `await <expr>` | Waits for a generator to finish and returns its final value | `let result = await long_running()` |
+| `await <expr>` | Waits for a generator to finish and returns its final value | `result = await long_running()` |
 | Generators + `await` | Non‑generator values passed to `await` are returned as‑is | `await 42` → `42` |
 
 ---
@@ -25,8 +25,8 @@ Mark a function with `async` to enable the use of `await` inside it:
 
 ```xell
 async fn fetch_data():
-    let raw = await read_from_network()
-    let processed = process(raw)
+    raw = await read_from_network()
+    processed = process(raw)
     give processed
 ;
 ```
@@ -42,7 +42,7 @@ async fn fetch_data():
 `await` takes an expression and waits for it to complete:
 
 ```xell
-let final_value = await some_generator()
+final_value = await some_generator()
 ```
 
 - If the expression evaluates to a **generator**, `await` exhausts it and returns the **last yielded value** (or the value passed to `give` inside the generator).
@@ -53,7 +53,7 @@ let final_value = await some_generator()
 
 ```xell
 fn count_up_to(n):
-    let i = 0
+    i = 0
     while i < n:
         yield i
         i = i + 1
@@ -62,7 +62,7 @@ fn count_up_to(n):
 ;
 
 async fn print_final():
-    let result = await count_up_to(3)
+    result = await count_up_to(3)
     print(result)   # "done"
 ;
 
@@ -85,7 +85,7 @@ If you accidentally (or intentionally) `await` a non‑generator, it simply pass
 
 ```xell
 async fn example():
-    let x = await 42
+    x = await 42
     print(x)   # 42
 ;
 ```
@@ -100,7 +100,7 @@ You can mix `async` and `yield` in the same function. The function becomes a gen
 
 ```xell
 async fn process_stream():
-    let i = 0
+    i = 0
     while i < 5:
         yield i
         i = i + 1
@@ -109,7 +109,7 @@ async fn process_stream():
 ;
 
 async fn consume():
-    let final = await process_stream()   # exhausts the generator
+    final = await process_stream()   # exhausts the generator
     print(final)   # "stream done"
 ;
 
@@ -132,7 +132,7 @@ fn faulty():
 ;
 
 async fn test():
-    let val = await faulty()   # throws "oops"
+    val = await faulty()   # throws "oops"
 ;
 
 # Calling test() will propagate the error
@@ -151,9 +151,9 @@ You can use `await` inside loops, conditionals, and other control structures:
 
 ```xell
 async fn fetch_all(urls):
-    let results = []
+    results = []
     for url in urls:
-        let data = await fetch(url)
+        data = await fetch(url)
         push(results, data)
     ;
     give results
@@ -180,10 +180,10 @@ Under the hood:
 
 ```xell
 async fn retry_operation(times):
-    let attempt = 0
+    attempt = 0
     while attempt < times:
         try :
-            let result = await fragile_operation()
+            result = await fragile_operation()
             give result
         catch e :
             attempt += 1
@@ -197,7 +197,7 @@ async fn retry_operation(times):
 
 ```xell
 async fn timeout(gen, seconds):
-    let start = now()
+    start = now()
     for val in gen:
         if now() - start > seconds:
             throw "timeout"
@@ -236,15 +236,15 @@ You can call `async fn` directly in the REPL – it runs synchronously (blocking
 ### 1. `await` only inside `async fn`
 
 ```xell
-let x = await some_gen()   # ❌ error – await outside async fn
+x = await some_gen()   # ❌ error – await outside async fn
 ```
 
 ### 2. `await` does not parallelise
 
 ```xell
 async fn fetch_two():
-    let a = await fetch("url1")
-    let b = await fetch("url2")   # fetches sequentially, not in parallel
+    a = await fetch("url1")
+    b = await fetch("url2")   # fetches sequentially, not in parallel
     give [a, b]
 ;
 ```
@@ -254,7 +254,7 @@ Use the `threading` module for true parallelism.
 ### 3. Awaiting the same generator twice
 
 ```xell
-let g = some_gen()
+g = some_gen()
 await g   # exhausts g
 await g   # returns none (generator already done)
 ```

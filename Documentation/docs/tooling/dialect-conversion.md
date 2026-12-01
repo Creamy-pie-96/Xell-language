@@ -1,500 +1,352 @@
-# Dialect Conversion
+# Custom Dialects (`.xesy`)
 
-> **Previous:** [Linting](linting.md)  
-> **Next:** [Module Indexing](module-indexing.md)
+> **Previous:** [Modules and Imports](../modules/modules-definition.md)  
+> **Next:** [Shell Integration](../core/shell.md)
 
 ---
 
-Xell's dialect conversion system allows you to use **custom keywords** in your source code while still compiling to standard Xell. This is useful for creating domain‑specific languages, adapting to team‑preferred terminology, or writing code in a style that feels more natural for your use case.
-
-Think of it as a **keyword translation layer** – you write code using your own words, and Xell translates it to canonical keywords before parsing and executing.
+A **dialect** in Xell is a `.xesy` file that tells the compiler how to parse Xell source code. It can rename keywords, replace grammar rules, and change the block‑delimiter layout — all without touching the compiler itself. Unlike plain source files, a dialect is itself a small configuration format with three sections: `[Meta]` (identity and layout), `[KeyWords]` (keyword renames), and `[PEG]` (grammar overrides). The compiler validates every dialect before using it, so mistakes in a dialect are caught before they can produce confusing parse errors in your real code.
 
 ---
 
 ## Quick Reference
 
-| Command / Syntax | What it does | Example |
-|------------------|--------------|---------|
-| `@convert "map.xesy"` | Declares dialect mapping at the top of a file | `@convert "dialect.xesy"` |
-| `xell --convert <file> [map.xesy]` | Converts dialect file to canonical Xell **in‑place** | `xell --convert script.xel` |
-| `xell --revert <file> [map.xesy]` | Restores dialect from canonical **in‑place** | `xell --revert script.xel` |
-| `xell --gen_xesy [output.xesy]` | Generates a template `.xesy` mapping file | `xell --gen_xesy dialect.xesy` |
-| `.xesy` file format | JSON mapping: canonical → custom | `{ "fn": "def", "give": "return" }` |
-| `.xesy.revert` sidecar | Stores the mapping path used for `--convert` | `script.xel.xesy.revert` |
+| Section / Syntax     | What it does                           | Minimal example                                  |
+| -------------------- | -------------------------------------- | ------------------------------------------------ |
+| `[Meta]`             | Dialect identity and layout            | `layout = "xell"`                                |
+| `inherits`           | Include (or skip) the default grammar  | `inherits = "none"`                              |
+| `layout`             | Block delimiter style                  | `layout = "brace"`                               |
+| `[KeyWords]`         | Rename a canonical keyword             | `fn = "def"`                                     |
+| `[PEG]`              | Add or override a PEG rule             | `IfStmt <- ...`                                  |
+| `{ ast_name: Node }` | Tag a PEG rule as a canonical AST node | `{ ast_name: IfStmt }`                           |
+| `slot_*` rule        | Named semantic slot the lowerer reads  | `SlotCond <- Expression { ast_name: slot_cond }` |
+| `gen xesy`           | Scaffold a new dialect file            | `xell gen xesy`                                  |
 
 ---
 
-## The `@convert` Directive
+## Defining a Dialect
 
-To use a dialect mapping in a source file, add `@convert` to one of the first five non‑blank lines (it's typically the very first line):
+Run `xell gen xesy` in a project to scaffold a dialect. The tool writes a `.xesy` file containing the three sections with sensible defaults, ready for editing:
+
+```ini
+[Meta]
+dialect_name = "My Custom Xell Dialect"
+author = ""
+xell_version = "0.1.0"
+inherits = "default"
+layout = "xell"
+version = "1"
+
+[KeyWords]
+# Uncomment and customize any canonical keyword below
+# fn = ""
+# if = ""
+
+[PEG]
+# Add or override PEG rules using cpp-peglib syntax
+```
+
+- The file is plain INI-like text; `#` starts a comment.
+- Only `[Meta]` is required. `[KeyWords]` and `[PEG]` may be empty.
+- Sections may appear in any order; the compiler collects them before validating.
+- Point the compiler at a dialect with the `--dialect <file>` option (or the equivalent build setting).
+
+---
+
+## `[Meta]` — Identity and Layout
+
+The `[Meta]` section tells the compiler what the dialect is and how its blocks are written.
+
+| Key            | Meaning                                                   | Default     |
+| -------------- | --------------------------------------------------------- | ----------- |
+| `dialect_name` | Human-readable name (for error messages)                  | `"Xell"`    |
+| `author`       | Free-form credit string                                   | `""`        |
+| `xell_version` | Version of Xell the dialect targets                       | `"0.1.0"`   |
+| `version`      | Dialect's own version string                              | `"1"`       |
+| `inherits`     | Parent grammar: `"default"` or `"none"`                   | `"default"` |
+| `layout`       | Block delimiter style: `"xell"`, `"brace"`, or `"indent"` | `"xell"`    |
+
+```ini
+[Meta]
+dialect_name = "Pylang"
+inherits = "default"
+layout = "indent"
+version = "1"
+```
+
+- `inherits = "default"` starts from Xell's reference grammar. Every rule that isn't overridden behaves exactly as in plain Xell.
+- `inherits = "none"` disables the reference grammar entirely — you must supply all rules yourself. This is intended for experimental languages layered on top of Xell.
+- An unknown `layout` value is treated as `"xell"` (the reference layout).
+
+### Layouts
+
+`layout` controls what opens and closes a block. It rewrites the built‑in `BlockStart` / `BlockEnd` rules (and the conditional/try/incase rules that reference them).
+
+| Layout             | Block opens with               | Block closes with | Example                    |
+| ------------------ | ------------------------------ | ----------------- | -------------------------- |
+| `"xell"` (default) | `:`                            | `;`               | `if x > 0 : print(x);`     |
+| `"brace"`          | `{`                            | `}`               | `if x > 0 { print(x); }`   |
+| `"indent"`         | `:` + newline + indented lines | dedent            | `if x > 0 :\n    print(x)` |
 
 ```xell
-@convert "dialect.xesy"
+# With layout = "brace"
+if x > 0 {
+    print(x)
+}
+```
 
-def greet(name):
-    print("Hello, " + name)
+The `indent` layout is implemented by converting indentation into the two sentinel characters `\x1E` and `\x1F`, which are not legal source characters — so you can't accidentally produce them by typing.
+
+---
+
+## `[KeyWords]` — Renaming Keywords
+
+The `[KeyWords]` section lets you override the surface form of any canonical Xell keyword. Keys are the **canonical** keyword names (the ones the AST understands); values are the words you want to use instead.
+
+```ini
+[KeyWords]
+fn = "def"
+give = "return"
+if = "when"
+else = "otherwise"
+true = "yes"
+false = "no"
+none = "nil"
+```
+
+With this dialect, the following Xell source is valid:
+
+```xell
+def add(a, b) :
+    return a + b
+;
+
+when x > 0 :
+    print("positive")
+otherwise :
+    print("non-positive")
 ;
 ```
 
-- The path in `@convert` is resolved **relative to the source file's directory**.
-- If no path is given, Xell looks for a `.xesy` file in the same directory:
+Rules and behaviour:
+
+- **Keys must be known canonical keywords.** The valid set is exactly the keys of the internal `keywordRuleNames()` table (`fn`, `give`, `if`, `elif`, `else`, `for`, `while`, `in`, `break`, `continue`, `try`, `catch`, `finally`, `throw`, `incase`, `let`, `be`, `loop`, `do`, `bring`, `from`, `as`, `module`, `export`, `requires`, `enum`, `struct`, `class`, `inherits`, `immutable`, `private`, `protected`, `public`, `static`, `interface`, `implements`, `abstract`, `mixin`, `with`, `yield`, `async`, `await`, `true`, `false`, `none`, `and`, `or`, `not`, `is`, `belong`, `bind`, `eq`, `ne`, `gt`, `lt`, `ge`, `le`, `shell`, `of`). An unknown key is a **fatal validation error** that names the offending line.
+- **Word boundaries are automatic.** Every custom keyword rule is emitted with `!IdentCont` after the literal, so `iffy` never parses as `if` + `fy`. You don't need to add boundary checks.
+- **Values may contain spaces**, but if the value ends with an identifier character the boundary check is added (`!IdentCont`); otherwise it is omitted, so a value ending in an operator (`=>`, `::`) works correctly.
+- The value `""` (the commented-out default in the scaffold) means "leave the canonical keyword unchanged" — the empty string is ignored.
+
+```ini
+[KeyWords]
+fn = "def"      # OK — 'def' takes the place of 'fn'
+foo = "bar"     # ERROR: 'foo' is not a canonical keyword
+```
+
+---
+
+## `[PEG]` — Grammar Overrides
+
+The `[PEG]` section lets you add or replace grammar rules using cpp‑peglib syntax. Each rule is a single block in the form:
+
+```
+RuleName <- <alternatives>
+```
+
+A rule body may end with a **node tag** — a pair of braces containing `ast_name: <CanonicalNode>` — that tells the lowerer what AST node to produce.
+
+```peg
+IfStmt <- KW_IF SlotCond _ BlockStart _ SlotBody _ BlockEnd { ast_name: IfStmt }
+```
+
+- **Rule names** are matched literally (no whitespace inside the name).
+- **Overriding** works by name: if a rule with the same name already exists (from `inherits`), yours replaces it; the compiler's deduplication logic keeps only the last definition.
+- **`ast_name` values** must be one of:
+  - a **canonical AST node** from `ast_schema.hpp` (e.g. `IfStmt`, `BinaryExpr`, `FnDef`), or
+  - a **semantic slot tag** (`slot_*`) or **keyword tag** (`kw_*`).
+    Anything else is a **validation error** naming the offending rule.
+- **Semantic slots** are how the lowerer finds structure. A slot is a rule whose name begins with `slot_`; the lowerer looks up e.g. `slot_cond`, `slot_body`, `slot_else_body`, `slot_lhs`, `slot_op`, `slot_rhs`. The `ast_schema.hpp` registry declares, for each canonical node, which slots are **required** and which are **optional** — and the validator enforces it (see below).
+- **Sub-expression parsing** for f‑strings and shell‑block interpolation uses the _active_ dialect grammar. If you rename `fn` to `def`, f‑string expressions like `f"{fn x => x}"` are re‑parsed with the same keyword table, so consistency is preserved.
+
+### Required slots
+
+For every rule you write with a **canonical** `ast_name`, the validator computes which `slot_*` tags are reachable in the rule (stopping at nested canonical nodes) and compares them against the schema's `requiredSlots`.
+
+```peg
+# Missing slot_body — IfStmt requires slot_cond AND slot_body
+IfStmt <- KW_IF SlotCond _ BlockStart _ BlockEnd { ast_name: IfStmt }
+```
+
+This fails with:
+
+```
+Grammar validation error in 'my.xesy' rule 'IfStmt' ({ ast_name: IfStmt }):
+missing required semantic slot 'slot_body'
+```
+
+The correct form supplies the slot:
+
+```peg
+IfStmt <- KW_IF SlotCond _ BlockStart _ SlotBody _ BlockEnd { ast_name: IfStmt }
+```
+
+You can always supply **extra** slots beyond the required set; the schema's `optionalSlots` list documents the ones the lowerer understands.
+
+### Nested nodes don't leak slots
+
+The slot collector stops at **nested canonical nodes**, so slots inside an embedded `FnDef` (e.g. inside `DecoratedFnDef`) don't accidentally satisfy the outer node's requirements.
+
+```peg
+DecoratedFnDef <- SlotDecorators SlotFn { ast_name: DecoratedFnDef }
+SlotDecorators <- (DecoratorItem _)+        { ast_name: slot_decorators }
+SlotFn         <- FnDef                     { ast_name: slot_fn }
+```
+
+The inner `FnDef`'s `slot_name`, `slot_params`, and `slot_body` are not surfaced to `DecoratedFnDef`, which only needs `slot_decorators` and `slot_fn`.
+
+---
+
+## Complete Example
+
+Suppose you want a Python-flavoured dialect that:
+
+1. renames `fn` → `def`, `give` → `return`, `true`/`false` → `True`/`False`, `none` → `None`,
+2. keeps Xell's block layout (so no brace or indent rewriting),
+3. replaces `ElifBranch` so that `elif` becomes `elsif`.
+
+```ini
+# pylang.xesy
+[Meta]
+dialect_name = "Pylang"
+author = "your name"
+xell_version = "0.1.0"
+inherits = "default"
+layout = "xell"
+version = "1"
+
+[KeyWords]
+fn      = "def"
+give    = "return"
+true    = "True"
+false   = "False"
+none    = "None"
+and     = "and"
+or      = "or"
+not     = "not"
+
+[PEG]
+# Rename "elif" to "elsif" at the grammar level as well — the keyword
+# override changes the token, but the rule name matches 'elif' in the base
+# grammar, so we override the rule to point at the custom keyword.
+ElifBranch <- KW_ELIF SlotCond _ BlockStart _ SlotBody _ { ast_name: slot_elif }
+```
+
+Source in this dialect:
 
 ```xell
-@convert   # looks for *.xesy in the same directory
-```
-
-- The `@convert` line is **stripped** from the source before conversion – it's only a directive.
-
-### How It Works
-
-1. Xell reads the source file.
-2. It checks the first five non‑blank lines for `@convert`.
-3. If found, it resolves the `.xesy` mapping file.
-4. It loads the mapping (canonical → custom) and **inverts** it (custom → canonical).
-5. It strips the `@convert` line.
-6. It replaces every custom keyword with its canonical equivalent (whole‑word matching).
-7. It parses and executes the converted code.
-
----
-
-## `.xesy` Mapping File Format
-
-The `.xesy` file is a JSON object mapping **canonical Xell keywords** to **custom dialect words**.
-
-### Template
-
-```json
-{
-  "_meta": {
-    "dialect_name": "My Dialect",
-    "author": "Your Name",
-    "xell_version": "0.1.0",
-    "description": "Custom keyword mapping for Xell"
-  },
-  "fn": "",
-  "give": "",
-  "if": "",
-  "elif": "",
-  "else": "",
-  "for": "",
-  "while": "",
-  "in": "",
-  "break": "",
-  "continue": "",
-  "try": "",
-  "catch": "",
-  "finally": "",
-  "incase": "",
-  "let": "",
-  "be": "",
-  "loop": "",
-  "bring": "",
-  "from": "",
-  "as": "",
-  "module": "",
-  "export": "",
-  "requires": "",
-  "enum": "",
-  "struct": "",
-  "class": "",
-  "inherits": "",
-  "immutable": "",
-  "private": "",
-  "protected": "",
-  "public": "",
-  "static": "",
-  "interface": "",
-  "implements": "",
-  "abstract": "",
-  "mixin": "",
-  "with": "",
-  "yield": "",
-  "async": "",
-  "await": "",
-  "true": "",
-  "false": "",
-  "none": "",
-  "and": "",
-  "or": "",
-  "not": "",
-  "is": "",
-  "eq": "",
-  "ne": "",
-  "gt": "",
-  "lt": "",
-  "ge": "",
-  "le": "",
-  "of": "",
-  "print": "",
-  "input": "",
-  "exit": "",
-  "len": "",
-  "type": "",
-  "str": "",
-  "num": "",
-  "typeof": "",
-  "to_int": "",
-  "to_float": "",
-  "to_str": "",
-  "push": "",
-  "pop": "",
-  "keys": "",
-  "values": "",
-  "range": "",
-  "set": "",
-  "has": "",
-  "assert": "",
-  "sort": "",
-  "reverse": "",
-  "slice": "",
-  "join": "",
-  "split": "",
-  "map": "",
-  "filter": "",
-  "reduce": "",
-  "contains": "",
-  "index_of": "",
-  "mkdir": "",
-  "rm": "",
-  "cp": "",
-  "mv": "",
-  "exists": "",
-  "is_file": "",
-  "is_dir": "",
-  "ls": "",
-  "read": "",
-  "write": "",
-  "append": "",
-  "file_size": "",
-  "cwd": "",
-  "cd": "",
-  "abspath": "",
-  "basename": "",
-  "dirname": "",
-  "ext": "",
-  "env_get": "",
-  "env_set": "",
-  "env_unset": "",
-  "env_has": "",
-  "run": "",
-  "run_capture": "",
-  "pid": "",
-  "sleep": "",
-  "floor": "",
-  "ceil": "",
-  "round": "",
-  "abs": "",
-  "mod": "",
-  "sqrt": "",
-  "pow": "",
-  "sin": "",
-  "cos": "",
-  "tan": "",
-  "log": "",
-  "log10": "",
-  "max": "",
-  "min": "",
-  "random": "",
-  "random_int": "",
-  "upper": "",
-  "lower": "",
-  "trim": "",
-  "starts_with": "",
-  "ends_with": "",
-  "replace": "",
-  "substr": "",
-  "char_at": ""
-}
-```
-
-**Fill in the values** with your custom words:
-
-```json
-{
-  "fn": "def",
-  "give": "return",
-  "if": "if",
-  "elif": "elseif",
-  "else": "otherwise",
-  "true": "yes",
-  "false": "no",
-  "none": "null",
-  "print": "say",
-  "len": "size"
-}
-```
-
-### Rules
-
-- Only **top‑level keys** are mapped – keywords inside compound expressions (like `fn foo(): ...`) are **not** recursively translated.
-- Mapping is **whole‑word** – `fn` will be replaced by `def`, but `fnord` will remain unchanged.
-- Strings and comments are **not** translated – only code keywords.
-- The mapping file is **inverted** for conversion (canonical → custom is stored, but `--convert` uses custom → canonical, and `--revert` uses canonical → custom).
-
----
-
-## CLI Commands
-
-### `xell --convert <file> [map.xesy]`
-
-Converts a dialect file to canonical Xell syntax **in‑place**.
-
-```bash
-$ xell --convert script.xel
-✓ Converted 'script.xel' to canonical Xell
-  Mapping: dialect.xesy
-  Revert info saved to: script.xel.xesy.revert
-```
-
-**Process:**
-1. Reads the source file.
-2. Extracts the `@convert` directive and mapping path.
-3. Loads the `.xesy` file (canonical → custom).
-4. **Inverts** the mapping (custom → canonical).
-5. Strips the `@convert` line.
-6. Replaces custom words with canonical equivalents.
-7. Writes the converted file back.
-8. Creates a `.xesy.revert` sidecar file storing the mapping path for future `--revert`.
-
-### `xell --revert <file> [map.xesy]`
-
-Restores a canonical file back to dialect syntax **in‑place**, re‑adding the `@convert` directive.
-
-```bash
-$ xell --revert script.xel
-✓ Reverted 'script.xel' to dialect syntax
-  Mapping: dialect.xesy
-  @convert directive re-added
-```
-
-**Process:**
-1. Reads the source file (canonical Xell).
-2. Determines the mapping path:
-   - Explicit `map.xesy` argument (if provided).
-   - `.xesy.revert` sidecar (if it exists).
-   - Auto‑detects a `.xesy` file in the same directory.
-3. Loads the `.xesy` file (canonical → custom).
-4. Replaces canonical words with custom equivalents.
-5. Pre‑pends the `@convert` directive.
-6. Writes the reverted file back.
-7. Removes the `.xesy.revert` sidecar.
-
-### `xell --gen_xesy [output.xesy]`
-
-Generates a template `.xesy` mapping file with all canonical Xell keywords and built‑ins.
-
-```bash
-$ xell --gen_xesy dialect.xesy
-✓ Generated template mapping file: dialect.xesy
-  Fill in the values with your dialect words, then use:
-    @convert "dialect.xesy"
-```
-
-**Output file:** `dialect.xesy` (or the specified name). The file contains all canonical keywords and built‑ins with empty values to fill in.
-
----
-
-## Complete Example: Creating and Using a Dialect
-
-### Step 1: Generate a template
-
-```bash
-$ xell --gen_xesy my_dialect.xesy
-✓ Generated template mapping file: my_dialect.xesy
-```
-
-### Step 2: Edit the mapping
-
-```json
-{
-  "fn": "def",
-  "give": "return",
-  "if": "if",
-  "elif": "elif",
-  "else": "otherwise",
-  "print": "say",
-  "len": "size",
-  "true": "yes",
-  "false": "no"
-}
-```
-
-### Step 3: Write code in your dialect
-
-```xell
-@convert "my_dialect.xesy"
-
-def greet(name):
-    say "Hello, " + name
-;
-
-def factorial(n):
-    if n <= 1:
+def factorial(n) :
+    if n <= 1 :
         return 1
-    return n * factorial(n - 1)
+    elsif n == 2 :
+        return 2
+    else :
+        return n * factorial(n - 1)
+    ;
 ;
 
-say factorial(5)
+print(factorial(5))   # 120
 ```
 
-### Step 4: Run it directly
+Key points shown:
 
-```bash
-$ xell script.xel
-Hello, Alice
-120
-```
-
-Xell automatically detects `@convert` and translates the code before execution.
-
-### Step 5: Convert to canonical (optional)
-
-```bash
-$ xell --convert script.xel
-✓ Converted 'script.xel' to canonical Xell
-```
-
-Now `script.xel` becomes:
-
-```xell
-fn greet(name):
-    print("Hello, " + name)
-;
-
-fn factorial(n):
-    if n <= 1:
-        give 1
-    give n * factorial(n - 1)
-;
-
-print(factorial(5))
-```
-
-### Step 6: Revert back to dialect (if needed)
-
-```bash
-$ xell --revert script.xel
-✓ Reverted 'script.xel' to dialect syntax
-```
-
----
-
-## Edge Cases and Less Obvious Behavior
-
-### 1. Multiple `.xesy` Files in the Same Directory
-
-If you have multiple `.xesy` files and the `@convert` directive has no path, Xell will **auto‑detect** one arbitrarily (the first file found). Always specify a path to avoid ambiguity.
-
-```xell
-@convert "my_dialect.xesy"   # ✅ explicit
-```
-
-### 2. `@convert` Must Be in the First Five Non‑Blank Lines
-
-```xell
-# This is a comment
-@convert "dialect.xesy"   # ✅ still works (within first 5 lines)
-```
-
-### 3. Mapping is Whole‑Word Only
-
-```xell
-# Mapping: "fn" → "def"
-def compute():   # ✅ "def" becomes "fn"
-    fnord = 10   # ❌ "fnord" stays "fnord" (not a keyword)
-;
-```
-
-### 4. Strings and Comments Are Not Translated
-
-```xell
-print("def fn give")   # ❌ string content is NOT translated
-# def fn give          # ❌ comment content is NOT translated
-```
-
-### 5. The `@convert` Line Is Stripped During Conversion
-
-```bash
-$ xell --convert script.xel
-```
-
-After conversion, the `@convert` line is removed. The `.xesy.revert` sidecar stores the mapping path for `--revert`.
-
-### 6. `--revert` Without a `.xesy.revert` Sidecar
-
-If the sidecar is missing, `--revert` will look for a `.xesy` file in the same directory. If none exists, it will fail.
-
-```bash
-$ xell --revert script.xel
-Error: Cannot find mapping file for revert.
-Specify explicitly: xell --revert script.xel <map.xesy>
-```
-
-### 7. Mapping Files Are Case‑Sensitive
-
-```json
-{
-  "fn": "def"   # ✅
-  "Fn": "def"   # ❌ ignored (not a canonical keyword)
-}
-```
+- `def`, `return`, `elsif`, `True`/`False`/`None` all parse as their canonical counterparts.
+- `layout = "xell"` means `:` … `;` is unchanged.
+- The `[PEG]` rule is a placeholder here — because keyword overrides already happen at the token level, the base grammar's `ElifBranch` rule still matches `elsif`. Overriding the rule is only needed when you want to change the **shape** of the branch (extra tokens, different slots).
 
 ---
 
 ## What NOT to Do
 
-### 1. Using `@convert` Without a Mapping File
+### 1. Renaming a keyword that isn't canonical
 
-```xell
-@convert   # ❌ requires a .xesy file in the same directory
+```ini
+[KeyWords]
+loopwhile = "loop"   # error
 ```
 
-**Why it fails:** Xell cannot find a mapping file. Either create one or specify a path.
+**Why it fails:** `[KeyWords]` keys are looked up in `keywordRuleNames()`, which contains exactly the canonical keyword names from the reference grammar. An unknown key produces:
 
-### 2. Putting `@convert` After the First Five Lines
-
-```xell
-# line 1
-# line 2
-# line 3
-# line 4
-# line 5
-@convert "dialect.xesy"   # ❌ ignored – too far down
+```
+Unknown keyword 'loopwhile' in [KeyWords] of 'my.xesy' (line N)
 ```
 
-### 3. Mapping Keywords to Reserved Characters
+The compiler reports this via `ModuleError` at the keyword's source line (tracked separately during `.xesy` parsing), so you can find it immediately.
 
-```json
-{
-  "fn": "def()"   # ❌ invalid – custom words must be valid identifiers
-}
+```ini
+[KeyWords]
+loop = "forever"   # correct — 'loop' is canonical
 ```
 
-### 4. Forgetting to Invert the Mapping for `--convert`
+### 2. Unknown `ast_name` tag
 
-`--convert` uses **custom → canonical** mapping. The `.xesy` file stores **canonical → custom**. The inversion happens automatically, so you don't need to worry about it.
+```peg
+IfStmt <- KW_IF SlotCond _ BlockStart _ SlotBody _ BlockEnd { ast_name: IfStatement }
+```
 
-### 5. Using `--revert` Without a Backup
+**Why it fails:** the validator checks every `{ ast_name: X }` against `canonicalAstSchema()` and the semantic tag prefixes. `IfStatement` is not a registered node, so:
 
-`--revert` modifies the file **in‑place**. Always version‑control your files or create a backup.
+```
+Grammar error in rule 'IfStmt': unknown ast_name 'IfStatement'
+(not a canonical Xell AST node)
+```
 
-### 6. Expecting `@convert` to Work in the REPL
+The correct tag is `IfStmt`.
 
-The `@convert` directive only works in **files**. The REPL does not support dialect conversion.
+```peg
+IfStmt <- KW_IF SlotCond _ BlockStart _ SlotBody _ BlockEnd { ast_name: IfStmt }
+```
 
-### 7. Using Dialect Words in the Mapping File Itself
+### 3. Missing a required semantic slot
 
-The `.xesy` file is in JSON format and uses **canonical keywords** as keys. Dialect words are **values** only.
+```peg
+ForStmt <- KW_FOR SlotVars _ KW_IN SlotIterables _ BlockStart _ BlockEnd { ast_name: ForStmt }
+```
+
+**Why it fails:** `ForStmt` in `ast_schema.hpp` declares `requiredSlots = { "slot_vars", "slot_iterables", "slot_body" }`. The rule above supplies `slot_vars` and `slot_iterables` but no `slot_body`, so the validator rejects it. The lowerer would otherwise crash on `firstSlot(slots, "slot_body")` returning null.
+
+```peg
+ForStmt <- KW_FOR SlotVars _ KW_IN SlotIterables _ BlockStart _ SlotBody _ BlockEnd { ast_name: ForStmt }
+```
+
+### 4. Relying on whitespace‑sensitive keywords without boundaries
+
+```ini
+[KeyWords]
+fn = "func"
+```
+
+If you write `func_tion(x)` in source, **it will not** parse as `func` followed by `_tion` because every custom keyword rule is emitted with `!IdentCont` automatically. But if you hand‑write a `[PEG]` rule that matches a bare word and omit the boundary check, you can break this guarantee:
+
+```peg
+# WRONG — 'iffy' will match
+KW_IF <- 'if' { no_whitespace }
+```
+
+**Why it fails:** `KW_IF` is used as a token boundary; without `!IdentCont`, `iffy` becomes `if` + `fy`. Always include the boundary if you replace a keyword rule by hand, or better — use `[KeyWords]` and let the compiler emit the safe version.
+
+```peg
+# Correct
+KW_IF <- 'if' !IdentCont { no_whitespace }
+```
 
 ---
 
 ## See Also
 
-- [CLI Commands](cli.md) – `--convert`, `--revert`, `--gen_xesy`
-- [Linting](linting.md) – static analysis of dialect files
-- [Module Indexing](module-indexing.md) – indexing dialect files with `--make_module`
+- [Lexical Structure](../core/syntax-basics.md) — tokens the grammar must produce.
+- [Modules and Imports](../modules/modules-definition.md) — `module`, `bring`, `requires` (all of which are keyword‑overridable).
+- [Shell Integration](../core/shell.md) — how `shell { … }` and `@{expr}` interact with the active dialect.
+- [PEG and Dynamic Grammar](../advanced/peg-and-dynamic-grammar.md) — canonical nodes and their required slots (for advanced `[PEG]` authoring).
 
 ---
 
-**Previous:** [Linting](linting.md)  
-**Next:** [Module Indexing](module-indexing.md)
+**Previous:** [Modules and Imports](../modules/modules-definition.md)  
+**Next:** [Shell Integration](../core/shell.md)

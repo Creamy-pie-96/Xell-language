@@ -25,7 +25,7 @@ Think of `bring` as your **gateway to code reuse** – it lets you pull in funct
 | `bring X of Module->Path` | Imports from a nested module path | `bring parse of lib->JSON` |
 | `bring X of A and Y of B` | Chains multiple imports | `bring square of A and cube of B` |
 | `from "dir" bring ...` | Specifies a search directory | `from "lib" bring Math` |
-| `@eager bring ...` | Forces eager loading | `@eager bring * from "heavy.xel"` |
+| `@eager bring ...` | Parsed decorator (currently a no-op; `bring` always loads immediately) | `@eager bring * from "heavy.xel"` |
 | `bring * from "file"` | Imports all names from a file | `bring * from "utils.xel"` |
 
 ---
@@ -298,19 +298,15 @@ from "utils" bring Helper
 
 ## `@eager` – Eager Loading
 
-By default, module resolution is **lazy** – modules are only loaded when needed. The `@eager` decorator forces immediate loading.
+`@eager` is accepted by the parser on `bring` statements, but is currently a **no-op** in the interpreter — `bring` statements always load and execute the target module immediately when reached.
 
 ```xell
 @eager bring * from "heavy.xel"
 ```
 
-- This loads and executes the file immediately.
-- Useful for modules with side effects that need to happen early.
-- Also useful when you need to guarantee a module is cached before subsequent imports.
-
 ```xell
 @eager bring Logger from "logger.xel"
-# Logger is now loaded and cached
+# Logger is loaded and cached
 ```
 
 ---

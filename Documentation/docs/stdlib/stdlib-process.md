@@ -62,7 +62,7 @@ Xell provides comprehensive process management capabilities, allowing you to run
 Runs an external command and returns its exit code. The output is printed to stdout/stderr (not captured).
 
 ```xell
-let code = run("ls -la")
+code = run("ls -la")
 if code == 0:
     print("Command succeeded")
 else:
@@ -91,7 +91,7 @@ Runs an external command and captures its stdout, stderr, and exit code. Returns
 | `stderr` | string | Standard error |
 
 ```xell
-let result = run_capture("ls -la")
+result = run_capture("ls -la")
 print("Exit code: " + str(result["exit_code"]))
 print("Stdout: " + result["stdout"])
 print("Stderr: " + result["stderr"])
@@ -197,7 +197,7 @@ Returns a list of all running processes, each as a map with:
 ```xell
 bring * from "process"
 
-let processes = ps()
+processes = ps()
 for p in processes:
     print("PID " + str(p["pid"]) + ": " + p["name"])
 ;
@@ -220,7 +220,7 @@ Returns a process tree as a string. Shows the hierarchy of processes. If `pid` i
 ```xell
 bring * from "process"
 
-let tree = pstree()
+tree = pstree()
 print(tree)
 ```
 
@@ -239,7 +239,7 @@ Returns a map with OS and hardware information:
 ```xell
 bring * from "process"
 
-let info = sys_info()
+info = sys_info()
 print("OS: " + info["os"])
 print("Arch: " + info["arch"])
 print("CPU cores: " + str(info["cpu_count"]))
@@ -288,7 +288,7 @@ Returns the system uptime in seconds.
 ```xell
 bring * from "process"
 
-let up = uptime()
+up = uptime()
 print("Uptime: " + str(up / 3600) + " hours")
 ```
 
@@ -325,6 +325,26 @@ bring * from "process"
 pkill("python")   # kills all Python processes
 ```
 
+#### `signal_send(pid, signal)`
+
+Sends a numeric OS signal to `pid` (`::kill(pid, signal)` on Unix). Returns `true` on success, `false` on failure (always `false` on Windows).
+
+```xell
+bring * from "process"
+
+signal_send(12345, 15)   # sends SIGTERM
+```
+
+#### `exec_proc(path[, args])`
+
+Replaces the current process image with `path` (and optional `args` list) via `execvp` on Unix. Not available on Windows (throws `RuntimeError`).
+
+```xell
+bring * from "process"
+
+exec_proc("/bin/echo", ["hello"])
+```
+
 ### Process Search
 
 #### `pgrep(pattern)`
@@ -334,7 +354,7 @@ Returns a list of PIDs for processes whose names match a pattern.
 ```xell
 bring * from "process"
 
-let pids = pgrep("python")
+pids = pgrep("python")
 for p in pids:
     print("Python process: " + str(p))
 ;
@@ -347,7 +367,7 @@ Returns a list of PIDs for processes with the exact given name.
 ```xell
 bring * from "process"
 
-let pids = pidof("bash")
+pids = pidof("bash")
 print("Bash PIDs: " + str(pids))
 ```
 
@@ -360,7 +380,7 @@ Returns a string listing background jobs (shell integration). On systems without
 ```xell
 bring * from "process"
 
-let job_list = jobs()
+job_list = jobs()
 print(job_list)
 ```
 
@@ -391,7 +411,7 @@ Runs a command immune to hangup signals (SIGHUP). Returns a map with `{command, 
 ```xell
 bring * from "process"
 
-let result = nohup("sleep 30 &")
+result = nohup("sleep 30 &")
 print("PID: " + str(result["pid"]))
 ```
 
@@ -414,7 +434,7 @@ Waits for a process to finish and returns its exit code. If the process is not a
 ```xell
 bring * from "process"
 
-let code = wait_pid(12345)
+code = wait_pid(12345)
 print("Process exited with code: " + str(code))
 ```
 
@@ -427,7 +447,7 @@ Spawns a new subprocess in the background and returns its PID immediately (does 
 ```xell
 bring * from "process"
 
-let child_pid = spawn("long_running_task")
+child_pid = spawn("long_running_task")
 print("Spawned PID: " + str(child_pid))
 ```
 
@@ -443,7 +463,7 @@ Runs a command with a timeout. Returns a map with:
 ```xell
 bring * from "process"
 
-let result = run_timeout("sleep 5", 2000)
+result = run_timeout("sleep 5", 2000)
 if result["timed_out"]:
     print("Command timed out")
 else:
@@ -501,7 +521,7 @@ Returns a map with user information:
 ```xell
 bring * from "process"
 
-let user_info = id()
+user_info = id()
 print("User: " + user_info["user"])
 print("Groups: " + join(user_info["groups"], ", "))
 ```
@@ -523,7 +543,7 @@ Returns a map with OS and kernel information:
 ```xell
 bring * from "process"
 
-let info = uname()
+info = uname()
 print("OS: " + info["sysname"])
 print("Kernel: " + info["release"])
 ```
@@ -542,7 +562,7 @@ Measures the execution time of a command. Returns a map with:
 ```xell
 bring * from "process"
 
-let result = time_cmd("ls -la")
+result = time_cmd("ls -la")
 print("Time: " + str(result["elapsed_ms"]) + " ms")
 ```
 
@@ -553,7 +573,7 @@ Repeats a command multiple times with a fixed interval. Returns a list of output
 ```xell
 bring * from "process"
 
-let outputs = watch("date", 1, 3)
+outputs = watch("date", 1, 3)
 for out in outputs:
     print(out)
 ;
@@ -575,7 +595,7 @@ Traces system calls of a command (Unix only). Returns the strace output as a str
 ```xell
 bring * from "process"
 
-let trace = strace("ls")
+trace = strace("ls")
 print(trace)
 ```
 
@@ -586,7 +606,7 @@ Lists open files for the current process. Returns a string.
 ```xell
 bring * from "process"
 
-let files = lsof()
+files = lsof()
 print(files)
 ```
 
@@ -599,20 +619,20 @@ print(files)
 bring * from "process"
 
 # Get system info
-let info = sys_info()
+info = sys_info()
 print("System: " + info["os"] + " " + info["arch"])
 print("CPU cores: " + str(info["cpu_count"]))
 
 # List processes
-let processes = ps()
+processes = ps()
 print("\nFirst 5 processes:")
 for i in range(min(5, len(processes))):
-    let p = processes[i]
+    p = processes[i]
     print("  " + str(p["pid"]) + ": " + p["name"])
 ;
 
 # Find all Python processes
-let python_pids = pgrep("python")
+python_pids = pgrep("python")
 if not is_empty(python_pids):
     print("\nPython processes: " + join(python_pids, ", "))
 else:
@@ -627,7 +647,7 @@ else:
 ;
 
 # Measure command time
-let time_result = time_cmd("sleep 1")
+time_result = time_cmd("sleep 1")
 print("\nSleep 1 took: " + str(time_result["elapsed_ms"]) + " ms")
 ```
 

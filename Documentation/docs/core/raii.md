@@ -57,7 +57,7 @@ If either method is missing, a `TypeError` is raised at runtime.
 
 ```xell
 let f be file = File("data.txt") :
-    let content = f->read()
+    content = f->read()
     print(content)
 ;
 # file is automatically closed here
@@ -70,7 +70,7 @@ The `file` variable is bound to the value returned by `__enter__` (the open file
 ```xell
 let src be source = File("input.txt"),
     dst be dest = File("output.txt", "w") :
-    let data = source->read()
+    data = source->read()
     dest->write(data)
 ;
 # source->__exit__() called first (reverse order),
@@ -147,7 +147,7 @@ The `__exit__` runs before the `catch` block, so resources are always cleaned up
 
 ```xell
 let f be file = File("example.txt", "r") :
-    let content = f->read()
+    content = f->read()
     print(content)
 ;
 ```
@@ -155,7 +155,7 @@ let f be file = File("example.txt", "r") :
 ### 2. Mutex locks (threading)
 
 ```xell
-let m = Mutex()
+m = Mutex()
 # in a thread:
 let _ be lock = m :
     # protected section

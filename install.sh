@@ -372,7 +372,7 @@ EXT_DIR="$SCRIPT_DIR/Extensions/xell-vscode"
 
 if [ "$HAS_NODE" = true ] && [ "$HAS_NPM" = true ]; then
     cd "$EXT_DIR"
-    npm install --silent 2>&1 | tail -1
+    npm install
     npx tsc -b 2>&1 || true
 
     # Convert icon if needed
@@ -387,7 +387,7 @@ if [ "$HAS_NODE" = true ] && [ "$HAS_NPM" = true ]; then
 
     # Package
     rm -f "$EXT_DIR"/*.vsix
-    npx @vscode/vsce package --allow-missing-repository 2>&1 | tail -3 | sed 's/^/  /'
+    npx --yes @vscode/vsce package --allow-missing-repository 2>&1 | sed 's/^/  /'
     ok "Extension packaged"
 else
     warn "Node.js/npm not found — skipping VS Code extension build"

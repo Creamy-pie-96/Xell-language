@@ -16,9 +16,9 @@ Think of module resolution as **Xell's way of finding your code** – it searche
 | Concept | What it does | Example |
 |---------|--------------|---------|
 | **Session cache** | Stores loaded modules so they aren't reloaded | `bring Math` → cached after first load |
-| **Search path** | Directories to search for modules | CWD → `XELL_PATH` → stdlib |
+| **Search path** | Directories to search for modules | `from` dir → current file dir → `XELL_PATH` (stdlib `TODO(bytecode)`) |
 | `.xell_meta` | Fast index file mapping module names to files | `lib/` → `.xell_meta` → `"Math": "math.xel"` |
-| `__xelcache__/` | Bytecode cache (future feature – currently placeholder) | `__xelcache__/math.xelc` |
+| `ModuleIRCache` | Central hash-based `.xelir` IR cache (`~/.cache/xell`) | `<contentHash>.xelir` |
 | `XELL_PATH` | Environment variable for extra search directories | `XELL_PATH=/custom/lib:/usr/share/xell` |
 | **Slow‑path scan** | Fallback search scanning all `.xel` files | Used when `.xell_meta` is missing |
 | **Circular import detection** | Prevents infinite recursion | `a.xel` imports `b.xel`, which imports `a.xel` → error |
@@ -57,7 +57,7 @@ The search path determines where Xell looks for modules on the filesystem.
 1. **`from` directory** – if specified in the `bring` statement (e.g., `from "lib" bring Math`).
 2. **Directory of the current source file** – the folder containing the file being executed.
 3. **`XELL_PATH` environment variable** – colon‑separated on Unix, semicolon‑separated on Windows.
-4. **Standard library directory** – installation‑dependent (e.g., `/usr/local/share/xell/stdlib`).
+4. **Standard library directory** – `TODO(bytecode)` (not yet added to the runtime search path in `ModuleResolver`).
 
 ### Example
 
@@ -109,7 +109,7 @@ When Xell searches for a module:
 1. Check `.xell_meta` in each search path directory.
 2. If found, look up the module name → get the file path.
 3. Load that file directly (no need to scan all `.xel` files).
-4. Validate the hash against `__xelcache__/` (if present).
+4. Execute the file (using `ModuleIRCache` / `.xelir` when cached in `~/.cache/xell` or `$XDG_CACHE_HOME/xell`) and link via `ModuleLinker`.
 
 ### Generating `.xell_meta`
 
@@ -448,7 +448,7 @@ rm .xell_meta
 - [Importing Modules](modules-import.md) – how to use `bring`
 - [Defining Modules](modules-definition.md) – how to create modules
 - [Built‑in Modules](modules-builtins.md) – standard library modules
-- [CLI – `--make_module`](../tooling/cli.md#--make_module) – command reference
+- [CLI – `--make_module`](../tooling/cli.md) – command reference
 
 ---
 

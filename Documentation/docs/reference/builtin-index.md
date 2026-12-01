@@ -18,6 +18,31 @@ This page provides an **alphabetical reference** for every built‑in function i
 
 ## A
 
+### `acsc(...)`
+- **Module:** `math`
+- **Signature:** `acsc(...)`
+- **Description:** Built-in `acsc` function.
+
+### `acsch(...)`
+- **Module:** `math`
+- **Signature:** `acsch(...)`
+- **Description:** Built-in `acsch` function.
+
+### `asec(...)`
+- **Module:** `math`
+- **Signature:** `asec(...)`
+- **Description:** Built-in `asec` function.
+
+### `asech(...)`
+- **Module:** `math`
+- **Signature:** `asech(...)`
+- **Description:** Built-in `asech` function.
+
+### `awk(...)`
+- **Module:** `textproc`
+- **Signature:** `awk(...)`
+- **Description:** Built-in `awk` function.
+
 ### `abs(x)`
 - **Module:** `math`
 - **Signature:** `abs(number) -> number`
@@ -148,6 +173,21 @@ This page provides an **alphabetical reference** for every built‑in function i
 
 ## B
 
+### `Bool(...)`
+- **Module:** `casting`
+- **Signature:** `Bool(...)`
+- **Description:** Built-in `Bool` function.
+
+### `bunzip2_decompress(...)`
+- **Module:** `archive`
+- **Signature:** `bunzip2_decompress(...)`
+- **Description:** Built-in `bunzip2_decompress` function.
+
+### `bzip2_compress(...)`
+- **Module:** `archive`
+- **Signature:** `bzip2_compress(...)`
+- **Description:** Built-in `bzip2_compress` function.
+
 ### `basename(path)`
 - **Module:** `os`
 - **Signature:** `basename(path: string) -> string`
@@ -211,6 +251,21 @@ This page provides an **alphabetical reference** for every built‑in function i
 ---
 
 ## C
+
+### `Complex(...)`
+- **Module:** `casting`
+- **Signature:** `Complex(...)`
+- **Description:** Built-in `Complex` function.
+
+### `clone(...)`
+- **Module:** `collection`
+- **Signature:** `clone(...)`
+- **Description:** Built-in `clone` function.
+
+### `created_time(...)`
+- **Module:** `fs`
+- **Signature:** `created_time(...)`
+- **Description:** Built-in `created_time` function.
 
 ### `cal([month, year])`
 - **Module:** `sysmon`
@@ -454,6 +509,16 @@ This page provides an **alphabetical reference** for every built‑in function i
 
 ## E
 
+### `error(...)`
+- **Module:** `shell`
+- **Signature:** `error(...)`
+- **Description:** Built-in `error` function.
+
+### `exec_proc(...)`
+- **Module:** `process`
+- **Signature:** `exec_proc(...)`
+- **Description:** Built-in `exec_proc` function.
+
 ### `encode(str[, encoding])`
 - **Module:** `bytes`
 - **Signature:** `encode(str: string, encoding: string = "UTF-8") -> bytes`
@@ -474,7 +539,7 @@ This page provides an **alphabetical reference** for every built‑in function i
 
 ### `enum` (statement)
 - **Module:** `core` (language)
-- **Description:** Defines an enumeration. See [Enums](../core/data-types.md#enum).
+- **Description:** Defines an enumeration. See [Enums](../core/data-types.md).
 
 ### `enumerate(list[, start])`
 - **Module:** `list`
@@ -556,6 +621,16 @@ This page provides an **alphabetical reference** for every built‑in function i
 
 ## F
 
+### `Float(...)`
+- **Module:** `casting`
+- **Signature:** `Float(...)`
+- **Description:** Built-in `Float` function.
+
+### `fdisk(...)`
+- **Module:** `sysmon`
+- **Signature:** `fdisk(...)`
+- **Description:** Built-in `fdisk` function.
+
 ### `factorial(n)`
 - **Module:** `math`
 - **Signature:** `factorial(n: int) -> int`
@@ -622,6 +697,12 @@ This page provides an **alphabetical reference** for every built‑in function i
 - **Description:** Converts `x` to a float.
 - **Example:** `float("3.14") → 3.14`
 
+### `Float(x)` (capitalised alias)
+- **Module:** `casting`
+- **Signature:** `Float(x: any) -> float`
+- **Description:** Alias for `float()`.
+- **Example:** `Float("3.14") → 3.14`
+
 ### `floor(x)`
 - **Module:** `math`
 - **Signature:** `floor(x: number) -> int`
@@ -659,6 +740,11 @@ This page provides an **alphabetical reference** for every built‑in function i
 ---
 
 ## G
+
+### `gunzip_decompress(...)`
+- **Module:** `archive`
+- **Signature:** `gunzip_decompress(...)`
+- **Description:** Built-in `gunzip_decompress` function.
 
 ### `gcd(a, b)`
 - **Module:** `math`
@@ -717,6 +803,11 @@ This page provides an **alphabetical reference** for every built‑in function i
 ---
 
 ## H
+
+### `history_add(...)`
+- **Module:** `shell`
+- **Signature:** `history_add(...)`
+- **Description:** Built-in `history_add` function.
 
 ### `hardlink(target, link_path)`
 - **Module:** `fs`
@@ -805,6 +896,21 @@ This page provides an **alphabetical reference** for every built‑in function i
 ---
 
 ## I
+
+### `iostat(...)`
+- **Module:** `sysmon`
+- **Signature:** `iostat(...)`
+- **Description:** Built-in `iostat` function.
+
+### `ip_cmd(...)`
+- **Module:** `network`
+- **Signature:** `ip_cmd(...)`
+- **Description:** Built-in `ip_cmd` function.
+
+### `iptables(...)`
+- **Module:** `network`
+- **Signature:** `iptables(...)`
+- **Description:** Built-in `iptables` function.
 
 ### `id()`
 - **Module:** `process`
@@ -941,6 +1047,31 @@ This page provides an **alphabetical reference** for every built‑in function i
 ---
 
 ## J
+
+### `json_parse(...)`
+- **Module:** `json`
+- **Signature:** `json_parse(...)`
+- **Description:** Built-in `json_parse` function.
+
+### `json_pretty(...)`
+- **Module:** `json`
+- **Signature:** `json_pretty(...)`
+- **Description:** Built-in `json_pretty` function.
+
+### `json_read(...)`
+- **Module:** `json`
+- **Signature:** `json_read(...)`
+- **Description:** Built-in `json_read` function.
+
+### `json_stringify(...)`
+- **Module:** `json`
+- **Signature:** `json_stringify(...)`
+- **Description:** Built-in `json_stringify` function.
+
+### `json_write(...)`
+- **Module:** `json`
+- **Signature:** `json_write(...)`
+- **Description:** Built-in `json_write` function.
 
 ### `jobs()`
 - **Module:** `process`
@@ -1140,6 +1271,11 @@ This page provides an **alphabetical reference** for every built‑in function i
 
 ## M
 
+### `mpstat(...)`
+- **Module:** `sysmon`
+- **Signature:** `mpstat(...)`
+- **Description:** Built-in `mpstat` function.
+
 ### `magnitude(z)`
 - **Module:** `type`
 - **Signature:** `magnitude(z: complex) -> float`
@@ -1311,6 +1447,11 @@ This page provides an **alphabetical reference** for every built‑in function i
 ---
 
 ## P
+
+### `pgrep(...)`
+- **Module:** `process`
+- **Signature:** `pgrep(...)`
+- **Description:** Built-in `pgrep` function.
 
 ### `pad_end(str, n, ch)`
 - **Module:** `string`
@@ -1632,6 +1773,16 @@ This page provides an **alphabetical reference** for every built‑in function i
 
 ## S
 
+### `set_e(...)`
+- **Module:** `os`
+- **Signature:** `set_e(...)`
+- **Description:** Built-in `set_e` function.
+
+### `signal_send(...)`
+- **Module:** `process`
+- **Signature:** `signal_send(...)`
+- **Description:** Built-in `signal_send` function.
+
 ### `sar()`
 - **Module:** `sysmon`
 - **Signature:** `sar() -> string`
@@ -1834,6 +1985,11 @@ This page provides an **alphabetical reference** for every built‑in function i
 
 ## T
 
+### `to_bytes(...)`
+- **Module:** `bytes`
+- **Signature:** `to_bytes(...)`
+- **Description:** Built-in `to_bytes` function.
+
 ### `tail(path, n=10)`
 - **Module:** `textproc`
 - **Signature:** `tail(path: string, n: int = 10) -> list[string]`
@@ -1942,11 +2098,6 @@ This page provides an **alphabetical reference** for every built‑in function i
 - **Description:** Converts to a set (deduplicates).
 - **Example:** `to_set([1,2,2]) → {1,2}`
 
-### `to_str(x)`
-- **Module:** `type`
-- **Signature:** `to_str(x: any) -> string`
-- **Description:** Alias for `str()`.
-- **Example:** `to_str(42) → "42"`
 
 ### `to_tuple(list_or_set_or_frozen)`
 - **Module:** `collection`
@@ -2035,6 +2186,16 @@ This page provides an **alphabetical reference** for every built‑in function i
 ---
 
 ## U
+
+### `ufw(...)`
+- **Module:** `network`
+- **Signature:** `ufw(...)`
+- **Description:** Built-in `ufw` function.
+
+### `unset_e(...)`
+- **Module:** `os`
+- **Signature:** `unset_e(...)`
+- **Description:** Built-in `unset_e` function.
 
 ### `ulimit_info()`
 - **Module:** `sysmon`

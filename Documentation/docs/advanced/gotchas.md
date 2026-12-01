@@ -523,6 +523,14 @@ fn x:... ;   # ❌ if "fn" is not a command, this is a syntax error
 
 ---
 
+### 28a. `shell { ... }` Blocks vs `$cmd`
+
+**The Gotcha:** Xell also supports multi-line `shell { ... }` blocks (`ShellBlock` in the AST) with `{expr}` interpolation, which are distinct from single-line `$cmd` expressions.
+
+**Why:** `shell { ... }` blocks are parsed as dedicated `ShellBlock` nodes (supported in both the hand-written parser and the PEG frontend) rather than single-line `$cmd` calls.
+
+---
+
 ## F‑Strings
 
 ### 29. F‑Strings Require the `f` Prefix
@@ -689,9 +697,9 @@ let b = b"data"
 
 ## Syntax and Lexer
 
-### 40. Newlines Are Significant (But Not Indentation)
+### 40. Newlines Are Significant (But Not Indentation — Unless Using a `.xesy` Indent Dialect)
 
-**The Gotcha:** Xell uses `:` and `;` for block delimiters, not indentation. However, newlines still separate statements.
+**The Gotcha:** Standard Xell (`layout = "xell"`) uses `:` and `;` for block delimiters, not indentation. However, newlines still separate statements. If you use the PEG frontend (`--peg` or `@grammar`) with a `.xesy` dialect that sets `layout = "indent"`, `LayoutPreprocessor` converts indentation changes into synthetic `INDENT` (`\x1E`) and `DEDENT` (`\x1F`) markers, making indentation significant. (`.xesy` also supports `layout = "brace"`.)
 
 ```xell
 let x = 10   # statement ends at newline

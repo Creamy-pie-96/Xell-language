@@ -14,17 +14,17 @@ This section covers all built‑in data types and their properties.
 
 ### Integer (`int`)
 
-Integers are arbitrary‑precision (C++ `int64_t` under the hood, with overflow wrapping).
+Integers are 64‑bit signed integers (`int64_t`). Integer literals that overflow `int64_t` raise a `LexerError`.
 
 **Syntax:**
 
 ```xell
-let a = 42
-let b = -100
-let c = 0x1F      # hexadecimal (31)
-let d = 0o77      # octal (63)
-let e = 0b1010    # binary (10)
-let f = 1_000_000 # digit separator
+a = 42
+b = -100
+c = 0x1F      # hexadecimal (31)
+d = 0o77      # octal (63)
+e = 0b1010    # binary (10)
+f = 1_000_000 # digit separator
 ```
 
 **Operations:** `+`, `-`, `*`, `/` (returns float if not evenly divisible), `%` (modulo), `**` (exponentiation), bitwise (`|`, `&`, `^`, `<<`, `>>`, `~`).
@@ -40,10 +40,10 @@ Double‑precision (IEEE 754).
 **Syntax:**
 
 ```xell
-let pi = 3.14159
-let e = 2.71828
-let sci = 1.2E10   # 1.2 × 10¹⁰
-let neg = -0.001
+pi = 3.14159
+e = 2.71828
+sci = 1.2E10   # 1.2 × 10¹⁰
+neg = -0.001
 ```
 
 **Operations:** same arithmetic as integers, but all results are `float`.
@@ -59,9 +59,9 @@ Complex numbers with real and imaginary parts.
 **Syntax:**
 
 ```xell
-let z = 2 + 3i        # 2 + 3i
-let w = 3.14i         # pure imaginary (0 + 3.14i)
-let c = 0xAi          # imaginary from hex literal
+z = 2 + 3i        # 2 + 3i
+w = 3.14i         # pure imaginary (0 + 3.14i)
+c = 0xAi          # imaginary from hex literal
 ```
 
 **Operations:** `+`, `-`, `*`, `/`, `**`, `-` (unary). Comparison operators (`>`, `<`, etc.) are **not** supported for complex numbers.
@@ -77,8 +77,8 @@ Exactly two values: `true` and `false`.
 **Syntax:**
 
 ```xell
-let ok = true
-let fail = false
+ok = true
+fail = false
 ```
 
 **Operations:** logical (`and`, `or`, `not`), equality (`==`, `!=`).
@@ -114,8 +114,8 @@ Immutable sequence of raw bytes (0–255).
 **Syntax:**
 
 ```xell
-let data = b"\x48\x65\x6c\x6c\x6f"   # bytes "Hello"
-let empty = b""
+data = b"\x48\x65\x6c\x6c\x6f"   # bytes "Hello"
+empty = b""
 ```
 
 **Operations:** indexing (`data[0]`), slicing, concatenation (`+`), repetition (`*`), membership, comparison.
@@ -131,7 +131,7 @@ Represents the absence of a value.
 **Syntax:**
 
 ```xell
-let x = none
+x = none
 ```
 
 **Operations:** equality (`==`, `!=`) with `none`.
@@ -218,6 +218,32 @@ print(type([]))        # "list"
 ```
 
 For type‑aware logic, use `belong` in pattern matching or `is` with custom classes.
+
+---
+
+## Cross-Type Numeric Equality & Hashing
+
+Numeric types (`int`, `float`, `complex`, and `bool` where `true == 1`, `false == 0`) compare equal across types when their mathematical values match (e.g. `1 == 1.0`, `2 == 2 + 0i`), and produce consistent hashes so they can be used interchangeably as map keys or set elements.
+
+## Cyclic Equality (`==`)
+
+Comparing self-referential / cyclic containers with `==` tracks visited object pairs to avoid infinite recursion.
+
+## `toString` Representation
+
+| Type | `toString` / `str()` Output |
+|------|-----------------------------|
+| `int` | decimal digits (e.g. `"42"`) |
+| `float` | decimal representation (e.g. `"3.14"`) |
+| `complex` | `a+bi` / `a-bi` |
+| `bool` | `"true"` / `"false"` |
+| `none` | `"none"` |
+| `string` | the string itself |
+| `list` | `"[1, 2, 3]"` |
+| `tuple` | `"(1, 2, 3)"` |
+| `set` | `"{1, 2, 3}"` |
+| `frozen_set` | `"<1, 2, 3>"` |
+| `map` | `"{k: v, ...}"` |
 
 ---
 

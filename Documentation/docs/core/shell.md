@@ -20,7 +20,7 @@ Xell integrates deeply with the operating system shell. You can execute external
 | `set_e()` | Enables exit‑on‑error mode for external commands | `set_e()` |
 | `last_exit_code` | Returns the exit code of the last executed command | `$false ; print(last_exit_code)` |
 | `run(cmd)` | Executes a command and returns its exit code | `run("ls")` |
-| `run_capture(cmd)` | Executes and returns `{stdout, stderr, exit_code}` | `let r = run_capture("ls")` |
+| `run_capture(cmd)` | Executes and returns `{stdout, stderr, exit_code}` | `r = run_capture("ls")` |
 | PATH fallback | Unknown function names are tried as external commands | `git status` (no `$` needed) |
 
 ---
@@ -44,7 +44,7 @@ $ls -la
 $ls
 
 # As an expression – captures lines into a list
-let files = $ls
+files = $ls
 print("Number of files: " + str(len(files)))
 print("First file: " + files[0])
 ```
@@ -65,7 +65,7 @@ First file: file1.txt
 The `|>` operator concatenates two command strings with `" | "`, building a pipeline:
 
 ```xell
-let cmd = "ls -la" |> "grep .xel"
+cmd = "ls -la" |> "grep .xel"
 $cmd   # executes: ls -la | grep .xel
 ```
 
@@ -76,8 +76,8 @@ $cmd   # executes: ls -la | grep .xel
 ### Example: Dynamic pipeline
 
 ```xell
-let filter = "grep error"
-let cmd = "tail -f log.txt" |> filter
+filter = "grep error"
+cmd = "tail -f log.txt" |> filter
 $cmd   # tail -f log.txt | grep error
 ```
 
@@ -182,7 +182,7 @@ print(last_exit_code)   # non‑zero (e.g., 2)
 ### `run(command)` – Execute and return exit code
 
 ```xell
-let code = run("ls -la")
+code = run("ls -la")
 if code == 0 :
     print("Success")
 else :
@@ -193,7 +193,7 @@ else :
 ### `run_capture(command)` – Execute and capture stdout/stderr
 
 ```xell
-let result = run_capture("ls /nonexistent")
+result = run_capture("ls /nonexistent")
 print("Exit code: " + str(result["exit_code"]))
 print("Stdout: " + result["stdout"])
 print("Stderr: " + result["stderr"])
@@ -222,7 +222,7 @@ python --version    # runs `python --version`
 ### Example: Running `git` commands
 
 ```xell
-let output = git log --oneline
+output = git log --oneline
 print(output)
 ```
 
@@ -240,16 +240,16 @@ e4f5g6h Add new feature
 Use `f`‑strings to inject variables into commands:
 
 ```xell
-let filename = "data.txt"
+filename = "data.txt"
 $cat {filename}   # runs: cat data.txt
 ```
 
 For complex arguments, use string concatenation:
 
 ```xell
-let dir = "/tmp"
-let pattern = "*.xel"
-let cmd = "find " + dir + " -name '" + pattern + "'"
+dir = "/tmp"
+pattern = "*.xel"
+cmd = "find " + dir + " -name '" + pattern + "'"
 $cmd
 ```
 
@@ -273,7 +273,7 @@ catch e :
 ### 2. Collecting command output as a list
 
 ```xell
-let lines = $ls -1
+lines = $ls -1
 for line in lines:
     process(line)
 ;
@@ -294,9 +294,9 @@ $rm tempfile || true   # ignore failure
 ### 5. Building dynamic pipelines
 
 ```xell
-let base = "cat log.txt"
-let filter = if verbose : "| grep -v debug" else : ""
-let full_cmd = base + filter
+base = "cat log.txt"
+filter = if verbose : "| grep -v debug" else : ""
+full_cmd = base + filter
 $full_cmd
 ```
 
@@ -307,7 +307,7 @@ $full_cmd
 ### 1. Expecting `$cmd` to return structured data
 
 ```xell
-let data = $ls -la
+data = $ls -la
 print(data[0]["name"])   # ❌ data is a list of strings, not structured
 ```
 
@@ -316,7 +316,7 @@ print(data[0]["name"])   # ❌ data is a list of strings, not structured
 ### 2. Using `&&` and `||` with non‑command expressions
 
 ```xell
-let x = 10
+x = 10
 x > 5 && $echo "big"   # ❌ left side is not a command
 ```
 
@@ -325,7 +325,7 @@ x > 5 && $echo "big"   # ❌ left side is not a command
 ### 3. Forgetting to escape shell metacharacters
 
 ```xell
-let unsafe = "file with spaces.txt"
+unsafe = "file with spaces.txt"
 $ls {unsafe}   # ❌ fails due to spaces
 ```
 
@@ -343,6 +343,19 @@ $long_running &   # background command – set_e() does not affect it
 ```
 
 `set_e()` only affects commands run **after** it is enabled, not those already running.
+
+---
+
+## Shell Blocks: `shell { ... }`
+
+For multi-line or structured shell execution, Xell supports `shell { ... }` blocks (`ShellBlock` in `src/parser/ast.hpp`, executed via `src/shell/shell_runner.hpp` and `src/shell/shell_adapter.hpp`):
+
+- **Plain block**: `shell { ... }` executes raw shell commands.
+- **With options**: `shell(args) { ... }` passes shell options (e.g. `ShellOption`).
+- **Capture mode**: `shell -> capture(args) { ... }` captures the block's output.
+- **Interpolation**: Use `@{expr}` inside a `shell { ... }` block to interpolate Xell expressions.
+
+For full details on shell blocks, quoting contexts, and OS process integration, see [Shell Integration & OS Process](shell-os-process.md).
 
 ---
 

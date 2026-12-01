@@ -80,13 +80,13 @@ Only **container types** are tracked by the GC. These are types that can hold re
 | `instance` | Holds references to field values. |
 | `struct_def` | Holds references to default values, methods, static fields, properties. |
 | `module` | Holds references to exported values and owned environment variables. |
+| `generator` | Holds references to generator state and yielded/captured values. |
 
 ### Untracked Types
 
 | Type | Reason |
 |------|--------|
 | `int`, `float`, `complex`, `bool`, `string`, `bytes`, `none` | Cannot hold references to other objects. |
-| `generator` | Not tracked (contains state but not references that form cycles in the same way). |
 
 When a container object is allocated, it is automatically added to the GC's **tracking list** (`GCHeap::track()`). When it is freed (ref count reaches zero), it is removed from the tracking list (`GCHeap::untrack()`).
 
@@ -203,7 +203,7 @@ Non‑container types (int, string, etc.) cannot participate in cycles because t
 
 ### 4. Cycles Across Modules
 
-Modules can reference each other, forming cycles. The GC handles module‑level cycles correctly.
+Modules can reference each other, forming cycles. The GC handles module‑level cycles correctly by tracking module `dataRefs` against `shared_ptr::use_count()` (`mentry.ptr.use_count() - 1 > mentry.dataRefs`) to determine whether external references remain.
 
 ### 5. Singleton Instances
 
@@ -211,7 +211,11 @@ Modules can reference each other, forming cycles. The GC handles module‑level 
 
 ### 6. Generators and GC
 
-Generators are not tracked by the GC because they have their own thread‑based lifecycle. They are freed when the generator object's ref count drops to zero (the thread is joined in the destructor).
+Generators are tracked by the GC so that any reference cycles involving captured variables or generator state are detected and collected.
+
+### 7. Deferred GC with Background Threads
+
+When background threads are active (`backgroundThreads_ > 0`, managed via `beginBackgroundThread()` / `endBackgroundThread()`), GC collection is deferred until background threads finish.
 
 ### 7. Recursive Data Structures
 

@@ -55,7 +55,7 @@ Xell provides a rich set of functions for working with strings. These are always
 Converts all alphabetic characters in the string to uppercase.
 
 ```xell
-let text = "Hello, World!"
+text = "Hello, World!"
 print(upper(text))   # "HELLO, WORLD!"
 ```
 
@@ -69,7 +69,7 @@ HELLO, WORLD!
 Converts all alphabetic characters in the string to lowercase.
 
 ```xell
-let text = "Hello, World!"
+text = "Hello, World!"
 print(lower(text))   # "hello, world!"
 ```
 
@@ -87,7 +87,7 @@ hello, world!
 Removes leading and trailing whitespace (spaces, tabs, newlines, carriage returns).
 
 ```xell
-let text = "  Hello, World!  "
+text = "  Hello, World!  "
 print("'" + trim(text) + "'")   # "'Hello, World!'"
 ```
 
@@ -101,7 +101,7 @@ print("'" + trim(text) + "'")   # "'Hello, World!'"
 Removes only leading whitespace.
 
 ```xell
-let text = "  Hello  "
+text = "  Hello  "
 print("'" + trim_start(text) + "'")   # "'Hello  '"
 ```
 
@@ -115,7 +115,7 @@ print("'" + trim_start(text) + "'")   # "'Hello  '"
 Removes only trailing whitespace.
 
 ```xell
-let text = "  Hello  "
+text = "  Hello  "
 print("'" + trim_end(text) + "'")   # "'  Hello'"
 ```
 
@@ -201,7 +201,7 @@ print(count("hello", "x"))     # 0
 Replaces **all** occurrences of `old` with `new` in `str`.
 
 ```xell
-let text = "foo bar foo"
+text = "foo bar foo"
 print(replace(text, "foo", "baz"))   # "baz bar baz"
 ```
 
@@ -215,7 +215,7 @@ baz bar baz
 Replaces only the **first** occurrence of `old` with `new`.
 
 ```xell
-let text = "foo bar foo"
+text = "foo bar foo"
 print(replace_first(text, "foo", "baz"))   # "baz bar foo"
 ```
 
@@ -268,10 +268,10 @@ o
 Splits `str` into a list of substrings using `sep` as the delimiter. If `sep` is empty, splits into individual characters.
 
 ```xell
-let parts = split("apple,banana,cherry", ",")
+parts = split("apple,banana,cherry", ",")
 print(parts)   # ["apple", "banana", "cherry"]
 
-let chars = split("abc", "")
+chars = split("abc", "")
 print(chars)   # ["a", "b", "c"]
 ```
 
@@ -286,8 +286,8 @@ print(chars)   # ["a", "b", "c"]
 Joins a list of strings into a single string with `sep` between each element.
 
 ```xell
-let words = ["apple", "banana", "cherry"]
-let result = join(words, ", ")
+words = ["apple", "banana", "cherry"]
+result = join(words, ", ")
 print(result)   # "apple, banana, cherry"
 ```
 
@@ -301,8 +301,8 @@ apple, banana, cherry
 Splits a string into a list of lines (handles `\n`, `\r\n`, `\r`).
 
 ```xell
-let text = "line1\nline2\r\nline3\rline4"
-let lines_list = lines(text)
+text = "line1\nline2\r\nline3\rline4"
+lines_list = lines(text)
 print(lines_list)   # ["line1", "line2", "line3", "line4"]
 ```
 
@@ -445,7 +445,7 @@ hahaha
 Reverses a string **in‑place** (modifies the original string). Returns the reversed string.
 
 ```xell
-let text = "hello"
+text = "hello"
 reverse(text)
 print(text)   # "olleh"
 ```
@@ -519,8 +519,8 @@ false
 Xell supports `f"..."` string literals for interpolation. Inside an f‑string, expressions inside `{...}` are evaluated and their string representations are inserted.
 
 ```xell
-let name = "Xell"
-let version = 0.1
+name = "Xell"
+version = 0.1
 print(f"Welcome to {name} v{version}")
 ```
 
@@ -544,22 +544,22 @@ For a full guide, see [F‑Strings](../advanced/f-strings.md).
 
 ```xell
 # text_processor.xel
-let text = "  Hello,  Xell User!  "
+text = "  Hello,  Xell User!  "
 
 # Trim whitespace
-let trimmed = trim(text)
+trimmed = trim(text)
 print("Trimmed: '" + trimmed + "'")
 
 # Convert to lowercase
-let lowercased = lower(trimmed)
+lowercased = lower(trimmed)
 print("Lowercased: " + lowercased)
 
 # Replace text
-let replaced = replace(lowercased, "xell", "xell language")
+replaced = replace(lowercased, "xell", "xell language")
 print("Replaced: " + replaced)
 
 # Split into words
-let words = split(replaced, " ")
+words = split(replaced, " ")
 print("Words: " + join(words, ", "))
 
 # Check if it starts with "hello"
@@ -569,8 +569,8 @@ print("Starts with 'hello'? " + str(starts_with(replaced, "hello")))
 print("Padded: " + pad_end(replaced, 30, "."))
 
 # Count vowels
-let vowels = ["a", "e", "i", "o", "u"]
-let vowel_count = 0
+vowels = ["a", "e", "i", "o", "u"]
+vowel_count = 0
 for ch in to_chars(lowercased):
     if contains(vowels, ch):
         vowel_count += 1
@@ -630,8 +630,8 @@ replace("hello", "", "x")   # ❌ infinite loop (would never terminate)
 `reverse()` modifies the string **in‑place**. It does not return a new string (it returns the same string for chaining, but the original is mutated).
 
 ```xell
-let s = "abc"
-let rev = reverse(s)   # rev is the same string object
+s = "abc"
+rev = reverse(s)   # rev is the same string object
 print(rev is s)        # true
 ```
 

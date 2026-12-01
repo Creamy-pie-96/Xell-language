@@ -41,10 +41,10 @@ These functions help you manipulate and inspect paths in a cross‑platform way,
 Returns the current working directory as a string. `pwd()` is an alias.
 
 ```xell
-let current = cwd()
+current = cwd()
 print("Current directory: " + current)
 
-let also_current = pwd()
+also_current = pwd()
 print(also_current)   # same as cwd()
 ```
 
@@ -119,7 +119,7 @@ Returns the canonical absolute path, resolving all symbolic links and eliminatin
 ```xell
 bring * from "fs"
 
-let real = realpath("link.txt")
+real = realpath("link.txt")
 print(real)   # "/home/user/actual/data.txt" (if link.txt points there)
 ```
 
@@ -132,10 +132,10 @@ Joins multiple path components into a single path, using the platform‑specific
 ```xell
 bring * from "fs"
 
-let path = join_path("home", "user", "project", "src")
+path = join_path("home", "user", "project", "src")
 print(path)   # "home/user/project/src" (Unix)
 
-let windows_path = join_path("C:", "Users", "Alice", "Documents")
+windows_path = join_path("C:", "Users", "Alice", "Documents")
 print(windows_path)   # "C:\Users\Alice\Documents" (Windows)
 ```
 
@@ -146,10 +146,10 @@ Resolves `.` and `..` components in a path and removes redundant separators.
 ```xell
 bring * from "fs"
 
-let path = normalize("/home/user/../alice/./data.txt")
+path = normalize("/home/user/../alice/./data.txt")
 print(path)   # "/home/alice/data.txt"
 
-let path2 = normalize("a//b/./c/..")
+path2 = normalize("a//b/./c/..")
 print(path2)  # "a/b"
 ```
 
@@ -172,10 +172,10 @@ Returns `path` relative to `base`. This is the inverse of `join_path`.
 ```xell
 bring * from "fs"
 
-let rel = relative_path("/home/user/project/src/main.xel", "/home/user")
+rel = relative_path("/home/user/project/src/main.xel", "/home/user")
 print(rel)   # "project/src/main.xel"
 
-let rel2 = relative_path("/tmp/data.txt", "/usr")
+rel2 = relative_path("/tmp/data.txt", "/usr")
 print(rel2)  # "../tmp/data.txt"
 ```
 
@@ -186,7 +186,7 @@ Returns the user's home directory.
 ```xell
 bring * from "fs"
 
-let home = home_dir()
+home = home_dir()
 print(home)   # "/home/alice" (Unix) or "C:\Users\Alice" (Windows)
 ```
 
@@ -197,7 +197,7 @@ Returns the system's temporary directory.
 ```xell
 bring * from "fs"
 
-let temp = temp_dir()
+temp = temp_dir()
 print(temp)   # "/tmp" (Unix) or "C:\Users\Alice\AppData\Local\Temp" (Windows)
 ```
 
@@ -231,13 +231,13 @@ print(stem("archive.tar.gz"))  # "archive.tar" (only the last extension is remov
 bring * from "fs"
 
 # Get project root (where this script is located)
-let root = cwd()
+root = cwd()
 print("Project root: " + root)
 
 # Define paths relative to root
-let src_dir = join_path(root, "src")
-let build_dir = join_path(root, "build")
-let config_path = join_path(root, "config.xel")
+src_dir = join_path(root, "src")
+build_dir = join_path(root, "build")
+config_path = join_path(root, "config.xel")
 
 # Create directories if they don't exist
 if not exists(src_dir):
@@ -252,7 +252,7 @@ if not exists(build_dir):
 
 # Check if config exists
 if exists(config_path):
-    let config = read(config_path)
+    config = read(config_path)
     print("Config found at: " + config_path)
     print("Content: " + config)
 else:
@@ -266,7 +266,7 @@ print("\nProject structure:")
 print(tree(".", 2))
 
 # Get absolute path of build directory
-let build_abs = abspath(build_dir)
+build_abs = abspath(build_dir)
 print("\nBuild directory absolute path: " + build_abs)
 ```
 
@@ -339,8 +339,8 @@ home_dir()   # ❌ error – home_dir is not defined
 `abspath()` resolves `.` and `..` but does **not** resolve symlinks. Use `realpath()` for that.
 
 ```xell
-let abs = abspath("link.txt")     # may still point to the symlink
-let real = realpath("link.txt")   # resolves to the actual target
+abs = abspath("link.txt")     # may still point to the symlink
+real = realpath("link.txt")   # resolves to the actual target
 ```
 
 ### 7. Using `join_path()` Without `bring * from "fs"`

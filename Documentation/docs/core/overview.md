@@ -68,20 +68,20 @@ Xell has a rich set of built‑in types, all with intuitive literals.
 
 ```xell
 # Primitives
-let count = 42                     # integer
-let pi = 3.14159                   # float
-let z = 2 + 3i                     # complex number (2+3i)
-let name = "Xell"                  # string
-let ready = true                   # boolean
-let nothing = none                 # null value
-let data = b"\x48\x65\x6c\x6c\x6f" # byte string
+count = 42                     # integer
+pi = 3.14159                   # float
+z = 2 + 3i                     # complex number (2+3i)
+name = "Xell"                  # string
+ready = true                   # boolean
+nothing = none                 # null value
+data = b"\x48\x65\x6c\x6c\x6f" # byte string
 
 # Collections
-let list = [1, 2, 3]
-let tuple = (1, "two", 3.0)
-let set = {1, 2, 3}                 # mutable set
-let frozen = <1, 2, 3>              # immutable frozen_set
-let map = { "a": 1, "b": 2 }
+list = [1, 2, 3]
+tuple = (1, "two", 3.0)
+set = {1, 2, 3}                 # mutable set
+frozen = <1, 2, 3>              # immutable frozen_set
+map = { "a": 1, "b": 2 }
 ```
 
 ### 2. Control Flow
@@ -106,7 +106,7 @@ loop :
 ;
 
 # Expression‑mode loops return a value
-let squares = for i in [1,2,3,4,5]:
+squares = for i in [1,2,3,4,5]:
     give i * i ;
 # squares = [1, 4, 9, 16, 25]
 ```
@@ -124,13 +124,13 @@ fn greet(name = "world"): print("Hello, " + name) ;
 
 # Variadic parameters
 fn sum_all(first, ...rest):
-    let total = first
+    total = first
     for n in rest: total += n ;
     give total
 ;
 
 # Lambdas
-let double = (x) => x * 2
+double = (x) => x * 2
 print(double(5))   # 10
 ```
 
@@ -140,7 +140,7 @@ Errors are exceptions with a rich hierarchy, structured error objects, and clean
 
 ```xell
 try :
-    let result = risky_operation()
+    result = risky_operation()
 catch e is TypeError :
     print("Type error: " + e->message)
 catch e :
@@ -173,7 +173,7 @@ class Animal :
 class Dog inherits Animal :
     fn speak(self): print("Woof!") ;
 
-let d = Dog({ name: "Rex" })
+d = Dog({ name: "Rex" })
 d->speak()   # Woof!
 ```
 
@@ -197,7 +197,7 @@ Run external commands, capture output, and build pipelines directly in your Xell
 
 ```xell
 $ls -la               # execute and print output
-let lines = $git log  # capture as list of lines
+lines = $git log  # capture as list of lines
 set_e()               # throw on command failure
 ```
 
@@ -216,6 +216,14 @@ fn heavy_computation(): ... ;
 
 @breakpoint("check") when x > 100
 ```
+
+### 10. PEG Frontend, Dynamic Grammar, and ModuleIR Caching
+
+Xell also includes a PEG-based frontend, dynamic grammar customization, and `ModuleIR` disk caching:
+
+- **PEG Frontend (`--peg`)**: Run a script using the PEG parser (`src/peg_frontend/`) with `xell --peg <file.xel>`.
+- **Dynamic Grammar (`--gen_xesy`)**: Generate a sectioned `.xesy` grammar template mapping file with `xell --gen_xesy [output.xesy]`.
+- **ModuleIR Disk Caching**: Compiled module IR (`src/ir/`) is cached on disk by default; control it with `--cache-dir <dir>`, `--no-cache`, and `--make_module`.
 
 ---
 

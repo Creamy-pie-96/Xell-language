@@ -64,7 +64,9 @@ incase value :
 - Built‑ins: `int`, `float`, `complex`, `bool`, `string`, `list`, `tuple`, `set`, `frozen_set`, `map`, `function`, `bytes`, `none`, `num` (int or float)
 - Custom classes/structs: **exact name match** (case‑sensitive)
 
-> **Important:** `belong` uses **exact name matching** for custom classes – it does **not** check inheritance. If you have `class Animal` and `class Dog inherits Animal`, then `belong Animal` will **not** match a `Dog` instance. For polymorphic type checks, use the `is` operator instead (e.g., `obj is Animal` in a condition).
+> **Note:** `belong` uses `isOrInherits` for custom classes, so `belong Animal` **will** match a `Dog` instance if `Dog` inherits from `Animal`.
+>
+> Built-in type names supported by `belong`: `int`, `float`, `complex`, `bool`, `none`, `string`, `bytes`, `list`, `tuple`, `set`, `frozen_set`, `map`, `fn`, `generator`, `module`, `struct`, `class`, `object`.
 
 ### 3. `bind` – Capture
 
@@ -120,7 +122,7 @@ In **statement mode**, `else` is optional – if no clause matches and no `else`
 `incase` can also be used as an **expression** that returns a value:
 
 ```xell
-let description = incase x :
+description = incase x :
     is 0 : "zero"
     belong int : "integer"
     else : "other"
@@ -135,7 +137,7 @@ let description = incase x :
 **With guards in expression mode:**
 
 ```xell
-let result = incase value :
+result = incase value :
     is 10 if y > 0 : "ten and positive"
     belong int if value > 100 : "big int"
     else : "default"
@@ -164,7 +166,7 @@ Each clause creates its own environment, so bindings in different clauses do not
 ### 1. Parsing user input
 
 ```xell
-let input = "42"
+input = "42"
 
 incase input :
     belong int : print("It's a number")
@@ -204,7 +206,7 @@ fn process(value):
 ### 4. Pattern matching with maps
 
 ```xell
-let point = { "x": 10, "y": 20 }
+point = { "x": 10, "y": 20 }
 
 incase point :
     is { "x": 0, "y": 0 } : print("origin")

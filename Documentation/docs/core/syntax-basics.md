@@ -19,18 +19,17 @@ Start with `#` and go to the end of the line:
 
 ```xell
 # This is a comment
-let x = 10  # also a comment after code
+x = 10  # also a comment after code
 ```
 
 #### Multi‑line comments
 
-Use `-->` to start and `<--` to end. They can span multiple lines:
+Use `-->` to start and `<--` to end. They can span multiple lines (comments do **not** nest; the first `<--` closes the comment):
 
 ```xell
 --> This is a
     multi‑line comment
-    that can be nested?
-<--   # yes, it can
+<--
 ```
 
 Multi‑line comments can be placed anywhere whitespace is allowed.
@@ -42,7 +41,7 @@ Multi‑line comments can be placed anywhere whitespace is allowed.
 Xell uses **semicolons** (`;`) to end statements. This is explicit and unambiguous.
 
 ```xell
-let x = 10 ;          # statement ends here
+x = 10 ;          # statement ends here
 print(x) ;            # another statement
 if x > 0 : print("positive") ;  # semicolon after if body
 ```
@@ -68,7 +67,7 @@ A block starts with `:` and ends with `;`. It can contain multiple statements, e
 ```xell
 if x > 0 :
     print("positive") ;
-    let y = x * 2 ;
+    y = x * 2 ;
     print(y) ;
 ;   # end of if block
 ```
@@ -86,10 +85,10 @@ Identifiers name variables, functions, modules, etc.
 - Case‑sensitive: `foo` and `Foo` are different.
 
 ```xell
-let myVar = 10
-let _private = 20
-let camelCase = 30
-let snake_case = 40
+myVar = 10
+_private = 20
+camelCase = 30
+snake_case = 40
 ```
 
 Keywords (see [Keywords Reference](../reference/keywords.md)) cannot be used as identifiers.
@@ -105,8 +104,7 @@ Xell has several literal forms:
 - **Integers**: `42`, `-100`, `0`, `0x1F` (hex), `0o77` (octal), `0b1010` (binary).  
   Underscores can be used as digit separators: `1_000_000`.
 
-- **Floats**: `3.14`, `-0.001`, `1.2E10` (scientific notation).  
-  Only uppercase `E` for exponent (lowercase `e` is Euler’s constant).
+- **Floats**: `3.14`, `-0.001`, `1e5`, `1.2E10`, `3.14e-2` (scientific notation with `e` or `E`).
 
 - **Imaginaries** (for complex numbers): `2i`, `3.14i`, `0xAi`.
 
@@ -114,7 +112,7 @@ Xell has several literal forms:
 
 - **Double‑quoted**: `"Hello"` – supports escape sequences (`\n`, `\t`, `\xHH`, `\uXXXX`, `\UXXXXXXXX`).
 - **Single‑quoted**: `'Hello'` – same escapes.
-- **Triple‑quoted**: `"""..."""` or `'''...'''` – preserve line breaks and indentation (dedented automatically).
+- **Triple‑quoted**: `"""..."""` (multi‑line, automatically dedented) and `'''...'''` (multi‑line, preserves indentation verbatim).
 - **Raw strings**: `r"..."` – backslashes are literal.
 - **Byte strings**: `b"..."` – raw bytes, supports `\xHH` escapes.
 - **F‑strings**: `f"..."` – interpolation with `{expr}` (see [F‑Strings](../advanced/f-strings.md)).
@@ -142,6 +140,32 @@ Xell has several literal forms:
 Whitespace is generally ignored except as token separators. The parser follows the longest‑match rule for operators (e.g., `>>` is parsed as a single token, not two `>`).
 
 Operators can be adjacent to identifiers and literals without spaces: `x+1` is parsed as `x + 1`.
+
+---
+
+### Paren-less Calls
+
+In statement position, Xell supports paren-less function/command calls (e.g., `print "hello"`).
+
+---
+
+### Shell Embedding Lexer Rules
+
+Inside `shell { ... }` (or `shell->capture { ... }`, `shell(...) { ... }`), the lexer switches to shell mode:
+- `@{expr}` interpolates a Xell expression; `\@{` escapes it as literal `@{`.
+- Interpolation inside command substitution (`$(...)` or backticks) is not supported and raises a `LexerError`.
+- Unclosed `@{`, empty `@{}`, or unclosed shell blocks raise a `LexerError`.
+
+---
+
+### Common Lexer Errors
+
+The lexer raises `LexerError` on invalid lexical constructs, including:
+- Unterminated multi-line comments (`-->` without `<--`)
+- Unterminated string, f-string, or triple-quoted string literals
+- Invalid numeric literals (e.g. `0x`, `0o`, `0b` without digits, trailing decimal point without digits, exponent without digits, invalid number suffix)
+- Incomplete or invalid escape sequences (`\x`, `\u`, `\U` with missing/non-hex digits or out-of-range `\U`)
+- Unclosed `{` in f-string interpolation or shell `@{expr}` errors
 
 ---
 

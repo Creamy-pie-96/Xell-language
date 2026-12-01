@@ -56,14 +56,14 @@ module MathUtils :
 
 ### Accessing Module Members
 
-By default, **no members are exported**. To access them, you must explicitly `export` them, or bring the module into scope and access via `->`.
+If a module has **no** `export` declarations, **all** module-level definitions are exported by default. Once you add at least one `export`, only the explicitly exported members are visible outside the module.
 
 ```xell
-# Using the module directly:
+# Using the module directly (no explicit exports → all exported):
 let m = MathUtils
-# m->square(5)   # ❌ error – square is not exported
+print(m->square(5))   # 25
 
-# You can still use it by bringing it into scope:
+# Or bring specific items into scope:
 bring square, cube of MathUtils
 print(square(5))   # 25
 ```
@@ -139,7 +139,7 @@ module Config :
 ;
 ```
 
-Variables exported from a module are **mutable** by default (unless `immutable`). Changes made inside the module are visible to all importers.
+Exports are **snapshots** taken when the module finishes executing. Reassigning a module variable later does not automatically update `mod->var` or previously imported bindings (though mutating a mutable container or object instance is still visible through the shared reference).
 
 ---
 
@@ -714,7 +714,7 @@ bring Math from "math.xel"   # ❌ still uses cached version
 - [Importing Modules](modules-import.md) – how to use modules in other files
 - [Module Resolution](modules-resolution.md) – how modules are found
 - [Built‑in Modules](modules-builtins.md) – standard library modules
-- [Bring Statement](modules-import.md#bring-syntax) – detailed `bring` syntax
+- [Bring Statement](modules-import.md) – detailed `bring` syntax
 
 ---
 

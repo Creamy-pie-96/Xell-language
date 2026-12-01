@@ -55,7 +55,7 @@ if x > 0 :
 For returning a value, see the [Expressions](expressions.md) section. The `if` expression uses the same keywords but with a different syntax:
 
 ```xell
-let sign = if x > 0 : "positive" elif x == 0 : "zero" else : "negative" ;
+sign = if x > 0 : "positive" elif x == 0 : "zero" else : "negative" ;
 ```
 
 ---
@@ -103,7 +103,7 @@ for first, ...rest in [[1, 2, 3], [4, 5, 6]] :
 ### `while` – Condition‑controlled loop
 
 ```xell
-let count = 5
+count = 5
 while count > 0 :
     print(count)
     count = count - 1
@@ -172,7 +172,7 @@ for i in [1,2,3,4,5] :
 In statement‑mode loops, `break <value>` is **not allowed** and will raise a runtime error.
 
 ```xell
-let first = for i in [1,2,3,4,5] :
+first = for i in [1,2,3,4,5] :
     if i % 2 == 0 : break i   # yields 2
 ;
 print(first)   # 2
@@ -198,7 +198,7 @@ for i in [1,2,3,4,5] :
 ```xell
 fn square(x): give x * x ;   # returns value
 
-let result = for i in [1,2,3] :
+result = for i in [1,2,3] :
     if i == 2 : break "found"   # break yields a value
     give "not found"            # default if no break
 ;
@@ -212,10 +212,12 @@ Each control‑flow construct introduces a new **scope** for its body. Variables
 
 ```xell
 if true :
-    let x = 10
+    x = 10
 ;
 # x is not defined here
 ```
+
+> **Gotcha (`loopEnv`):** Loops (`for`, `while`, `loop`) execute all iterations in a **single** `loopEnv` scope rather than creating a fresh scope per iteration. Variables defined inside a loop persist across iterations and are shared if captured by closures created inside the loop.
 
 ---
 
@@ -239,7 +241,7 @@ if "hello" :    # true (non‑empty string)
 **Iterating over map entries:**
 
 ```xell
-let m = { "a": 1, "b": 2 }
+m = { "a": 1, "b": 2 }
 for [key, val] in m :
     print(key, val)
 ;
@@ -255,7 +257,7 @@ for i in range(5) : print(i) ;   # 0,1,2,3,4
 
 ```xell
 loop :
-    let cmd = input("> ")
+    cmd = input("> ")
     if cmd == "quit" : break
     print("You said: " + cmd)
 ;

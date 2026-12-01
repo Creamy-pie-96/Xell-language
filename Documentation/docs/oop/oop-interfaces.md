@@ -264,6 +264,8 @@ The class implements `Loggable` by inheriting the `log` method from the `Console
 
 The `is` operator works with interfaces – an instance of a class that implements an interface is considered an instance of that interface type.
 
+> **Note:** Internally, `XStructDef::isOrInherits()` only checks the class name and its `parents` inheritance chain, not `implements` interfaces. Interface checks are handled separately from `isOrInherits`.
+
 ```xell
 interface Drawable ;
 class Circle implements Drawable ;

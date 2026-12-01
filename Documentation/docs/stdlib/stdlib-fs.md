@@ -136,7 +136,7 @@ is_dir("file")    # false (if it's a file)
 Returns a list of entry names in a directory (excluding `.` and `..`).
 
 ```xell
-let entries = ls(".")
+entries = ls(".")
 for entry in entries:
     print(entry)
 ;
@@ -154,7 +154,7 @@ src/
 Reads the entire contents of a file as a string.
 
 ```xell
-let content = read("data.txt")
+content = read("data.txt")
 print(content)   # contents of data.txt
 ```
 
@@ -185,7 +185,7 @@ append("log.txt", "New entry\n")
 Returns the size of a file in bytes.
 
 ```xell
-let size = file_size("data.txt")
+size = file_size("data.txt")
 print("File size: " + str(size) + " bytes")
 ```
 
@@ -197,6 +197,16 @@ print("File size: " + str(size) + " bytes")
 
 ### Listing Files
 
+#### `pwd()`
+
+Returns the current working directory as a string.
+
+```xell
+bring * from "fs"
+
+print(pwd())
+```
+
 #### `ls_all(path)`
 
 Lists directory contents including hidden files (those starting with `.` on Unix, or all files on Windows).
@@ -204,7 +214,7 @@ Lists directory contents including hidden files (those starting with `.` on Unix
 ```xell
 bring * from "fs"
 
-let all = ls_all(".")
+all = ls_all(".")
 print(all)   # [".config", "data.txt", ".hidden"]
 ```
 
@@ -215,7 +225,7 @@ Prints a directory tree as a string. Optionally limits depth.
 ```xell
 bring * from "fs"
 
-let tree_str = tree(".")
+tree_str = tree(".")
 print(tree_str)
 ```
 
@@ -250,7 +260,7 @@ Returns the file content as a list of lines (without newline characters).
 ```xell
 bring * from "fs"
 
-let lines = read_lines("data.txt")
+lines = read_lines("data.txt")
 for line in lines:
     print(line)
 ;
@@ -273,7 +283,7 @@ Alias for `read()` – returns file contents as a string. Named for shell users.
 ```xell
 bring * from "fs"
 
-let content = cat("data.txt")
+content = cat("data.txt")
 ```
 
 ### Symlinks and Hard Links
@@ -316,7 +326,7 @@ Resolves a symbolic link to its target path.
 ```xell
 bring * from "fs"
 
-let target = readlink("link.txt")
+target = readlink("link.txt")
 print(target)   # "data.txt"
 ```
 
@@ -375,7 +385,7 @@ Returns a map with full file metadata:
 ```xell
 bring * from "fs"
 
-let info = stat("data.txt")
+info = stat("data.txt")
 print("Type: " + info["type"])
 print("Size: " + str(info["size"]))
 print("Modified: " + str(info["modified_time"]))
@@ -388,7 +398,7 @@ Returns the last modification timestamp as a Unix timestamp (seconds since epoch
 ```xell
 bring * from "fs"
 
-let mtime = modified_time("data.txt")
+mtime = modified_time("data.txt")
 print("Last modified: " + str(mtime))
 ```
 
@@ -399,7 +409,7 @@ Returns the creation timestamp as a Unix timestamp (seconds since epoch). On som
 ```xell
 bring * from "fs"
 
-let ctime = created_time("data.txt")
+ctime = created_time("data.txt")
 print("Created: " + str(ctime))
 ```
 
@@ -412,7 +422,7 @@ Recursively finds files whose names match a glob pattern.
 ```xell
 bring * from "fs"
 
-let xel_files = find(".", "*.xel")
+xel_files = find(".", "*.xel")
 for f in xel_files:
     print(f)
 ;
@@ -425,7 +435,7 @@ Recursively finds files whose names match a regex pattern.
 ```xell
 bring * from "fs"
 
-let files = find_regex(".", "[a-z]+_test\.xel")
+files = find_regex(".", "[a-z]+_test\.xel")
 print(files)
 ```
 
@@ -436,7 +446,7 @@ Finds files by exact name, searching recursively from the current working direct
 ```xell
 bring * from "fs"
 
-let results = locate("config.xel")
+results = locate("config.xel")
 if not is_empty(results):
     print("Found at: " + results[0])
 else:
@@ -451,7 +461,7 @@ Expands a glob pattern relative to the current working directory. Returns a list
 ```xell
 bring * from "fs"
 
-let files = glob("*.txt")
+files = glob("*.txt")
 print(files)   # ["a.txt", "b.txt"]
 ```
 
@@ -467,7 +477,7 @@ Returns a list of diff entries: lines that differ between two files. Each entry 
 ```xell
 bring * from "fs"
 
-let diff = file_diff("old.txt", "new.txt")
+diff = file_diff("old.txt", "new.txt")
 for entry in diff:
     print(entry)
 ;
@@ -482,7 +492,7 @@ Returns the total size of a file or directory in bytes.
 ```xell
 bring * from "fs"
 
-let total = disk_usage(".")
+total = disk_usage(".")
 print("Total size: " + str(total) + " bytes")
 ```
 
@@ -493,7 +503,7 @@ Returns the free disk space on the volume containing `path`.
 ```xell
 bring * from "fs"
 
-let free = disk_free(".")
+free = disk_free(".")
 print("Free space: " + str(free) + " bytes")
 ```
 
@@ -506,7 +516,7 @@ Returns a hex dump of a file as a string.
 ```xell
 bring * from "fs"
 
-let hexdump = xxd("binary.dat")
+hexdump = xxd("binary.dat")
 print(hexdump)
 ```
 
@@ -522,7 +532,7 @@ Extracts printable ASCII strings from a binary file. Returns a list of strings. 
 ```xell
 bring * from "fs"
 
-let strings_found = strings("binary.dat", 4)
+strings_found = strings("binary.dat", 4)
 for s in strings_found:
     print(s)
 ;
@@ -537,7 +547,7 @@ for s in strings_found:
 bring * from "fs"
 
 # Check if temp directory exists
-let temp_dir = "temp"
+temp_dir = "temp"
 
 if not exists(temp_dir):
     mkdir(temp_dir)
@@ -549,12 +559,12 @@ append("temp/log.txt", "Started process\n")
 append("temp/log.txt", "Processing data...\n")
 
 # List all files
-let files = ls(temp_dir)
+files = ls(temp_dir)
 print("Files in " + temp_dir + ": " + join(files, ", "))
 
 # Get file size of log
 if exists("temp/log.txt"):
-    let size = file_size("temp/log.txt")
+    size = file_size("temp/log.txt")
     print("Log size: " + str(size) + " bytes")
 ;
 

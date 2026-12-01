@@ -29,7 +29,7 @@ Classes are Xell's **reference types** – the foundation of object‑oriented p
 | `__call__(self, ...)` | Callable object | `fn __call__(self, x): give x * 2 ;` |
 | `__hash__(self)` | Hashing protocol | `fn __hash__(self): give hashme(self->id) ;` |
 | `__add__(self, other)` | Operator overloading | `fn __add__(self, other): give self->value + other ;` |
-| `public: / protected: / private:` | Access control labels | `private: let secret = "hidden" ;` |
+| `public: / protected: / private:` | Access control labels | `private: secret = "hidden" ;` |
 | `static fn name(...)` | Static method | `static fn create(): give Class() ;` |
 | `static field = value` | Static field | `static count = 0 ;` |
 | `get name(self) : ... ;` | Property getter | `get area(self): give self->width * self->height ;` |
@@ -694,7 +694,7 @@ class Square implements Drawable :
 
 ### `@dataclass`
 
-Marks a class as a data class. Currently a placeholder – it documents intent but does not generate any code.
+Marks a class as a data class, enabling auto-generation of `__init__`, `__eq__`, and `__print__` (field-based construction, structural equality, and formatted printing).
 
 ```xell
 @dataclass

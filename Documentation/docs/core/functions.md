@@ -81,7 +81,7 @@ Capture any number of remaining arguments into a list:
 
 ```xell
 fn sum_all(first, ...rest):
-    let total = first
+    total = first
     for n in rest:
         total += n
     ;
@@ -110,7 +110,7 @@ A function without an explicit `give` returns `none`:
 
 ```xell
 fn no_return(): print("hello") ;
-let result = no_return()   # none
+result = no_return()   # none
 ```
 
 **Multiple return values** can be simulated with tuples:
@@ -120,7 +120,7 @@ fn divide(a, b):
     give [a / b, a % b]
 ;
 
-let [quotient, remainder] = divide(10, 3)
+[quotient, remainder] = divide(10, 3)
 ```
 
 ---
@@ -145,7 +145,7 @@ Functions capture variables from the scope where they are defined:
 
 ```xell
 fn make_counter():
-    let count = 0
+    count = 0
     fn counter():
         count += 1
         give count
@@ -153,7 +153,7 @@ fn make_counter():
     give counter
 ;
 
-let c = make_counter()
+c = make_counter()
 print(c())   # 1
 print(c())   # 2
 ```
@@ -198,7 +198,7 @@ Mark a function as asynchronous with `async`:
 
 ```xell
 async fn fetch_data():
-    let data = await some_generator()
+    data = await some_generator()
     give data
 ;
 ```
@@ -220,7 +220,7 @@ A function that contains `yield` becomes a **generator**. See [Generators](gener
 Call a function by its name followed by arguments in parentheses:
 
 ```xell
-let result = add(10, 20)
+result = add(10, 20)
 ```
 
 **Paren‑less call shorthand:**  
@@ -264,7 +264,7 @@ fn factorial(n):
 ```xell
 fn apply_twice(f, x): give f(f(x)) ;
 
-let double = (x) => x * 2
+double = (x) => x * 2
 print(apply_twice(double, 5))   # 20
 ```
 
@@ -278,10 +278,10 @@ Functions follow **lexical scoping**:
 3. Global scope.
 
 ```xell
-let global = 10
+global = 10
 
 fn outer():
-    let outer_var = 20
+    outer_var = 20
     fn inner():
         print(global)       # 10
         print(outer_var)    # 20

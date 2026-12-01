@@ -32,7 +32,7 @@ Xell provides a set of functions for interacting with the operating system's env
 Returns the value of an environment variable. Throws `EnvError` if the variable is not set.
 
 ```xell
-let home = env_get("HOME")
+home = env_get("HOME")
 print("Home directory: " + home)
 ```
 
@@ -58,14 +58,14 @@ else:
 Returns the value of an environment variable, or `none` if it is not set (does not throw). If called with no arguments, returns a map of all environment variables.
 
 ```xell
-let path = printenv("PATH")
+path = printenv("PATH")
 if path is none:
     print("PATH is not set")   # unlikely
 else:
     print("PATH: " + path)
 ;
 
-let all_vars = printenv()
+all_vars = printenv()
 print(all_vars)   # {"HOME": "/home", "PATH": "/bin", ...}
 ```
 
@@ -114,7 +114,7 @@ env_unset("TEMP_VAR")
 Returns a map containing all environment variables (keys and values). This is equivalent to `printenv()` with no arguments.
 
 ```xell
-let all = env_list()
+all = env_list()
 for [key, val] in entries(all):
     print(key + " = " + val)
 ;
@@ -145,11 +145,11 @@ print(__args__)   # ["--verbose", "--config", "config.xel"]
 ### Accessing Arguments
 
 ```xell
-let verbose = false
-let config_file = "default.xel"
+verbose = false
+config_file = "default.xel"
 
 for i in range(len(__args__)):
-    let arg = __args__[i]
+    arg = __args__[i]
     if arg == "--verbose":
         verbose = true
     elif arg == "--config" and i + 1 < len(__args__):
@@ -179,7 +179,7 @@ These are automatically injected by the interpreter.
 # Usage: xell config_loader.xel --env production
 
 # Read environment variable for mode, fallback to CLI arg
-let mode = printenv("APP_MODE")
+mode = printenv("APP_MODE")
 if mode is none:
     # Check for --env flag
     for i in range(len(__args__)):
@@ -234,7 +234,7 @@ DB_URL = postgres://prod:5432/db
 ### 1. Using `env_get()` Without Catching Missing Variables
 
 ```xell
-let temp = env_get("TEMP")   # ❌ EnvError if TEMP is not set
+temp = env_get("TEMP")   # ❌ EnvError if TEMP is not set
 ```
 
 **Fix:** Use `env_has()` to check first, or use `printenv()` which returns `none` for missing variables.

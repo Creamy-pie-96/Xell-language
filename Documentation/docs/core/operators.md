@@ -23,12 +23,12 @@ Xell provides a rich set of operators for arithmetic, comparison, logic, bitwise
 **Numeric operations:**
 
 ```xell
-let a = 10 + 5      # 15
-let b = 10 - 5      # 5
-let c = 10 * 5      # 50
-let d = 10 / 3      # 3.333... (float)
-let e = 10 % 3      # 1
-let f = 2 ** 8      # 256
+a = 10 + 5      # 15
+b = 10 - 5      # 5
+c = 10 * 5      # 50
+d = 10 / 3      # 3.333... (float)
+e = 10 % 3      # 1
+f = 2 ** 8      # 256
 ```
 
 **Integer division:**  
@@ -42,7 +42,7 @@ If both operands are integers and the division is exact, the result is an `int`;
 **Complex numbers:** Arithmetic works with complex numbers too.
 
 ```xell
-let z = (2 + 3i) + (1 - 2i)   # 3 + 1i
+z = (2 + 3i) + (1 - 2i)   # 3 + 1i
 ```
 
 **String/list concatenation:**
@@ -96,7 +96,7 @@ let z = (2 + 3i) + (1 - 2i)   # 3 + 1i
 Xell supports chained comparisons with short‑circuiting.
 
 ```xell
-let x = 5
+x = 5
 x > 0 and x < 10   # true (explicit `and`)
 1 < x < 10         # true (chained – equivalent to `1 < x and x < 10`)
 ```
@@ -108,7 +108,7 @@ Chained comparisons are evaluated left‑to‑right with short‑circuit semanti
 ```xell
 class Animal ; class Dog inherits Animal ;
 
-let d = Dog()
+d = Dog()
 d is Dog      # true
 d is Animal   # true (subclass matches parent)
 ```
@@ -144,7 +144,7 @@ not true         # false
 **Short‑circuit behavior:**
 
 ```xell
-let x = 10
+x = 10
 x > 0 and print("positive")   # prints "positive"
 x < 0 or print("zero or negative")   # prints "zero or negative"
 ```
@@ -172,8 +172,8 @@ x < 0 or print("zero or negative")   # prints "zero or negative"
 **Operands must be integers.**
 
 ```xell
-let a = 0b1010   # 10
-let b = 0b1100   # 12
+a = 0b1010   # 10
+b = 0b1100   # 12
 a | b   # 0b1110 (14)
 a & b   # 0b1000 (8)
 a ^ b   # 0b0110 (6)
@@ -193,7 +193,7 @@ These operators are designed for command‑line integration.
 Concatenates two strings with `" | "` – useful for building shell pipelines.
 
 ```xell
-let cmd = "ls" |> "grep .xel"
+cmd = "ls" |> "grep .xel"
 # cmd = "ls | grep .xel"
 ```
 
@@ -206,7 +206,7 @@ Executes the right‑hand side **only if** the left‑hand side succeeds (exit c
 $ls && $echo "files listed"
 
 # With exit codes:
-let code = run("ls")
+code = run("ls")
 code == 0 && $echo "success"
 ```
 
@@ -243,7 +243,7 @@ $ls /nonexistent || $echo "failed"
 | `>>=` | Right shift and assign | `x >>= 1` |
 
 ```xell
-let x = 10
+x = 10
 x += 5     # x = 15
 x **= 2    # x = 225
 ```
@@ -263,9 +263,9 @@ x **= 2    # x = 225
 - **Postfix** (`x++`, `x--`): returns the old value before modification.
 
 ```xell
-let x = 5
-let y = ++x   # x becomes 6, y = 6
-let z = x--   # z = 6 (old value), x becomes 5
+x = 5
+y = ++x   # x becomes 6, y = 6
+z = x--   # z = 6 (old value), x becomes 5
 ```
 
 Operands must be numeric variables (not literals or expressions).

@@ -32,7 +32,7 @@ The map must contain a `"message"` string. The optional `"type"` key determines 
 ### 3. Instance (error object)
 
 ```xell
-let err = ValueError("Invalid input")
+err = ValueError("Invalid input")
 throw err
 ```
 
@@ -54,7 +54,7 @@ Bare throw is **not yet supported** – it is a placeholder for future re‑thro
 
 ```xell
 try :
-    let x = 10 / 0
+    x = 10 / 0
 catch e :
     print("Caught: " + e->message)
 ;
@@ -90,7 +90,7 @@ A `finally` block runs regardless of whether an error was thrown:
 
 ```xell
 try :
-    let file = open("data.txt")
+    file = open("data.txt")
     # process file
 catch e :
     print("Error: " + e->message)
@@ -99,7 +99,8 @@ finally :
 ;
 ```
 
-- `finally` is optional.
+- `finally` is optional, but **cannot** be used without at least one `catch` clause (`try`/`finally` alone is not supported).
+- `try` and `catch` blocks have **sibling scopes** (variables defined inside `try` are not visible in `catch`).
 - If both `catch` and `finally` are present, `catch` runs first, then `finally`.
 - If an error occurs inside `catch`, `finally` still runs before the error propagates.
 
@@ -177,7 +178,7 @@ catch e :
 
 ```xell
 fn parse_number(s):
-    let n = to_int(s)
+    n = to_int(s)
     if n < 0 :
         throw ValueError("Number must be non‑negative")
     give n
@@ -188,7 +189,7 @@ fn parse_number(s):
 
 ```xell
 try :
-    let conn = connect_db()
+    conn = connect_db()
     # work with connection
 finally :
     if conn : conn->close() ;
@@ -212,7 +213,7 @@ catch e :
 `try`/`catch`/`finally` are **statements**, not expressions. They cannot be used as part of an expression. For expression‑mode error handling, use `throw` inside an expression (e.g., in a ternary) and catch it at a higher level.
 
 ```xell
-let result = if x > 0 : compute(x) else : throw "negative not allowed" ;
+result = if x > 0 : compute(x) else : throw "negative not allowed" ;
 ```
 
 ---

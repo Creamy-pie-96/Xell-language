@@ -157,6 +157,8 @@ print(hash("hello", "siphash"))
 
 **Supported algorithm names:** `"fnv1a"`, `"djb2"`, `"murmur3"`, `"siphash"`.
 
+> **Note:** `siphash` uses a deterministic default 128-bit key (`default_k0`, `default_k1` in `src/hash/hash_algorithm.hpp`) for reproducible results; for randomized keyed hashing, `siphash_keyed()` accepts a custom 128-bit key.
+
 ### `hash_seed(value, seed)`
 
 Seeded hashing – mixes a seed into the initial state.
@@ -254,8 +256,8 @@ The `hashXObject()` function dispatches based on the object's type:
 |------|-------------------|
 | `none` | Returns a constant hash for `none`. |
 | `int` | Uses `hash_int()` → `murmur3_fmix64` on the raw integer. |
-| `float` | Normalises `-0.0` to `+0.0`, hashes the double. |
-| `complex` | Hashes real and imaginary parts, combines them. |
+| `float` | Normalises `-0.0` to `+0.0`; integral floats hash identically to `int` (integral-float hash equality). |
+| `complex` | If the imaginary part is zero, hashes identically to `float` (`hashXObject(makeFloat(c.real))`); otherwise hashes real and imaginary parts and combines them. |
 | `bool` | Hashes `1` or `0`. |
 | `string` | Hashes the raw UTF‑8 bytes. |
 | `tuple` | Hashes a seed, then hashes each element, combining. |

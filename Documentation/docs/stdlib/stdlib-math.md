@@ -408,6 +408,24 @@ print(bin(255))        # "11111111"
 print(bin(-5))         # "-101"
 ```
 
+### `to_int(x)`
+
+Converts an int, float, or numeric string to an integer (truncating floats).
+
+```xell
+print(to_int(3.9))     # 3
+print(to_int("42"))    # 42
+```
+
+### `to_float(x)`
+
+Converts a float, int, or numeric string to a floating-point number.
+
+```xell
+print(to_float(5))       # 5.0
+print(to_float("3.14"))  # 3.14
+```
+
 ---
 
 ## Random Numbers
@@ -434,8 +452,8 @@ print(random_int(-10, 10))
 Returns a random element from a list. Throws `IndexError` if the list is empty.
 
 ```xell
-let choices = ["rock", "paper", "scissors"]
-let result = random_choice(choices)
+choices = ["rock", "paper", "scissors"]
+result = random_choice(choices)
 print(result)   # "paper", "rock", or "scissors"
 ```
 
@@ -445,17 +463,17 @@ print(result)   # "paper", "rock", or "scissors"
 
 ```xell
 # Simulate rolling two dice 1000 times and compute statistics
-let rolls = []
+rolls = []
 for i in range(1000):
-    let d1 = random_int(1, 6)
-    let d2 = random_int(1, 6)
+    d1 = random_int(1, 6)
+    d2 = random_int(1, 6)
     push(rolls, d1 + d2)
 ;
 
-let total = sum(rolls)
-let avg = avg(rolls)
-let max_val = max(rolls)
-let min_val = min(rolls)
+total = sum(rolls)
+avg = avg(rolls)
+max_val = max(rolls)
+min_val = min(rolls)
 
 print("Total: " + str(total))
 print("Average: " + str(avg))
@@ -463,7 +481,7 @@ print("Min: " + str(min_val))
 print("Max: " + str(max_val))
 
 # Check if we got any doubles (1+1, 2+2, etc.)
-let doubles = filter(rolls, x => x == 2 or x == 4 or x == 6 or x == 8 or x == 10 or x == 12)
+doubles = filter(rolls, x => x == 2 or x == 4 or x == 6 or x == 8 or x == 10 or x == 12)
 print("Doubles count: " + str(len(doubles)))
 ```
 
@@ -537,6 +555,26 @@ hex(3.14)   # ❌ TypeError
 ```xell
 random_choice([])   # ❌ IndexError
 ```
+
+### 9. Treating `to_int()` Like `int()`
+
+```xell
+to_int("42abc")   # 42  — silently truncates at first non-digit
+to_int("0xFF")    # 0   — stops at 'x'
+int("42abc")      # ❌ ConversionError
+```
+
+### 10. Catching Only `ValueError` for Logarithm Domain Errors
+
+`log` and `log10` throw `TypeError` for non-positive inputs, while `log2` throws `ValueError`. Catch both `TypeError` and `ValueError` if handling all logarithm domain errors.
+
+### 11. Expecting `sqrt(-1)` to Throw
+
+`sqrt(-1)` returns a `complex` number `(0+1i)` rather than throwing. Passing that result to `floor()` or `ceil()` will later throw `TypeError`.
+
+### 12. Relying on `sec(PI / 2)` to Throw
+
+Because `cos(PI / 2)` is ~`6.12e-17` in IEEE 754 (not exact `0.0`), `sec(PI / 2)` returns ~`1.633e16` instead of `DivisionByZeroError`.
 
 ---
 
