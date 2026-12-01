@@ -42,6 +42,25 @@ There are three main usage modes:
 2. **Instrumented debugging** – add `@breakpoint`, `@watch`, `@log` etc. in your code to inspect state at specific points.
 3. **Interactive debugging** – use `--debug` to connect an IDE for step‑through control.
 
+### TraceCollector vs DebugIPC
+
+`TraceCollector` (`src/interpreter/trace_collector.hpp`) and `DebugIPC` / `DebugServer` (`src/interpreter/debug_ipc.hpp`) are independent:
+- **`TraceCollector`** records events, snapshots, and watches in memory (`trace_->enabled` defaults to `false`, so decorators are zero-cost when off). Note that `VAR_ENTERED_SCOPE` and `VAR_EXITED_SCOPE` are declared in `TraceEvent` but not currently emitted.
+- **`DebugIPC` / `DebugServer`** is the optional newline-delimited JSON transport (`/tmp/xell-debug-{pid}.sock` on POSIX, `\\.\pipe\xell-debug-{pid}` on Windows). Without a connected IDE, `@breakpoint pause` falls back to blocking on `stdin`.
+
+### IPC Commands (IDE → Interpreter)
+
+| Command | Effect |
+|---------|--------|
+| `{"cmd": "continue"}` | Resume until next breakpoint |
+| `{"cmd": "step_over"}` | Pause when depth ≤ current depth |
+| `{"cmd": "step_into"}` | Pause on next statement (including function body) |
+| `{"cmd": "step_out"}` | Pause when depth ≤ current depth − 1 |
+| `{"cmd": "stop"}` | Throw `RuntimeError("Debug session stopped by user")` |
+| `{"cmd": "add_breakpoint", "line": N, "type": "pause"}` | Add IDE breakpoint (`"snapshot"` or `"pause"`) |
+| `{"cmd": "remove_breakpoint", "line": N}` | Remove IDE breakpoint |
+| `{"cmd": "add_watch", "expr": "..."}` / `remove_watch` / `jump_to` / `eval` | Parsed in `DebugIPC` (`DebugCmd`), not yet wired in the interpreter |
+
 ---
 
 ## Variable Lifecycle Tracing
