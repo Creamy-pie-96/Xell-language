@@ -19,7 +19,7 @@
 #include <iostream>
 #include <filesystem>
 #include <algorithm>
-#include <SDL2/SDL.h>
+#include <SDL3/SDL.h>
 #include "../terminal/types.hpp"
 
 namespace fs = std::filesystem;
@@ -368,13 +368,12 @@ namespace xterm
         }
 
         // Search relative to executable
-        char *base = SDL_GetBasePath();
+        const char *base = SDL_GetBasePath();
         if (base)
         {
             searchPaths.push_back(std::string(base) + "assets/terminal_colors.json");
             searchPaths.push_back(std::string(base) + "../share/xell-terminal/terminal_colors.json");
             searchPaths.push_back(std::string(base) + "../share/xell/terminal_colors.json");
-            SDL_free(base);
         }
 
         searchPaths.push_back("/usr/local/share/xell/terminal_colors.json");

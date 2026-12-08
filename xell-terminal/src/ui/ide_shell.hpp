@@ -7,7 +7,7 @@
 #include <array>
 #include <string>
 #include <vector>
-#include <SDL2/SDL.h>
+#include <SDL3/SDL.h>
 #include "../renderer/ui_renderer.hpp"
 #include "../theme/theme.hpp"
 #include "layout_manager.hpp"
@@ -47,6 +47,7 @@ namespace xterm
         ActivateSearch,
         ActivateGit,
         ActivateDebug,
+        OpenDiagnostics,
         CycleTheme,
         LayoutChanged
     };
@@ -78,10 +79,12 @@ namespace xterm
         int hoverTopBtn_ = -1;      // 0..3
         int hoverActivityBtn_ = -1; // 0..4, 5=theme
         bool hoverThemePill_ = false;
+        bool hoverDiagPill_ = false;
 
         std::array<PixelRect, 4> topToggleRects_{};
         std::array<PixelRect, 6> activityRects_{};
         PixelRect themePillRect_{};
+        PixelRect diagPillRect_{};
         PixelRect aiComposerRect_{};
         SDL_Cursor *sizeWECursor_ = nullptr;
         SDL_Cursor *ibeamCursor_ = nullptr;

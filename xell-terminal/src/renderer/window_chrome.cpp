@@ -36,7 +36,7 @@ namespace xterm
     {
         if (!window_)
             return;
-        Uint32 flags = SDL_GetWindowFlags(window_);
+        SDL_WindowFlags flags = SDL_GetWindowFlags(window_);
         if (flags & SDL_WINDOW_MAXIMIZED)
             SDL_RestoreWindow(window_);
         else
@@ -51,16 +51,26 @@ namespace xterm
             return;
         }
         SDL_Event quit{};
-        quit.type = SDL_QUIT;
+        quit.type = SDL_EVENT_QUIT;
         SDL_PushEvent(&quit);
     }
 
     bool WindowChrome::handleEvent(const SDL_Event &ev)
     {
-        if (ev.type == SDL_MOUSEMOTION)
+        if (ev.type == SDL_EVENT_WINDOW_MOUSE_LEAVE)
         {
-            int x = ev.motion.x;
-            int y = ev.motion.y;
+            if (hoverButton_ != 0)
+            {
+                hoverButton_ = 0;
+                return true;
+            }
+            return false;
+        }
+
+        if (ev.type == SDL_EVENT_MOUSE_MOTION)
+        {
+            int x = static_cast<int>(ev.motion.x);
+            int y = static_cast<int>(ev.motion.y);
             int nextHover = 0;
             if (closeRect_.contains(x, y))
                 nextHover = 1;
@@ -68,14 +78,15 @@ namespace xterm
                 nextHover = 2;
             else if (maxRect_.contains(x, y))
                 nextHover = 3;
+            bool changed = (nextHover != hoverButton_);
             hoverButton_ = nextHover;
-            return false;
+            return changed;
         }
 
-        if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_LEFT)
+        if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT)
         {
-            int x = ev.button.x;
-            int y = ev.button.y;
+            int x = static_cast<int>(ev.button.x);
+            int y = static_cast<int>(ev.button.y);
 
             if (closeRect_.contains(x, y))
             {

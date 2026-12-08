@@ -1,15 +1,15 @@
 // =============================================================================
-// renderer.cpp — SDL2 + SDL_ttf terminal renderer
+// renderer.cpp — SDL3 + SDL3_ttf terminal renderer
 // =============================================================================
-// Draws the cell grid onto an SDL2 window. Uses a glyph texture cache so
+// Draws the cell grid onto an SDL3 window. Uses a glyph texture cache so
 // repeated characters (e.g., spaces, common letters) aren't re-rendered from
 // the font every frame.
 // =============================================================================
 
 #include "renderer.hpp"
 
-#include <SDL2/SDL.h>
-#include <SDL2/SDL_ttf.h>
+#include <SDL3/SDL.h>
+#include <SDL3_ttf/SDL_ttf.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -33,27 +33,25 @@ namespace xterm
         font_path_ = font_path;
         font_size_ = font_size;
 
-        // Init SDL2
-        if (SDL_Init(SDL_INIT_VIDEO) != 0)
+        // Init SDL3
+        if (!SDL_Init(SDL_INIT_VIDEO))
         {
             std::fprintf(stderr, "SDL_Init error: %s\n", SDL_GetError());
             return false;
         }
 
-        // Init SDL_ttf
-        if (TTF_Init() != 0)
+        // Init SDL3_ttf
+        if (!TTF_Init())
         {
-            std::fprintf(stderr, "TTF_Init error: %s\n", TTF_GetError());
+            std::fprintf(stderr, "TTF_Init error: %s\n", SDL_GetError());
             SDL_Quit();
             return false;
         }
 
-        // Create window (borderless with custom chrome + native hit-test)
-        window_ = SDL_CreateWindow(
-            "Xell Terminal",
-            SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-            window_width, window_height,
-            SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_BORDERLESS);
+        // Create window (borderless + transparent with custom chrome + native hit-test)
+        SDL_WindowFlags winFlags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
+                                   SDL_WINDOW_BORDERLESS | SDL_WINDOW_TRANSPARENT;
+        window_ = SDL_CreateWindow("Xell Terminal", window_width, window_height, winFlags);
         if (!window_)
         {
             std::fprintf(stderr, "SDL_CreateWindow error: %s\n", SDL_GetError());
@@ -63,30 +61,25 @@ namespace xterm
         }
 
         // Create renderer (hardware-accelerated with vsync)
-        renderer_ = SDL_CreateRenderer(window_, -1,
-                                       SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+        renderer_ = SDL_CreateRenderer(window_, nullptr);
         if (!renderer_)
         {
-            // Fallback to software renderer
-            renderer_ = SDL_CreateRenderer(window_, -1, SDL_RENDERER_SOFTWARE);
-            if (!renderer_)
-            {
-                std::fprintf(stderr, "SDL_CreateRenderer error: %s\n", SDL_GetError());
-                SDL_DestroyWindow(window_);
-                TTF_Quit();
-                SDL_Quit();
-                return false;
-            }
+            std::fprintf(stderr, "SDL_CreateRenderer error: %s\n", SDL_GetError());
+            SDL_DestroyWindow(window_);
+            TTF_Quit();
+            SDL_Quit();
+            return false;
         }
+        SDL_SetRenderVSync(renderer_, 1);
 
         // Enable blending for text rendering
         SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
 
         // Load font
-        font_ = TTF_OpenFont(font_path.c_str(), font_size);
+        font_ = TTF_OpenFont(font_path.c_str(), static_cast<float>(font_size));
         if (!font_)
         {
-            std::fprintf(stderr, "TTF_OpenFont error: %s\n", TTF_GetError());
+            std::fprintf(stderr, "TTF_OpenFont error: %s\n", SDL_GetError());
             SDL_DestroyRenderer(renderer_);
             SDL_DestroyWindow(window_);
             TTF_Quit();
@@ -101,8 +94,8 @@ namespace xterm
 
         // Determine cell size from font metrics.
         // We render a reference character 'M' to get the advance width.
-        int advance;
-        if (TTF_GlyphMetrics(font_, 'M', nullptr, nullptr, nullptr, nullptr, &advance) == 0)
+        int advance = 0;
+        if (TTF_GetGlyphMetrics(font_, 'M', nullptr, nullptr, nullptr, nullptr, &advance))
         {
             cell_w_ = advance;
         }
@@ -110,7 +103,7 @@ namespace xterm
         {
             cell_w_ = font_size * 6 / 10; // rough fallback
         }
-        cell_h_ = std::max(TTF_FontLineSkip(font_), static_cast<int>(std::lround(font_size_ * 1.45f)));
+        cell_h_ = std::max(TTF_GetFontLineSkip(font_), static_cast<int>(std::lround(font_size_ * 1.45f)));
 
         // Ensure minimum cell dimensions
         if (cell_w_ < 1)
@@ -130,7 +123,7 @@ namespace xterm
         int win_w = 0, win_h = 0;
         int out_w = 0, out_h = 0;
         SDL_GetWindowSize(window_, &win_w, &win_h);
-        SDL_GetRendererOutputSize(renderer_, &out_w, &out_h);
+        SDL_GetCurrentRenderOutputSize(renderer_, &out_w, &out_h);
         if (win_w > 0 && out_w > 0)
             dpi_scale_ = std::max(1.0f, static_cast<float>(out_w) / static_cast<float>(win_w));
         else
@@ -142,10 +135,10 @@ namespace xterm
         if (!initialized_ || font_path_.empty() || new_size < 1)
             return false;
 
-        TTF_Font *new_font = TTF_OpenFont(font_path_.c_str(), new_size);
+        TTF_Font *new_font = TTF_OpenFont(font_path_.c_str(), static_cast<float>(new_size));
         if (!new_font)
         {
-            std::fprintf(stderr, "TTF_OpenFont error (size %d): %s\n", new_size, TTF_GetError());
+            std::fprintf(stderr, "TTF_OpenFont error (size %d): %s\n", new_size, SDL_GetError());
             return false;
         }
 
@@ -156,12 +149,12 @@ namespace xterm
         font_size_ = new_size;
         load_fallback_fonts(new_size);
 
-        int advance;
-        if (TTF_GlyphMetrics(font_, 'M', nullptr, nullptr, nullptr, nullptr, &advance) == 0)
+        int advance = 0;
+        if (TTF_GetGlyphMetrics(font_, 'M', nullptr, nullptr, nullptr, nullptr, &advance))
             cell_w_ = advance;
         else
             cell_w_ = font_size_ * 6 / 10;
-        cell_h_ = std::max(TTF_FontLineSkip(font_), static_cast<int>(std::lround(font_size_ * 1.45f)));
+        cell_h_ = std::max(TTF_GetFontLineSkip(font_), static_cast<int>(std::lround(font_size_ * 1.45f)));
 
         if (cell_w_ < 1)
             cell_w_ = 8;
@@ -231,9 +224,9 @@ namespace xterm
         };
         for (const char *path : emoji_candidates)
         {
-            font_emoji_ = TTF_OpenFont(path, font_size);
+            font_emoji_ = TTF_OpenFont(path, static_cast<float>(font_size));
             if (!font_emoji_)
-                font_emoji_ = TTF_OpenFont(path, 109);
+                font_emoji_ = TTF_OpenFont(path, 109.0f);
             if (font_emoji_)
                 break;
         }
@@ -245,7 +238,7 @@ namespace xterm
         };
         for (const char *path : symbol_candidates)
         {
-            font_symbols_ = TTF_OpenFont(path, font_size);
+            font_symbols_ = TTF_OpenFont(path, static_cast<float>(font_size));
             if (font_symbols_)
                 break;
         }
@@ -396,11 +389,11 @@ namespace xterm
                             c++;
                         }
 
-                        SDL_Rect run_rect = {
-                            start_c * cell_w_,
-                            r * cell_h_,
-                            (c - start_c) * cell_w_,
-                            cell_h_};
+                        SDL_FRect run_rect = {
+                            static_cast<float>(start_c * cell_w_),
+                            static_cast<float>(r * cell_h_),
+                            static_cast<float>((c - start_c) * cell_w_),
+                            static_cast<float>(cell_h_)};
                         SDL_SetRenderDrawColor(renderer_, bg.r, bg.g, bg.b, bg.a);
                         SDL_RenderFillRect(renderer_, &run_rect);
                     }
@@ -423,10 +416,10 @@ namespace xterm
 
                         if (cell.underline)
                         {
-                            int x = c * cell_w_;
-                            int uy = r * cell_h_ + cell_h_ - 2;
+                            float x = static_cast<float>(c * cell_w_);
+                            float uy = static_cast<float>(r * cell_h_ + cell_h_ - 2);
                             SDL_SetRenderDrawColor(renderer_, cell.fg.r, cell.fg.g, cell.fg.b, cell.fg.a);
-                            SDL_RenderDrawLine(renderer_, x, uy, x + cell_w_ - 1, uy);
+                            SDL_RenderLine(renderer_, x, uy, x + static_cast<float>(cell_w_ - 1), uy);
                         }
                     }
                 }
@@ -436,14 +429,26 @@ namespace xterm
             }
         }
 
-        // Clear window backbuffer with backdrop color before blitting viewport canvas
+        // Clear window backbuffer with transparent black, then paint translucent backdrop
         SDL_SetRenderTarget(renderer_, nullptr);
-        SDL_SetRenderDrawColor(renderer_, backdrop_color_.r, backdrop_color_.g, backdrop_color_.b, 255);
+        SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_NONE);
+        SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 0);
         SDL_RenderClear(renderer_);
 
-        // Copy up-to-date canvas texture to active viewport
-        SDL_Rect canvas_dst = {origin_x, origin_y, canvas_w_, canvas_h_};
-        SDL_RenderCopy(renderer_, canvas_texture_, nullptr, &canvas_dst);
+        SDL_FRect full_win = {0.0f, 0.0f, static_cast<float>(win_w), static_cast<float>(win_h)};
+        SDL_SetRenderDrawColor(renderer_, backdrop_color_.r, backdrop_color_.g, backdrop_color_.b, backdrop_color_.a);
+        SDL_RenderFillRect(renderer_, &full_win);
+        SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+
+        // Copy up-to-date canvas texture to active viewport with matching glass alpha
+        SDL_SetTextureBlendMode(canvas_texture_, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureAlphaMod(canvas_texture_, backdrop_color_.a);
+        SDL_FRect canvas_dst = {
+            static_cast<float>(origin_x),
+            static_cast<float>(origin_y),
+            static_cast<float>(canvas_w_),
+            static_cast<float>(canvas_h_)};
+        SDL_RenderTexture(renderer_, canvas_texture_, nullptr, &canvas_dst);
 
         // Draw cursor overlay on window backbuffer
         if (cursor_visible && buffer.cursor_visible && scroll_offset == 0)
@@ -469,11 +474,11 @@ namespace xterm
                 if (c_end >= cols)
                     c_end = cols - 1;
 
-                SDL_Rect sel_rect = {
-                    origin_x + c_start * cell_w_,
-                    origin_y + vrow * cell_h_,
-                    (c_end - c_start + 1) * cell_w_,
-                    cell_h_};
+                SDL_FRect sel_rect = {
+                    static_cast<float>(origin_x + c_start * cell_w_),
+                    static_cast<float>(origin_y + vrow * cell_h_),
+                    static_cast<float>((c_end - c_start + 1) * cell_w_),
+                    static_cast<float>(cell_h_)};
                 SDL_SetRenderDrawColor(renderer_, 80, 130, 200, 100); // blue tint
                 SDL_RenderFillRect(renderer_, &sel_rect);
             }
@@ -487,7 +492,7 @@ namespace xterm
             return;
 
         SDL_Rect clip{dest.x, dest.y, dest.w, dest.h};
-        SDL_RenderSetClipRect(renderer_, &clip);
+        SDL_SetRenderClipRect(renderer_, &clip);
 
         const int rows = buffer.get_rows();
         const int cols = buffer.get_cols();
@@ -504,16 +509,18 @@ namespace xterm
                 if (x >= dest.x + dest.w)
                     break;
                 const Cell &cell = buffer.cell_at(r, c);
-                SDL_Rect bg_rect = {x, y, cell_w_, cell_h_};
+                SDL_FRect bg_rect = {static_cast<float>(x), static_cast<float>(y),
+                                     static_cast<float>(cell_w_), static_cast<float>(cell_h_)};
                 SDL_SetRenderDrawColor(renderer_, cell.bg.r, cell.bg.g, cell.bg.b, cell.bg.a);
                 SDL_RenderFillRect(renderer_, &bg_rect);
                 if (cell.ch != U' ' && cell.ch != 0)
                     draw_glyph(r, c, cell.ch, cell.fg, cell.bold, dest.x, dest.y);
                 if (cell.underline)
                 {
-                    int uy = y + cell_h_ - 2;
+                    float uy = static_cast<float>(y + cell_h_ - 2);
                     SDL_SetRenderDrawColor(renderer_, cell.fg.r, cell.fg.g, cell.fg.b, cell.fg.a);
-                    SDL_RenderDrawLine(renderer_, x, uy, x + cell_w_ - 1, uy);
+                    SDL_RenderLine(renderer_, static_cast<float>(x), uy,
+                                   static_cast<float>(x + cell_w_ - 1), uy);
                 }
             }
         }
@@ -534,17 +541,17 @@ namespace xterm
                     continue;
                 int c_start = std::max(0, (vrow == lo.row) ? lo.col : 0);
                 int c_end = std::min(cols - 1, (vrow == hi.row) ? hi.col : (cols - 1));
-                SDL_Rect sel_rect = {
-                    dest.x + c_start * cell_w_,
-                    dest.y + vrow * cell_h_,
-                    (c_end - c_start + 1) * cell_w_,
-                    cell_h_};
+                SDL_FRect sel_rect = {
+                    static_cast<float>(dest.x + c_start * cell_w_),
+                    static_cast<float>(dest.y + vrow * cell_h_),
+                    static_cast<float>((c_end - c_start + 1) * cell_w_),
+                    static_cast<float>(cell_h_)};
                 SDL_SetRenderDrawColor(renderer_, 80, 130, 200, 100);
                 SDL_RenderFillRect(renderer_, &sel_rect);
             }
         }
 
-        SDL_RenderSetClipRect(renderer_, nullptr);
+        SDL_SetRenderClipRect(renderer_, nullptr);
     }
 
     void Renderer::present()
@@ -584,7 +591,8 @@ namespace xterm
         int y = row * cell_h_;
 
         // Draw background rectangle
-        SDL_Rect bg_rect = {x, y, cell_w_, cell_h_};
+        SDL_FRect bg_rect = {static_cast<float>(x), static_cast<float>(y),
+                             static_cast<float>(cell_w_), static_cast<float>(cell_h_)};
         SDL_SetRenderDrawColor(renderer_, cell.bg.r, cell.bg.g, cell.bg.b, cell.bg.a);
         SDL_RenderFillRect(renderer_, &bg_rect);
 
@@ -597,9 +605,10 @@ namespace xterm
         // Draw underline if set
         if (cell.underline)
         {
-            int uy = y + cell_h_ - 2;
+            float uy = static_cast<float>(y + cell_h_ - 2);
             SDL_SetRenderDrawColor(renderer_, cell.fg.r, cell.fg.g, cell.fg.b, cell.fg.a);
-            SDL_RenderDrawLine(renderer_, x, uy, x + cell_w_ - 1, uy);
+            SDL_RenderLine(renderer_, static_cast<float>(x), uy,
+                           static_cast<float>(x + cell_w_ - 1), uy);
         }
     }
 
@@ -614,14 +623,16 @@ namespace xterm
 
         if (bar_cursor_mode_)
         {
-            SDL_Rect bar_rect = {x, y + 1, 2, std::max(2, cell_h_ - 2)};
+            SDL_FRect bar_rect = {static_cast<float>(x), static_cast<float>(y + 1),
+                                  2.0f, static_cast<float>(std::max(2, cell_h_ - 2))};
             SDL_SetRenderDrawColor(renderer_, cursor_accent_.r, cursor_accent_.g, cursor_accent_.b, 245);
             SDL_RenderFillRect(renderer_, &bar_rect);
             return;
         }
 
         // Draw filled white block
-        SDL_Rect cursor_rect = {x, y, cell_w_, cell_h_};
+        SDL_FRect cursor_rect = {static_cast<float>(x), static_cast<float>(y),
+                                 static_cast<float>(cell_w_), static_cast<float>(cell_h_)};
         SDL_SetRenderDrawColor(renderer_,
                                Color::cursor_color().r, Color::cursor_color().g,
                                Color::cursor_color().b, 200); // slightly transparent
@@ -700,14 +711,14 @@ namespace xterm
         TTF_Font *f = bold ? font_bold_ : font_;
         bool is_color = false;
 
-        if (!TTF_GlyphIsProvided32(f, static_cast<Uint32>(ch)))
+        if (!TTF_FontHasGlyph(f, static_cast<Uint32>(ch)))
         {
-            if (font_emoji_ && TTF_GlyphIsProvided32(font_emoji_, static_cast<Uint32>(ch)))
+            if (font_emoji_ && TTF_FontHasGlyph(font_emoji_, static_cast<Uint32>(ch)))
             {
                 f = font_emoji_;
                 is_color = true;
             }
-            else if (font_symbols_ && TTF_GlyphIsProvided32(font_symbols_, static_cast<Uint32>(ch)))
+            else if (font_symbols_ && TTF_FontHasGlyph(font_symbols_, static_cast<Uint32>(ch)))
             {
                 f = font_symbols_;
                 is_color = false;
@@ -719,38 +730,7 @@ namespace xterm
             TTF_SetFontStyle(f, TTF_STYLE_BOLD);
 
         SDL_Color white = {255, 255, 255, 255};
-        SDL_Surface *surface = nullptr;
-        if (ch > 0xFFFF || is_color)
-        {
-            char utf8[5] = {};
-            if (ch <= 0x7F)
-            {
-                utf8[0] = static_cast<char>(ch);
-            }
-            else if (ch <= 0x7FF)
-            {
-                utf8[0] = static_cast<char>(0xC0 | (ch >> 6));
-                utf8[1] = static_cast<char>(0x80 | (ch & 0x3F));
-            }
-            else if (ch <= 0xFFFF)
-            {
-                utf8[0] = static_cast<char>(0xE0 | (ch >> 12));
-                utf8[1] = static_cast<char>(0x80 | ((ch >> 6) & 0x3F));
-                utf8[2] = static_cast<char>(0x80 | (ch & 0x3F));
-            }
-            else
-            {
-                utf8[0] = static_cast<char>(0xF0 | (ch >> 18));
-                utf8[1] = static_cast<char>(0x80 | ((ch >> 12) & 0x3F));
-                utf8[2] = static_cast<char>(0x80 | ((ch >> 6) & 0x3F));
-                utf8[3] = static_cast<char>(0x80 | (ch & 0x3F));
-            }
-            surface = TTF_RenderUTF8_Blended(f, utf8, white);
-        }
-        else
-        {
-            surface = TTF_RenderGlyph_Blended(f, static_cast<Uint16>(ch), white);
-        }
+        SDL_Surface *surface = TTF_RenderGlyph_Blended(f, static_cast<Uint32>(ch), white);
 
         if (apply_bold)
             TTF_SetFontStyle(f, TTF_STYLE_NORMAL);
@@ -758,8 +738,8 @@ namespace xterm
         if (!surface)
             return nullptr;
 
-        SDL_Surface *formatted = SDL_ConvertSurfaceFormat(surface, SDL_PIXELFORMAT_ARGB8888, 0);
-        SDL_FreeSurface(surface);
+        SDL_Surface *formatted = SDL_ConvertSurface(surface, SDL_PIXELFORMAT_ARGB8888);
+        SDL_DestroySurface(surface);
         if (!formatted)
             return nullptr;
 
@@ -776,7 +756,7 @@ namespace xterm
             init_glyph_atlas();
             if (!glyph_atlas_)
             {
-                SDL_FreeSurface(formatted);
+                SDL_DestroySurface(formatted);
                 return nullptr;
             }
         }
@@ -784,13 +764,18 @@ namespace xterm
         SDL_Rect slot = {atlas_x_, atlas_y_, formatted->w, formatted->h};
         SDL_UpdateTexture(glyph_atlas_, &slot, formatted->pixels, formatted->pitch);
 
-        AtlasGlyph glyph = {slot, formatted->w, formatted->h, is_color};
+        SDL_FRect fslot = {
+            static_cast<float>(slot.x),
+            static_cast<float>(slot.y),
+            static_cast<float>(slot.w),
+            static_cast<float>(slot.h)};
+        AtlasGlyph glyph = {fslot, formatted->w, formatted->h, is_color};
         atlas_map_[key] = glyph;
 
         atlas_x_ += formatted->w + 1;
         atlas_row_h_ = std::max(atlas_row_h_, formatted->h);
 
-        SDL_FreeSurface(formatted);
+        SDL_DestroySurface(formatted);
         return &atlas_map_[key];
     }
 
@@ -824,12 +809,12 @@ namespace xterm
 
         int x = origin_x + col * cell_w_;
         int y = origin_y + row * cell_h_;
-        SDL_Rect dst = {
-            x + (cell_w_ - draw_w) / 2,
-            y + (cell_h_ - draw_h) / 2,
-            draw_w,
-            draw_h};
-        SDL_RenderCopy(renderer_, glyph_atlas_, &glyph->src_rect, &dst);
+        SDL_FRect dst = {
+            static_cast<float>(x + (cell_w_ - draw_w) / 2),
+            static_cast<float>(y + (cell_h_ - draw_h) / 2),
+            static_cast<float>(draw_w),
+            static_cast<float>(draw_h)};
+        SDL_RenderTexture(renderer_, glyph_atlas_, &glyph->src_rect, &dst);
     }
 
     // =============================================================================
@@ -857,18 +842,20 @@ namespace xterm
             y = 0;
 
         // Draw shadow
-        SDL_Rect shadow = {x + 3, y + 3, w, h};
+        SDL_FRect shadow = {static_cast<float>(x + 3), static_cast<float>(y + 3),
+                            static_cast<float>(w), static_cast<float>(h)};
         SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 80);
         SDL_RenderFillRect(renderer_, &shadow);
 
         // Draw background
-        SDL_Rect bg = {x, y, w, h};
+        SDL_FRect bg = {static_cast<float>(x), static_cast<float>(y),
+                        static_cast<float>(w), static_cast<float>(h)};
         SDL_SetRenderDrawColor(renderer_, 45, 45, 48, 245);
         SDL_RenderFillRect(renderer_, &bg);
 
         // Draw border
         SDL_SetRenderDrawColor(renderer_, 80, 80, 85, 255);
-        SDL_RenderDrawRect(renderer_, &bg);
+        SDL_RenderRect(renderer_, &bg);
 
         // Draw items
         int item_h = 28;
@@ -876,7 +863,8 @@ namespace xterm
 
         for (int i = 0; i < item_count; ++i)
         {
-            SDL_Rect item_rect = {x + 1, text_y, w - 2, item_h};
+            SDL_FRect item_rect = {static_cast<float>(x + 1), static_cast<float>(text_y),
+                                   static_cast<float>(w - 2), static_cast<float>(item_h)};
 
             // Highlight hovered item
             if (i == hover_index)
@@ -890,18 +878,20 @@ namespace xterm
             if (label && label[0])
             {
                 SDL_Color text_color = {210, 210, 210, 255};
-                SDL_Surface *surf = TTF_RenderUTF8_Blended(font_, label, text_color);
+                SDL_Surface *surf = TTF_RenderText_Blended(font_, label, 0, text_color);
                 if (surf)
                 {
                     SDL_Texture *tex = SDL_CreateTextureFromSurface(renderer_, surf);
                     if (tex)
                     {
-                        SDL_Rect dst = {x + 4, text_y + (item_h - surf->h) / 2,
-                                        surf->w, surf->h};
-                        SDL_RenderCopy(renderer_, tex, nullptr, &dst);
+                        SDL_FRect dst = {static_cast<float>(x + 4),
+                                         static_cast<float>(text_y + (item_h - surf->h) / 2),
+                                         static_cast<float>(surf->w),
+                                         static_cast<float>(surf->h)};
+                        SDL_RenderTexture(renderer_, tex, nullptr, &dst);
                         SDL_DestroyTexture(tex);
                     }
-                    SDL_FreeSurface(surf);
+                    SDL_DestroySurface(surf);
                 }
             }
 
@@ -932,7 +922,8 @@ namespace xterm
         const int bar_height = view_h;
 
         // Draw scrollbar track (subtle background)
-        SDL_Rect track = {bar_x, bar_y, bar_width, bar_height};
+        SDL_FRect track = {static_cast<float>(bar_x), static_cast<float>(bar_y),
+                           static_cast<float>(bar_width), static_cast<float>(bar_height)};
         SDL_SetRenderDrawColor(renderer_, 40, 40, 42, 120);
         SDL_RenderFillRect(renderer_, &track);
 
@@ -948,7 +939,8 @@ namespace xterm
         int thumb_y = bar_y + static_cast<int>((bar_height - thumb_height) * (1.0f - scroll_ratio));
 
         // Draw thumb
-        SDL_Rect thumb = {bar_x + 1, thumb_y, bar_width - 2, thumb_height};
+        SDL_FRect thumb = {static_cast<float>(bar_x + 1), static_cast<float>(thumb_y),
+                           static_cast<float>(bar_width - 2), static_cast<float>(thumb_height)};
         if (scroll_offset > 0)
             SDL_SetRenderDrawColor(renderer_, 140, 140, 145, 200); // brighter when scrolled
         else

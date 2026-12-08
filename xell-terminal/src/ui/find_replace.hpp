@@ -247,8 +247,8 @@ namespace xterm
             if (!visible_)
                 return false;
 
-            auto key = event.key.keysym.sym;
-            bool ctrl = (event.key.keysym.mod & KMOD_CTRL) != 0;
+            auto key = event.key.key;
+            bool ctrl = (event.key.mod & SDL_KMOD_CTRL) != 0;
 
             if (key == SDLK_ESCAPE)
             {
@@ -265,20 +265,20 @@ namespace xterm
 
             if (key == SDLK_RETURN || key == SDLK_KP_ENTER)
             {
-                if (event.key.keysym.mod & KMOD_SHIFT)
+                if (event.key.mod & SDL_KMOD_SHIFT)
                     prevMatch();
                 else
                     nextMatch();
                 return true;
             }
 
-            if (ctrl && key == SDLK_r)
+            if (ctrl && key == SDLK_R)
             {
                 toggleCaseSensitive();
                 return true;
             }
 
-            if (ctrl && key == SDLK_w)
+            if (ctrl && key == SDLK_W)
             {
                 toggleWholeWord();
                 return true;

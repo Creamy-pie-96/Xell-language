@@ -741,23 +741,23 @@ namespace xterm
 
         bool handleKeyDown(const SDL_Event &event) override
         {
-            if (event.type != SDL_KEYDOWN)
+            if (event.type != SDL_EVENT_KEY_DOWN)
                 return false;
 
-            auto key = event.key.keysym;
-            bool ctrl = (key.mod & KMOD_CTRL) != 0;
+            const auto &key = event.key;
+            bool ctrl = (key.mod & SDL_KMOD_CTRL) != 0;
 
             if (editingCommit_)
             {
-                if (key.sym == SDLK_ESCAPE ||
-                    (ctrl && (key.sym == SDLK_g || key.sym == SDLK_LEFTBRACKET)))
+                if (key.key == SDLK_ESCAPE ||
+                    (ctrl && (key.key == SDLK_G || key.key == SDLK_LEFTBRACKET)))
                 {
                     editingCommit_ = false;
                     statusMessage_ = "Exited commit input";
                     return true;
                 }
 
-                switch (key.sym)
+                switch (key.key)
                 {
                 case SDLK_RETURN:
                 case SDLK_KP_ENTER:
@@ -767,12 +767,12 @@ namespace xterm
                     handleChar('\b');
                     return true;
                 default:
-                    // Consume plain typing keys so they don't bubble out; SDL_TEXTINPUT will insert them.
-                    return !ctrl && !(key.mod & KMOD_ALT);
+                    // Consume plain typing keys so they don't bubble out; SDL_EVENT_TEXT_INPUT will insert them.
+                    return !ctrl && !(key.mod & SDL_KMOD_ALT);
                 }
             }
 
-            switch (key.sym)
+            switch (key.key)
             {
             case SDLK_UP:
                 if (selectedFile_ > 0)
@@ -787,7 +787,7 @@ namespace xterm
                 return true;
 
             case SDLK_SPACE:
-            case SDLK_s:
+            case SDLK_S:
                 if (!ctrl)
                 {
                     // Toggle stage/unstage
@@ -806,8 +806,8 @@ namespace xterm
                 }
                 break;
 
-            case SDLK_c:
-                if (!ctrl && !(key.mod & KMOD_ALT))
+            case SDLK_C:
+                if (!ctrl && !(key.mod & SDL_KMOD_ALT))
                 {
                     editingCommit_ = true;
                     skipNextTextInput_ = true;
@@ -816,7 +816,7 @@ namespace xterm
                 }
                 break;
 
-            case SDLK_r:
+            case SDLK_R:
                 if (!ctrl)
                 {
                     refresh();
@@ -825,7 +825,7 @@ namespace xterm
                 }
                 break;
 
-            case SDLK_a:
+            case SDLK_A:
                 if (ctrl && engine_)
                 {
                     engine_->stageAll();
@@ -835,7 +835,7 @@ namespace xterm
                 }
                 break;
 
-            case SDLK_p:
+            case SDLK_P:
                 if (engine_)
                 {
                     statusMessage_ = engine_->push();
@@ -880,7 +880,8 @@ namespace xterm
             ui.fillRect(r, theme.surfaces.sidebarBg.withAlpha(255));
 
             const int hdrH = theme.metrics.panelHeaderHeight; // 32
-            const int rowH = theme.metrics.treeRowHeight;     // 24
+            const int rowH = std::max(theme.metrics.treeRowHeight, ui.lineHeight(UIFontRole::UIRegular) + 8);
+            lastRowH_ = rowH;
 
             int hty = r.y + (hdrH - ui.lineHeight(UIFontRole::UISmall)) / 2;
             ui.drawText(r.x + 12, hty, "SOURCE CONTROL", UIFontRole::UISmall, theme.text.secondary, r.w - 20);
@@ -904,8 +905,8 @@ namespace xterm
             ui.drawLineThick(static_cast<float>(lx + 3), bcy + 1.5f, static_cast<float>(lx + 8), bcy - 0.5f, 1.2f, theme.text.accent);
 
             std::string bText = branch_ + "  (" + std::to_string(files_.size()) + " changes)";
-            ui.drawText(lx + 16, subY + (rowH - ui.lineHeight(UIFontRole::UISmall)) / 2,
-                        bText, UIFontRole::UISmall, theme.text.primary, r.w - 36);
+            ui.drawText(lx + 16, subY + (rowH - ui.lineHeight(UIFontRole::UIRegular)) / 2,
+                        bText, UIFontRole::UIRegular, theme.text.primary, r.w - 36);
             ui.drawHairlineH(r.x, subY + rowH - 1, r.w, theme.surfaces.borderSubtle);
 
             const int listY = subY + rowH;
@@ -969,14 +970,14 @@ namespace xterm
             ui.fillRoundedRect(comp, 6.0f, theme.controls.inputBg);
             ui.strokeRoundedRect(comp, 6.0f, editingCommit_ ? theme.controls.inputFocusBorder : theme.controls.inputBorder, 1.0f);
             std::string cText = commitMsg_.empty() ? "Commit message..." : commitMsg_;
-            ui.drawText(comp.x + 8, comp.y + (comp.h - ui.lineHeight(UIFontRole::UISmall)) / 2,
-                        cText, UIFontRole::UISmall,
+            ui.drawText(comp.x + 8, comp.y + (comp.h - ui.lineHeight(UIFontRole::UIRegular)) / 2,
+                        cText, UIFontRole::UIRegular,
                         commitMsg_.empty() ? theme.text.muted : theme.text.primary, comp.w - 16);
 
             if (editingCommit_ && (SDL_GetTicks() / 530) % 2 == 0)
             {
                 std::string beforeCaret = commitMsg_.substr(0, std::min(commitMsg_.size(), static_cast<size_t>(std::max(0, msgCursor_))));
-                int caretX = comp.x + 8 + ui.measureText(beforeCaret, UIFontRole::UISmall).first;
+                int caretX = comp.x + 8 + ui.measureText(beforeCaret, UIFontRole::UIRegular).first;
                 if (caretX < comp.x + comp.w - 6)
                     ui.fillRect({caretX, comp.y + 6, 2, std::max(4, comp.h - 12)}, theme.editor.cursor);
             }
@@ -987,7 +988,7 @@ namespace xterm
         bool handlePixelClick(int px, int py, bool shift) override
         {
             const int hdrH = 32;
-            const int rowH = 24;
+            const int rowH = lastRowH_;
             const int listY = hdrH + rowH;
             if (py >= lastPixelHeight_ - 44)
             {
@@ -1030,18 +1031,18 @@ namespace xterm
 
         void handlePixelMotion(int /*px*/, int py)
         {
-            const int listY = 32 + 24;
+            const int listY = 32 + lastRowH_;
             if (py < listY || py >= lastPixelHeight_ - 44)
             {
                 pixelHoverIdx_ = -1;
                 return;
             }
-            pixelHoverIdx_ = scrollOffset_ + (py - listY) / 24;
+            pixelHoverIdx_ = scrollOffset_ + (py - listY) / lastRowH_;
         }
 
         bool handlePixelWheel(int delta, int /*px*/, int /*py*/) override
         {
-            int maxScroll = std::max(0, (int)files_.size() - std::max(1, (lastPixelHeight_ - 100) / 24));
+            int maxScroll = std::max(0, (int)files_.size() - std::max(1, (lastPixelHeight_ - 100) / lastRowH_));
             scrollOffset_ = std::clamp(scrollOffset_ - delta, 0, maxScroll);
             return true;
         }
@@ -1256,6 +1257,7 @@ namespace xterm
         Color deletedColor_ = {244, 71, 71};
         Color untrackedColor_ = {128, 128, 128};
         mutable int lastPixelHeight_ = 400;
+        mutable int lastRowH_ = 24;
         mutable int pixelHoverIdx_ = -1;
 
         void loadPanelColors()

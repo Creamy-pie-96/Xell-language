@@ -30,7 +30,7 @@
 #include <chrono>
 #include <future>
 #include <regex>
-#include <SDL2/SDL.h>
+#include <SDL3/SDL.h>
 #include "../terminal/types.hpp"
 #include "../editor/editor_view.hpp"
 #include "../editor/editor_widget.hpp"
@@ -89,6 +89,11 @@ namespace xterm
         std::string label;
         int startRow = 0;
         int startCol = 0;
+        int startPxX = 0;
+        int startPxY = 0;
+        int currentPxX = 0;
+        int currentPxY = 0;
+        int insertIdx = -1;
         int targetPane = -1;
         DropZone dropZone = DropZone::NONE;
     };
@@ -222,12 +227,12 @@ namespace xterm
         {
             if (ibeamCursor_)
             {
-                SDL_FreeCursor(ibeamCursor_);
+                SDL_DestroyCursor(ibeamCursor_);
                 ibeamCursor_ = nullptr;
             }
             if (arrowCursor_)
             {
-                SDL_FreeCursor(arrowCursor_);
+                SDL_DestroyCursor(arrowCursor_);
                 arrowCursor_ = nullptr;
             }
             usingIBeam_ = false;
@@ -435,6 +440,9 @@ namespace xterm
                     timeout = std::max(1, remain);
             }
 
+            if (findReplaceActive_)
+                timeout = std::min(timeout, 250);
+
             return timeout;
         }
 
@@ -550,6 +558,22 @@ namespace xterm
             recalcLayout();
         }
 
+        void openDiagnosticsPanel()
+        {
+            if (showBottomPanel_ && replPanel_.activeTab() == BottomTab::DIAGNOSTICS)
+            {
+                toggleBottomPanel();
+                return;
+            }
+            if (!showBottomPanel_)
+            {
+                showBottomPanel_ = true;
+                recalcLayout();
+            }
+            replPanel_.setActiveTab(BottomTab::DIAGNOSTICS);
+            setFocus(FocusRegion::BottomPanel);
+        }
+
         void toggleDashboard()
         {
             showDashboard_ = !showDashboard_;
@@ -571,11 +595,17 @@ namespace xterm
         }
         SidebarView sidebarView() const { return sidebarView_; }
 
+        bool isFindReplaceActive() const { return findReplaceActive_; }
+
         void openFindBar()
         {
-            findReplaceActive_ = true;
-            findReplaceMode_ = false;
-            findReplaceEditingReplace_ = false;
+            if (findReplaceActive_ && !findReplaceMode_)
+            {
+                findReplaceActive_ = false;
+                needsFullClear_ = true;
+                return;
+            }
+            showFindReplace(false);
             needsFullClear_ = true;
         }
 
@@ -681,14 +711,14 @@ namespace xterm
             // ── Goto-line dialog intercept ───────────────────────────
             if (showGotoLine_)
             {
-                if (event.type == SDL_KEYDOWN)
+                if (event.type == SDL_EVENT_KEY_DOWN)
                 {
-                    auto key = event.key.keysym;
-                    if (key.sym == SDLK_ESCAPE)
+                    const auto &key = event.key;
+                    if (key.key == SDLK_ESCAPE)
                     {
                         showGotoLine_ = false;
                     }
-                    else if (key.sym == SDLK_RETURN || key.sym == SDLK_KP_ENTER)
+                    else if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER)
                     {
                         if (!gotoLineInput_.empty())
                         {
@@ -703,7 +733,7 @@ namespace xterm
                         }
                         showGotoLine_ = false;
                     }
-                    else if (key.sym == SDLK_BACKSPACE)
+                    else if (key.key == SDLK_BACKSPACE)
                     {
                         if (!gotoLineInput_.empty() && gotoLineCursor_ > 0)
                         {
@@ -713,7 +743,7 @@ namespace xterm
                     }
                     return LayoutAction::HANDLED; // keyboard consumed by dialog
                 }
-                else if (event.type == SDL_TEXTINPUT)
+                else if (event.type == SDL_EVENT_TEXT_INPUT)
                 {
                     std::string text = event.text.text;
                     // Only allow digits
@@ -733,69 +763,122 @@ namespace xterm
             // ── Find/Replace dialog intercept ────────────────────────
             if (findReplaceActive_)
             {
-                if (event.type == SDL_KEYDOWN)
+                if (event.type == SDL_EVENT_KEY_DOWN)
                 {
-                    auto key = event.key.keysym;
-                    if (key.sym == SDLK_ESCAPE)
+                    const auto &key = event.key;
+                    bool ctrl = (key.mod & SDL_KMOD_CTRL) != 0;
+                    bool shift = (key.mod & SDL_KMOD_SHIFT) != 0;
+                    findCaretResetMs_ = SDL_GetTicks();
+
+                    std::string &field = findReplaceEditingReplace_ ? replaceInput_ : findInput_;
+                    int &cursor = findReplaceEditingReplace_ ? replaceCursor_ : findCursor_;
+                    cursor = std::clamp(cursor, 0, (int)field.size());
+
+                    if (key.key == SDLK_ESCAPE)
                     {
                         findReplaceActive_ = false;
+                        needsFullClear_ = true;
                     }
-                    else if (key.sym == SDLK_RETURN || key.sym == SDLK_KP_ENTER)
+                    else if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER)
                     {
-                        if (findReplaceMode_) // replace mode
+                        if (shift)
+                            findPrev();
+                        else if (findReplaceMode_ && findReplaceEditingReplace_)
                             doReplace();
                         else
                             findNext();
                     }
-                    else if (key.sym == SDLK_BACKSPACE)
+                    else if (key.key == SDLK_BACKSPACE)
                     {
-                        if (findReplaceEditingReplace_)
+                        if (!field.empty() && cursor > 0)
                         {
-                            if (!replaceInput_.empty() && replaceCursor_ > 0)
-                            {
-                                replaceInput_.erase(replaceCursor_ - 1, 1);
-                                replaceCursor_--;
-                            }
-                        }
-                        else
-                        {
-                            if (!findInput_.empty() && findCursor_ > 0)
-                            {
-                                findInput_.erase(findCursor_ - 1, 1);
-                                findCursor_--;
+                            field.erase(cursor - 1, 1);
+                            cursor--;
+                            if (!findReplaceEditingReplace_)
                                 updateFindMatches();
-                            }
                         }
                     }
-                    else if (key.sym == SDLK_TAB)
+                    else if (key.key == SDLK_DELETE)
+                    {
+                        if (cursor < (int)field.size())
+                        {
+                            field.erase(cursor, 1);
+                            if (!findReplaceEditingReplace_)
+                                updateFindMatches();
+                        }
+                    }
+                    else if (key.key == SDLK_LEFT)
+                    {
+                        if (cursor > 0)
+                            cursor--;
+                    }
+                    else if (key.key == SDLK_RIGHT)
+                    {
+                        if (cursor < (int)field.size())
+                            cursor++;
+                    }
+                    else if (key.key == SDLK_HOME)
+                    {
+                        cursor = 0;
+                    }
+                    else if (key.key == SDLK_END)
+                    {
+                        cursor = (int)field.size();
+                    }
+                    else if (key.key == SDLK_TAB)
                     {
                         if (findReplaceMode_)
                             findReplaceEditingReplace_ = !findReplaceEditingReplace_;
                     }
-                    else if (key.sym == SDLK_F3 || (key.sym == SDLK_g && (key.mod & KMOD_CTRL)))
+                    else if (key.key == SDLK_F3 || (ctrl && key.key == SDLK_G))
                     {
-                        if ((key.mod & KMOD_SHIFT))
+                        if (shift)
                             findPrev();
                         else
                             findNext();
                     }
-                    bool ctrl = (key.mod & KMOD_CTRL) != 0;
-                    if (ctrl && key.sym == SDLK_h && !findReplaceMode_)
+                    else if (ctrl && key.key == SDLK_F)
                     {
-                        findReplaceMode_ = true; // switch to replace mode
+                        findReplaceEditingReplace_ = false;
+                    }
+                    else if (ctrl && key.key == SDLK_H)
+                    {
+                        findReplaceMode_ = true;
+                        findReplaceEditingReplace_ = true;
+                    }
+                    else if (ctrl && key.key == SDLK_V)
+                    {
+                        if (SDL_HasClipboardText())
+                        {
+                            char *clip = SDL_GetClipboardText();
+                            if (clip)
+                            {
+                                std::string pasted(clip);
+                                SDL_free(clip);
+                                pasted.erase(std::remove(pasted.begin(), pasted.end(), '\n'), pasted.end());
+                                pasted.erase(std::remove(pasted.begin(), pasted.end(), '\r'), pasted.end());
+                                field.insert(cursor, pasted);
+                                cursor += (int)pasted.size();
+                                if (!findReplaceEditingReplace_)
+                                    updateFindMatches();
+                            }
+                        }
                     }
                     return LayoutAction::HANDLED; // keyboard consumed by dialog
                 }
-                else if (event.type == SDL_TEXTINPUT)
+                else if (event.type == SDL_EVENT_TEXT_INPUT)
                 {
+                    findCaretResetMs_ = SDL_GetTicks();
                     std::string text = event.text.text;
                     if (findReplaceEditingReplace_)
                     {
+                        replaceCursor_ = std::clamp(replaceCursor_, 0, (int)replaceInput_.size());
                         replaceInput_.insert(replaceCursor_, text);
                         replaceCursor_ += (int)text.size();
                     }
                     else
                     {
+                        findCursor_ = std::clamp(findCursor_, 0, (int)findInput_.size());
                         findInput_.insert(findCursor_, text);
                         findCursor_ += (int)text.size();
                         updateFindMatches();
@@ -809,15 +892,15 @@ namespace xterm
             // ── Autocomplete popup intercept ─────────────────────────
             if (focus_ == FocusRegion::Editor && (acPopup_.isVisible() || activeSnippet_.active))
             {
-                if (event.type == SDL_KEYDOWN)
+                if (event.type == SDL_EVENT_KEY_DOWN)
                 {
-                    auto key = event.key.keysym;
-                    bool ctrl = (key.mod & KMOD_CTRL) != 0;
-                    bool shift = (key.mod & KMOD_SHIFT) != 0;
+                    const auto &key = event.key;
+                    bool ctrl = (key.mod & SDL_KMOD_CTRL) != 0;
+                    bool shift = (key.mod & SDL_KMOD_SHIFT) != 0;
 
                     if (acPopup_.isVisible())
                     {
-                        switch (key.sym)
+                        switch (key.key)
                         {
                         case SDLK_UP:
                             acPopup_.moveUp();
@@ -848,7 +931,7 @@ namespace xterm
                     else if (activeSnippet_.active)
                     {
                         // Tab navigation within active snippet
-                        if (key.sym == SDLK_TAB && !ctrl)
+                        if (key.key == SDLK_TAB && !ctrl)
                         {
                             if (shift)
                                 snippetPrevStop();
@@ -856,7 +939,7 @@ namespace xterm
                                 snippetNextStop();
                             return LayoutAction::HANDLED;
                         }
-                        if (key.sym == SDLK_ESCAPE)
+                        if (key.key == SDLK_ESCAPE)
                         {
                             commitSnippet();
                             return LayoutAction::HANDLED;
@@ -869,13 +952,13 @@ namespace xterm
             // ── Ghost text Tab accept (no popup, no snippet, just ghost) ─
             if (focus_ == FocusRegion::Editor && !acPopup_.isVisible() && !activeSnippet_.active)
             {
-                if (event.type == SDL_KEYDOWN)
+                if (event.type == SDL_EVENT_KEY_DOWN)
                 {
-                    auto key = event.key.keysym;
-                    bool shift = (key.mod & KMOD_SHIFT) != 0;
+                    const auto &key = event.key;
+                    bool shift = (key.mod & SDL_KMOD_SHIFT) != 0;
 
                     // Tab accepts ghost text when visible
-                    if (key.sym == SDLK_TAB && !shift && activeEditor().hasGhostText())
+                    if (key.key == SDLK_TAB && !shift && activeEditor().hasGhostText())
                     {
                         acceptGhostText();
                         return LayoutAction::HANDLED;
@@ -883,14 +966,14 @@ namespace xterm
                 }
             }
 
-            if (event.type == SDL_KEYDOWN)
+            if (event.type == SDL_EVENT_KEY_DOWN)
             {
-                auto key = event.key.keysym;
-                bool ctrl = (key.mod & KMOD_CTRL) != 0;
-                bool shift = (key.mod & KMOD_SHIFT) != 0;
+                const auto &key = event.key;
+                bool ctrl = (key.mod & SDL_KMOD_CTRL) != 0;
+                bool shift = (key.mod & SDL_KMOD_SHIFT) != 0;
 
                 // ── Debug function keys (F5/F9/F10/F11/F12) ─────────
-                switch (key.sym)
+                switch (key.key)
                 {
                 case SDLK_F5:
                     if (debugState_.active && debugState_.paused)
@@ -968,7 +1051,7 @@ namespace xterm
                 // Global shortcuts (regardless of focus)
                 if (ctrl)
                 {
-                    switch (key.sym)
+                    switch (key.key)
                     {
                     case SDLK_SPACE:
                         if (!shift && focus_ == FocusRegion::Editor)
@@ -990,14 +1073,14 @@ namespace xterm
                             toggleBottomPanel();
                         replPanel_.cycleTabPrev();
                         return LayoutAction::HANDLED;
-                    case SDLK_b:
+                    case SDLK_B:
                         if (!shift)
                         {
                             toggleSidebar();
                             return LayoutAction::TOGGLE_SIDEBAR;
                         }
                         break;
-                    case SDLK_BACKQUOTE:
+                    case SDLK_GRAVE:
                         toggleBottomPanel();
                         return LayoutAction::TOGGLE_BOTTOM;
                     case SDLK_TAB:
@@ -1011,7 +1094,7 @@ namespace xterm
                         // Ctrl+Enter — Run selection in REPL
                         handleRunSelection();
                         return LayoutAction::RUN_SELECTION;
-                    case SDLK_e:
+                    case SDLK_E:
                         if (shift)
                         {
                             // Ctrl+Shift+E — Inline eval
@@ -1019,7 +1102,7 @@ namespace xterm
                             return LayoutAction::INLINE_EVAL;
                         }
                         break;
-                    case SDLK_d:
+                    case SDLK_D:
                         if (shift)
                         {
                             // Ctrl+Shift+D — Toggle dashboard panel
@@ -1027,7 +1110,7 @@ namespace xterm
                             return LayoutAction::HANDLED;
                         }
                         break;
-                    case SDLK_g:
+                    case SDLK_G:
                         if (shift)
                         {
                             // Ctrl+Shift+G — Toggle left sidebar between Explorer and Git
@@ -1049,7 +1132,7 @@ namespace xterm
                             return LayoutAction::HANDLED;
                         }
                         break;
-                    case SDLK_n:
+                    case SDLK_N:
                         if (!shift)
                         {
                             // Ctrl+N — New file in selected directory
@@ -1057,7 +1140,7 @@ namespace xterm
                             return LayoutAction::NEW_FILE;
                         }
                         break;
-                    case SDLK_r:
+                    case SDLK_R:
                         if (shift)
                         {
                             // Ctrl+Shift+R — Debug Run
@@ -1071,14 +1154,14 @@ namespace xterm
                             return LayoutAction::RUN_FILE;
                         }
                         break;
-                    case SDLK_t:
+                    case SDLK_T:
                         if (!shift)
                         {
                             // Ctrl+T — Switch to terminal mode
                             return LayoutAction::SWITCH_TO_TERMINAL;
                         }
                         break;
-                    case SDLK_k:
+                    case SDLK_K:
                         if (shift)
                         {
                             // Ctrl+Shift+K — Emergency stop running program
@@ -1094,7 +1177,7 @@ namespace xterm
                             return LayoutAction::HANDLED;
                         }
                         break;
-                    case SDLK_q:
+                    case SDLK_Q:
                         if (shift)
                         {
                             // Ctrl+Shift+Q — Alternative emergency stop
@@ -1121,10 +1204,10 @@ namespace xterm
             }
 
             // --- Mouse click: proper pixel→cell conversion, region routing ---
-            if (event.type == SDL_MOUSEBUTTONDOWN)
+            if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
             {
-                int clickCol = event.button.x / cellW_;
-                int clickRow = event.button.y / cellH_;
+                int clickCol = static_cast<int>(event.button.x) / cellW_;
+                int clickRow = static_cast<int>(event.button.y) / cellH_;
 
                 if (event.button.button == SDL_BUTTON_LEFT)
                 {
@@ -1145,44 +1228,51 @@ namespace xterm
                     // ── Find/Replace dialog click ────────────────────
                     if (findReplaceActive_)
                     {
-                        // Check if click is on the dialog rows
-                        if (clickRow == findDialogRow_)
+                        int mx = static_cast<int>(event.button.x);
+                        int my = static_cast<int>(event.button.y);
+                        findCaretResetMs_ = SDL_GetTicks();
+                        if (!findCardRect_.empty() && findCardRect_.contains(mx, my))
                         {
-                            // Clicked on find row — check buttons
-                            if (findCloseBtnCol_ >= 0 && clickCol == findCloseBtnCol_)
+                            if (findCloseBtnRect_.contains(mx, my))
                             {
                                 findReplaceActive_ = false;
+                                needsFullClear_ = true;
                             }
-                            else if (findPrevBtnCol_ >= 0 && clickCol == findPrevBtnCol_)
+                            else if (findPrevBtnRect_.contains(mx, my))
                             {
                                 findPrev();
                             }
-                            else if (findNextBtnCol_ >= 0 && clickCol == findNextBtnCol_)
+                            else if (findNextBtnRect_.contains(mx, my))
                             {
                                 findNext();
                             }
-                            else if (clickCol >= findDialogStartCol_ && clickCol < findDialogStartCol_ + findDialogWidth_)
+                            else if (findCaseBtnRect_.contains(mx, my))
                             {
-                                // Clicked in the find input area — focus the find field
+                                findCaseSensitive_ = !findCaseSensitive_;
+                                updateFindMatches();
+                            }
+                            else if (findRegexBtnRect_.contains(mx, my))
+                            {
+                                findUseRegex_ = !findUseRegex_;
+                                updateFindMatches();
+                            }
+                            else if (findInputRect_.contains(mx, my))
+                            {
                                 findReplaceEditingReplace_ = false;
+                                findCursor_ = (int)findInput_.size();
                             }
-                            return LayoutAction::HANDLED;
-                        }
-                        else if (findReplaceMode_ && clickRow == replaceDialogRow_)
-                        {
-                            // Clicked on replace row — check Repl/All buttons
-                            if (replaceBtnCol_ >= 0 && clickCol >= replaceBtnCol_ && clickCol < replaceBtnCol_ + 4)
+                            else if (findReplaceMode_ && replaceBtnRect_.contains(mx, my))
                             {
-                                doReplace(); // Single replace
+                                doReplace();
                             }
-                            else if (replaceAllBtnCol_ >= 0 && clickCol >= replaceAllBtnCol_ && clickCol < replaceAllBtnCol_ + 3)
+                            else if (findReplaceMode_ && replaceAllBtnRect_.contains(mx, my))
                             {
-                                doReplaceAll(); // Replace all
+                                doReplaceAll();
                             }
-                            else if (clickCol >= findDialogStartCol_ && clickCol < findDialogStartCol_ + findDialogWidth_)
+                            else if (findReplaceMode_ && replaceInputRect_.contains(mx, my))
                             {
-                                // Clicked in the replace input area — focus the replace field
                                 findReplaceEditingReplace_ = true;
+                                replaceCursor_ = (int)replaceInput_.size();
                             }
                             return LayoutAction::HANDLED;
                         }
@@ -1190,6 +1280,7 @@ namespace xterm
                         {
                             // Clicked outside dialog → dismiss
                             findReplaceActive_ = false;
+                            needsFullClear_ = true;
                             return LayoutAction::HANDLED;
                         }
                     }
@@ -1275,6 +1366,10 @@ namespace xterm
                                     drag_.label = std::filesystem::path(fp).filename().string();
                                     drag_.startRow = clickRow;
                                     drag_.startCol = clickCol;
+                                    drag_.startPxX = static_cast<int>(event.button.x);
+                                    drag_.startPxY = static_cast<int>(event.button.y);
+                                    drag_.currentPxX = drag_.startPxX;
+                                    drag_.currentPxY = drag_.startPxY;
                                 }
                             }
                             else
@@ -1296,6 +1391,10 @@ namespace xterm
                                     drag_.label = std::filesystem::path(fp).filename().string();
                                     drag_.startRow = clickRow;
                                     drag_.startCol = clickCol;
+                                    drag_.startPxX = static_cast<int>(event.button.x);
+                                    drag_.startPxY = static_cast<int>(event.button.y);
+                                    drag_.currentPxX = drag_.startPxX;
+                                    drag_.currentPxY = drag_.startPxY;
                                 }
                             }
                             else
@@ -1329,7 +1428,7 @@ namespace xterm
                         }
                         else
                         {
-                            replPanel_.handleMouseClick(localRow, localCol, (SDL_GetModState() & KMOD_SHIFT) != 0);
+                            replPanel_.handleMouseClick(localRow, localCol, (SDL_GetModState() & SDL_KMOD_SHIFT) != 0);
                         }
                         return LayoutAction::HANDLED;
                     }
@@ -1447,6 +1546,10 @@ namespace xterm
                                             drag_.label = panes_[paneIdx].widget->tabLabelAt(tabIdx);
                                             drag_.startRow = clickRow;
                                             drag_.startCol = clickCol;
+                                            drag_.startPxX = static_cast<int>(event.button.x);
+                                            drag_.startPxY = static_cast<int>(event.button.y);
+                                            drag_.currentPxX = drag_.startPxX;
+                                            drag_.currentPxY = drag_.startPxY;
                                         }
                                         return LayoutAction::HANDLED;
                                     }
@@ -1472,11 +1575,15 @@ namespace xterm
                                         drag_.label = panes_[paneIdx].widget->tabLabelAt(tabIdx);
                                         drag_.startRow = clickRow;
                                         drag_.startCol = clickCol;
+                                        drag_.startPxX = static_cast<int>(event.button.x);
+                                        drag_.startPxY = static_cast<int>(event.button.y);
+                                        drag_.currentPxX = drag_.startPxX;
+                                        drag_.currentPxY = drag_.startPxY;
                                     }
                                     return LayoutAction::HANDLED;
                                 }
 
-                                panes_[paneIdx].widget->handleLocalClick(localRow, localCol, (SDL_GetModState() & KMOD_SHIFT) != 0);
+                                panes_[paneIdx].widget->handleLocalClick(localRow, localCol, (SDL_GetModState() & SDL_KMOD_SHIFT) != 0);
                                 return LayoutAction::HANDLED;
                             }
                         }
@@ -1515,10 +1622,10 @@ namespace xterm
             }
 
             // --- Mouse motion: resize drags and editor drag selection ---
-            if (event.type == SDL_MOUSEMOTION)
+            if (event.type == SDL_EVENT_MOUSE_MOTION)
             {
-                int motionCol = event.motion.x / cellW_;
-                int motionRow = event.motion.y / cellH_;
+                int motionCol = static_cast<int>(event.motion.x) / cellW_;
+                int motionRow = static_cast<int>(event.motion.y) / cellH_;
 
                 // Track hover position for highlights
                 hoverRow_ = motionRow;
@@ -1554,15 +1661,13 @@ namespace xterm
                 // Find/Replace dialog hover tracking
                 if (findReplaceActive_)
                 {
-                    if (motionRow == findDialogRow_ || (findReplaceMode_ && motionRow == replaceDialogRow_))
+                    int mx = static_cast<int>(event.motion.x);
+                    int my = static_cast<int>(event.motion.y);
+                    findHoverPxX_ = mx;
+                    findHoverPxY_ = my;
+                    if (!findCardRect_.empty() && findCardRect_.contains(mx, my))
                     {
-                        findHoverRow_ = motionRow;
-                        findHoverCol_ = motionCol;
-                    }
-                    else
-                    {
-                        findHoverRow_ = -1;
-                        findHoverCol_ = -1;
+                        return LayoutAction::HANDLED;
                     }
                 }
 
@@ -1580,7 +1685,11 @@ namespace xterm
                 // Drag-and-drop (tabs or explorer files)
                 if (drag_.active)
                 {
-                    if (std::abs(motionRow - drag_.startRow) + std::abs(motionCol - drag_.startCol) >= 1)
+                    int mxPx = static_cast<int>(event.motion.x);
+                    int myPx = static_cast<int>(event.motion.y);
+                    drag_.currentPxX = mxPx;
+                    drag_.currentPxY = myPx;
+                    if (std::abs(mxPx - drag_.startPxX) + std::abs(myPx - drag_.startPxY) >= 5)
                         drag_.dragging = true;
 
                     drag_.targetPane = -1;
@@ -1624,15 +1733,19 @@ namespace xterm
                         drag_.targetPane < (int)panes_.size() &&
                         drag_.dropZone == DropZone::TAB_BAR)
                     {
+                        int localPxX = drag_.currentPxX - panes_[drag_.targetPane].rect.x * cellW_;
                         int localCol = motionCol - panes_[drag_.targetPane].rect.x;
-                        int insertIdx = panes_[drag_.targetPane].widget->insertIndexAtCol(localCol);
+                        int insertIdx = panes_[drag_.targetPane].widget->pixelTabBarEnabled()
+                                            ? panes_[drag_.targetPane].widget->pixelInsertIndexAt(localPxX)
+                                            : panes_[drag_.targetPane].widget->insertIndexAtCol(localCol);
+                        drag_.insertIdx = insertIdx;
                         int sourceIdxInTarget = (!drag_.fromFileTree && drag_.sourcePane == drag_.targetPane)
                                                     ? drag_.sourceTab
                                                     : -1;
                         for (int i = 0; i < (int)panes_.size(); i++)
                         {
                             if (i == drag_.targetPane)
-                                panes_[i].widget->setTabDragPreview(sourceIdxInTarget, insertIdx, drag_.label);
+                                panes_[i].widget->setTabDragPreview(sourceIdxInTarget, insertIdx, drag_.label, localPxX);
                             else
                                 panes_[i].widget->clearTabDragPreview();
                         }
@@ -1864,7 +1977,7 @@ namespace xterm
             }
 
             // --- Mouse button up: end resize drags & execute drop ---
-            if (event.type == SDL_MOUSEBUTTONUP)
+            if (event.type == SDL_EVENT_MOUSE_BUTTON_UP)
             {
                 for (auto &pane : panes_)
                 {
@@ -1900,7 +2013,7 @@ namespace xterm
                 }
             }
 
-            if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_LEAVE)
+            if (event.type == SDL_EVENT_WINDOW_MOUSE_LEAVE)
             {
                 for (auto &pane : panes_)
                 {
@@ -1910,12 +2023,12 @@ namespace xterm
             }
 
             // --- Mouse wheel: route based on mouse position, not focus ---
-            if (event.type == SDL_MOUSEWHEEL)
+            if (event.type == SDL_EVENT_MOUSE_WHEEL)
             {
-                int mx, my;
-                SDL_GetMouseState(&mx, &my);
-                mx -= workspaceOriginX_;
-                my -= workspaceOriginY_;
+                float fmx = 0.0f, fmy = 0.0f;
+                SDL_GetMouseState(&fmx, &fmy);
+                int mx = static_cast<int>(fmx) - workspaceOriginX_;
+                int my = static_cast<int>(fmy) - workspaceOriginY_;
                 int mouseCol = mx / cellW_;
                 int mouseRow = my / cellH_;
 
@@ -1929,12 +2042,13 @@ namespace xterm
                     // On the tab title row, wheel scroll moves the tab strip horizontally.
                     if (localRow == 0)
                     {
-                        bool shiftHeld = (SDL_GetModState() & KMOD_SHIFT) != 0;
-                        int tabDelta = event.wheel.x;
-                        if (tabDelta == 0 && shiftHeld && event.wheel.y != 0)
-                            tabDelta = event.wheel.y;
-                        if (tabDelta == 0 && event.wheel.y != 0)
-                            tabDelta = -event.wheel.y; // vertical wheel fallback on tab bar
+                        bool shiftHeld = (SDL_GetModState() & SDL_KMOD_SHIFT) != 0;
+                        int tabDelta = static_cast<int>(event.wheel.x);
+                        int wheelY = static_cast<int>(event.wheel.y);
+                        if (tabDelta == 0 && shiftHeld && wheelY != 0)
+                            tabDelta = wheelY;
+                        if (tabDelta == 0 && wheelY != 0)
+                            tabDelta = -wheelY; // vertical wheel fallback on tab bar
 
                         if (tabDelta != 0)
                         {
@@ -1946,13 +2060,13 @@ namespace xterm
                     }
 
                     // Content body keeps existing vertical/horizontal scroll behavior.
-                    bool shiftHeld = (SDL_GetModState() & KMOD_SHIFT) != 0;
+                    bool shiftHeld = (SDL_GetModState() & SDL_KMOD_SHIFT) != 0;
                     if (!shiftHeld && event.wheel.y != 0)
-                        replPanel_.handleMouseWheel(event.wheel.y);
+                        replPanel_.handleMouseWheel(static_cast<int>(event.wheel.y));
 
-                    int hDelta = event.wheel.x;
+                    int hDelta = static_cast<int>(event.wheel.x);
                     if (hDelta == 0 && shiftHeld && event.wheel.y != 0)
-                        hDelta = event.wheel.y;
+                        hDelta = static_cast<int>(event.wheel.y);
                     if (hDelta != 0)
                         replPanel_.handleHScroll(hDelta * 3);
 
@@ -1962,31 +2076,33 @@ namespace xterm
                          mouseRow >= dashboardRect_.y && mouseRow < dashboardRect_.y + dashboardRect_.h &&
                          mouseCol < dashboardRect_.x + dashboardRect_.w)
                 {
+                    int wy = static_cast<int>(event.wheel.y);
                     if (dashboardPanel_.supportsPixelRender())
-                        dashboardPanel_.handlePixelWheel(event.wheel.y, 0, 0);
+                        dashboardPanel_.handlePixelWheel(wy, 0, 0);
                     else
-                        dashboardPanel_.handleMouseWheel(event.wheel.y);
+                        dashboardPanel_.handleMouseWheel(wy);
                     return LayoutAction::HANDLED;
                 }
                 else if (showSidebar_ && mouseCol < sidebarRect_.w &&
                          mouseRow >= sidebarRect_.y && mouseRow < sidebarRect_.y + sidebarRect_.h)
                 {
+                    int wy = static_cast<int>(event.wheel.y);
                     if (sidebarView_ == SidebarView::Git)
                     {
                         if (gitPanel_.supportsPixelRender())
-                            gitPanel_.handlePixelWheel(event.wheel.y, 0, 0);
+                            gitPanel_.handlePixelWheel(wy, 0, 0);
                         else
-                            gitPanel_.handleMouseWheel(event.wheel.y);
+                            gitPanel_.handleMouseWheel(wy);
                     }
                     else if (fileTree_.supportsPixelRender())
-                        fileTree_.handlePixelWheel(event.wheel.y, 0, 0);
+                        fileTree_.handlePixelWheel(wy, 0, 0);
                     else
-                        fileTree_.handleMouseWheel(event.wheel.y);
+                        fileTree_.handleMouseWheel(wy);
                     return LayoutAction::HANDLED;
                 }
                 else
                 {
-                    bool shiftHeld = (SDL_GetModState() & KMOD_SHIFT) != 0;
+                    bool shiftHeld = (SDL_GetModState() & SDL_KMOD_SHIFT) != 0;
                     for (auto &pane : panes_)
                     {
                         const Rect &r = pane.rect;
@@ -1995,8 +2111,10 @@ namespace xterm
                         {
                             if (mouseRow == r.y)
                             {
-                                int hDelta = event.wheel.x != 0 ? event.wheel.x : (shiftHeld ? event.wheel.y : 0);
-                                int delta = (hDelta != 0) ? (hDelta * 4) : (-event.wheel.y * 4);
+                                int wx = static_cast<int>(event.wheel.x);
+                                int wy = static_cast<int>(event.wheel.y);
+                                int hDelta = wx != 0 ? wx : (shiftHeld ? wy : 0);
+                                int delta = (hDelta != 0) ? (hDelta * 4) : (-wy * 4);
                                 if (delta != 0)
                                     pane.widget->scrollTabBar(delta);
                             }
@@ -2023,12 +2141,12 @@ namespace xterm
             // even when the editor has focus.
             if (replPanel_.isWaitingForInput())
             {
-                if (event.type == SDL_KEYDOWN)
+                if (event.type == SDL_EVENT_KEY_DOWN)
                 {
                     if (replPanel_.handleKeyDown(event))
                         return LayoutAction::HANDLED;
                 }
-                if (event.type == SDL_TEXTINPUT)
+                if (event.type == SDL_EVENT_TEXT_INPUT)
                 {
                     std::string text = event.text.text;
                     replPanel_.handleTextInput(text);
@@ -2041,12 +2159,12 @@ namespace xterm
             case FocusRegion::Sidebar:
                 if (sidebarView_ == SidebarView::Git)
                 {
-                    if (event.type == SDL_KEYDOWN)
+                    if (event.type == SDL_EVENT_KEY_DOWN)
                     {
                         if (gitPanel_.handleKeyDown(event))
                             return LayoutAction::HANDLED;
                     }
-                    if (event.type == SDL_TEXTINPUT)
+                    if (event.type == SDL_EVENT_TEXT_INPUT)
                     {
                         if (gitPanel_.isEditingCommit())
                         {
@@ -2057,12 +2175,12 @@ namespace xterm
                     }
                     break;
                 }
-                if (event.type == SDL_KEYDOWN)
+                if (event.type == SDL_EVENT_KEY_DOWN)
                 {
                     // If file tree is in inline edit mode, route keys there first
                     if (fileTree_.isEditing())
                     {
-                        auto key = event.key.keysym.sym;
+                        auto key = event.key.key;
                         if (key == SDLK_RETURN)
                         {
                             auto mode = fileTree_.editMode();
@@ -2095,7 +2213,7 @@ namespace xterm
                     if (fileTree_.handleKeyDown(event))
                         return LayoutAction::HANDLED;
                 }
-                if (event.type == SDL_TEXTINPUT)
+                if (event.type == SDL_EVENT_TEXT_INPUT)
                 {
                     if (fileTree_.isEditing())
                     {
@@ -2127,12 +2245,12 @@ namespace xterm
             }
 
             case FocusRegion::BottomPanel:
-                if (event.type == SDL_KEYDOWN)
+                if (event.type == SDL_EVENT_KEY_DOWN)
                 {
                     if (replPanel_.handleKeyDown(event))
                         return LayoutAction::HANDLED;
                 }
-                if (event.type == SDL_TEXTINPUT)
+                if (event.type == SDL_EVENT_TEXT_INPUT)
                 {
                     std::string text = event.text.text;
                     replPanel_.handleTextInput(text);
@@ -2141,7 +2259,7 @@ namespace xterm
                 break;
 
             case FocusRegion::Dashboard:
-                if (event.type == SDL_KEYDOWN)
+                if (event.type == SDL_EVENT_KEY_DOWN)
                 {
                     if (dashboardPanel_.handleKeyDown(event))
                         return LayoutAction::HANDLED;
@@ -2367,12 +2485,6 @@ namespace xterm
                 renderGotoLineDialog(out.cells);
             }
 
-            // ── Find/Replace dialog overlay ──────────────────────────
-            if (findReplaceActive_)
-            {
-                renderFindReplaceDialog(out.cells);
-            }
-
             // ── Autocomplete popup overlay ───────────────────────────
             if (acPopup_.isVisible())
             {
@@ -2564,8 +2676,11 @@ namespace xterm
                 int divY = ws.y + (bottomRect_.y - 1) * cellH_ + cellH_ / 2;
                 ui.drawHairlineH(bx, divY, bw, lineCol);
                 replPanel_.renderPixelTabBar(ui, {bx, by, bw, cellH_}, theme);
+                PixelRect bottomBody{bx, by + cellH_, bw, std::max(0, bh - cellH_)};
                 if (replPanel_.usesPixelContent())
-                    replPanel_.renderPixelContent(ui, {bx, by + cellH_, bw, std::max(0, bh - cellH_)}, theme);
+                    replPanel_.renderPixelContent(ui, bottomBody, theme);
+                else
+                    replPanel_.renderPixelTerminalScrollbar(ui, bottomBody, theme);
             }
 
             // 4. Dashboard / Inspector left hairline + native pixel panel
@@ -2591,14 +2706,10 @@ namespace xterm
                 ui.drawHairlineV(divX, ws.y, ws.h, lineCol);
             }
 
-            // 5. Find/Replace overlay border polish
-            if (findReplaceActive_ && findDialogStartCol_ >= 0 && findDialogWidth_ > 0 && findDialogRow_ >= 0)
+            // 5. Pixel Find/Replace floating card (below tab bar)
+            if (findReplaceActive_)
             {
-                int fx = ws.x + findDialogStartCol_ * cellW_ - 2;
-                int fy = ws.y + findDialogRow_ * cellH_ - 2;
-                int fw = findDialogWidth_ * cellW_ + 4;
-                int fh = (findReplaceMode_ ? 2 : 1) * cellH_ + 4;
-                ui.strokeRoundedRect({fx, fy, fw, fh}, 5.0f, theme.surfaces.borderStrong, 1.0f);
+                renderPixelFindReplace(ui, ws, theme);
             }
 
             // 6. Drag-and-drop split docking preview (pixel rounded overlay)
@@ -3088,9 +3199,9 @@ namespace xterm
             if (want == usingIBeam_)
                 return;
             if (!ibeamCursor_)
-                ibeamCursor_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_IBEAM);
+                ibeamCursor_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_TEXT);
             if (!arrowCursor_)
-                arrowCursor_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_ARROW);
+                arrowCursor_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_DEFAULT);
             SDL_SetCursor(want ? ibeamCursor_ : arrowCursor_);
             usingIBeam_ = want;
         }
@@ -3122,15 +3233,38 @@ namespace xterm
         int gotoLineCursor_ = 0;
 
         // Find/Replace dialog state
+        struct FindMatch
+        {
+            int row = 0;
+            int col = 0;
+            int len = 0;
+        };
         bool findReplaceActive_ = false;
         bool findReplaceMode_ = false;           // false = find only, true = find + replace
         bool findReplaceEditingReplace_ = false; // which field is active
+        bool findCaseSensitive_ = false;
+        bool findUseRegex_ = false;
         std::string findInput_;
         std::string replaceInput_;
         int findCursor_ = 0;
         int replaceCursor_ = 0;
-        std::vector<std::pair<int, int>> findMatches_; // (row, col) pairs
+        Uint64 findCaretResetMs_ = 0;
+        std::vector<FindMatch> findMatches_;
         int currentMatch_ = -1;
+
+        // Pixel-rendered Find/Replace hitboxes (workspace-relative)
+        mutable PixelRect findCardRect_{};
+        mutable PixelRect findInputRect_{};
+        mutable PixelRect replaceInputRect_{};
+        mutable PixelRect findCaseBtnRect_{};
+        mutable PixelRect findRegexBtnRect_{};
+        mutable PixelRect findPrevBtnRect_{};
+        mutable PixelRect findNextBtnRect_{};
+        mutable PixelRect findCloseBtnRect_{};
+        mutable PixelRect replaceBtnRect_{};
+        mutable PixelRect replaceAllBtnRect_{};
+        mutable int findHoverPxX_ = -1;
+        mutable int findHoverPxY_ = -1;
 
         // Dialog button positions for mouse interaction (set during render)
         mutable int findPrevBtnCol_ = -1;
@@ -3296,12 +3430,11 @@ namespace xterm
             std::vector<std::string> candidates;
 
             // 1. Relative to executable: <exe_dir>/assets/<filename>
-            char *base = SDL_GetBasePath();
+            const char *base = SDL_GetBasePath();
             if (base)
             {
                 candidates.push_back(std::string(base) + "assets/" + filename);
                 candidates.push_back(std::string(base) + "../share/xell-terminal/" + filename);
-                SDL_free(base);
             }
 
             // 2. Relative to CWD
@@ -3798,8 +3931,11 @@ namespace xterm
                 {
                     if (drag_.dropZone == DropZone::TAB_BAR)
                     {
+                        int localPxX = drag_.currentPxX - panes_[drag_.targetPane].rect.x * cellW_;
                         int localCol = hoverCol_ - panes_[drag_.targetPane].rect.x;
-                        int insertIdx = panes_[drag_.targetPane].widget->insertIndexAtCol(localCol);
+                        int insertIdx = panes_[drag_.targetPane].widget->pixelTabBarEnabled()
+                                            ? panes_[drag_.targetPane].widget->pixelInsertIndexAt(localPxX)
+                                            : panes_[drag_.targetPane].widget->insertIndexAtCol(localCol);
                         int targetTab = (drag_.sourceTab < insertIdx) ? (insertIdx - 1) : insertIdx;
                         targetTab = std::clamp(targetTab, 0, std::max(0, panes_[drag_.targetPane].widget->tabCount() - 1));
                         if (targetTab != drag_.sourceTab)
@@ -3821,8 +3957,11 @@ namespace xterm
                 int crossPaneInsertIdx = -1;
                 if (drag_.dropZone == DropZone::TAB_BAR)
                 {
+                    int localPxX = drag_.currentPxX - panes_[drag_.targetPane].rect.x * cellW_;
                     int localCol = hoverCol_ - panes_[drag_.targetPane].rect.x;
-                    crossPaneInsertIdx = panes_[drag_.targetPane].widget->insertIndexAtCol(localCol);
+                    crossPaneInsertIdx = panes_[drag_.targetPane].widget->pixelTabBarEnabled()
+                                             ? panes_[drag_.targetPane].widget->pixelInsertIndexAt(localPxX)
+                                             : panes_[drag_.targetPane].widget->insertIndexAtCol(localCol);
                 }
 
                 EditorTab movedTab = panes_[drag_.sourcePane].widget->detachTab(drag_.sourceTab);
@@ -4861,16 +5000,21 @@ namespace xterm
             replaceInput_.clear();
             findCursor_ = 0;
             replaceCursor_ = 0;
+            findCaretResetMs_ = SDL_GetTicks();
             findMatches_.clear();
             currentMatch_ = -1;
 
-            // Pre-fill with selected text if any
+            // Pre-fill with selected text if any (single-line)
             if (activeEditor().hasSelection())
             {
-                findInput_ = activeEditor().getSelectedText();
-                findCursor_ = (int)findInput_.size();
-                updateFindMatches();
+                std::string sel = activeEditor().getSelectedText();
+                if (!sel.empty() && sel.find('\n') == std::string::npos)
+                {
+                    findInput_ = sel;
+                    findCursor_ = (int)findInput_.size();
+                }
             }
+            updateFindMatches();
         }
 
         void updateFindMatches()
@@ -4884,34 +5028,52 @@ namespace xterm
             if (!buf)
                 return;
 
-            try
+            if (findUseRegex_)
             {
-                std::regex pattern(findInput_, std::regex::ECMAScript);
-                for (int row = 0; row < buf->lineCount(); row++)
+                try
                 {
-                    const std::string &line = buf->getLine(row);
-                    auto begin = std::sregex_iterator(line.begin(), line.end(), pattern);
-                    auto end = std::sregex_iterator();
-                    for (auto it = begin; it != end; ++it)
+                    auto flags = std::regex::ECMAScript;
+                    if (!findCaseSensitive_)
+                        flags |= std::regex::icase;
+                    std::regex pattern(findInput_, flags);
+                    for (int row = 0; row < buf->lineCount(); row++)
                     {
-                        findMatches_.push_back({row, (int)it->position()});
+                        const std::string &line = buf->getLine(row);
+                        auto begin = std::sregex_iterator(line.begin(), line.end(), pattern);
+                        auto end = std::sregex_iterator();
+                        for (auto it = begin; it != end; ++it)
+                        {
+                            int len = (int)it->length();
+                            if (len <= 0)
+                                continue;
+                            findMatches_.push_back({row, (int)it->position(), len});
+                        }
                     }
                 }
-            }
-            catch (const std::regex_error &)
-            {
-                // Invalid regex — treat as literal search
-                const auto *buf2 = activeEditor().activeBuffer();
-                if (!buf2)
-                    return;
-                for (int row = 0; row < buf2->lineCount(); row++)
+                catch (const std::regex_error &)
                 {
-                    const std::string &line = buf2->getLine(row);
+                    activeEditor().setStatusMessage("Invalid regex");
+                    return;
+                }
+            }
+            else
+            {
+                auto toLowerStr = [](std::string s)
+                {
+                    for (char &ch : s)
+                        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+                    return s;
+                };
+                std::string needle = findCaseSensitive_ ? findInput_ : toLowerStr(findInput_);
+                for (int row = 0; row < buf->lineCount(); row++)
+                {
+                    const std::string &rawLine = buf->getLine(row);
+                    std::string hay = findCaseSensitive_ ? rawLine : toLowerStr(rawLine);
                     size_t pos = 0;
-                    while ((pos = line.find(findInput_, pos)) != std::string::npos)
+                    while ((pos = hay.find(needle, pos)) != std::string::npos)
                     {
-                        findMatches_.push_back({row, (int)pos});
-                        pos += findInput_.size();
+                        findMatches_.push_back({row, (int)pos, (int)findInput_.size()});
+                        pos += std::max<size_t>(1, needle.size());
                     }
                 }
             }
@@ -4929,8 +5091,9 @@ namespace xterm
         {
             if (currentMatch_ < 0 || currentMatch_ >= (int)findMatches_.size())
                 return;
-            auto [row, col] = findMatches_[currentMatch_];
-            activeEditor().setCursorPosition(row, col);
+            const auto &m = findMatches_[currentMatch_];
+            activeEditor().setCursorPosition(m.row, m.col);
+            activeEditor().setSelection(m.row, m.col, m.row, m.col + std::max(1, m.len));
         }
 
         void findNext()
@@ -4962,31 +5125,9 @@ namespace xterm
             if (!buf)
                 return;
 
-            auto [row, col] = findMatches_[currentMatch_];
-            const std::string &line = buf->getLine(row);
-
-            // Determine the match length using the same regex
-            int matchLen = (int)findInput_.size(); // default for literal
-            try
-            {
-                std::regex pattern(findInput_, std::regex::ECMAScript);
-                auto begin = std::sregex_iterator(line.begin(), line.end(), pattern);
-                for (auto it = begin; it != std::sregex_iterator(); ++it)
-                {
-                    if ((int)it->position() == col)
-                    {
-                        matchLen = (int)it->length();
-                        break;
-                    }
-                }
-            }
-            catch (const std::regex_error &)
-            {
-            }
-
-            // Replace
-            BufferPos from = {row, col};
-            BufferPos to = {row, col + matchLen};
+            const auto m = findMatches_[currentMatch_];
+            BufferPos from = {m.row, m.col};
+            BufferPos to = {m.row, m.col + std::max(1, m.len)};
             buf->replaceRange(from, to, replaceInput_);
 
             // Refresh matches
@@ -5007,29 +5148,9 @@ namespace xterm
             // Replace from bottom to top so positions don't shift
             for (int i = (int)findMatches_.size() - 1; i >= 0; i--)
             {
-                auto [row, col] = findMatches_[i];
-                const std::string &line = buf->getLine(row);
-
-                int matchLen = (int)findInput_.size();
-                try
-                {
-                    std::regex pattern(findInput_, std::regex::ECMAScript);
-                    auto begin = std::sregex_iterator(line.begin(), line.end(), pattern);
-                    for (auto it = begin; it != std::sregex_iterator(); ++it)
-                    {
-                        if ((int)it->position() == col)
-                        {
-                            matchLen = (int)it->length();
-                            break;
-                        }
-                    }
-                }
-                catch (const std::regex_error &)
-                {
-                }
-
-                BufferPos from = {row, col};
-                BufferPos to = {row, col + matchLen};
+                const auto &m = findMatches_[i];
+                BufferPos from = {m.row, m.col};
+                BufferPos to = {m.row, m.col + std::max(1, m.len)};
                 buf->replaceRange(from, to, replaceInput_);
                 replaced++;
             }
@@ -5037,6 +5158,204 @@ namespace xterm
             activeEditor().setStatusMessage("Replaced " + std::to_string(replaced) + " occurrences");
             updateFindMatches();
             notifyBufferChanged();
+        }
+
+        void renderPixelFindReplace(UIRenderer &ui, const PixelRect &ws, const UITheme &theme) const
+        {
+            const int editorPxX = ws.x + editorRect_.x * cellW_;
+            const int editorPxW = std::max(120, editorRect_.w * cellW_);
+            const int cardW = std::min(430, std::max(220, editorPxW - 24));
+            const int cardX = editorPxX + editorPxW - cardW - 12;
+            const int cardY = ws.y + (editorRect_.y + 1) * cellH_ + 6;
+            const int rowH = 30;
+            const int pad = 8;
+            const int gap = 6;
+            const int cardH = pad * 2 + rowH + (findReplaceMode_ ? (gap + rowH) : 0);
+
+            PixelRect card{cardX, cardY, cardW, cardH};
+            findCardRect_ = {card.x - ws.x, card.y - ws.y, card.w, card.h};
+
+            ui.drawShadow(card, 8.0f, 6, 90);
+            ui.fillRoundedRect(card, 8.0f, theme.surfaces.sidebarBg.withAlpha(248));
+            ui.strokeRoundedRect(card, 8.0f, theme.surfaces.borderStrong, 1.0f);
+
+            const int textH = ui.lineHeight(UIFontRole::UIRegular);
+            const int smallH = ui.lineHeight(UIFontRole::UISmall);
+            const bool caretOn = (((SDL_GetTicks() - findCaretResetMs_) / 530) % 2) == 0;
+
+            auto toRel = [&](const PixelRect &r) -> PixelRect
+            {
+                return {r.x - ws.x, r.y - ws.y, r.w, r.h};
+            };
+            auto isHovered = [&](const PixelRect &relR) -> bool
+            {
+                return findHoverPxX_ >= 0 && findHoverPxY_ >= 0 && relR.contains(findHoverPxX_, findHoverPxY_);
+            };
+
+            // ── Row 1: Find input + match count + Aa + .* + Prev + Next + Close ──
+            const int r1Y = card.y + pad;
+            const int btnSize = 24;
+            const int btnY = r1Y + (rowH - btnSize) / 2;
+
+            int rx = card.x + card.w - pad;
+            PixelRect closeR{rx - btnSize, btnY, btnSize, btnSize};
+            rx -= btnSize + 3;
+            PixelRect nextR{rx - btnSize, btnY, btnSize, btnSize};
+            rx -= btnSize + 2;
+            PixelRect prevR{rx - btnSize, btnY, btnSize, btnSize};
+            rx -= btnSize + 4;
+            PixelRect regexR{rx - 26, btnY, 26, btnSize};
+            rx -= 26 + 3;
+            PixelRect caseR{rx - 26, btnY, 26, btnSize};
+            rx -= 26 + 6;
+
+            std::string matchStr = findInput_.empty() ? "" : (findMatches_.empty() ? "0/0" : (std::to_string(currentMatch_ + 1) + "/" + std::to_string(findMatches_.size())));
+            int matchW = matchStr.empty() ? 0 : (ui.measureText(matchStr, UIFontRole::UISmall).first + 6);
+            int matchX = rx - matchW;
+            if (matchW > 0)
+                rx -= matchW + 4;
+
+            PixelRect findBox{card.x + pad, r1Y, std::max(80, rx - (card.x + pad)), rowH};
+            findInputRect_ = toRel(findBox);
+            findCaseBtnRect_ = toRel(caseR);
+            findRegexBtnRect_ = toRel(regexR);
+            findPrevBtnRect_ = toRel(prevR);
+            findNextBtnRect_ = toRel(nextR);
+            findCloseBtnRect_ = toRel(closeR);
+
+            // Draw Find input box
+            ui.fillRoundedRect(findBox, 6.0f, theme.controls.inputBg);
+            ui.strokeRoundedRect(findBox, 6.0f,
+                                 !findReplaceEditingReplace_ ? theme.controls.inputFocusBorder : theme.controls.inputBorder, 1.0f);
+            ui.pushClip({findBox.x + 6, findBox.y, std::max(1, findBox.w - 12), findBox.h});
+            if (findInput_.empty())
+            {
+                ui.drawText(findBox.x + 8, findBox.y + (findBox.h - textH) / 2,
+                            "Find...", UIFontRole::UIRegular, theme.text.muted, findBox.w - 16);
+            }
+            else
+            {
+                ui.drawText(findBox.x + 8, findBox.y + (findBox.h - textH) / 2,
+                            findInput_, UIFontRole::UIRegular, theme.text.primary, findBox.w - 16);
+            }
+            if (!findReplaceEditingReplace_ && caretOn)
+            {
+                int clampedCur = std::clamp(findCursor_, 0, (int)findInput_.size());
+                int caretX = findBox.x + 8 + ui.measureText(findInput_.substr(0, clampedCur), UIFontRole::UIRegular).first;
+                ui.fillRect({caretX, findBox.y + 6, 2, std::max(4, findBox.h - 12)}, theme.editor.cursor);
+            }
+            ui.popClip();
+
+            // Match counter
+            if (!matchStr.empty())
+            {
+                Color mCol = findMatches_.empty() ? theme.status.error : theme.text.secondary;
+                ui.drawText(matchX, r1Y + (rowH - smallH) / 2, matchStr, UIFontRole::UISmall, mCol);
+            }
+
+            // Toggle buttons: Aa, .*
+            auto drawToggle = [&](const PixelRect &br, const PixelRect &relR, const char *lbl, bool active)
+            {
+                if (active)
+                {
+                    ui.fillRoundedRect(br, 5.0f, theme.controls.itemSelected);
+                    ui.strokeRoundedRect(br, 5.0f, theme.text.accent.withAlpha(140), 1.0f);
+                }
+                else if (isHovered(relR))
+                {
+                    ui.fillRoundedRect(br, 5.0f, theme.controls.itemHover);
+                }
+                int lw = ui.measureText(lbl, UIFontRole::UISmall).first;
+                ui.drawText(br.x + (br.w - lw) / 2, br.y + (br.h - smallH) / 2, lbl,
+                            UIFontRole::UISmall, active ? theme.text.accent : theme.text.secondary);
+            };
+            drawToggle(caseR, findCaseBtnRect_, "Aa", findCaseSensitive_);
+            drawToggle(regexR, findRegexBtnRect_, ".*", findUseRegex_);
+
+            // Prev / Next / Close vector icon buttons
+            if (isHovered(findPrevBtnRect_))
+                ui.fillRoundedRect(prevR, 5.0f, theme.controls.itemHover);
+            {
+                float cx = prevR.x + prevR.w * 0.5f;
+                float cy = prevR.y + prevR.h * 0.5f;
+                Color col = isHovered(findPrevBtnRect_) ? theme.text.primary : theme.text.secondary;
+                ui.drawLineThick(cx - 3.5f, cy + 2.0f, cx, cy - 2.0f, 1.4f, col);
+                ui.drawLineThick(cx, cy - 2.0f, cx + 3.5f, cy + 2.0f, 1.4f, col);
+            }
+            if (isHovered(findNextBtnRect_))
+                ui.fillRoundedRect(nextR, 5.0f, theme.controls.itemHover);
+            {
+                float cx = nextR.x + nextR.w * 0.5f;
+                float cy = nextR.y + nextR.h * 0.5f;
+                Color col = isHovered(findNextBtnRect_) ? theme.text.primary : theme.text.secondary;
+                ui.drawLineThick(cx - 3.5f, cy - 2.0f, cx, cy + 2.0f, 1.4f, col);
+                ui.drawLineThick(cx, cy + 2.0f, cx + 3.5f, cy - 2.0f, 1.4f, col);
+            }
+            if (isHovered(findCloseBtnRect_))
+                ui.fillRoundedRect(closeR, 5.0f, theme.controls.itemHover);
+            {
+                float cx = closeR.x + closeR.w * 0.5f;
+                float cy = closeR.y + closeR.h * 0.5f;
+                Color col = isHovered(findCloseBtnRect_) ? theme.status.error : theme.text.secondary;
+                ui.drawLineThick(cx - 3.5f, cy - 3.5f, cx + 3.5f, cy + 3.5f, 1.4f, col);
+                ui.drawLineThick(cx + 3.5f, cy - 3.5f, cx - 3.5f, cy + 3.5f, 1.4f, col);
+            }
+
+            // ── Row 2: Replace input + Repl + All ──
+            if (findReplaceMode_)
+            {
+                const int r2Y = r1Y + rowH + gap;
+                const int rBtnY = r2Y + (rowH - btnSize) / 2;
+                int rrx = card.x + card.w - pad;
+                PixelRect allR{rrx - 36, rBtnY, 36, btnSize};
+                rrx -= 36 + 4;
+                PixelRect replR{rrx - 42, rBtnY, 42, btnSize};
+                rrx -= 42 + 6;
+                PixelRect replBox{card.x + pad, r2Y, std::max(80, rrx - (card.x + pad)), rowH};
+
+                replaceInputRect_ = toRel(replBox);
+                replaceBtnRect_ = toRel(replR);
+                replaceAllBtnRect_ = toRel(allR);
+
+                ui.fillRoundedRect(replBox, 6.0f, theme.controls.inputBg);
+                ui.strokeRoundedRect(replBox, 6.0f,
+                                     findReplaceEditingReplace_ ? theme.controls.inputFocusBorder : theme.controls.inputBorder, 1.0f);
+                ui.pushClip({replBox.x + 6, replBox.y, std::max(1, replBox.w - 12), replBox.h});
+                if (replaceInput_.empty())
+                {
+                    ui.drawText(replBox.x + 8, replBox.y + (replBox.h - textH) / 2,
+                                "Replace...", UIFontRole::UIRegular, theme.text.muted, replBox.w - 16);
+                }
+                else
+                {
+                    ui.drawText(replBox.x + 8, replBox.y + (replBox.h - textH) / 2,
+                                replaceInput_, UIFontRole::UIRegular, theme.text.primary, replBox.w - 16);
+                }
+                if (findReplaceEditingReplace_ && caretOn)
+                {
+                    int clampedCur = std::clamp(replaceCursor_, 0, (int)replaceInput_.size());
+                    int caretX = replBox.x + 8 + ui.measureText(replaceInput_.substr(0, clampedCur), UIFontRole::UIRegular).first;
+                    ui.fillRect({caretX, replBox.y + 6, 2, std::max(4, replBox.h - 12)}, theme.editor.cursor);
+                }
+                ui.popClip();
+
+                auto drawActionBtn = [&](const PixelRect &br, const PixelRect &relR, const char *lbl)
+                {
+                    bool hov = isHovered(relR);
+                    ui.fillRoundedRect(br, 5.0f, hov ? theme.controls.itemSelected : theme.controls.itemHover);
+                    int lw = ui.measureText(lbl, UIFontRole::UISmall).first;
+                    ui.drawText(br.x + (br.w - lw) / 2, br.y + (br.h - smallH) / 2, lbl,
+                                UIFontRole::UISmall, hov ? theme.text.primary : theme.text.secondary);
+                };
+                drawActionBtn(replR, replaceBtnRect_, "Repl");
+                drawActionBtn(allR, replaceAllBtnRect_, "All");
+            }
+            else
+            {
+                replaceInputRect_ = {};
+                replaceBtnRect_ = {};
+                replaceAllBtnRect_ = {};
+            }
         }
 
         // ── Overlay dialog rendering ─────────────────────────────────

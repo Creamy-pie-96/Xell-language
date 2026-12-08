@@ -1,7 +1,7 @@
 #pragma once
 
 // =============================================================================
-// renderer.hpp — SDL2 + SDL_ttf terminal renderer
+// renderer.hpp — SDL3 + SDL3_ttf terminal renderer
 // =============================================================================
 // Renders the ScreenBuffer as a 2D grid of monospace characters using SDL2.
 // Only redraws cells marked as dirty for performance.
@@ -14,12 +14,11 @@
 #include <unordered_map>
 #include <functional>
 
-#include <SDL2/SDL_rect.h>
+#include <SDL3/SDL_rect.h>
 
 struct SDL_Window;
 struct SDL_Renderer;
-struct _TTF_Font;
-typedef struct _TTF_Font TTF_Font;
+struct TTF_Font;
 struct SDL_Texture;
 
 namespace xterm
@@ -163,7 +162,7 @@ namespace xterm
 
         struct AtlasGlyph
         {
-            SDL_Rect src_rect;
+            SDL_FRect src_rect;
             int tex_w;
             int tex_h;
             bool is_color = false;

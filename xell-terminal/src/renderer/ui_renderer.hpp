@@ -1,7 +1,7 @@
 #pragma once
 
 // =============================================================================
-// ui_renderer.hpp — Hardware-accelerated SDL2 pixel UI & multi-font renderer
+// ui_renderer.hpp — Hardware-accelerated SDL3 pixel UI & multi-font renderer
 // =============================================================================
 
 #include <array>
@@ -9,8 +9,8 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
-#include <SDL2/SDL.h>
-#include <SDL2/SDL_ttf.h>
+#include <SDL3/SDL.h>
+#include <SDL3_ttf/SDL_ttf.h>
 #include "../terminal/types.hpp"
 
 namespace xterm
@@ -70,6 +70,8 @@ namespace xterm
 
         void setDpiScale(float scale);
         float dpiScale() const { return dpiScale_; }
+        void setZoomScale(float scale);
+        float zoomScale() const { return zoomScale_; }
 
         // ── Primitives ──────────────────────────────────────────────────
         void fillRect(PixelRect r, Color c);
@@ -88,6 +90,9 @@ namespace xterm
         void pushClip(PixelRect r);
         void popClip();
 
+        // ── Transparent Window Corner Masking ───────────────────────────
+        void maskRoundedWindowCorners(int winW, int winH, float radius);
+
         // ── Typography ──────────────────────────────────────────────────
         void drawText(int x, int y, const std::string &utf8, UIFontRole role, Color c, int maxWidth = -1);
         std::pair<int, int> measureText(const std::string &utf8, UIFontRole role);
@@ -96,7 +101,7 @@ namespace xterm
     private:
         struct GlyphInfo
         {
-            SDL_Rect src{};
+            SDL_FRect src{};
             int texW = 0;
             int texH = 0;
             int minX = 0;
@@ -128,13 +133,16 @@ namespace xterm
         std::string uiRegularPath_;
         std::string uiSemiBoldPath_;
         float dpiScale_ = 1.0f;
+        float zoomScale_ = 1.0f;
 
         std::array<FontSlot, static_cast<size_t>(UIFontRole::Count)> fonts_;
         std::vector<SDL_Rect> clipStack_;
         SDL_Texture *circleTex_ = nullptr;
+        SDL_Texture *smallCircleTex_ = nullptr;
         SDL_Texture *ringTex_ = nullptr;
 
         bool initCircleTexture();
+        bool initSmallCircleTexture();
         bool initRingTexture();
         bool loadFonts();
         void closeFonts();

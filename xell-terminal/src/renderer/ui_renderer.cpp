@@ -11,11 +11,11 @@ namespace xterm
     namespace
     {
         constexpr float kPi = 3.14159265358979323846f;
-        constexpr int kCornerSegs = 7;
+        constexpr int kCornerSegs = 10;
 
-        inline SDL_Color toSDLColor(Color c)
+        inline SDL_FColor toSDLFColor(Color c)
         {
-            return SDL_Color{c.r, c.g, c.b, c.a};
+            return SDL_FColor{c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, c.a / 255.0f};
         }
 
         std::vector<SDL_FPoint> buildRoundedRectLoop(float x, float y, float w, float h, float r)
@@ -78,16 +78,17 @@ namespace xterm
         uiSemiBoldPath_ = uiSemiBoldPath.empty() ? uiRegularPath_ : uiSemiBoldPath;
         dpiScale_ = std::max(1.0f, dpiScale);
 
-        fonts_[static_cast<size_t>(UIFontRole::UIRegular)].basePt = 13;
-        fonts_[static_cast<size_t>(UIFontRole::UISemiBold)].basePt = 13;
+        fonts_[static_cast<size_t>(UIFontRole::UIRegular)].basePt = 12;
+        fonts_[static_cast<size_t>(UIFontRole::UISemiBold)].basePt = 12;
         fonts_[static_cast<size_t>(UIFontRole::UISmall)].basePt = 11;
-        fonts_[static_cast<size_t>(UIFontRole::MonoCode)].basePt = 14;
-        fonts_[static_cast<size_t>(UIFontRole::MonoSmall)].basePt = 12;
+        fonts_[static_cast<size_t>(UIFontRole::MonoCode)].basePt = 13;
+        fonts_[static_cast<size_t>(UIFontRole::MonoSmall)].basePt = 11;
 
         if (!loadFonts())
             return false;
 
         initCircleTexture();
+        initSmallCircleTexture();
         initRingTexture();
         initialized_ = true;
         return true;
@@ -99,6 +100,11 @@ namespace xterm
         {
             SDL_DestroyTexture(circleTex_);
             circleTex_ = nullptr;
+        }
+        if (smallCircleTex_)
+        {
+            SDL_DestroyTexture(smallCircleTex_);
+            smallCircleTex_ = nullptr;
         }
         if (ringTex_)
         {
@@ -125,11 +131,24 @@ namespace xterm
         }
     }
 
+    void UIRenderer::setZoomScale(float scale)
+    {
+        float clamped = std::clamp(scale, 0.8f, 1.5f);
+        if (std::abs(clamped - zoomScale_) < 0.01f)
+            return;
+        zoomScale_ = clamped;
+        if (initialized_)
+        {
+            closeFonts();
+            loadFonts();
+        }
+    }
+
     bool UIRenderer::loadFonts()
     {
         auto openWithFallback = [&](const std::string &primary, int pt) -> TTF_Font *
         {
-            int scaledPt = std::max(8, static_cast<int>(std::lround(pt * dpiScale_)));
+            float scaledPt = static_cast<float>(std::max(8, static_cast<int>(std::lround(pt * zoomScale_ * dpiScale_))));
             TTF_Font *f = nullptr;
             if (!primary.empty())
                 f = TTF_OpenFont(primary.c_str(), scaledPt);
@@ -153,8 +172,8 @@ namespace xterm
             if (slot.font)
             {
                 anyLoaded = true;
-                slot.ascent = TTF_FontAscent(slot.font);
-                slot.lineSkip = std::max(1, TTF_FontLineSkip(slot.font));
+                slot.ascent = TTF_GetFontAscent(slot.font);
+                slot.lineSkip = std::max(1, TTF_GetFontLineSkip(slot.font));
             }
         }
         return anyLoaded;
@@ -216,7 +235,7 @@ namespace xterm
 
         GlyphInfo info{};
         int minx = 0, maxx = 0, miny = 0, maxy = 0, adv = 0;
-        if (TTF_GlyphMetrics32(slot.font, static_cast<Uint32>(cp), &minx, &maxx, &miny, &maxy, &adv) == 0)
+        if (TTF_GetGlyphMetrics(slot.font, static_cast<Uint32>(cp), &minx, &maxx, &miny, &maxy, &adv))
         {
             info.minX = minx;
             info.maxY = maxy;
@@ -234,15 +253,15 @@ namespace xterm
             return &slot.glyphs[cp];
         }
 
-        SDL_Surface *surf = TTF_RenderGlyph32_Blended(slot.font, static_cast<Uint32>(cp), SDL_Color{255, 255, 255, 255});
+        SDL_Surface *surf = TTF_RenderGlyph_Blended(slot.font, static_cast<Uint32>(cp), SDL_Color{255, 255, 255, 255});
         if (!surf)
         {
             slot.glyphs[cp] = info;
             return nullptr;
         }
 
-        SDL_Surface *formatted = SDL_ConvertSurfaceFormat(surf, SDL_PIXELFORMAT_ARGB8888, 0);
-        SDL_FreeSurface(surf);
+        SDL_Surface *formatted = SDL_ConvertSurface(surf, SDL_PIXELFORMAT_ARGB8888);
+        SDL_DestroySurface(surf);
         if (!formatted)
         {
             slot.glyphs[cp] = info;
@@ -256,12 +275,12 @@ namespace xterm
             slot.atlasRowH = 0;
         }
 
-        if (slot.atlasY + formatted->h > ATLAS_H)
+        if (slot.atlasY + formatted->h > ATLAS_W)
         {
             clearSlotAtlas(slot);
             if (!initSlotAtlas(slot))
             {
-                SDL_FreeSurface(formatted);
+                SDL_DestroySurface(formatted);
                 return nullptr;
             }
         }
@@ -269,14 +288,18 @@ namespace xterm
         SDL_Rect dstSlot = {slot.atlasX, slot.atlasY, formatted->w, formatted->h};
         SDL_UpdateTexture(slot.atlas, &dstSlot, formatted->pixels, formatted->pitch);
 
-        info.src = dstSlot;
+        info.src = SDL_FRect{
+            static_cast<float>(dstSlot.x),
+            static_cast<float>(dstSlot.y),
+            static_cast<float>(dstSlot.w),
+            static_cast<float>(dstSlot.h)};
         info.texW = formatted->w;
         info.texH = formatted->h;
         info.valid = true;
 
         slot.atlasX += formatted->w + 1;
         slot.atlasRowH = std::max(slot.atlasRowH, formatted->h);
-        SDL_FreeSurface(formatted);
+        SDL_DestroySurface(formatted);
 
         slot.glyphs[cp] = info;
         return &slot.glyphs[cp];
@@ -291,7 +314,7 @@ namespace xterm
         if (!renderer_ || r.empty() || c.a == 0)
             return;
         SDL_SetRenderDrawColor(renderer_, c.r, c.g, c.b, c.a);
-        SDL_Rect sr{r.x, r.y, r.w, r.h};
+        SDL_FRect sr{static_cast<float>(r.x), static_cast<float>(r.y), static_cast<float>(r.w), static_cast<float>(r.h)};
         SDL_RenderFillRect(renderer_, &sr);
     }
 
@@ -318,29 +341,29 @@ namespace xterm
             SDL_FRect leftStrip{x, y + rad, rad, std::max(0.0f, h - 2.0f * rad)};
             SDL_FRect rightStrip{x + w - rad, y + rad, rad, std::max(0.0f, h - 2.0f * rad)};
             if (centerStrip.w > 0.0f)
-                SDL_RenderFillRectF(renderer_, &centerStrip);
+                SDL_RenderFillRect(renderer_, &centerStrip);
             if (leftStrip.h > 0.0f)
-                SDL_RenderFillRectF(renderer_, &leftStrip);
+                SDL_RenderFillRect(renderer_, &leftStrip);
             if (rightStrip.h > 0.0f)
-                SDL_RenderFillRectF(renderer_, &rightStrip);
+                SDL_RenderFillRect(renderer_, &rightStrip);
 
             SDL_SetTextureColorMod(circleTex_, c.r, c.g, c.b);
             SDL_SetTextureAlphaMod(circleTex_, c.a);
 
-            static constexpr SDL_Rect srcTL{0, 0, 16, 16};
-            static constexpr SDL_Rect srcTR{16, 0, 16, 16};
-            static constexpr SDL_Rect srcBL{0, 16, 16, 16};
-            static constexpr SDL_Rect srcBR{16, 16, 16, 16};
+            static constexpr SDL_FRect srcTL{0.0f, 0.0f, 32.0f, 32.0f};
+            static constexpr SDL_FRect srcTR{32.0f, 0.0f, 32.0f, 32.0f};
+            static constexpr SDL_FRect srcBL{0.0f, 32.0f, 32.0f, 32.0f};
+            static constexpr SDL_FRect srcBR{32.0f, 32.0f, 32.0f, 32.0f};
 
             SDL_FRect dstTL{x, y, rad, rad};
             SDL_FRect dstTR{x + w - rad, y, rad, rad};
             SDL_FRect dstBL{x, y + h - rad, rad, rad};
             SDL_FRect dstBR{x + w - rad, y + h - rad, rad, rad};
 
-            SDL_RenderCopyF(renderer_, circleTex_, &srcTL, &dstTL);
-            SDL_RenderCopyF(renderer_, circleTex_, &srcTR, &dstTR);
-            SDL_RenderCopyF(renderer_, circleTex_, &srcBL, &dstBL);
-            SDL_RenderCopyF(renderer_, circleTex_, &srcBR, &dstBR);
+            SDL_RenderTexture(renderer_, circleTex_, &srcTL, &dstTL);
+            SDL_RenderTexture(renderer_, circleTex_, &srcTR, &dstTR);
+            SDL_RenderTexture(renderer_, circleTex_, &srcBL, &dstBL);
+            SDL_RenderTexture(renderer_, circleTex_, &srcBR, &dstBR);
             return;
         }
 
@@ -348,7 +371,7 @@ namespace xterm
             static_cast<float>(r.x), static_cast<float>(r.y),
             static_cast<float>(r.w), static_cast<float>(r.h), rad);
 
-        const SDL_Color sc = toSDLColor(c);
+        const SDL_FColor sc = toSDLFColor(c);
         const float cx = r.x + r.w * 0.5f;
         const float cy = r.y + r.h * 0.5f;
 
@@ -388,8 +411,8 @@ namespace xterm
         {
             if (qw <= 0.0f || qh <= 0.0f)
                 return;
-            const SDL_Color st = toSDLColor(cTop);
-            const SDL_Color sb = toSDLColor(cBot);
+            const SDL_FColor st = toSDLFColor(cTop);
+            const SDL_FColor sb = toSDLFColor(cBot);
             std::array<SDL_Vertex, 4> v = {
                 SDL_Vertex{{qx, qy}, st, {0.0f, 0.0f}},
                 SDL_Vertex{{qx + qw, qy}, st, {0.0f, 0.0f}},
@@ -414,24 +437,24 @@ namespace xterm
         drawVGradQuad(x, y + rad, rad, std::max(0.0f, h - 2.0f * rad), sideTop, sideBot);
         drawVGradQuad(x + w - rad, y + rad, rad, std::max(0.0f, h - 2.0f * rad), sideTop, sideBot);
 
-        static constexpr SDL_Rect srcTL{0, 0, 16, 16};
-        static constexpr SDL_Rect srcTR{16, 0, 16, 16};
-        static constexpr SDL_Rect srcBL{0, 16, 16, 16};
-        static constexpr SDL_Rect srcBR{16, 16, 16, 16};
+        static constexpr SDL_FRect srcTL{0.0f, 0.0f, 32.0f, 32.0f};
+        static constexpr SDL_FRect srcTR{32.0f, 0.0f, 32.0f, 32.0f};
+        static constexpr SDL_FRect srcBL{0.0f, 32.0f, 32.0f, 32.0f};
+        static constexpr SDL_FRect srcBR{32.0f, 32.0f, 32.0f, 32.0f};
 
         SDL_SetTextureColorMod(circleTex_, topCol.r, topCol.g, topCol.b);
         SDL_SetTextureAlphaMod(circleTex_, topCol.a);
         SDL_FRect dstTL{x, y, rad, rad};
         SDL_FRect dstTR{x + w - rad, y, rad, rad};
-        SDL_RenderCopyF(renderer_, circleTex_, &srcTL, &dstTL);
-        SDL_RenderCopyF(renderer_, circleTex_, &srcTR, &dstTR);
+        SDL_RenderTexture(renderer_, circleTex_, &srcTL, &dstTL);
+        SDL_RenderTexture(renderer_, circleTex_, &srcTR, &dstTR);
 
         SDL_SetTextureColorMod(circleTex_, botCol.r, botCol.g, botCol.b);
         SDL_SetTextureAlphaMod(circleTex_, botCol.a);
         SDL_FRect dstBL{x, y + h - rad, rad, rad};
         SDL_FRect dstBR{x + w - rad, y + h - rad, rad, rad};
-        SDL_RenderCopyF(renderer_, circleTex_, &srcBL, &dstBL);
-        SDL_RenderCopyF(renderer_, circleTex_, &srcBR, &dstBR);
+        SDL_RenderTexture(renderer_, circleTex_, &srcBL, &dstBL);
+        SDL_RenderTexture(renderer_, circleTex_, &srcBR, &dstBR);
     }
 
     void UIRenderer::drawScrollbar(PixelRect track, float visibleRatio, float scrollRatio, const UITheme &theme, bool hovered)
@@ -465,50 +488,8 @@ namespace xterm
         if (rad < 0.75f && thickness <= 1.1f)
         {
             SDL_SetRenderDrawColor(renderer_, c.r, c.g, c.b, c.a);
-            SDL_Rect sr{r.x, r.y, r.w, r.h};
-            SDL_RenderDrawRect(renderer_, &sr);
-            return;
-        }
-
-        if (ringTex_ && rad >= 1.5f)
-        {
-            const float x = static_cast<float>(r.x);
-            const float y = static_cast<float>(r.y);
-            const float w = static_cast<float>(r.w);
-            const float h = static_cast<float>(r.h);
-            const float t = thickness;
-
-            SDL_SetRenderDrawColor(renderer_, c.r, c.g, c.b, c.a);
-            SDL_FRect topEdge{x + rad, y, std::max(0.0f, w - 2.0f * rad), t};
-            SDL_FRect botEdge{x + rad, y + h - t, std::max(0.0f, w - 2.0f * rad), t};
-            SDL_FRect leftEdge{x, y + rad, t, std::max(0.0f, h - 2.0f * rad)};
-            SDL_FRect rightEdge{x + w - t, y + rad, t, std::max(0.0f, h - 2.0f * rad)};
-            if (topEdge.w > 0.0f)
-                SDL_RenderFillRectF(renderer_, &topEdge);
-            if (botEdge.w > 0.0f)
-                SDL_RenderFillRectF(renderer_, &botEdge);
-            if (leftEdge.h > 0.0f)
-                SDL_RenderFillRectF(renderer_, &leftEdge);
-            if (rightEdge.h > 0.0f)
-                SDL_RenderFillRectF(renderer_, &rightEdge);
-
-            SDL_SetTextureColorMod(ringTex_, c.r, c.g, c.b);
-            SDL_SetTextureAlphaMod(ringTex_, c.a);
-
-            static constexpr SDL_Rect srcTL{0, 0, 16, 16};
-            static constexpr SDL_Rect srcTR{16, 0, 16, 16};
-            static constexpr SDL_Rect srcBL{0, 16, 16, 16};
-            static constexpr SDL_Rect srcBR{16, 16, 16, 16};
-
-            SDL_FRect dstTL{x, y, rad, rad};
-            SDL_FRect dstTR{x + w - rad, y, rad, rad};
-            SDL_FRect dstBL{x, y + h - rad, rad, rad};
-            SDL_FRect dstBR{x + w - rad, y + h - rad, rad, rad};
-
-            SDL_RenderCopyF(renderer_, ringTex_, &srcTL, &dstTL);
-            SDL_RenderCopyF(renderer_, ringTex_, &srcTR, &dstTR);
-            SDL_RenderCopyF(renderer_, ringTex_, &srcBL, &dstBL);
-            SDL_RenderCopyF(renderer_, ringTex_, &srcBR, &dstBR);
+            SDL_FRect sr{static_cast<float>(r.x), static_cast<float>(r.y), static_cast<float>(r.w), static_cast<float>(r.h)};
+            SDL_RenderRect(renderer_, &sr);
             return;
         }
 
@@ -522,12 +503,12 @@ namespace xterm
         float innerW = std::max(0.0f, outerW - 2.0f * thickness);
         float innerH = std::max(0.0f, outerH - 2.0f * thickness);
 
-        auto outer = buildRoundedRectLoop(outerX, outerY, outerW, outerH, radius);
-        auto inner = buildRoundedRectLoop(innerX, innerY, innerW, innerH, std::max(0.0f, radius - thickness));
+        auto outer = buildRoundedRectLoop(outerX, outerY, outerW, outerH, rad);
+        auto inner = buildRoundedRectLoop(innerX, innerY, innerW, innerH, std::max(0.0f, rad - thickness));
         if (outer.size() != inner.size() || outer.empty())
             return;
 
-        const SDL_Color sc = toSDLColor(c);
+        const SDL_FColor sc = toSDLFColor(c);
         const int n = static_cast<int>(outer.size());
         std::vector<SDL_Vertex> verts;
         verts.reserve(n * 2);
@@ -565,18 +546,18 @@ namespace xterm
     {
         if (circleTex_)
             return true;
-        constexpr int size = 32;
+        constexpr int size = 64;
         circleTex_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888,
                                        SDL_TEXTUREACCESS_STATIC, size, size);
         if (!circleTex_)
             return false;
         SDL_SetTextureBlendMode(circleTex_, SDL_BLENDMODE_BLEND);
-        SDL_SetTextureScaleMode(circleTex_, SDL_ScaleModeLinear);
+        SDL_SetTextureScaleMode(circleTex_, SDL_SCALEMODE_LINEAR);
 
         std::vector<Uint32> pixels(size * size, 0);
         const float center = (size - 1) * 0.5f;
-        const float radius = 14.2f;
-        const float feather = 1.6f;
+        const float radius = 31.0f;
+        const float feather = 1.2f;
 
         for (int py = 0; py < size; ++py)
         {
@@ -596,23 +577,22 @@ namespace xterm
         return true;
     }
 
-    bool UIRenderer::initRingTexture()
+    bool UIRenderer::initSmallCircleTexture()
     {
-        if (ringTex_)
+        if (smallCircleTex_)
             return true;
-        constexpr int size = 32;
-        ringTex_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888,
-                                     SDL_TEXTUREACCESS_STATIC, size, size);
-        if (!ringTex_)
+        constexpr int size = 28;
+        smallCircleTex_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888,
+                                            SDL_TEXTUREACCESS_STATIC, size, size);
+        if (!smallCircleTex_)
             return false;
-        SDL_SetTextureBlendMode(ringTex_, SDL_BLENDMODE_BLEND);
-        SDL_SetTextureScaleMode(ringTex_, SDL_ScaleModeLinear);
+        SDL_SetTextureBlendMode(smallCircleTex_, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(smallCircleTex_, SDL_SCALEMODE_LINEAR);
 
         std::vector<Uint32> pixels(size * size, 0);
         const float center = (size - 1) * 0.5f;
-        const float outerR = 14.5f;
-        const float innerR = 12.2f;
-        const float feather = 1.4f;
+        const float radius = 12.2f;
+        const float feather = 2.0f;
 
         for (int py = 0; py < size; ++py)
         {
@@ -621,16 +601,55 @@ namespace xterm
                 float dx = static_cast<float>(px) - center;
                 float dy = static_cast<float>(py) - center;
                 float dist = std::sqrt(dx * dx + dy * dy);
-                float tOut = std::clamp((outerR + feather * 0.5f - dist) / feather, 0.0f, 1.0f);
-                float tIn = std::clamp((dist - (innerR - feather * 0.5f)) / feather, 0.0f, 1.0f);
-                float smooth = (tOut * tOut * (3.0f - 2.0f * tOut)) * (tIn * tIn * (3.0f - 2.0f * tIn));
+                float t = std::clamp((radius + feather * 0.5f - dist) / feather, 0.0f, 1.0f);
+                float smooth = t * t * (3.0f - 2.0f * t);
                 Uint8 a = static_cast<Uint8>(std::lround(smooth * 255.0f));
                 pixels[static_cast<size_t>(py) * size + px] =
                     (static_cast<Uint32>(a) << 24) | 0x00FFFFFFu;
             }
         }
-        SDL_UpdateTexture(ringTex_, nullptr, pixels.data(), size * static_cast<int>(sizeof(Uint32)));
+        SDL_UpdateTexture(smallCircleTex_, nullptr, pixels.data(), size * static_cast<int>(sizeof(Uint32)));
         return true;
+    }
+
+    bool UIRenderer::initRingTexture()
+    {
+        return true;
+    }
+
+    void UIRenderer::maskRoundedWindowCorners(int winW, int winH, float radius)
+    {
+        if (!renderer_ || !circleTex_ || radius <= 0.5f || winW <= 0 || winH <= 0)
+            return;
+
+        static const SDL_BlendMode maskBlend = SDL_ComposeCustomBlendMode(
+            SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_SRC_ALPHA, SDL_BLENDOPERATION_ADD,
+            SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_SRC_ALPHA, SDL_BLENDOPERATION_ADD);
+
+        SDL_SetTextureBlendMode(circleTex_, maskBlend);
+        SDL_SetTextureColorMod(circleTex_, 255, 255, 255);
+        SDL_SetTextureAlphaMod(circleTex_, 255);
+
+        const float w = static_cast<float>(winW);
+        const float h = static_cast<float>(winH);
+        const float rad = std::clamp(radius, 0.0f, std::min(w, h) * 0.5f);
+
+        static constexpr SDL_FRect srcTL{0.0f, 0.0f, 32.0f, 32.0f};
+        static constexpr SDL_FRect srcTR{32.0f, 0.0f, 32.0f, 32.0f};
+        static constexpr SDL_FRect srcBL{0.0f, 32.0f, 32.0f, 32.0f};
+        static constexpr SDL_FRect srcBR{32.0f, 32.0f, 32.0f, 32.0f};
+
+        SDL_FRect dstTL{0.0f, 0.0f, rad, rad};
+        SDL_FRect dstTR{w - rad, 0.0f, rad, rad};
+        SDL_FRect dstBL{0.0f, h - rad, rad, rad};
+        SDL_FRect dstBR{w - rad, h - rad, rad, rad};
+
+        SDL_RenderTexture(renderer_, circleTex_, &srcTL, &dstTL);
+        SDL_RenderTexture(renderer_, circleTex_, &srcTR, &dstTR);
+        SDL_RenderTexture(renderer_, circleTex_, &srcBL, &dstBL);
+        SDL_RenderTexture(renderer_, circleTex_, &srcBR, &dstBR);
+
+        SDL_SetTextureBlendMode(circleTex_, SDL_BLENDMODE_BLEND);
     }
 
     void UIRenderer::fillCircle(float cx, float cy, float radius, Color c)
@@ -638,17 +657,18 @@ namespace xterm
         if (!renderer_ || radius <= 0.0f || c.a == 0)
             return;
 
-        if (circleTex_)
+        SDL_Texture *tex = (radius <= 10.0f && smallCircleTex_) ? smallCircleTex_ : circleTex_;
+        if (tex)
         {
-            SDL_SetTextureColorMod(circleTex_, c.r, c.g, c.b);
-            SDL_SetTextureAlphaMod(circleTex_, c.a);
+            SDL_SetTextureColorMod(tex, c.r, c.g, c.b);
+            SDL_SetTextureAlphaMod(tex, c.a);
             SDL_FRect dst{cx - radius, cy - radius, radius * 2.0f, radius * 2.0f};
-            SDL_RenderCopyF(renderer_, circleTex_, nullptr, &dst);
+            SDL_RenderTexture(renderer_, tex, nullptr, &dst);
             return;
         }
 
         constexpr int segs = 24;
-        const SDL_Color sc = toSDLColor(c);
+        const SDL_FColor sc = toSDLFColor(c);
         std::vector<SDL_Vertex> verts;
         verts.reserve(segs + 1);
         verts.push_back(SDL_Vertex{{cx, cy}, sc, {0.0f, 0.0f}});
@@ -676,7 +696,7 @@ namespace xterm
     {
         if (!renderer_ || col.a == 0)
             return;
-        const SDL_Color sc = toSDLColor(col);
+        const SDL_FColor sc = toSDLFColor(col);
         std::array<SDL_Vertex, 3> verts = {
             SDL_Vertex{a, sc, {0.0f, 0.0f}},
             SDL_Vertex{b, sc, {0.0f, 0.0f}},
@@ -696,7 +716,7 @@ namespace xterm
         float nx = (-dy / len) * (thickness * 0.5f);
         float ny = (dx / len) * (thickness * 0.5f);
 
-        const SDL_Color sc = toSDLColor(col);
+        const SDL_FColor sc = toSDLFColor(col);
         std::array<SDL_Vertex, 4> verts = {
             SDL_Vertex{{x1 + nx, y1 + ny}, sc, {0.0f, 0.0f}},
             SDL_Vertex{{x2 + nx, y2 + ny}, sc, {0.0f, 0.0f}},
@@ -711,7 +731,8 @@ namespace xterm
         if (!renderer_ || w <= 0 || c.a == 0)
             return;
         SDL_SetRenderDrawColor(renderer_, c.r, c.g, c.b, c.a);
-        SDL_RenderDrawLine(renderer_, x, y, x + w - 1, y);
+        SDL_RenderLine(renderer_, static_cast<float>(x), static_cast<float>(y),
+                       static_cast<float>(x + w - 1), static_cast<float>(y));
     }
 
     void UIRenderer::drawHairlineV(int x, int y, int h, Color c)
@@ -719,7 +740,8 @@ namespace xterm
         if (!renderer_ || h <= 0 || c.a == 0)
             return;
         SDL_SetRenderDrawColor(renderer_, c.r, c.g, c.b, c.a);
-        SDL_RenderDrawLine(renderer_, x, y, x, y + h - 1);
+        SDL_RenderLine(renderer_, static_cast<float>(x), static_cast<float>(y),
+                       static_cast<float>(x), static_cast<float>(y + h - 1));
     }
 
     void UIRenderer::drawShadow(PixelRect r, float radius, int spread, uint8_t maxAlpha)
@@ -749,11 +771,11 @@ namespace xterm
         if (!clipStack_.empty())
         {
             SDL_Rect intersected{};
-            SDL_IntersectRect(&clipStack_.back(), &next, &intersected);
+            SDL_GetRectIntersection(&clipStack_.back(), &next, &intersected);
             next = intersected;
         }
         clipStack_.push_back(next);
-        SDL_RenderSetClipRect(renderer_, &clipStack_.back());
+        SDL_SetRenderClipRect(renderer_, &clipStack_.back());
     }
 
     void UIRenderer::popClip()
@@ -762,9 +784,9 @@ namespace xterm
             return;
         clipStack_.pop_back();
         if (clipStack_.empty())
-            SDL_RenderSetClipRect(renderer_, nullptr);
+            SDL_SetRenderClipRect(renderer_, nullptr);
         else
-            SDL_RenderSetClipRect(renderer_, &clipStack_.back());
+            SDL_SetRenderClipRect(renderer_, &clipStack_.back());
     }
 
     // =========================================================================
@@ -897,7 +919,7 @@ namespace xterm
                     topY,
                     static_cast<float>(g->texW) / dpiScale_,
                     static_cast<float>(g->texH) / dpiScale_};
-                SDL_RenderCopyF(renderer_, slot.atlas, &g->src, &dst);
+                SDL_RenderTexture(renderer_, slot.atlas, &g->src, &dst);
             }
 
             penX += static_cast<float>(g->advance) / dpiScale_;

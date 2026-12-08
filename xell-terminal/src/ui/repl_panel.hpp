@@ -612,10 +612,9 @@ namespace xterm
         std::vector<std::string> candidates;
 
         // 2. Siblings of the running executable & relative build dir
-        if (char *base = SDL_GetBasePath())
+        if (const char *base = SDL_GetBasePath())
         {
             std::string baseDir(base);
-            SDL_free(base);
             candidates.push_back(baseDir + "xell");
             candidates.push_back(baseDir + "../xell");
             candidates.push_back(baseDir + "../../build/xell");
@@ -1025,6 +1024,21 @@ namespace xterm
             pixelTabScrollX_ = std::clamp(pixelTabScrollX_ + deltaPx, 0, maxScroll);
         }
 
+        void renderPixelTerminalScrollbar(UIRenderer &ui, const PixelRect &contentRect, const UITheme &theme) const
+        {
+            if (!embeddedTerm_ || contentRect.empty())
+                return;
+            int totalScrollback = embeddedTerm_->scrollbackSize();
+            if (totalScrollback <= 0)
+                return;
+
+            int visRows = std::max(1, embeddedTerm_->rows());
+            float visibleRatio = static_cast<float>(visRows) / static_cast<float>(visRows + totalScrollback);
+            float scrollRatio = 1.0f - (static_cast<float>(embeddedTerm_->scrollOffset()) / static_cast<float>(totalScrollback));
+            PixelRect track{contentRect.x + contentRect.w - 8, contentRect.y, 8, contentRect.h};
+            ui.drawScrollbar(track, visibleRatio, scrollRatio, theme, draggingPixelScrollbar_);
+        }
+
         void renderPixelTabBar(UIRenderer &ui, const PixelRect &barRect, const UITheme &theme) const
         {
             if (barRect.empty())
@@ -1372,10 +1386,10 @@ namespace xterm
                         {
                             Color typeCol = colorForType(v.type);
                             ui.drawText(xName, ty, v.name, UIFontRole::UIRegular, varNameColor_, wName - 8);
-                            ui.drawText(xType, ty, v.type, UIFontRole::UISmall, typeCol, wType - 8);
+                            ui.drawText(xType, ty, v.type, UIFontRole::UIRegular, typeCol, wType - 8);
                             ui.drawText(xVal, ty, v.value, UIFontRole::UIRegular, varValueColor_, wVal - 8);
-                            ui.drawText(xScope, ty, v.scope, UIFontRole::UISmall, varScopeColor_, wScope - 8);
-                            ui.drawText(xLines, ty, v.lines, UIFontRole::UISmall, theme.text.muted, wLines);
+                            ui.drawText(xScope, ty, v.scope, UIFontRole::UIRegular, varScopeColor_, wScope - 8);
+                            ui.drawText(xLines, ry + (rowH - smallH) / 2, v.lines, UIFontRole::UISmall, theme.text.muted, wLines);
                         }
                     }
                 }
@@ -1443,10 +1457,10 @@ namespace xterm
                             ui.fillCircle(static_cast<float>(xName + 4), static_cast<float>(ry + rowH / 2), 3.5f, kindCol);
 
                         ui.drawText(xName + 14, ty, s.name, UIFontRole::UIRegular, theme.text.primary, wName - 20);
-                        ui.drawText(xKind, ty, s.kind, UIFontRole::UISmall, kindCol, wKind - 8);
-                        ui.drawText(xType, ty, s.type, UIFontRole::UISmall, typeCol, wType - 8);
-                        ui.drawText(xScope, ty, s.scope, UIFontRole::UISmall, varScopeColor_, wScope - 8);
-                        ui.drawText(xLines, ty, s.lines, UIFontRole::UISmall, theme.text.muted, wLines);
+                        ui.drawText(xKind, ty, s.kind, UIFontRole::UIRegular, kindCol, wKind - 8);
+                        ui.drawText(xType, ty, s.type, UIFontRole::UIRegular, typeCol, wType - 8);
+                        ui.drawText(xScope, ty, s.scope, UIFontRole::UIRegular, varScopeColor_, wScope - 8);
+                        ui.drawText(xLines, ry + (rowH - smallH) / 2, s.lines, UIFontRole::UISmall, theme.text.muted, wLines);
                     }
                 }
             }
@@ -2682,27 +2696,27 @@ namespace xterm
 
         bool handleKeyDown(const SDL_Event &event) override
         {
-            if (event.type != SDL_KEYDOWN)
+            if (event.type != SDL_EVENT_KEY_DOWN)
                 return false;
 
-            auto key = event.key.keysym;
-            bool ctrl = (key.mod & KMOD_CTRL) != 0;
+            const auto &key = event.key;
+            bool ctrl = (key.mod & SDL_KMOD_CTRL) != 0;
             (void)ctrl;
 
             // Ctrl+PageDown / Ctrl+PageUp cycles bottom tabs across all tabs
-            if (ctrl && key.sym == SDLK_PAGEDOWN)
+            if (ctrl && key.key == SDLK_PAGEDOWN)
             {
                 cycleTab();
                 return true;
             }
-            if (ctrl && key.sym == SDLK_PAGEUP)
+            if (ctrl && key.key == SDLK_PAGEUP)
             {
                 cycleTabPrev();
                 return true;
             }
 
             // Ctrl+L — clear output when on OUTPUT tab
-            if (ctrl && key.sym == SDLK_l && activeTab_ == BottomTab::OUTPUT)
+            if (ctrl && key.key == SDLK_L && activeTab_ == BottomTab::OUTPUT)
             {
                 clearOutput();
                 return true;
@@ -2711,13 +2725,13 @@ namespace xterm
             // Ctrl+Left / Ctrl+Right — horizontal scrolling for non-terminal tabs
             if (ctrl && activeTab_ != BottomTab::TERMINAL)
             {
-                if (key.sym == SDLK_LEFT)
+                if (key.key == SDLK_LEFT)
                 {
                     int &h = activeHorizontalScrollOffset();
                     h = std::max(0, h - 4);
                     return true;
                 }
-                if (key.sym == SDLK_RIGHT)
+                if (key.key == SDLK_RIGHT)
                 {
                     int &h = activeHorizontalScrollOffset();
                     h += 4;
@@ -2741,7 +2755,7 @@ namespace xterm
             if (isExecuting_.load() && childStdinFd_.load() >= 0)
             {
                 activeTab_ = BottomTab::OUTPUT; // ensure user sees the output
-                if (key.sym == SDLK_RETURN || key.sym == SDLK_KP_ENTER)
+                if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER)
                 {
                     // Send input to child process
                     if (sendInput(stdinInputBuffer_))
@@ -2759,7 +2773,7 @@ namespace xterm
                     stdinCursor_ = 0;
                     return true;
                 }
-                else if (key.sym == SDLK_BACKSPACE)
+                else if (key.key == SDLK_BACKSPACE)
                 {
                     if (stdinCursor_ > 0 && !stdinInputBuffer_.empty())
                     {
@@ -2768,31 +2782,31 @@ namespace xterm
                     }
                     return true;
                 }
-                else if (key.sym == SDLK_LEFT)
+                else if (key.key == SDLK_LEFT)
                 {
                     if (stdinCursor_ > 0)
                         stdinCursor_--;
                     return true;
                 }
-                else if (key.sym == SDLK_RIGHT)
+                else if (key.key == SDLK_RIGHT)
                 {
                     if (stdinCursor_ < (int)stdinInputBuffer_.size())
                         stdinCursor_++;
                     return true;
                 }
                 // Let scroll keys fall through
-                else if (key.sym != SDLK_UP && key.sym != SDLK_DOWN &&
-                         key.sym != SDLK_PAGEUP && key.sym != SDLK_PAGEDOWN &&
-                         key.sym != SDLK_TAB)
+                else if (key.key != SDLK_UP && key.key != SDLK_DOWN &&
+                         key.key != SDLK_PAGEUP && key.key != SDLK_PAGEDOWN &&
+                         key.key != SDLK_TAB)
                 {
                     // Regular printable keys: consume the KEYDOWN so it doesn't
                     // fall through to the editor. The actual text arrives via
-                    // SDL_TEXTINPUT which is handled in handleTextInput().
+                    // SDL_EVENT_TEXT_INPUT which is handled in handleTextInput().
                     return true;
                 }
             }
 
-            switch (key.sym)
+            switch (key.key)
             {
             case SDLK_TAB:
                 cycleTab();
@@ -2863,8 +2877,6 @@ namespace xterm
             if (!usesPixelContent())
             {
                 renderREPL(cells, w, h);
-                if (embeddedTerm_)
-                    renderTerminalScrollbar(cells, w, h);
             }
 
             return cells;
@@ -3605,7 +3617,7 @@ namespace xterm
                 }
 
                 // Render embedded terminal cells into our grid (starting after tab bar)
-                embeddedTerm_->renderInto(cells, 1);
+                embeddedTerm_->renderInto(cells, 1, contentBg_);
                 return;
             }
 

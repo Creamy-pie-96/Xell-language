@@ -15,17 +15,17 @@ namespace xterm
     {
         if (sizeWECursor_)
         {
-            SDL_FreeCursor(sizeWECursor_);
+            SDL_DestroyCursor(sizeWECursor_);
             sizeWECursor_ = nullptr;
         }
         if (ibeamCursor_)
         {
-            SDL_FreeCursor(ibeamCursor_);
+            SDL_DestroyCursor(ibeamCursor_);
             ibeamCursor_ = nullptr;
         }
         if (arrowCursor_)
         {
-            SDL_FreeCursor(arrowCursor_);
+            SDL_DestroyCursor(arrowCursor_);
             arrowCursor_ = nullptr;
         }
         cursorMode_ = 0;
@@ -36,11 +36,11 @@ namespace xterm
         if (mode == cursorMode_)
             return;
         if (!sizeWECursor_)
-            sizeWECursor_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_SIZEWE);
+            sizeWECursor_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_EW_RESIZE);
         if (!ibeamCursor_)
-            ibeamCursor_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_IBEAM);
+            ibeamCursor_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_TEXT);
         if (!arrowCursor_)
-            arrowCursor_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_ARROW);
+            arrowCursor_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_DEFAULT);
         SDL_SetCursor(mode == 1 ? sizeWECursor_ : (mode == 2 ? ibeamCursor_ : arrowCursor_));
         cursorMode_ = mode;
     }
@@ -148,12 +148,22 @@ namespace xterm
         if (!ideMode)
             return ShellAction::None;
 
-        if (ev.type == SDL_KEYDOWN)
+        if (ev.type == SDL_EVENT_WINDOW_MOUSE_LEAVE)
         {
-            auto key = ev.key.keysym;
-            bool ctrl = (key.mod & KMOD_CTRL) != 0;
-            bool shift = (key.mod & KMOD_SHIFT) != 0;
-            if (ctrl && shift && key.sym == SDLK_i)
+            bool changed = (hoverTopBtn_ != -1 || hoverActivityBtn_ != -1 || hoverThemePill_ || hoverDiagPill_);
+            hoverTopBtn_ = -1;
+            hoverActivityBtn_ = -1;
+            hoverThemePill_ = false;
+            hoverDiagPill_ = false;
+            return changed ? ShellAction::Consumed : ShellAction::None;
+        }
+
+        if (ev.type == SDL_EVENT_KEY_DOWN)
+        {
+            const auto &key = ev.key;
+            bool ctrl = (key.mod & SDL_KMOD_CTRL) != 0;
+            bool shift = (key.mod & SDL_KMOD_SHIFT) != 0;
+            if (ctrl && shift && key.key == SDLK_I)
             {
                 toggleAI();
                 return ShellAction::ToggleAI;
@@ -161,10 +171,10 @@ namespace xterm
             return ShellAction::None;
         }
 
-        if (ev.type == SDL_MOUSEMOTION)
+        if (ev.type == SDL_EVENT_MOUSE_MOTION)
         {
-            const int x = ev.motion.x;
-            const int y = ev.motion.y;
+            const int x = static_cast<int>(ev.motion.x);
+            const int y = static_cast<int>(ev.motion.y);
 
             if (resizingAI_ && (ev.motion.state & SDL_BUTTON_LMASK))
             {
@@ -182,6 +192,11 @@ namespace xterm
                 updateCursor(2);
             else if (cursorMode_ != 0)
                 updateCursor(0);
+
+            const int prevTop = hoverTopBtn_;
+            const int prevActivity = hoverActivityBtn_;
+            const bool prevTheme = hoverThemePill_;
+            const bool prevDiag = hoverDiagPill_;
 
             hoverTopBtn_ = -1;
             for (int i = 0; i < 4; ++i)
@@ -204,10 +219,17 @@ namespace xterm
             }
 
             hoverThemePill_ = themePillRect_.contains(x, y);
+            hoverDiagPill_ = diagPillRect_.contains(x, y);
+
+            if (hoverTopBtn_ != prevTop || hoverActivityBtn_ != prevActivity ||
+                hoverThemePill_ != prevTheme || hoverDiagPill_ != prevDiag)
+            {
+                return ShellAction::Consumed;
+            }
             return ShellAction::None;
         }
 
-        if (ev.type == SDL_MOUSEBUTTONUP && ev.button.button == SDL_BUTTON_LEFT)
+        if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP && ev.button.button == SDL_BUTTON_LEFT)
         {
             if (resizingAI_)
             {
@@ -218,10 +240,10 @@ namespace xterm
             return ShellAction::None;
         }
 
-        if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_LEFT)
+        if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT)
         {
-            const int x = ev.button.x;
-            const int y = ev.button.y;
+            const int x = static_cast<int>(ev.button.x);
+            const int y = static_cast<int>(ev.button.y);
 
             // 1. AI Panel left-edge resize handle
             if (!layout_.aiPanel.empty() &&
@@ -260,9 +282,11 @@ namespace xterm
             if (activityRects_[5].contains(x, y))
                 return ShellAction::CycleTheme;
 
-            // 4. Status bar theme pill
+            // 4. Status bar theme & diagnostics pills
             if (themePillRect_.contains(x, y))
                 return ShellAction::CycleTheme;
+            if (diagPillRect_.contains(x, y))
+                return ShellAction::OpenDiagnostics;
 
             // Consume clicks inside Activity Bar, AI Panel, or Status Bar so workspace doesn't react
             if (layout_.activityBar.contains(x, y) ||
@@ -305,15 +329,21 @@ namespace xterm
             const bool hovered = (hoverTopBtn_ == i);
             const bool on = activeFlags[static_cast<size_t>(i)];
 
+            PixelRect drawR = hovered ? PixelRect{r.x - 1, r.y - 1, r.w + 2, r.h + 2} : r;
             if (hovered)
-                ui.fillRoundedRect(r, 6.0f, theme.controls.itemHover);
+            {
+                Color gradTop = Color::lerp(theme.controls.itemActive, theme.text.accent, 0.25f);
+                ui.fillRoundedRectGradient(drawR, 6.0f, gradTop, theme.controls.itemHover);
+                ui.strokeRoundedRect(drawR, 6.0f, theme.surfaces.borderStrong, 1.0f);
+            }
 
-            // Mini pane frame icon
-            PixelRect box = {r.x + 5, r.y + 4, r.w - 10, r.h - 8};
-            Color frameCol = on ? theme.text.primary : theme.text.muted;
+            // Mini pane frame icon (bumps up 1px on hover)
+            const int bumpY = hovered ? -1 : 0;
+            PixelRect box = {r.x + 5, r.y + 4 + bumpY, r.w - 10, r.h - 8};
+            Color frameCol = (on || hovered) ? theme.text.primary : theme.text.muted;
             ui.strokeRoundedRect(box, 2.5f, frameCol, 1.0f);
 
-            Color fillCol = on ? theme.text.accent : theme.text.muted;
+            Color fillCol = (on || hovered) ? theme.text.accent : theme.text.muted;
             if (i == 0) // Left sidebar
                 ui.fillRect({box.x + 2, box.y + 2, 4, box.h - 4}, fillCol);
             else if (i == 1) // Bottom panel
@@ -495,25 +525,41 @@ namespace xterm
         ui.drawText(lx, ty, branch, UIFontRole::UISmall, theme.text.primary);
         lx += ui.measureText(branch, UIFontRole::UISmall).first + 16;
 
+        std::string errStr = std::to_string(state.status.errors);
+        std::string warnStr = std::to_string(state.status.warnings);
+        int errTextW = ui.measureText(errStr, UIFontRole::UISmall).first;
+        int warnTextW = ui.measureText(warnStr, UIFontRole::UISmall).first;
+        int diagContentW = 13 + errTextW + 12 + 13 + warnTextW;
+
+        diagPillRect_ = {lx - 6, sb.y + 3, diagContentW + 12, std::max(16, sb.h - 6)};
+        if (hoverDiagPill_)
+        {
+            Color gradTop = Color::lerp(theme.controls.itemActive, theme.text.accent, 0.22f);
+            ui.fillRoundedRectGradient(diagPillRect_, 5.0f, gradTop, theme.controls.itemHover);
+            ui.strokeRoundedRect(diagPillRect_, 5.0f, theme.surfaces.borderStrong, 1.0f);
+        }
+
         // Error circle icon + count
-        Color errCol = state.status.errors > 0 ? theme.status.error : theme.text.secondary;
+        Color errCol = state.status.errors > 0
+                           ? theme.status.error
+                           : (hoverDiagPill_ ? theme.text.primary : theme.text.secondary);
         ui.fillCircle(static_cast<float>(lx + 5), cy, 4.5f, errCol);
         ui.drawLineThick(static_cast<float>(lx + 3.2f), cy - 1.8f, static_cast<float>(lx + 6.8f), cy + 1.8f, 1.1f, theme.surfaces.statusBarBg);
         ui.drawLineThick(static_cast<float>(lx + 6.8f), cy - 1.8f, static_cast<float>(lx + 3.2f), cy + 1.8f, 1.1f, theme.surfaces.statusBarBg);
         lx += 13;
-        std::string errStr = std::to_string(state.status.errors);
         ui.drawText(lx, ty, errStr, UIFontRole::UISmall, errCol);
-        lx += ui.measureText(errStr, UIFontRole::UISmall).first + 12;
+        lx += errTextW + 12;
 
         // Warning triangle icon + count
-        Color warnCol = state.status.warnings > 0 ? theme.status.warning : theme.text.secondary;
+        Color warnCol = state.status.warnings > 0
+                            ? theme.status.warning
+                            : (hoverDiagPill_ ? theme.text.primary : theme.text.secondary);
         ui.fillTriangle(
             {static_cast<float>(lx + 5), cy - 4.5f},
             {static_cast<float>(lx + 0.5f), cy + 4.0f},
             {static_cast<float>(lx + 9.5f), cy + 4.0f},
             warnCol);
         lx += 13;
-        std::string warnStr = std::to_string(state.status.warnings);
         ui.drawText(lx, ty, warnStr, UIFontRole::UISmall, warnCol);
 
         // Right: Theme pill + Language + Encoding + Spaces + Ln/Col

@@ -334,15 +334,15 @@ namespace xterm
             if (!input_)
                 return EditorAction::NONE;
 
-            if (event.type == SDL_KEYDOWN)
+            if (event.type == SDL_EVENT_KEY_DOWN)
             {
                 if (activeView() && activeView()->isReadOnly())
                 {
-                    auto sym = event.key.keysym.sym;
-                    bool ctrl = (event.key.keysym.mod & KMOD_CTRL) != 0;
+                    auto sym = event.key.key;
+                    bool ctrl = (event.key.mod & SDL_KMOD_CTRL) != 0;
                     if (sym == SDLK_BACKSPACE || sym == SDLK_DELETE || sym == SDLK_RETURN ||
                         sym == SDLK_KP_ENTER || sym == SDLK_TAB ||
-                        (ctrl && (sym == SDLK_x || sym == SDLK_v || sym == SDLK_z || sym == SDLK_y || sym == SDLK_s)))
+                        (ctrl && (sym == SDLK_X || sym == SDLK_V || sym == SDLK_Z || sym == SDLK_Y || sym == SDLK_S)))
                     {
                         return EditorAction::HANDLED;
                     }
@@ -350,31 +350,31 @@ namespace xterm
                 return input_->handleKeyDown(event);
             }
 
-            if (event.type == SDL_TEXTINPUT)
+            if (event.type == SDL_EVENT_TEXT_INPUT)
             {
                 if (activeView() && activeView()->isReadOnly())
                     return EditorAction::HANDLED;
                 return input_->handleTextInput(event);
             }
 
-            if (event.type == SDL_MOUSEWHEEL)
+            if (event.type == SDL_EVENT_MOUSE_WHEEL)
             {
                 // Check if mouse is in editor area
-                return input_->handleMouseWheel(event.wheel.y);
+                return input_->handleMouseWheel(static_cast<int>(event.wheel.y));
             }
 
-            if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT)
+            if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT)
             {
-                int screenRow = event.button.y; // caller should convert to cell coords
-                int screenCol = event.button.x;
-                bool shift = (SDL_GetModState() & KMOD_SHIFT) != 0;
+                int screenRow = static_cast<int>(event.button.y); // caller should convert to cell coords
+                int screenCol = static_cast<int>(event.button.x);
+                bool shift = (SDL_GetModState() & SDL_KMOD_SHIFT) != 0;
                 return input_->handleMouseClick(screenRow, screenCol, shift);
             }
 
-            if (event.type == SDL_MOUSEMOTION && (event.motion.state & SDL_BUTTON_LMASK))
+            if (event.type == SDL_EVENT_MOUSE_MOTION && (event.motion.state & SDL_BUTTON_LMASK))
             {
-                int screenRow = event.motion.y;
-                int screenCol = event.motion.x;
+                int screenRow = static_cast<int>(event.motion.y);
+                int screenCol = static_cast<int>(event.motion.x);
                 return input_->handleMouseDrag(screenRow, screenCol);
             }
 
@@ -738,9 +738,9 @@ namespace xterm
             tabCloseRects_.resize(tabs_.size());
 
             int x = barRect.x + 6;
-            const int tabH = std::max(18, barRect.h - 4);
+            const int tabH = std::max(14, barRect.h - 4);
             const int tabY = barRect.y + 2;
-            const int textH = ui.lineHeight(UIFontRole::UISmall);
+            const int textH = ui.lineHeight(UIFontRole::UIRegular);
 
             for (size_t i = 0; i < tabs_.size(); ++i)
             {
@@ -749,7 +749,7 @@ namespace xterm
                 const bool hovered = ((int)i == hoveredTabIdx_);
                 std::string fname = tab.filePath.empty() ? "Untitled" : std::filesystem::path(tab.filePath).filename().string();
 
-                int labelW = ui.measureText(fname, UIFontRole::UISmall).first;
+                int labelW = ui.measureText(fname, UIFontRole::UIRegular).first;
                 int tabW = std::min(200, std::max(84, 14 + 14 + labelW + 24));
                 if (x >= barRect.x + barRect.w - 8)
                 {
@@ -765,8 +765,17 @@ namespace xterm
                 {
                     Color topGrad = Color::lerp(theme.controls.itemSelected, theme.text.accent, 0.22f);
                     Color botGrad = theme.controls.itemSelected;
+                    if (tabDragActive_ && (int)i == tabDragSourceIdx_)
+                    {
+                        topGrad = theme.controls.itemHover.withAlpha(90);
+                        botGrad = theme.controls.itemHover.withAlpha(70);
+                    }
                     ui.fillRoundedRectGradient(tr, 6.0f, topGrad, botGrad);
-                    ui.strokeRoundedRect(tr, 6.0f, theme.text.accent.withAlpha(75), 1.0f);
+                    ui.strokeRoundedRect(tr, 6.0f, theme.text.accent.withAlpha(tabDragActive_ && (int)i == tabDragSourceIdx_ ? 40 : 75), 1.0f);
+                }
+                else if (tabDragActive_ && (int)i == tabDragSourceIdx_)
+                {
+                    ui.fillRoundedRect(tr, 6.0f, theme.controls.itemHover.withAlpha(90));
                 }
                 else if (hovered)
                 {
@@ -782,8 +791,11 @@ namespace xterm
                 // Filename
                 int textX = tr.x + 24;
                 int textMaxW = std::max(12, tr.w - 46);
-                ui.drawText(textX, tr.y + (tr.h - textH) / 2, fname, UIFontRole::UISmall,
-                            active ? theme.text.primary : theme.text.secondary, textMaxW);
+                Color labelCol = active ? theme.text.primary : theme.text.secondary;
+                if (tabDragActive_ && (int)i == tabDragSourceIdx_)
+                    labelCol = theme.text.muted;
+                ui.drawText(textX, tr.y + (tr.h - textH) / 2, fname, UIFontRole::UIRegular,
+                            labelCol, textMaxW);
 
                 // Close button (or modified dot)
                 PixelRect closeR{tr.x + tr.w - 20, tr.y + (tr.h - 14) / 2, 14, 14};
@@ -806,6 +818,47 @@ namespace xterm
                 }
 
                 x += tr.w + 4;
+            }
+
+            if (tabDragActive_ && tabDragInsertIdx_ >= 0)
+            {
+                int insertX = barRect.x + 4;
+                if (tabs_.empty() || tabDragInsertIdx_ <= 0)
+                {
+                    insertX = barRect.x + 4;
+                }
+                else if (tabDragInsertIdx_ < (int)tabHitRects_.size() && !tabHitRects_[tabDragInsertIdx_].empty())
+                {
+                    insertX = barRect.x + tabHitRects_[tabDragInsertIdx_].x - 2;
+                }
+                else
+                {
+                    for (int idx = (int)tabHitRects_.size() - 1; idx >= 0; --idx)
+                    {
+                        if (!tabHitRects_[idx].empty())
+                        {
+                            insertX = barRect.x + tabHitRects_[idx].x + tabHitRects_[idx].w + 2;
+                            break;
+                        }
+                    }
+                }
+                insertX = std::clamp(insertX, barRect.x + 2, barRect.x + barRect.w - 3);
+                ui.fillRoundedRect({insertX - 1, tabY + 1, 3, tabH - 2}, 1.5f, theme.text.accent);
+                ui.fillCircle(static_cast<float>(insertX) + 0.5f, static_cast<float>(tabY + 2), 2.5f, theme.text.accent);
+                ui.fillCircle(static_cast<float>(insertX) + 0.5f, static_cast<float>(tabY + tabH - 2), 2.5f, theme.text.accent);
+
+                if (tabDragCursorX_ >= 0 && !tabDragRawLabel_.empty())
+                {
+                    int ghostLabelW = ui.measureText(tabDragRawLabel_, UIFontRole::UIRegular).first;
+                    int ghostW = std::clamp(ghostLabelW + 28, 64, 180);
+                    int ghostX = std::clamp(barRect.x + tabDragCursorX_ - ghostW / 2,
+                                            barRect.x + 2, std::max(barRect.x + 2, barRect.x + barRect.w - ghostW - 2));
+                    PixelRect ghostR{ghostX, tabY, ghostW, tabH};
+                    ui.fillRoundedRect(ghostR, 6.0f, theme.controls.itemSelected.withAlpha(205));
+                    ui.strokeRoundedRect(ghostR, 6.0f, theme.text.accent.withAlpha(210), 1.2f);
+                    ui.drawText(ghostR.x + 12, ghostR.y + (ghostR.h - textH) / 2,
+                                tabDragRawLabel_, UIFontRole::UIRegular, theme.text.primary, ghostR.w - 20);
+                }
             }
 
             ui.popClip();
@@ -970,18 +1023,36 @@ namespace xterm
             return (int)tabs_.size();
         }
 
-        void setTabDragPreview(int sourceIdx, int insertIdx, const std::string &filename)
+        int pixelInsertIndexAt(int localX) const
+        {
+            if (!showTabBar_)
+                return (int)tabs_.size();
+            for (size_t i = 0; i < tabHitRects_.size(); ++i)
+            {
+                if (tabHitRects_[i].empty())
+                    continue;
+                if (localX < tabHitRects_[i].x + tabHitRects_[i].w / 2)
+                    return static_cast<int>(i);
+            }
+            return (int)tabs_.size();
+        }
+
+        void setTabDragPreview(int sourceIdx, int insertIdx, const std::string &filename, int cursorLocalX = -1)
         {
             tabDragActive_ = true;
             tabDragSourceIdx_ = sourceIdx;
             tabDragInsertIdx_ = std::clamp(insertIdx, 0, (int)tabs_.size());
+            tabDragCursorX_ = cursorLocalX;
             if (sourceIdx >= 0 && sourceIdx < (int)tabs_.size())
             {
                 tabDragLabel_ = formatTabLabel(sourceIdx);
+                const std::string &fp = tabs_[sourceIdx].filePath;
+                tabDragRawLabel_ = fp.empty() ? "Untitled" : std::filesystem::path(fp).filename().string();
             }
             else
             {
                 std::string name = filename.empty() ? "Untitled" : std::filesystem::path(filename).filename().string();
+                tabDragRawLabel_ = name;
                 tabDragLabel_ = " " + fileIconForName(name, false) + " " + name + " \xC3\x97 ";
             }
             tabDragWidth_ = utf8Len(tabDragLabel_) + 1; // +1 for separator │
@@ -994,6 +1065,8 @@ namespace xterm
             tabDragActive_ = false;
             tabDragSourceIdx_ = -1;
             tabDragInsertIdx_ = -1;
+            tabDragCursorX_ = -1;
+            tabDragRawLabel_.clear();
         }
 
         bool hasActiveAnimation() const
@@ -1354,7 +1427,9 @@ namespace xterm
         bool tabDragActive_ = false;
         int tabDragSourceIdx_ = -1;
         int tabDragInsertIdx_ = -1;
+        int tabDragCursorX_ = -1;
         std::string tabDragLabel_;
+        std::string tabDragRawLabel_;
         int tabDragWidth_ = 0;
         std::vector<float> tabAnimOffset_;
 

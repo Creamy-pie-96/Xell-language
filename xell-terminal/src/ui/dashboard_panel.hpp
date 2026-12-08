@@ -633,7 +633,8 @@ namespace xterm
             ui.fillRect(r, theme.surfaces.inspectorBg.withAlpha(255));
 
             const int hdrH = theme.metrics.panelHeaderHeight; // 32
-            const int rowH = theme.metrics.treeRowHeight;     // 24
+            const int rowH = std::max(theme.metrics.treeRowHeight, ui.lineHeight(UIFontRole::UIRegular) + 8);
+            lastRowH_ = rowH;
             const int indentPx = theme.metrics.treeIndent;    // 16
 
             // Header
@@ -784,7 +785,7 @@ namespace xterm
         bool handlePixelClick(int /*px*/, int py, bool /*shift*/) override
         {
             const int hdrH = 32;
-            const int rowH = 24;
+            const int rowH = lastRowH_;
             if (py < hdrH)
                 return false;
 
@@ -841,7 +842,7 @@ namespace xterm
         void handlePixelMotion(int /*px*/, int py)
         {
             const int hdrH = 32;
-            const int rowH = 24;
+            const int rowH = lastRowH_;
             if (py < hdrH || lifecycleVisible_)
             {
                 pixelHoveredRow_ = -1;
@@ -856,7 +857,7 @@ namespace xterm
                 return true;
             std::vector<FlatRow> flat;
             flattenTree(flat, entries_, 0, {});
-            int visibleRows = std::max(1, (lastPixelHeight_ - 32) / 24);
+            int visibleRows = std::max(1, (lastPixelHeight_ - 32) / lastRowH_);
             int maxScroll = std::max(0, (int)flat.size() - visibleRows);
             scrollTarget_ = std::clamp(scrollTarget_ - delta * 2.0f, 0.0f, (float)maxScroll);
             scrollOffset_ = std::clamp((int)std::round(scrollTarget_), 0, maxScroll);
@@ -988,6 +989,7 @@ namespace xterm
         mutable float scrollTarget_ = 0.0f;
         mutable int pixelHoveredRow_ = -1;
         mutable int lastPixelHeight_ = 400;
+        mutable int lastRowH_ = 24;
         mutable int hoveredRow_ = -1;
         std::string originFile_; // file path whose symbols are displayed
         std::function<void(int)> onJumpToLine_;

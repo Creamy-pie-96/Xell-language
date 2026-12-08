@@ -8,7 +8,7 @@
 // active, key events are routed here instead of to the PTY.
 // =============================================================================
 
-#include <SDL2/SDL.h>
+#include <SDL3/SDL.h>
 #include <string>
 #include <functional>
 #include "editor_view.hpp"
@@ -45,70 +45,70 @@ namespace xterm
     public:
         explicit EditorInput(EditorView &view) : view_(view) {}
 
-        // Handle an SDL_KEYDOWN event. Returns the action.
+        // Handle an SDL_EVENT_KEY_DOWN event. Returns the action.
         EditorAction handleKeyDown(const SDL_Event &event)
         {
-            const auto &key = event.key.keysym;
-            bool ctrl = (key.mod & KMOD_CTRL) != 0;
-            bool shift = (key.mod & KMOD_SHIFT) != 0;
-            bool alt = (key.mod & KMOD_ALT) != 0;
+            const auto &key = event.key;
+            bool ctrl = (key.mod & SDL_KMOD_CTRL) != 0;
+            bool shift = (key.mod & SDL_KMOD_SHIFT) != 0;
+            bool alt = (key.mod & SDL_KMOD_ALT) != 0;
             (void)alt; // reserved for future
 
             // ── Ctrl+key combos ──────────────────────────────────────
             if (ctrl)
             {
-                switch (key.sym)
+                switch (key.key)
                 {
-                case SDLK_s:
+                case SDLK_S:
                     return shift ? EditorAction::SAVE_AS : EditorAction::SAVE;
-                case SDLK_o:
+                case SDLK_O:
                     return EditorAction::OPEN_FILE;
-                case SDLK_w:
+                case SDLK_W:
                     return EditorAction::CLOSE_TAB;
-                case SDLK_n:
+                case SDLK_N:
                     return EditorAction::NEW_FILE;
-                case SDLK_q:
+                case SDLK_Q:
                     return EditorAction::QUIT_EDITOR;
-                case SDLK_f:
+                case SDLK_F:
                     return EditorAction::FIND;
-                case SDLK_h:
+                case SDLK_H:
                     return EditorAction::FIND_REPLACE;
-                case SDLK_g:
+                case SDLK_G:
                     return EditorAction::GOTO_LINE;
-                case SDLK_p:
+                case SDLK_P:
                     if (shift)
                         return EditorAction::COMMAND_PALETTE;
                     break;
-                case SDLK_BACKQUOTE:
+                case SDLK_GRAVE:
                     return EditorAction::TOGGLE_TERMINAL;
 
-                case SDLK_c:
+                case SDLK_C:
                     return EditorAction::COPY;
-                case SDLK_x:
+                case SDLK_X:
                     return EditorAction::CUT;
-                case SDLK_v:
+                case SDLK_V:
                     return EditorAction::PASTE;
 
-                case SDLK_z:
+                case SDLK_Z:
                     if (shift)
                         view_.redo();
                     else
                         view_.undo();
                     return EditorAction::HANDLED;
 
-                case SDLK_y:
+                case SDLK_Y:
                     view_.redo();
                     return EditorAction::HANDLED;
 
-                case SDLK_a:
+                case SDLK_A:
                     view_.selectAll();
                     return EditorAction::HANDLED;
 
-                case SDLK_d:
+                case SDLK_D:
                     view_.duplicateLine();
                     return EditorAction::HANDLED;
 
-                case SDLK_l:
+                case SDLK_L:
                     view_.deleteLine();
                     return EditorAction::HANDLED;
 
@@ -153,7 +153,7 @@ namespace xterm
             }
 
             // ── Plain / Shift+key ────────────────────────────────────
-            switch (key.sym)
+            switch (key.key)
             {
             case SDLK_UP:
                 view_.moveCursorUp(shift);

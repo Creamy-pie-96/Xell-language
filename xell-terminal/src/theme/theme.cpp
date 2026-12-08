@@ -13,15 +13,15 @@ namespace xterm
 
         t.metrics = LayoutMetrics{};
 
-        t.surfaces.windowBackdrop = Color::fromHex(0x070B12FF);
-        t.surfaces.titleBarBg = Color::fromHex(0x0E1522F2);
-        t.surfaces.activityBarBg = Color::fromHex(0x0C131FEA);
-        t.surfaces.sidebarBg = Color::fromHex(0x111926E0);
+        t.surfaces.windowBackdrop = Color::fromHex(0x070B12D8);
+        t.surfaces.titleBarBg = Color::fromHex(0x0E1522E4);
+        t.surfaces.activityBarBg = Color::fromHex(0x0C131FDC);
+        t.surfaces.sidebarBg = Color::fromHex(0x111926D4);
         t.surfaces.editorBg = Color::fromHex(0x0B111CFF);
         t.surfaces.terminalBg = Color::fromHex(0x0D1420F0);
-        t.surfaces.inspectorBg = Color::fromHex(0x111926E0);
-        t.surfaces.aiPanelBg = Color::fromHex(0x111926E0);
-        t.surfaces.statusBarBg = Color::fromHex(0x182842FF);
+        t.surfaces.inspectorBg = Color::fromHex(0x111926D4);
+        t.surfaces.aiPanelBg = Color::fromHex(0x111926D4);
+        t.surfaces.statusBarBg = Color::fromHex(0x182842E8);
         t.surfaces.elevatedBg = Color::fromHex(0x162033F5);
         t.surfaces.borderSubtle = Color::fromHex(0xFFFFFF14);
         t.surfaces.borderStrong = Color::fromHex(0xFFFFFF26);

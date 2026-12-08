@@ -14,40 +14,40 @@ namespace xterm
 
     InputResult InputHandler::translate(const SDL_Event &event, bool has_selection)
     {
-        if (event.type != SDL_KEYDOWN)
+        if (event.type != SDL_EVENT_KEY_DOWN)
             return {};
 
         const auto &key = event.key;
-        SDL_Keycode sym = key.keysym.sym;
-        Uint16 mod = key.keysym.mod;
+        SDL_Keycode sym = key.key;
+        SDL_Keymod mod = key.mod;
 
-        bool ctrl = (mod & KMOD_CTRL) != 0;
-        bool shift = (mod & KMOD_SHIFT) != 0;
-        bool alt = (mod & KMOD_ALT) != 0;
+        bool ctrl = (mod & SDL_KMOD_CTRL) != 0;
+        bool shift = (mod & SDL_KMOD_SHIFT) != 0;
+        bool alt = (mod & SDL_KMOD_ALT) != 0;
 
         // ---- Terminal-internal shortcuts (never sent to PTY) ----
 
         // Copy: Ctrl+Shift+C, OR Ctrl+C when text is selected
-        if (ctrl && sym == SDLK_c && (shift || has_selection))
+        if (ctrl && sym == SDLK_C && (shift || has_selection))
             return {InputAction::COPY, {}};
 
         // Paste: Ctrl+Shift+V, Ctrl+V, or Shift+Insert
-        if ((ctrl && sym == SDLK_v) ||
+        if ((ctrl && sym == SDLK_V) ||
             (shift && sym == SDLK_INSERT))
             return {InputAction::PASTE, {}};
 
         // Select All: Ctrl+Shift+A
-        if (ctrl && shift && sym == SDLK_a)
+        if (ctrl && shift && sym == SDLK_A)
             return {InputAction::SELECT_ALL, {}};
 
-        // Zoom: Ctrl+= (in), Ctrl+- (out), Ctrl+0 (reset)
-        if (ctrl && !shift && !alt)
+        // Zoom: Ctrl+= / Ctrl++ (in), Ctrl+- (out), Ctrl+0 (reset)
+        if (ctrl && !alt)
         {
             if (sym == SDLK_EQUALS || sym == SDLK_PLUS || sym == SDLK_KP_PLUS)
                 return {InputAction::ZOOM_IN, {}};
-            if (sym == SDLK_MINUS || sym == SDLK_KP_MINUS)
+            if (!shift && (sym == SDLK_MINUS || sym == SDLK_KP_MINUS))
                 return {InputAction::ZOOM_OUT, {}};
-            if (sym == SDLK_0 || sym == SDLK_KP_0)
+            if (!shift && (sym == SDLK_0 || sym == SDLK_KP_0))
                 return {InputAction::ZOOM_RESET, {}};
         }
 
@@ -55,9 +55,9 @@ namespace xterm
         if (ctrl && !alt && !shift)
         {
             // Ctrl+A through Ctrl+Z → 0x01 through 0x1A
-            if (sym >= SDLK_a && sym <= SDLK_z)
+            if (sym >= SDLK_A && sym <= SDLK_Z)
             {
-                char c = static_cast<char>(sym - SDLK_a + 1);
+                char c = static_cast<char>(sym - SDLK_A + 1);
                 return {InputAction::SEND_TO_PTY, std::string(1, c)};
             }
             // Ctrl+[ → ESC (0x1B)
@@ -190,7 +190,7 @@ namespace xterm
 
     std::string InputHandler::translate_text(const SDL_Event &event)
     {
-        if (event.type != SDL_TEXTINPUT)
+        if (event.type != SDL_EVENT_TEXT_INPUT)
             return {};
 
         // SDL_TextInput gives us UTF-8 text directly

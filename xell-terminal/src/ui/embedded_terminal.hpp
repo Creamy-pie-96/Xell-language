@@ -188,9 +188,17 @@ namespace xterm
 
         /// Copy the screen buffer cells directly into an output grid
         /// starting at the given row offset. Supports scrollback via scrollOffset_.
-        void renderInto(std::vector<std::vector<Cell>> &grid, int startRow) const
+        void renderInto(std::vector<std::vector<Cell>> &grid, int startRow,
+                        Color themeBg = Color::default_bg()) const
         {
             std::lock_guard<std::mutex> lock(mutex_);
+
+            const Color defBg = Color::default_bg();
+            auto applyThemeBg = [&](Cell &cell)
+            {
+                if (cell.bg.r == defBg.r && cell.bg.g == defBg.g && cell.bg.b == defBg.b)
+                    cell.bg = themeBg;
+            };
 
             int sbSize = screenBuffer_.scrollback_size();
 
@@ -199,6 +207,7 @@ namespace xterm
                 // We're scrolled back — show scrollback lines
                 for (int r = 0; r < rows_ && startRow + r < (int)grid.size(); r++)
                 {
+                    int rowCols = (int)grid[startRow + r].size();
                     // Which absolute line is this?
                     // scrollOffset_ lines back from the bottom of scrollback
                     int sbLine = sbSize - scrollOffset_ + r;
@@ -206,10 +215,22 @@ namespace xterm
                     {
                         // It's in the scrollback
                         const auto &sbRow = screenBuffer_.scrollback_line(sbLine);
-                        for (int c = 0; c < cols_ && c < (int)grid[startRow + r].size() && c < (int)sbRow.size(); c++)
+                        int copyCols = std::min({cols_, rowCols, (int)sbRow.size()});
+                        for (int c = 0; c < copyCols; c++)
                         {
-                            grid[startRow + r][c] = sbRow[c];
-                            grid[startRow + r][c].dirty = true;
+                            Cell cell = sbRow[c];
+                            applyThemeBg(cell);
+                            cell.dirty = true;
+                            grid[startRow + r][c] = cell;
+                        }
+                        for (int c = copyCols; c < rowCols; c++)
+                        {
+                            Cell blank{};
+                            blank.ch = U' ';
+                            blank.bg = themeBg;
+                            blank.fg = Color::default_fg();
+                            blank.dirty = true;
+                            grid[startRow + r][c] = blank;
                         }
                     }
                     else if (sbLine >= sbSize)
@@ -218,10 +239,22 @@ namespace xterm
                         int gridRow = sbLine - sbSize;
                         if (gridRow >= 0 && gridRow < rows_)
                         {
-                            for (int c = 0; c < cols_ && c < (int)grid[startRow + r].size(); c++)
+                            int copyCols = std::min(cols_, rowCols);
+                            for (int c = 0; c < copyCols; c++)
                             {
-                                grid[startRow + r][c] = screenBuffer_.get_cell(gridRow, c);
-                                grid[startRow + r][c].dirty = true;
+                                Cell cell = screenBuffer_.get_cell(gridRow, c);
+                                applyThemeBg(cell);
+                                cell.dirty = true;
+                                grid[startRow + r][c] = cell;
+                            }
+                            for (int c = copyCols; c < rowCols; c++)
+                            {
+                                Cell blank{};
+                                blank.ch = U' ';
+                                blank.bg = themeBg;
+                                blank.fg = Color::default_fg();
+                                blank.dirty = true;
+                                grid[startRow + r][c] = blank;
                             }
                         }
                     }
@@ -233,10 +266,23 @@ namespace xterm
                 // Normal rendering (no scroll offset)
                 for (int r = 0; r < rows_ && startRow + r < (int)grid.size(); r++)
                 {
-                    for (int c = 0; c < cols_ && c < (int)grid[startRow + r].size(); c++)
+                    int rowCols = (int)grid[startRow + r].size();
+                    int copyCols = std::min(cols_, rowCols);
+                    for (int c = 0; c < copyCols; c++)
                     {
-                        grid[startRow + r][c] = screenBuffer_.get_cell(r, c);
-                        grid[startRow + r][c].dirty = true;
+                        Cell cell = screenBuffer_.get_cell(r, c);
+                        applyThemeBg(cell);
+                        cell.dirty = true;
+                        grid[startRow + r][c] = cell;
+                    }
+                    for (int c = copyCols; c < rowCols; c++)
+                    {
+                        Cell blank{};
+                        blank.ch = U' ';
+                        blank.bg = themeBg;
+                        blank.fg = Color::default_fg();
+                        blank.dirty = true;
+                        grid[startRow + r][c] = blank;
                     }
                 }
                 // Render cursor as a reverse-video block

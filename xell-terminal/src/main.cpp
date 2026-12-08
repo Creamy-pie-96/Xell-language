@@ -19,7 +19,7 @@
 #include "ui/ide_shell.hpp"
 #include "ui/layout_manager.hpp"
 
-#include <SDL2/SDL.h>
+#include <SDL3/SDL.h>
 
 #include <iostream>
 #include <string>
@@ -92,11 +92,10 @@ static std::string get_exe_dir()
 {
     // SDL_GetBasePath returns the directory of the running executable
     // (more reliable than /proc/self/exe since we already depend on SDL)
-    char *base = SDL_GetBasePath();
+    const char *base = SDL_GetBasePath();
     if (base)
     {
         std::string dir(base);
-        SDL_free(base);
         // SDL_GetBasePath includes trailing separator
         return dir;
     }
@@ -278,10 +277,8 @@ static std::string resolve_font_asset(const std::string &filename)
 {
     std::vector<std::string> candidates;
 
-    char *base = SDL_GetBasePath();
+    const char *base = SDL_GetBasePath();
     std::string baseDir = base ? std::string(base) : "";
-    if (base)
-        SDL_free(base);
 
     if (!baseDir.empty())
     {
@@ -316,10 +313,8 @@ static std::string resolve_font_path()
 {
     std::vector<std::string> candidates;
 
-    char *base = SDL_GetBasePath();
+    const char *base = SDL_GetBasePath();
     std::string baseDir = base ? std::string(base) : "";
-    if (base)
-        SDL_free(base);
 
     // 1. Relative to executable: <exe_dir>/assets/fonts/<font>  (build-dir layout)
     if (!baseDir.empty())
@@ -528,10 +523,11 @@ int main(int argc, char *argv[])
     std::atomic<bool> running{true};
     std::atomic<bool> has_new_data{false};
     windowChrome.setCloseCallback([&]() { running.store(false); });
+    SDL_StartTextInput(renderer.get_window());
     bool terminal_started = false;
     std::thread reader_thread;
     // Custom user event to wake up event-driven main loop when PTY produces output
-    static constexpr Uint32 SDL_USEREVENT_PTY_DATA = SDL_USEREVENT + 1;
+    static constexpr Uint32 SDL_USEREVENT_PTY_DATA = SDL_EVENT_USER + 1;
 
     auto ensureTerminalStarted = [&]() -> bool
     {
@@ -568,7 +564,7 @@ int main(int argc, char *argv[])
                         running.store(false);
                         // Push a quit event so the main loop wakes up
                         SDL_Event quit_event;
-                        quit_event.type = SDL_QUIT;
+                        quit_event.type = SDL_EVENT_QUIT;
                         SDL_PushEvent(&quit_event);
                         break;
                     }
@@ -847,31 +843,25 @@ int main(int argc, char *argv[])
     int current_font_size = DEFAULT_FONT_SIZE;
     auto applyZoom = [&](int new_size)
     {
+        new_size = std::clamp(new_size, 8, 36);
+        if (new_size == current_font_size)
+            return;
         if (renderer.set_font_size(new_size))
         {
             current_font_size = new_size;
-            int w = 0, h = 0;
-            SDL_GetWindowSize(renderer.get_window(), &w, &h);
-            int new_rows = 0, new_cols = 0;
-            renderer.get_terminal_size(w, h, new_rows, new_cols);
+            uiRenderer.setZoomScale(static_cast<float>(new_size) / static_cast<float>(DEFAULT_FONT_SIZE));
             renderer.get_cell_size(cell_w, cell_h);
 
-            std::lock_guard<std::mutex> lock(buffer_mutex);
-            term_rows = new_rows;
-            term_cols = new_cols;
-            buffer.resize(term_rows, term_cols);
-            scroll_offset = std::min(scroll_offset, static_cast<int>(buffer.scrollback_size()));
-            buffer.mark_all_dirty();
-            ide_buffer.resize(term_rows, term_cols);
-            ide_buffer.mark_all_dirty();
-            if (terminal_started)
-                pty.resize(term_rows, term_cols);
+            {
+                std::lock_guard<std::mutex> lock(buffer_mutex);
+                buffer.mark_all_dirty();
+                ide_buffer.mark_all_dirty();
+            }
             selection.clear();
             if (layout)
-            {
                 layout->setCellSize(cell_w, cell_h);
-                layout->resize(term_cols, term_rows);
-            }
+            syncShellLayout();
+            needs_redraw = true;
         }
     };
 
@@ -912,33 +902,43 @@ int main(int argc, char *argv[])
                 }
 
                 // --- Global events (both modes) ---
-                if (event.type == SDL_QUIT)
+                if (event.type == SDL_EVENT_QUIT)
                 {
                     running.store(false);
                     break;
                 }
 
-            if (event.type == SDL_WINDOWEVENT)
-            {
-                needs_redraw = true;
-                if (event.window.event == SDL_WINDOWEVENT_RESIZED ||
-                    event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
-                    event.window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED)
+                if (event.type == SDL_EVENT_WINDOW_RESIZED ||
+                    event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
+                    event.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED ||
+                    event.type == SDL_EVENT_WINDOW_EXPOSED ||
+                    event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
+                    event.type == SDL_EVENT_WINDOW_MOUSE_LEAVE)
                 {
-                    renderer.update_dpi_scale();
-                    uiRenderer.setDpiScale(renderer.get_dpi_scale());
+                    needs_redraw = true;
+                    if (event.type == SDL_EVENT_WINDOW_RESIZED ||
+                        event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
+                        event.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED)
+                    {
+                        renderer.update_dpi_scale();
+                        uiRenderer.setDpiScale(renderer.get_dpi_scale());
+                    }
+                    if (event.type == SDL_EVENT_WINDOW_RESIZED ||
+                        event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED)
+                    {
+                        syncShellLayout();
+                    }
+                    if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
+                        context_menu.hide();
+                    if (event.type == SDL_EVENT_WINDOW_MOUSE_LEAVE)
+                    {
+                        windowChrome.handleEvent(event);
+                        ideShell.handleEvent(event, appMode == AppMode::IDE);
+                        if (appMode == AppMode::IDE && layout)
+                            layout->handleEvent(event);
+                    }
+                    continue;
                 }
-                if (event.window.event == SDL_WINDOWEVENT_RESIZED ||
-                    event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)
-                {
-                    syncShellLayout();
-                }
-                if (event.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
-                    context_menu.hide();
-                if (event.window.event == SDL_WINDOWEVENT_LEAVE && appMode == AppMode::IDE && layout)
-                    layout->handleEvent(event);
-                continue;
-            }
 
             if (windowChrome.handleEvent(event))
             {
@@ -983,6 +983,9 @@ int main(int argc, char *argv[])
                             if (!layout->bottomPanelVisible())
                                 layout->toggleBottomPanel();
                             break;
+                        case xterm::ShellAction::OpenDiagnostics:
+                            layout->openDiagnosticsPanel();
+                            break;
                         case xterm::ShellAction::CycleTheme:
                             xterm::ThemeRegistry::instance().cycleTheme();
                             layout->applyUITheme(xterm::ThemeRegistry::instance().active());
@@ -1010,24 +1013,28 @@ int main(int argc, char *argv[])
 
             {
                 const auto &ws = ideShell.layout().workspace;
-                if (event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP)
+                if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP)
                 {
-                    if (event.type == SDL_MOUSEBUTTONDOWN && !ws.contains(event.button.x, event.button.y))
+                    int bx = static_cast<int>(event.button.x);
+                    int by = static_cast<int>(event.button.y);
+                    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && !ws.contains(bx, by))
                         continue;
-                    event.button.x -= ws.x;
-                    event.button.y -= ws.y;
+                    event.button.x -= static_cast<float>(ws.x);
+                    event.button.y -= static_cast<float>(ws.y);
                 }
-                else if (event.type == SDL_MOUSEMOTION)
+                else if (event.type == SDL_EVENT_MOUSE_MOTION)
                 {
+                    int mx = static_cast<int>(event.motion.x);
+                    int my = static_cast<int>(event.motion.y);
                     if (appMode == AppMode::IDE && layout &&
-                        !ws.contains(event.motion.x, event.motion.y) &&
+                        !ws.contains(mx, my) &&
                         !(event.motion.state & SDL_BUTTON_LMASK))
                     {
                         layout->clearHoverState();
                         continue;
                     }
-                    event.motion.x -= ws.x;
-                    event.motion.y -= ws.y;
+                    event.motion.x -= static_cast<float>(ws.x);
+                    event.motion.y -= static_cast<float>(ws.y);
                 }
             }
 
@@ -1038,19 +1045,41 @@ int main(int argc, char *argv[])
             {
                 needs_redraw = true;
 
-                // Check for :terminal command via Escape key (quick switch back)
-                if (event.type == SDL_KEYDOWN)
+                // Check for :terminal command via Escape key (quick switch back) and zoom shortcuts
+                if (event.type == SDL_EVENT_KEY_DOWN)
                 {
-                    auto key = event.key.keysym;
-                    bool ctrl = (key.mod & KMOD_CTRL) != 0;
-                    bool shift = (key.mod & KMOD_SHIFT) != 0;
+                    const auto &key = event.key;
+                    bool ctrl = (key.mod & SDL_KMOD_CTRL) != 0;
+                    bool shift = (key.mod & SDL_KMOD_SHIFT) != 0;
+                    bool alt = (key.mod & SDL_KMOD_ALT) != 0;
 
                     // Ctrl+Shift+` switches back to terminal mode
                     // (Ctrl+` alone toggles bottom panel via layout manager)
-                    if (ctrl && shift && key.sym == SDLK_BACKQUOTE)
+                    if (ctrl && shift && key.key == SDLK_GRAVE)
                     {
                         switchToTerminal();
                         continue;
+                    }
+
+                    // Zoom: Ctrl+= / Ctrl++ (in), Ctrl+- (out), Ctrl+0 (reset)
+                    if (ctrl && !alt)
+                    {
+                        if (key.key == SDLK_EQUALS || key.key == SDLK_PLUS || key.key == SDLK_KP_PLUS)
+                        {
+                            applyZoom(std::min(36, current_font_size + 1));
+                            continue;
+                        }
+                        if (!shift && (key.key == SDLK_MINUS || key.key == SDLK_KP_MINUS))
+                        {
+                            applyZoom(std::max(8, current_font_size - 1));
+                            continue;
+                        }
+                        if (!shift && (key.key == SDLK_0 || key.key == SDLK_KP_0))
+                        {
+                            if (current_font_size != DEFAULT_FONT_SIZE)
+                                applyZoom(DEFAULT_FONT_SIZE);
+                            continue;
+                        }
                     }
                 }
 
@@ -1111,7 +1140,7 @@ int main(int argc, char *argv[])
             switch (event.type)
             {
 
-            case SDL_KEYDOWN:
+            case SDL_EVENT_KEY_DOWN:
             {
                 needs_redraw = true;
 
@@ -1123,10 +1152,10 @@ int main(int argc, char *argv[])
                 last_keypress = std::chrono::steady_clock::now();
                 last_blink = last_keypress;
 
-                bool shift = (event.key.keysym.mod & KMOD_SHIFT) != 0;
+                bool shift = (event.key.mod & SDL_KMOD_SHIFT) != 0;
 
                 // Shift+PageUp/Down for scrollback
-                if (event.key.keysym.sym == SDLK_PAGEUP && shift)
+                if (event.key.key == SDLK_PAGEUP && shift)
                 {
                     std::lock_guard<std::mutex> lock(buffer_mutex);
                     scroll_offset = std::min(
@@ -1134,7 +1163,7 @@ int main(int argc, char *argv[])
                         buffer.scrollback_size());
                     break;
                 }
-                if (event.key.keysym.sym == SDLK_PAGEDOWN && shift)
+                if (event.key.key == SDLK_PAGEDOWN && shift)
                 {
                     scroll_offset = std::max(scroll_offset - term_rows, 0);
                     break;
@@ -1182,14 +1211,14 @@ int main(int argc, char *argv[])
                 }
                 case xterm::InputAction::ZOOM_IN:
                 {
-                    if (current_font_size < 48)
-                        applyZoom(current_font_size + 2);
+                    if (current_font_size < 36)
+                        applyZoom(current_font_size + 1);
                     break;
                 }
                 case xterm::InputAction::ZOOM_OUT:
                 {
                     if (current_font_size > 8)
-                        applyZoom(current_font_size - 2);
+                        applyZoom(current_font_size - 1);
                     break;
                 }
                 case xterm::InputAction::ZOOM_RESET:
@@ -1298,7 +1327,7 @@ int main(int argc, char *argv[])
                 break;
             }
 
-            case SDL_TEXTINPUT:
+            case SDL_EVENT_TEXT_INPUT:
             {
                 needs_redraw = true;
 
@@ -1312,7 +1341,7 @@ int main(int argc, char *argv[])
                 last_blink = last_keypress;
 
                 // Don't send text if Ctrl is held (Ctrl+C etc. already handled in KEYDOWN)
-                if (SDL_GetModState() & KMOD_CTRL)
+                if (SDL_GetModState() & SDL_KMOD_CTRL)
                     break;
 
                 std::string bytes = xterm::InputHandler::translate_text(event);
@@ -1325,7 +1354,7 @@ int main(int argc, char *argv[])
                 break;
             }
 
-            case SDL_MOUSEWHEEL:
+            case SDL_EVENT_MOUSE_WHEEL:
             {
                 needs_redraw = true;
 
@@ -1345,16 +1374,18 @@ int main(int argc, char *argv[])
                 break;
             }
 
-            case SDL_MOUSEBUTTONDOWN:
+            case SDL_EVENT_MOUSE_BUTTON_DOWN:
             {
                 needs_redraw = true;
 
                 if (event.button.button == SDL_BUTTON_LEFT)
                 {
+                    int bx = static_cast<int>(event.button.x);
+                    int by = static_cast<int>(event.button.y);
                     // Check if clicking on the context menu
                     if (context_menu.visible)
                     {
-                        int idx = context_menu.hit_test(event.button.x, event.button.y);
+                        int idx = context_menu.hit_test(bx, by);
                         if (idx >= 0)
                         {
                             auto action = context_menu.items[idx].action;
@@ -1401,12 +1432,12 @@ int main(int argc, char *argv[])
                         std::lock_guard<std::mutex> lock(buffer_mutex);
                         sb_size = buffer.scrollback_size();
                     }
-                    if (sb_size > 0 && event.button.x >= win_w - SCROLLBAR_WIDTH)
+                    if (sb_size > 0 && bx >= win_w - SCROLLBAR_WIDTH)
                     {
                         // Click on scrollbar: jump to position and start dragging
                         scrollbar_dragging = true;
                         int avail_h = std::max(1, win_h - topBarH);
-                        float click_ratio = 1.0f - (static_cast<float>(event.button.y) / avail_h);
+                        float click_ratio = 1.0f - (event.button.y / avail_h);
                         scroll_offset = static_cast<int>(click_ratio * sb_size);
                         if (scroll_offset < 0)
                             scroll_offset = 0;
@@ -1415,11 +1446,11 @@ int main(int argc, char *argv[])
                         break;
                     }
 
-                    int col = std::clamp(event.button.x / cell_w, 0, std::max(0, term_cols - 1));
-                    int row = std::clamp(event.button.y / cell_h, 0, std::max(0, term_rows - 1));
+                    int col = std::clamp(bx / cell_w, 0, std::max(0, term_cols - 1));
+                    int row = std::clamp(by / cell_h, 0, std::max(0, term_rows - 1));
 
                     // Double-click detection → select word
-                    Uint32 now_tick = SDL_GetTicks();
+                    Uint64 now_tick = SDL_GetTicks();
                     if (now_tick - last_click_time < 400 &&
                         row == last_click_row && col == last_click_col)
                     {
@@ -1480,20 +1511,20 @@ int main(int argc, char *argv[])
                     // Right-click: show context menu
                     int win_w = 0, win_h = 0;
                     SDL_GetWindowSize(SDL_GetWindowFromID(event.button.windowID), &win_w, &win_h);
-                    context_menu.show(event.button.x, event.button.y,
+                    context_menu.show(static_cast<int>(event.button.x), static_cast<int>(event.button.y),
                                       selection.has_selection, win_w, win_h);
                 }
                 break;
             }
 
-            case SDL_MOUSEMOTION:
+            case SDL_EVENT_MOUSE_MOTION:
             {
                 // Update context menu hover
                 if (context_menu.visible)
                 {
                     int old_hover = context_menu.hover_index;
                     context_menu.hover_index = context_menu.hit_test(
-                        event.motion.x, event.motion.y);
+                        static_cast<int>(event.motion.x), static_cast<int>(event.motion.y));
                     if (context_menu.hover_index != old_hover)
                         needs_redraw = true;
                 }
@@ -1512,7 +1543,7 @@ int main(int argc, char *argv[])
                     {
                         int old_offset = scroll_offset;
                         int avail_h = std::max(1, win_h - topBarH);
-                        float click_ratio = 1.0f - (static_cast<float>(event.motion.y) / avail_h);
+                        float click_ratio = 1.0f - (event.motion.y / avail_h);
                         scroll_offset = static_cast<int>(click_ratio * sb_size);
                         if (scroll_offset < 0)
                             scroll_offset = 0;
@@ -1526,8 +1557,8 @@ int main(int argc, char *argv[])
 
                 if (selection.active && (event.motion.state & SDL_BUTTON_LMASK))
                 {
-                    int col = event.motion.x / cell_w;
-                    int row = event.motion.y / cell_h;
+                    int col = static_cast<int>(event.motion.x) / cell_w;
+                    int row = static_cast<int>(event.motion.y) / cell_h;
                     if (col < 0)
                         col = 0;
                     if (row < 0)
@@ -1545,7 +1576,7 @@ int main(int argc, char *argv[])
                 break;
             }
 
-            case SDL_MOUSEBUTTONUP:
+            case SDL_EVENT_MOUSE_BUTTON_UP:
             {
                 needs_redraw = true;
                 if (event.button.button == SDL_BUTTON_LEFT)
@@ -1705,7 +1736,7 @@ int main(int argc, char *argv[])
                     shellState.sidebarVisible = layout->sidebarVisible();
                     shellState.bottomVisible = layout->bottomPanelVisible();
                     shellState.dashboardVisible = layout->dashboardVisible();
-                    shellState.activeActivity = (layout->sidebarView() == xterm::SidebarView::Git) ? 2 : 0;
+                    shellState.activeActivity = layout->isFindReplaceActive() ? 1 : ((layout->sidebarView() == xterm::SidebarView::Git) ? 2 : 0);
                     shellState.status = layout->getShellStatusInfo();
                 }
 
@@ -1721,10 +1752,18 @@ int main(int argc, char *argv[])
                 if (shellState.ideMode && layout)
                     layout->renderPixelChrome(uiRenderer, ideShell.layout().workspace, activeTheme);
                 ideShell.render(uiRenderer, shellState, activeTheme);
-                uiRenderer.drawHairlineH(0, 0, win_w, activeTheme.surfaces.borderSubtle);
-                uiRenderer.drawHairlineH(0, win_h - 1, win_w, activeTheme.surfaces.borderSubtle);
-                uiRenderer.drawHairlineV(0, 0, win_h, activeTheme.surfaces.borderSubtle);
-                uiRenderer.drawHairlineV(win_w - 1, 0, win_h, activeTheme.surfaces.borderSubtle);
+
+                const bool isMaximized = (SDL_GetWindowFlags(renderer.get_window()) & SDL_WINDOW_MAXIMIZED) != 0;
+                const float winCornerR = isMaximized ? 0.0f : 12.0f;
+                if (winCornerR > 0.0f)
+                {
+                    uiRenderer.maskRoundedWindowCorners(win_w, win_h, winCornerR);
+                    uiRenderer.strokeRoundedRect({0, 0, win_w, win_h}, winCornerR, activeTheme.surfaces.borderStrong, 1.2f);
+                }
+                else
+                {
+                    uiRenderer.strokeRoundedRect({0, 0, win_w, win_h}, 0.0f, activeTheme.surfaces.borderSubtle, 1.0f);
+                }
             }
 
             renderer.present();

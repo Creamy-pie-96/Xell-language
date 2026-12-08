@@ -7,7 +7,7 @@
 #include <functional>
 #include <string>
 #include <vector>
-#include <SDL2/SDL.h>
+#include <SDL3/SDL.h>
 #include "ui_renderer.hpp"
 #include "../theme/theme.hpp"
 

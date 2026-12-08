@@ -531,8 +531,8 @@ namespace xterm
 
         bool handleKeyDown(const SDL_Event &event) override
         {
-            auto key = event.key.keysym.sym;
-            bool ctrl = (event.key.keysym.mod & KMOD_CTRL) != 0;
+            auto key = event.key.key;
+            bool ctrl = (event.key.mod & SDL_KMOD_CTRL) != 0;
             (void)ctrl;
 
             switch (key)
@@ -579,7 +579,8 @@ namespace xterm
             ui.fillRect(r, theme.surfaces.sidebarBg.withAlpha(255));
 
             const int hdrH = theme.metrics.panelHeaderHeight; // 32
-            const int rowH = theme.metrics.treeRowHeight;     // 24
+            const int rowH = std::max(theme.metrics.treeRowHeight, ui.lineHeight(UIFontRole::UIRegular) + 8);
+            lastRowH_ = rowH;
             const int indentPx = theme.metrics.treeIndent;    // 16
             const bool showFooters = (r.h > 180);
             const int footerH = showFooters ? 48 : 0;
@@ -734,7 +735,7 @@ namespace xterm
         bool selectPixelAt(int py)
         {
             const int hdrH = 32;
-            const int rowH = 24;
+            const int rowH = lastRowH_;
             const int footerH = (lastPixelHeight_ > 180) ? 48 : 0;
             if (py < hdrH || py >= lastPixelHeight_ - footerH)
                 return false;
@@ -750,7 +751,7 @@ namespace xterm
         bool handlePixelClick(int /*px*/, int py, bool /*shift*/) override
         {
             const int hdrH = 32;
-            const int rowH = 24;
+            const int rowH = lastRowH_;
             if (lastPixelHeight_ > 180)
             {
                 if (py >= lastPixelHeight_ - 48 && py < lastPixelHeight_ - 24)
@@ -783,7 +784,7 @@ namespace xterm
         void handlePixelMotion(int /*px*/, int py)
         {
             const int hdrH = 32;
-            const int rowH = 24;
+            const int rowH = lastRowH_;
             const int footerH = (lastPixelHeight_ > 180) ? 48 : 0;
             if (py < hdrH || py >= lastPixelHeight_ - footerH)
             {
@@ -796,7 +797,7 @@ namespace xterm
         bool handlePixelWheel(int delta, int /*px*/, int /*py*/) override
         {
             const int footerH = (lastPixelHeight_ > 180) ? 48 : 0;
-            int visRows = std::max(1, (lastPixelHeight_ - 32 - footerH) / 24);
+            int visRows = std::max(1, (lastPixelHeight_ - 32 - footerH) / lastRowH_);
             int maxScroll = std::max(0, (int)flatList_.size() - visRows);
             scrollTarget_ = std::clamp(scrollTarget_ - delta * 2.0f, 0.0f, (float)maxScroll);
             scrollTop_ = std::clamp((int)std::round(scrollTarget_), 0, maxScroll);
@@ -999,7 +1000,7 @@ namespace xterm
             if (editMode_ == EditMode::NONE)
                 return false;
 
-            auto key = event.key.keysym.sym;
+            auto key = event.key.key;
 
             if (key == SDLK_RETURN)
             {
@@ -1110,6 +1111,7 @@ namespace xterm
         float scrollTarget_ = 0.0f;
         int hoverIdx_ = -1;
         mutable int lastPixelHeight_ = 400;
+        mutable int lastRowH_ = 24;
         bool outlineExpanded_ = false;
         bool timelineExpanded_ = false;
         bool showHiddenFiles_ = false;

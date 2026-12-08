@@ -5,23 +5,45 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# ---- Find SDL2 and SDL2_ttf -------------------------------------------------
+# ---- Find or Fetch SDL3 and SDL3_ttf ----------------------------------------
 
-# Try pkg-config first (works on most Linux/macOS)
-find_package(PkgConfig QUIET)
+include(FetchContent)
 
-if(PkgConfig_FOUND)
-    pkg_check_modules(SDL2 IMPORTED_TARGET sdl2)
-    pkg_check_modules(SDL2_TTF IMPORTED_TARGET SDL2_ttf)
+find_package(SDL3 CONFIG QUIET)
+if(NOT SDL3_FOUND)
+    set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+    set(SDL_TESTS OFF CACHE BOOL "" FORCE)
+    set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+    set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(
+        SDL3
+        GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+        GIT_TAG        release-3.2.10
+        GIT_SHALLOW    TRUE
+    )
+    FetchContent_MakeAvailable(SDL3)
 endif()
 
-# Fallback: CMake find_package
-if(NOT SDL2_FOUND)
-    find_package(SDL2 REQUIRED)
-endif()
-
-if(NOT SDL2_TTF_FOUND)
-    find_package(SDL2_ttf REQUIRED)
+find_package(SDL3_ttf CONFIG QUIET)
+if(NOT SDL3_ttf_FOUND)
+    set(SDLTTF_SAMPLES OFF CACHE BOOL "" FORCE)
+    set(SDLTTF_TESTS OFF CACHE BOOL "" FORCE)
+    set(SDLTTF_PLUTOSVG OFF CACHE BOOL "" FORCE)
+    find_package(Freetype QUIET)
+    if(Freetype_FOUND)
+        set(SDLTTF_VENDORED OFF CACHE BOOL "" FORCE)
+    else()
+        set(SDLTTF_VENDORED ON CACHE BOOL "" FORCE)
+    endif()
+    FetchContent_Declare(
+        SDL3_ttf
+        GIT_REPOSITORY https://github.com/libsdl-org/SDL_ttf.git
+        GIT_TAG        release-3.2.2
+        GIT_SHALLOW    TRUE
+    )
+    FetchContent_MakeAvailable(SDL3_ttf)
 endif()
 
 # ---- Source files ------------------------------------------------------------
@@ -64,12 +86,7 @@ target_include_directories(xell-terminal PRIVATE ${XELL_CORE_DIR})
 
 # ---- Link libraries ----------------------------------------------------------
 
-if(PkgConfig_FOUND AND TARGET PkgConfig::SDL2 AND TARGET PkgConfig::SDL2_TTF)
-    target_link_libraries(xell-terminal PRIVATE PkgConfig::SDL2 PkgConfig::SDL2_TTF)
-else()
-    target_include_directories(xell-terminal PRIVATE ${SDL2_INCLUDE_DIRS} ${SDL2_TTF_INCLUDE_DIRS})
-    target_link_libraries(xell-terminal PRIVATE ${SDL2_LIBRARIES} ${SDL2_TTF_LIBRARIES})
-endif()
+target_link_libraries(xell-terminal PRIVATE SDL3::SDL3 SDL3_ttf::SDL3_ttf)
 
 # Platform-specific libraries
 if(WIN32)
