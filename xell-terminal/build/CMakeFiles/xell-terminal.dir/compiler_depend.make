@@ -237,10 +237,71 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: /home/DATA/CODE/code/Xell/xell-term
   /home/DATA/CODE/code/Xell/src/common/json.hpp \
   /home/DATA/CODE/code/Xell/src/lexer/lexer.hpp \
   /home/DATA/CODE/code/Xell/src/lexer/token.hpp \
+  _deps/sdl3-src/include/SDL3/SDL.h \
+  _deps/sdl3-src/include/SDL3/SDL_assert.h \
+  _deps/sdl3-src/include/SDL3/SDL_asyncio.h \
+  _deps/sdl3-src/include/SDL3/SDL_atomic.h \
+  _deps/sdl3-src/include/SDL3/SDL_audio.h \
+  _deps/sdl3-src/include/SDL3/SDL_begin_code.h \
+  _deps/sdl3-src/include/SDL3/SDL_bits.h \
+  _deps/sdl3-src/include/SDL3/SDL_blendmode.h \
+  _deps/sdl3-src/include/SDL3/SDL_camera.h \
+  _deps/sdl3-src/include/SDL3/SDL_clipboard.h \
+  _deps/sdl3-src/include/SDL3/SDL_close_code.h \
+  _deps/sdl3-src/include/SDL3/SDL_cpuinfo.h \
+  _deps/sdl3-src/include/SDL3/SDL_dialog.h \
+  _deps/sdl3-src/include/SDL3/SDL_endian.h \
+  _deps/sdl3-src/include/SDL3/SDL_error.h \
+  _deps/sdl3-src/include/SDL3/SDL_events.h \
+  _deps/sdl3-src/include/SDL3/SDL_filesystem.h \
+  _deps/sdl3-src/include/SDL3/SDL_gamepad.h \
+  _deps/sdl3-src/include/SDL3/SDL_gpu.h \
+  _deps/sdl3-src/include/SDL3/SDL_guid.h \
+  _deps/sdl3-src/include/SDL3/SDL_haptic.h \
+  _deps/sdl3-src/include/SDL3/SDL_hidapi.h \
+  _deps/sdl3-src/include/SDL3/SDL_hints.h \
+  _deps/sdl3-src/include/SDL3/SDL_init.h \
+  _deps/sdl3-src/include/SDL3/SDL_iostream.h \
+  _deps/sdl3-src/include/SDL3/SDL_joystick.h \
+  _deps/sdl3-src/include/SDL3/SDL_keyboard.h \
+  _deps/sdl3-src/include/SDL3/SDL_keycode.h \
+  _deps/sdl3-src/include/SDL3/SDL_loadso.h \
+  _deps/sdl3-src/include/SDL3/SDL_locale.h \
+  _deps/sdl3-src/include/SDL3/SDL_log.h \
+  _deps/sdl3-src/include/SDL3/SDL_messagebox.h \
+  _deps/sdl3-src/include/SDL3/SDL_metal.h \
+  _deps/sdl3-src/include/SDL3/SDL_misc.h \
+  _deps/sdl3-src/include/SDL3/SDL_mouse.h \
+  _deps/sdl3-src/include/SDL3/SDL_mutex.h \
+  _deps/sdl3-src/include/SDL3/SDL_oldnames.h \
+  _deps/sdl3-src/include/SDL3/SDL_pen.h \
+  _deps/sdl3-src/include/SDL3/SDL_pixels.h \
+  _deps/sdl3-src/include/SDL3/SDL_platform.h \
+  _deps/sdl3-src/include/SDL3/SDL_platform_defines.h \
+  _deps/sdl3-src/include/SDL3/SDL_power.h \
+  _deps/sdl3-src/include/SDL3/SDL_process.h \
+  _deps/sdl3-src/include/SDL3/SDL_properties.h \
+  _deps/sdl3-src/include/SDL3/SDL_rect.h \
+  _deps/sdl3-src/include/SDL3/SDL_render.h \
+  _deps/sdl3-src/include/SDL3/SDL_scancode.h \
+  _deps/sdl3-src/include/SDL3/SDL_sensor.h \
+  _deps/sdl3-src/include/SDL3/SDL_stdinc.h \
+  _deps/sdl3-src/include/SDL3/SDL_storage.h \
+  _deps/sdl3-src/include/SDL3/SDL_surface.h \
+  _deps/sdl3-src/include/SDL3/SDL_system.h \
+  _deps/sdl3-src/include/SDL3/SDL_thread.h \
+  _deps/sdl3-src/include/SDL3/SDL_time.h \
+  _deps/sdl3-src/include/SDL3/SDL_timer.h \
+  _deps/sdl3-src/include/SDL3/SDL_touch.h \
+  _deps/sdl3-src/include/SDL3/SDL_tray.h \
+  _deps/sdl3-src/include/SDL3/SDL_version.h \
+  _deps/sdl3-src/include/SDL3/SDL_video.h \
+  _deps/sdl3_ttf-src/include/SDL3_ttf/SDL_ttf.h \
   /home/DATA/CODE/code/Xell/xell-terminal/src/pty/pty.hpp \
   /home/DATA/CODE/code/Xell/xell-terminal/src/theme/theme.hpp \
   /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/renderer.hpp \
   /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/ui_renderer.hpp \
+  /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/window_backdrop.hpp \
   /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/window_chrome.hpp \
   /home/DATA/CODE/code/Xell/xell-terminal/src/terminal/input_handler.hpp \
   /home/DATA/CODE/code/Xell/xell-terminal/src/terminal/screen_buffer.hpp \
@@ -266,57 +327,6 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: /home/DATA/CODE/code/Xell/xell-term
   /home/DATA/CODE/code/Xell/xell-terminal/src/ui/repl_panel.hpp \
   /home/DATA/CODE/code/Xell/xell-terminal/src/ui/snippet_engine.hpp \
   /home/DATA/CODE/code/Xell/xell-terminal/src/ui/visual_effects.hpp \
-  /usr/include/SDL2/SDL.h \
-  /usr/include/SDL2/SDL_assert.h \
-  /usr/include/SDL2/SDL_atomic.h \
-  /usr/include/SDL2/SDL_audio.h \
-  /usr/include/SDL2/SDL_blendmode.h \
-  /usr/include/SDL2/SDL_clipboard.h \
-  /usr/include/SDL2/SDL_config.h \
-  /usr/include/SDL2/SDL_cpuinfo.h \
-  /usr/include/SDL2/SDL_endian.h \
-  /usr/include/SDL2/SDL_error.h \
-  /usr/include/SDL2/SDL_events.h \
-  /usr/include/SDL2/SDL_filesystem.h \
-  /usr/include/SDL2/SDL_gamecontroller.h \
-  /usr/include/SDL2/SDL_gesture.h \
-  /usr/include/SDL2/SDL_guid.h \
-  /usr/include/SDL2/SDL_haptic.h \
-  /usr/include/SDL2/SDL_hidapi.h \
-  /usr/include/SDL2/SDL_hints.h \
-  /usr/include/SDL2/SDL_joystick.h \
-  /usr/include/SDL2/SDL_keyboard.h \
-  /usr/include/SDL2/SDL_keycode.h \
-  /usr/include/SDL2/SDL_loadso.h \
-  /usr/include/SDL2/SDL_locale.h \
-  /usr/include/SDL2/SDL_log.h \
-  /usr/include/SDL2/SDL_main.h \
-  /usr/include/SDL2/SDL_messagebox.h \
-  /usr/include/SDL2/SDL_metal.h \
-  /usr/include/SDL2/SDL_misc.h \
-  /usr/include/SDL2/SDL_mouse.h \
-  /usr/include/SDL2/SDL_mutex.h \
-  /usr/include/SDL2/SDL_pixels.h \
-  /usr/include/SDL2/SDL_platform.h \
-  /usr/include/SDL2/SDL_power.h \
-  /usr/include/SDL2/SDL_quit.h \
-  /usr/include/SDL2/SDL_rect.h \
-  /usr/include/SDL2/SDL_render.h \
-  /usr/include/SDL2/SDL_rwops.h \
-  /usr/include/SDL2/SDL_scancode.h \
-  /usr/include/SDL2/SDL_sensor.h \
-  /usr/include/SDL2/SDL_shape.h \
-  /usr/include/SDL2/SDL_stdinc.h \
-  /usr/include/SDL2/SDL_surface.h \
-  /usr/include/SDL2/SDL_system.h \
-  /usr/include/SDL2/SDL_thread.h \
-  /usr/include/SDL2/SDL_timer.h \
-  /usr/include/SDL2/SDL_touch.h \
-  /usr/include/SDL2/SDL_ttf.h \
-  /usr/include/SDL2/SDL_version.h \
-  /usr/include/SDL2/SDL_video.h \
-  /usr/include/SDL2/begin_code.h \
-  /usr/include/SDL2/close_code.h \
   /usr/include/alloca.h \
   /usr/include/asm-generic/bitsperlong.h \
   /usr/include/asm-generic/errno-base.h \
@@ -493,7 +503,6 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: /home/DATA/CODE/code/Xell/xell-term
   /usr/include/c++/13/limits \
   /usr/include/c++/13/locale \
   /usr/include/c++/13/map \
-  /usr/include/c++/13/math.h \
   /usr/include/c++/13/memory \
   /usr/include/c++/13/mutex \
   /usr/include/c++/13/new \
@@ -507,7 +516,6 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: /home/DATA/CODE/code/Xell/xell-term
   /usr/include/c++/13/sstream \
   /usr/include/c++/13/stack \
   /usr/include/c++/13/stdexcept \
-  /usr/include/c++/13/stdlib.h \
   /usr/include/c++/13/streambuf \
   /usr/include/c++/13/string \
   /usr/include/c++/13/string_view \
@@ -539,7 +547,6 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: /home/DATA/CODE/code/Xell/xell-term
   /usr/include/fcntl.h \
   /usr/include/features-time64.h \
   /usr/include/features.h \
-  /usr/include/inttypes.h \
   /usr/include/libgen.h \
   /usr/include/libintl.h \
   /usr/include/limits.h \
@@ -568,7 +575,6 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: /home/DATA/CODE/code/Xell/xell-term
   /usr/include/unistd.h \
   /usr/include/wchar.h \
   /usr/include/wctype.h \
-  /usr/include/x86_64-linux-gnu/SDL2/_real_SDL_config.h \
   /usr/include/x86_64-linux-gnu/asm/bitsperlong.h \
   /usr/include/x86_64-linux-gnu/asm/errno.h \
   /usr/include/x86_64-linux-gnu/asm/posix_types.h \
@@ -735,106 +741,11 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: /home/DATA/CODE/code/Xell/xell-term
   /usr/include/x86_64-linux-gnu/sys/ucontext.h \
   /usr/include/x86_64-linux-gnu/sys/un.h \
   /usr/include/x86_64-linux-gnu/sys/wait.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/adxintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxbf16intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxcomplexintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxfp16intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxint8intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxtileintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx2intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx5124fmapsintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx5124vnniwintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bf16intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bf16vlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bitalgintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bwintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512cdintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512dqintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512erintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512fintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512fp16intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512fp16vlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512ifmaintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512ifmavlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512pfintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmi2intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmi2vlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmiintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmivlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vlbwintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vldqintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vnniintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vnnivlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vp2intersectintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vp2intersectvlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vpopcntdqintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vpopcntdqvlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxifmaintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxneconvertintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxvnniint8intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxvnniintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/bmi2intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/bmiintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/cetintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/cldemoteintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/clflushoptintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/clwbintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/clzerointrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/cmpccxaddintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/emmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/enqcmdintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/f16cintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/float.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/fmaintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/fxsrintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/gfniintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/hresetintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/ia32intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/immintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/keylockerintrin.h \
   /usr/lib/gcc/x86_64-linux-gnu/13/include/limits.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/lwpintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/lzcntintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/mm_malloc.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/mmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/movdirintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/mwaitintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/mwaitxintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/pconfigintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/pkuintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/pmmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/popcntintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/prfchiintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/prfchwintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/raointintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/rdseedintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/rtmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/serializeintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/sgxintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/shaintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/smmintrin.h \
   /usr/lib/gcc/x86_64-linux-gnu/13/include/stdarg.h \
   /usr/lib/gcc/x86_64-linux-gnu/13/include/stddef.h \
   /usr/lib/gcc/x86_64-linux-gnu/13/include/stdint.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/syslimits.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/tbmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/tmmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/tsxldtrkintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/uintrintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/vaesintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/vpclmulqdqintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/waitpkgintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/wbnoinvdintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/wmmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/x86gprintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xmmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xsavecintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xsaveintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xsaveoptintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xsavesintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xtestintrin.h
+  /usr/lib/gcc/x86_64-linux-gnu/13/include/syslimits.h
 
 CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/src/pty/pty_unix.cpp \
   /home/DATA/CODE/code/Xell/xell-terminal/src/pty/pty.hpp \
@@ -1082,61 +993,70 @@ CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o: /home/DATA/CODE/code/Xell/x
   /usr/lib/gcc/x86_64-linux-gnu/13/include/stddef.h
 
 CMakeFiles/xell-terminal.dir/src/renderer/renderer.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/renderer.cpp \
+  _deps/sdl3-src/include/SDL3/SDL.h \
+  _deps/sdl3-src/include/SDL3/SDL_assert.h \
+  _deps/sdl3-src/include/SDL3/SDL_asyncio.h \
+  _deps/sdl3-src/include/SDL3/SDL_atomic.h \
+  _deps/sdl3-src/include/SDL3/SDL_audio.h \
+  _deps/sdl3-src/include/SDL3/SDL_begin_code.h \
+  _deps/sdl3-src/include/SDL3/SDL_bits.h \
+  _deps/sdl3-src/include/SDL3/SDL_blendmode.h \
+  _deps/sdl3-src/include/SDL3/SDL_camera.h \
+  _deps/sdl3-src/include/SDL3/SDL_clipboard.h \
+  _deps/sdl3-src/include/SDL3/SDL_close_code.h \
+  _deps/sdl3-src/include/SDL3/SDL_cpuinfo.h \
+  _deps/sdl3-src/include/SDL3/SDL_dialog.h \
+  _deps/sdl3-src/include/SDL3/SDL_endian.h \
+  _deps/sdl3-src/include/SDL3/SDL_error.h \
+  _deps/sdl3-src/include/SDL3/SDL_events.h \
+  _deps/sdl3-src/include/SDL3/SDL_filesystem.h \
+  _deps/sdl3-src/include/SDL3/SDL_gamepad.h \
+  _deps/sdl3-src/include/SDL3/SDL_gpu.h \
+  _deps/sdl3-src/include/SDL3/SDL_guid.h \
+  _deps/sdl3-src/include/SDL3/SDL_haptic.h \
+  _deps/sdl3-src/include/SDL3/SDL_hidapi.h \
+  _deps/sdl3-src/include/SDL3/SDL_hints.h \
+  _deps/sdl3-src/include/SDL3/SDL_init.h \
+  _deps/sdl3-src/include/SDL3/SDL_iostream.h \
+  _deps/sdl3-src/include/SDL3/SDL_joystick.h \
+  _deps/sdl3-src/include/SDL3/SDL_keyboard.h \
+  _deps/sdl3-src/include/SDL3/SDL_keycode.h \
+  _deps/sdl3-src/include/SDL3/SDL_loadso.h \
+  _deps/sdl3-src/include/SDL3/SDL_locale.h \
+  _deps/sdl3-src/include/SDL3/SDL_log.h \
+  _deps/sdl3-src/include/SDL3/SDL_messagebox.h \
+  _deps/sdl3-src/include/SDL3/SDL_metal.h \
+  _deps/sdl3-src/include/SDL3/SDL_misc.h \
+  _deps/sdl3-src/include/SDL3/SDL_mouse.h \
+  _deps/sdl3-src/include/SDL3/SDL_mutex.h \
+  _deps/sdl3-src/include/SDL3/SDL_oldnames.h \
+  _deps/sdl3-src/include/SDL3/SDL_pen.h \
+  _deps/sdl3-src/include/SDL3/SDL_pixels.h \
+  _deps/sdl3-src/include/SDL3/SDL_platform.h \
+  _deps/sdl3-src/include/SDL3/SDL_platform_defines.h \
+  _deps/sdl3-src/include/SDL3/SDL_power.h \
+  _deps/sdl3-src/include/SDL3/SDL_process.h \
+  _deps/sdl3-src/include/SDL3/SDL_properties.h \
+  _deps/sdl3-src/include/SDL3/SDL_rect.h \
+  _deps/sdl3-src/include/SDL3/SDL_render.h \
+  _deps/sdl3-src/include/SDL3/SDL_scancode.h \
+  _deps/sdl3-src/include/SDL3/SDL_sensor.h \
+  _deps/sdl3-src/include/SDL3/SDL_stdinc.h \
+  _deps/sdl3-src/include/SDL3/SDL_storage.h \
+  _deps/sdl3-src/include/SDL3/SDL_surface.h \
+  _deps/sdl3-src/include/SDL3/SDL_system.h \
+  _deps/sdl3-src/include/SDL3/SDL_thread.h \
+  _deps/sdl3-src/include/SDL3/SDL_time.h \
+  _deps/sdl3-src/include/SDL3/SDL_timer.h \
+  _deps/sdl3-src/include/SDL3/SDL_touch.h \
+  _deps/sdl3-src/include/SDL3/SDL_tray.h \
+  _deps/sdl3-src/include/SDL3/SDL_version.h \
+  _deps/sdl3-src/include/SDL3/SDL_video.h \
+  _deps/sdl3_ttf-src/include/SDL3_ttf/SDL_ttf.h \
   /home/DATA/CODE/code/Xell/xell-terminal/src/terminal/screen_buffer.hpp \
   /home/DATA/CODE/code/Xell/xell-terminal/src/terminal/types.hpp \
   /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/renderer.hpp \
   /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/ui_renderer.hpp \
-  /usr/include/SDL2/SDL.h \
-  /usr/include/SDL2/SDL_assert.h \
-  /usr/include/SDL2/SDL_atomic.h \
-  /usr/include/SDL2/SDL_audio.h \
-  /usr/include/SDL2/SDL_blendmode.h \
-  /usr/include/SDL2/SDL_clipboard.h \
-  /usr/include/SDL2/SDL_config.h \
-  /usr/include/SDL2/SDL_cpuinfo.h \
-  /usr/include/SDL2/SDL_endian.h \
-  /usr/include/SDL2/SDL_error.h \
-  /usr/include/SDL2/SDL_events.h \
-  /usr/include/SDL2/SDL_filesystem.h \
-  /usr/include/SDL2/SDL_gamecontroller.h \
-  /usr/include/SDL2/SDL_gesture.h \
-  /usr/include/SDL2/SDL_guid.h \
-  /usr/include/SDL2/SDL_haptic.h \
-  /usr/include/SDL2/SDL_hidapi.h \
-  /usr/include/SDL2/SDL_hints.h \
-  /usr/include/SDL2/SDL_joystick.h \
-  /usr/include/SDL2/SDL_keyboard.h \
-  /usr/include/SDL2/SDL_keycode.h \
-  /usr/include/SDL2/SDL_loadso.h \
-  /usr/include/SDL2/SDL_locale.h \
-  /usr/include/SDL2/SDL_log.h \
-  /usr/include/SDL2/SDL_main.h \
-  /usr/include/SDL2/SDL_messagebox.h \
-  /usr/include/SDL2/SDL_metal.h \
-  /usr/include/SDL2/SDL_misc.h \
-  /usr/include/SDL2/SDL_mouse.h \
-  /usr/include/SDL2/SDL_mutex.h \
-  /usr/include/SDL2/SDL_pixels.h \
-  /usr/include/SDL2/SDL_platform.h \
-  /usr/include/SDL2/SDL_power.h \
-  /usr/include/SDL2/SDL_quit.h \
-  /usr/include/SDL2/SDL_rect.h \
-  /usr/include/SDL2/SDL_render.h \
-  /usr/include/SDL2/SDL_rwops.h \
-  /usr/include/SDL2/SDL_scancode.h \
-  /usr/include/SDL2/SDL_sensor.h \
-  /usr/include/SDL2/SDL_shape.h \
-  /usr/include/SDL2/SDL_stdinc.h \
-  /usr/include/SDL2/SDL_surface.h \
-  /usr/include/SDL2/SDL_system.h \
-  /usr/include/SDL2/SDL_thread.h \
-  /usr/include/SDL2/SDL_timer.h \
-  /usr/include/SDL2/SDL_touch.h \
-  /usr/include/SDL2/SDL_ttf.h \
-  /usr/include/SDL2/SDL_version.h \
-  /usr/include/SDL2/SDL_video.h \
-  /usr/include/SDL2/begin_code.h \
-  /usr/include/SDL2/close_code.h \
   /usr/include/alloca.h \
   /usr/include/asm-generic/errno-base.h \
   /usr/include/asm-generic/errno.h \
@@ -1226,12 +1146,10 @@ CMakeFiles/xell-terminal.dir/src/renderer/renderer.cpp.o: /home/DATA/CODE/code/X
   /usr/include/c++/13/initializer_list \
   /usr/include/c++/13/iosfwd \
   /usr/include/c++/13/limits \
-  /usr/include/c++/13/math.h \
   /usr/include/c++/13/new \
   /usr/include/c++/13/pstl/execution_defs.h \
   /usr/include/c++/13/pstl/glue_algorithm_defs.h \
   /usr/include/c++/13/pstl/pstl_config.h \
-  /usr/include/c++/13/stdlib.h \
   /usr/include/c++/13/string \
   /usr/include/c++/13/string_view \
   /usr/include/c++/13/tr1/bessel_function.tcc \
@@ -1257,7 +1175,6 @@ CMakeFiles/xell-terminal.dir/src/renderer/renderer.cpp.o: /home/DATA/CODE/code/X
   /usr/include/errno.h \
   /usr/include/features-time64.h \
   /usr/include/features.h \
-  /usr/include/inttypes.h \
   /usr/include/linux/errno.h \
   /usr/include/locale.h \
   /usr/include/math.h \
@@ -1268,7 +1185,6 @@ CMakeFiles/xell-terminal.dir/src/renderer/renderer.cpp.o: /home/DATA/CODE/code/X
   /usr/include/string.h \
   /usr/include/strings.h \
   /usr/include/wchar.h \
-  /usr/include/x86_64-linux-gnu/SDL2/_real_SDL_config.h \
   /usr/include/x86_64-linux-gnu/asm/errno.h \
   /usr/include/x86_64-linux-gnu/bits/atomic_wide_counter.h \
   /usr/include/x86_64-linux-gnu/bits/byteswap.h \
@@ -1350,160 +1266,74 @@ CMakeFiles/xell-terminal.dir/src/renderer/renderer.cpp.o: /home/DATA/CODE/code/X
   /usr/include/x86_64-linux-gnu/sys/cdefs.h \
   /usr/include/x86_64-linux-gnu/sys/select.h \
   /usr/include/x86_64-linux-gnu/sys/types.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/adxintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxbf16intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxcomplexintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxfp16intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxint8intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxtileintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx2intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx5124fmapsintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx5124vnniwintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bf16intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bf16vlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bitalgintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bwintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512cdintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512dqintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512erintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512fintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512fp16intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512fp16vlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512ifmaintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512ifmavlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512pfintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmi2intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmi2vlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmiintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmivlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vlbwintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vldqintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vnniintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vnnivlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vp2intersectintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vp2intersectvlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vpopcntdqintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vpopcntdqvlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxifmaintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxneconvertintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxvnniint8intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxvnniintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/bmi2intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/bmiintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/cetintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/cldemoteintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/clflushoptintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/clwbintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/clzerointrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/cmpccxaddintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/emmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/enqcmdintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/f16cintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/float.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/fmaintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/fxsrintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/gfniintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/hresetintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/ia32intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/immintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/keylockerintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/lwpintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/lzcntintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/mm_malloc.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/mmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/movdirintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/mwaitintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/mwaitxintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/pconfigintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/pkuintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/pmmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/popcntintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/prfchiintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/prfchwintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/raointintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/rdseedintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/rtmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/serializeintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/sgxintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/shaintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/smmintrin.h \
   /usr/lib/gcc/x86_64-linux-gnu/13/include/stdarg.h \
   /usr/lib/gcc/x86_64-linux-gnu/13/include/stddef.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/stdint.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/tbmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/tmmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/tsxldtrkintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/uintrintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/vaesintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/vpclmulqdqintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/waitpkgintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/wbnoinvdintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/wmmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/x86gprintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xmmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xsavecintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xsaveintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xsaveoptintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xsavesintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xtestintrin.h
+  /usr/lib/gcc/x86_64-linux-gnu/13/include/stdint.h
 
 CMakeFiles/xell-terminal.dir/src/renderer/ui_renderer.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/ui_renderer.cpp \
+  _deps/sdl3-src/include/SDL3/SDL.h \
+  _deps/sdl3-src/include/SDL3/SDL_assert.h \
+  _deps/sdl3-src/include/SDL3/SDL_asyncio.h \
+  _deps/sdl3-src/include/SDL3/SDL_atomic.h \
+  _deps/sdl3-src/include/SDL3/SDL_audio.h \
+  _deps/sdl3-src/include/SDL3/SDL_begin_code.h \
+  _deps/sdl3-src/include/SDL3/SDL_bits.h \
+  _deps/sdl3-src/include/SDL3/SDL_blendmode.h \
+  _deps/sdl3-src/include/SDL3/SDL_camera.h \
+  _deps/sdl3-src/include/SDL3/SDL_clipboard.h \
+  _deps/sdl3-src/include/SDL3/SDL_close_code.h \
+  _deps/sdl3-src/include/SDL3/SDL_cpuinfo.h \
+  _deps/sdl3-src/include/SDL3/SDL_dialog.h \
+  _deps/sdl3-src/include/SDL3/SDL_endian.h \
+  _deps/sdl3-src/include/SDL3/SDL_error.h \
+  _deps/sdl3-src/include/SDL3/SDL_events.h \
+  _deps/sdl3-src/include/SDL3/SDL_filesystem.h \
+  _deps/sdl3-src/include/SDL3/SDL_gamepad.h \
+  _deps/sdl3-src/include/SDL3/SDL_gpu.h \
+  _deps/sdl3-src/include/SDL3/SDL_guid.h \
+  _deps/sdl3-src/include/SDL3/SDL_haptic.h \
+  _deps/sdl3-src/include/SDL3/SDL_hidapi.h \
+  _deps/sdl3-src/include/SDL3/SDL_hints.h \
+  _deps/sdl3-src/include/SDL3/SDL_init.h \
+  _deps/sdl3-src/include/SDL3/SDL_iostream.h \
+  _deps/sdl3-src/include/SDL3/SDL_joystick.h \
+  _deps/sdl3-src/include/SDL3/SDL_keyboard.h \
+  _deps/sdl3-src/include/SDL3/SDL_keycode.h \
+  _deps/sdl3-src/include/SDL3/SDL_loadso.h \
+  _deps/sdl3-src/include/SDL3/SDL_locale.h \
+  _deps/sdl3-src/include/SDL3/SDL_log.h \
+  _deps/sdl3-src/include/SDL3/SDL_messagebox.h \
+  _deps/sdl3-src/include/SDL3/SDL_metal.h \
+  _deps/sdl3-src/include/SDL3/SDL_misc.h \
+  _deps/sdl3-src/include/SDL3/SDL_mouse.h \
+  _deps/sdl3-src/include/SDL3/SDL_mutex.h \
+  _deps/sdl3-src/include/SDL3/SDL_oldnames.h \
+  _deps/sdl3-src/include/SDL3/SDL_pen.h \
+  _deps/sdl3-src/include/SDL3/SDL_pixels.h \
+  _deps/sdl3-src/include/SDL3/SDL_platform.h \
+  _deps/sdl3-src/include/SDL3/SDL_platform_defines.h \
+  _deps/sdl3-src/include/SDL3/SDL_power.h \
+  _deps/sdl3-src/include/SDL3/SDL_process.h \
+  _deps/sdl3-src/include/SDL3/SDL_properties.h \
+  _deps/sdl3-src/include/SDL3/SDL_rect.h \
+  _deps/sdl3-src/include/SDL3/SDL_render.h \
+  _deps/sdl3-src/include/SDL3/SDL_scancode.h \
+  _deps/sdl3-src/include/SDL3/SDL_sensor.h \
+  _deps/sdl3-src/include/SDL3/SDL_stdinc.h \
+  _deps/sdl3-src/include/SDL3/SDL_storage.h \
+  _deps/sdl3-src/include/SDL3/SDL_surface.h \
+  _deps/sdl3-src/include/SDL3/SDL_system.h \
+  _deps/sdl3-src/include/SDL3/SDL_thread.h \
+  _deps/sdl3-src/include/SDL3/SDL_time.h \
+  _deps/sdl3-src/include/SDL3/SDL_timer.h \
+  _deps/sdl3-src/include/SDL3/SDL_touch.h \
+  _deps/sdl3-src/include/SDL3/SDL_tray.h \
+  _deps/sdl3-src/include/SDL3/SDL_version.h \
+  _deps/sdl3-src/include/SDL3/SDL_video.h \
+  _deps/sdl3_ttf-src/include/SDL3_ttf/SDL_ttf.h \
   /home/DATA/CODE/code/Xell/xell-terminal/src/terminal/types.hpp \
   /home/DATA/CODE/code/Xell/xell-terminal/src/theme/theme.hpp \
   /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/ui_renderer.hpp \
-  /usr/include/SDL2/SDL.h \
-  /usr/include/SDL2/SDL_assert.h \
-  /usr/include/SDL2/SDL_atomic.h \
-  /usr/include/SDL2/SDL_audio.h \
-  /usr/include/SDL2/SDL_blendmode.h \
-  /usr/include/SDL2/SDL_clipboard.h \
-  /usr/include/SDL2/SDL_config.h \
-  /usr/include/SDL2/SDL_cpuinfo.h \
-  /usr/include/SDL2/SDL_endian.h \
-  /usr/include/SDL2/SDL_error.h \
-  /usr/include/SDL2/SDL_events.h \
-  /usr/include/SDL2/SDL_filesystem.h \
-  /usr/include/SDL2/SDL_gamecontroller.h \
-  /usr/include/SDL2/SDL_gesture.h \
-  /usr/include/SDL2/SDL_guid.h \
-  /usr/include/SDL2/SDL_haptic.h \
-  /usr/include/SDL2/SDL_hidapi.h \
-  /usr/include/SDL2/SDL_hints.h \
-  /usr/include/SDL2/SDL_joystick.h \
-  /usr/include/SDL2/SDL_keyboard.h \
-  /usr/include/SDL2/SDL_keycode.h \
-  /usr/include/SDL2/SDL_loadso.h \
-  /usr/include/SDL2/SDL_locale.h \
-  /usr/include/SDL2/SDL_log.h \
-  /usr/include/SDL2/SDL_main.h \
-  /usr/include/SDL2/SDL_messagebox.h \
-  /usr/include/SDL2/SDL_metal.h \
-  /usr/include/SDL2/SDL_misc.h \
-  /usr/include/SDL2/SDL_mouse.h \
-  /usr/include/SDL2/SDL_mutex.h \
-  /usr/include/SDL2/SDL_pixels.h \
-  /usr/include/SDL2/SDL_platform.h \
-  /usr/include/SDL2/SDL_power.h \
-  /usr/include/SDL2/SDL_quit.h \
-  /usr/include/SDL2/SDL_rect.h \
-  /usr/include/SDL2/SDL_render.h \
-  /usr/include/SDL2/SDL_rwops.h \
-  /usr/include/SDL2/SDL_scancode.h \
-  /usr/include/SDL2/SDL_sensor.h \
-  /usr/include/SDL2/SDL_shape.h \
-  /usr/include/SDL2/SDL_stdinc.h \
-  /usr/include/SDL2/SDL_surface.h \
-  /usr/include/SDL2/SDL_system.h \
-  /usr/include/SDL2/SDL_thread.h \
-  /usr/include/SDL2/SDL_timer.h \
-  /usr/include/SDL2/SDL_touch.h \
-  /usr/include/SDL2/SDL_ttf.h \
-  /usr/include/SDL2/SDL_version.h \
-  /usr/include/SDL2/SDL_video.h \
-  /usr/include/SDL2/begin_code.h \
-  /usr/include/SDL2/close_code.h \
   /usr/include/alloca.h \
   /usr/include/asm-generic/errno-base.h \
   /usr/include/asm-generic/errno.h \
@@ -1588,12 +1418,10 @@ CMakeFiles/xell-terminal.dir/src/renderer/ui_renderer.cpp.o: /home/DATA/CODE/cod
   /usr/include/c++/13/initializer_list \
   /usr/include/c++/13/iosfwd \
   /usr/include/c++/13/limits \
-  /usr/include/c++/13/math.h \
   /usr/include/c++/13/new \
   /usr/include/c++/13/pstl/execution_defs.h \
   /usr/include/c++/13/pstl/glue_algorithm_defs.h \
   /usr/include/c++/13/pstl/pstl_config.h \
-  /usr/include/c++/13/stdlib.h \
   /usr/include/c++/13/string \
   /usr/include/c++/13/string_view \
   /usr/include/c++/13/tr1/bessel_function.tcc \
@@ -1618,7 +1446,6 @@ CMakeFiles/xell-terminal.dir/src/renderer/ui_renderer.cpp.o: /home/DATA/CODE/cod
   /usr/include/errno.h \
   /usr/include/features-time64.h \
   /usr/include/features.h \
-  /usr/include/inttypes.h \
   /usr/include/linux/errno.h \
   /usr/include/locale.h \
   /usr/include/math.h \
@@ -1629,7 +1456,6 @@ CMakeFiles/xell-terminal.dir/src/renderer/ui_renderer.cpp.o: /home/DATA/CODE/cod
   /usr/include/string.h \
   /usr/include/strings.h \
   /usr/include/wchar.h \
-  /usr/include/x86_64-linux-gnu/SDL2/_real_SDL_config.h \
   /usr/include/x86_64-linux-gnu/asm/errno.h \
   /usr/include/x86_64-linux-gnu/bits/atomic_wide_counter.h \
   /usr/include/x86_64-linux-gnu/bits/byteswap.h \
@@ -1711,161 +1537,187 @@ CMakeFiles/xell-terminal.dir/src/renderer/ui_renderer.cpp.o: /home/DATA/CODE/cod
   /usr/include/x86_64-linux-gnu/sys/cdefs.h \
   /usr/include/x86_64-linux-gnu/sys/select.h \
   /usr/include/x86_64-linux-gnu/sys/types.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/adxintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxbf16intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxcomplexintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxfp16intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxint8intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxtileintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx2intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx5124fmapsintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx5124vnniwintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bf16intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bf16vlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bitalgintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bwintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512cdintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512dqintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512erintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512fintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512fp16intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512fp16vlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512ifmaintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512ifmavlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512pfintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmi2intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmi2vlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmiintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmivlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vlbwintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vldqintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vnniintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vnnivlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vp2intersectintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vp2intersectvlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vpopcntdqintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vpopcntdqvlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxifmaintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxneconvertintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxvnniint8intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxvnniintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/bmi2intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/bmiintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/cetintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/cldemoteintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/clflushoptintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/clwbintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/clzerointrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/cmpccxaddintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/emmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/enqcmdintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/f16cintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/float.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/fmaintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/fxsrintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/gfniintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/hresetintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/ia32intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/immintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/keylockerintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/lwpintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/lzcntintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/mm_malloc.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/mmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/movdirintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/mwaitintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/mwaitxintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/pconfigintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/pkuintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/pmmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/popcntintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/prfchiintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/prfchwintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/raointintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/rdseedintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/rtmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/serializeintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/sgxintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/shaintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/smmintrin.h \
   /usr/lib/gcc/x86_64-linux-gnu/13/include/stdarg.h \
   /usr/lib/gcc/x86_64-linux-gnu/13/include/stddef.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/stdint.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/tbmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/tmmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/tsxldtrkintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/uintrintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/vaesintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/vpclmulqdqintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/waitpkgintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/wbnoinvdintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/wmmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/x86gprintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xmmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xsavecintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xsaveintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xsaveoptintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xsavesintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xtestintrin.h
+  /usr/lib/gcc/x86_64-linux-gnu/13/include/stdint.h
+
+CMakeFiles/xell-terminal.dir/src/renderer/window_backdrop.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/window_backdrop.cpp \
+  _deps/sdl3-src/include/SDL3/SDL.h \
+  _deps/sdl3-src/include/SDL3/SDL_assert.h \
+  _deps/sdl3-src/include/SDL3/SDL_asyncio.h \
+  _deps/sdl3-src/include/SDL3/SDL_atomic.h \
+  _deps/sdl3-src/include/SDL3/SDL_audio.h \
+  _deps/sdl3-src/include/SDL3/SDL_begin_code.h \
+  _deps/sdl3-src/include/SDL3/SDL_bits.h \
+  _deps/sdl3-src/include/SDL3/SDL_blendmode.h \
+  _deps/sdl3-src/include/SDL3/SDL_camera.h \
+  _deps/sdl3-src/include/SDL3/SDL_clipboard.h \
+  _deps/sdl3-src/include/SDL3/SDL_close_code.h \
+  _deps/sdl3-src/include/SDL3/SDL_cpuinfo.h \
+  _deps/sdl3-src/include/SDL3/SDL_dialog.h \
+  _deps/sdl3-src/include/SDL3/SDL_endian.h \
+  _deps/sdl3-src/include/SDL3/SDL_error.h \
+  _deps/sdl3-src/include/SDL3/SDL_events.h \
+  _deps/sdl3-src/include/SDL3/SDL_filesystem.h \
+  _deps/sdl3-src/include/SDL3/SDL_gamepad.h \
+  _deps/sdl3-src/include/SDL3/SDL_gpu.h \
+  _deps/sdl3-src/include/SDL3/SDL_guid.h \
+  _deps/sdl3-src/include/SDL3/SDL_haptic.h \
+  _deps/sdl3-src/include/SDL3/SDL_hidapi.h \
+  _deps/sdl3-src/include/SDL3/SDL_hints.h \
+  _deps/sdl3-src/include/SDL3/SDL_init.h \
+  _deps/sdl3-src/include/SDL3/SDL_iostream.h \
+  _deps/sdl3-src/include/SDL3/SDL_joystick.h \
+  _deps/sdl3-src/include/SDL3/SDL_keyboard.h \
+  _deps/sdl3-src/include/SDL3/SDL_keycode.h \
+  _deps/sdl3-src/include/SDL3/SDL_loadso.h \
+  _deps/sdl3-src/include/SDL3/SDL_locale.h \
+  _deps/sdl3-src/include/SDL3/SDL_log.h \
+  _deps/sdl3-src/include/SDL3/SDL_messagebox.h \
+  _deps/sdl3-src/include/SDL3/SDL_metal.h \
+  _deps/sdl3-src/include/SDL3/SDL_misc.h \
+  _deps/sdl3-src/include/SDL3/SDL_mouse.h \
+  _deps/sdl3-src/include/SDL3/SDL_mutex.h \
+  _deps/sdl3-src/include/SDL3/SDL_oldnames.h \
+  _deps/sdl3-src/include/SDL3/SDL_pen.h \
+  _deps/sdl3-src/include/SDL3/SDL_pixels.h \
+  _deps/sdl3-src/include/SDL3/SDL_platform.h \
+  _deps/sdl3-src/include/SDL3/SDL_platform_defines.h \
+  _deps/sdl3-src/include/SDL3/SDL_power.h \
+  _deps/sdl3-src/include/SDL3/SDL_process.h \
+  _deps/sdl3-src/include/SDL3/SDL_properties.h \
+  _deps/sdl3-src/include/SDL3/SDL_rect.h \
+  _deps/sdl3-src/include/SDL3/SDL_render.h \
+  _deps/sdl3-src/include/SDL3/SDL_scancode.h \
+  _deps/sdl3-src/include/SDL3/SDL_sensor.h \
+  _deps/sdl3-src/include/SDL3/SDL_stdinc.h \
+  _deps/sdl3-src/include/SDL3/SDL_storage.h \
+  _deps/sdl3-src/include/SDL3/SDL_surface.h \
+  _deps/sdl3-src/include/SDL3/SDL_system.h \
+  _deps/sdl3-src/include/SDL3/SDL_thread.h \
+  _deps/sdl3-src/include/SDL3/SDL_time.h \
+  _deps/sdl3-src/include/SDL3/SDL_timer.h \
+  _deps/sdl3-src/include/SDL3/SDL_touch.h \
+  _deps/sdl3-src/include/SDL3/SDL_tray.h \
+  _deps/sdl3-src/include/SDL3/SDL_version.h \
+  _deps/sdl3-src/include/SDL3/SDL_video.h \
+  /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/window_backdrop.hpp \
+  /usr/include/c++/13/cstdint \
+  /usr/include/c++/13/pstl/pstl_config.h \
+  /usr/include/dlfcn.h \
+  /usr/include/endian.h \
+  /usr/include/features-time64.h \
+  /usr/include/features.h \
+  /usr/include/stdc-predef.h \
+  /usr/include/stdint.h \
+  /usr/include/string.h \
+  /usr/include/strings.h \
+  /usr/include/wchar.h \
+  /usr/include/x86_64-linux-gnu/bits/byteswap.h \
+  /usr/include/x86_64-linux-gnu/bits/dl_find_object.h \
+  /usr/include/x86_64-linux-gnu/bits/dlfcn.h \
+  /usr/include/x86_64-linux-gnu/bits/endian.h \
+  /usr/include/x86_64-linux-gnu/bits/endianness.h \
+  /usr/include/x86_64-linux-gnu/bits/floatn-common.h \
+  /usr/include/x86_64-linux-gnu/bits/floatn.h \
+  /usr/include/x86_64-linux-gnu/bits/libc-header-start.h \
+  /usr/include/x86_64-linux-gnu/bits/long-double.h \
+  /usr/include/x86_64-linux-gnu/bits/stdint-intn.h \
+  /usr/include/x86_64-linux-gnu/bits/stdint-least.h \
+  /usr/include/x86_64-linux-gnu/bits/stdint-uintn.h \
+  /usr/include/x86_64-linux-gnu/bits/string_fortified.h \
+  /usr/include/x86_64-linux-gnu/bits/strings_fortified.h \
+  /usr/include/x86_64-linux-gnu/bits/time64.h \
+  /usr/include/x86_64-linux-gnu/bits/timesize.h \
+  /usr/include/x86_64-linux-gnu/bits/types.h \
+  /usr/include/x86_64-linux-gnu/bits/types/FILE.h \
+  /usr/include/x86_64-linux-gnu/bits/types/__FILE.h \
+  /usr/include/x86_64-linux-gnu/bits/types/__locale_t.h \
+  /usr/include/x86_64-linux-gnu/bits/types/__mbstate_t.h \
+  /usr/include/x86_64-linux-gnu/bits/types/locale_t.h \
+  /usr/include/x86_64-linux-gnu/bits/types/mbstate_t.h \
+  /usr/include/x86_64-linux-gnu/bits/types/wint_t.h \
+  /usr/include/x86_64-linux-gnu/bits/typesizes.h \
+  /usr/include/x86_64-linux-gnu/bits/uintn-identity.h \
+  /usr/include/x86_64-linux-gnu/bits/wchar.h \
+  /usr/include/x86_64-linux-gnu/bits/wchar2-decl.h \
+  /usr/include/x86_64-linux-gnu/bits/wchar2.h \
+  /usr/include/x86_64-linux-gnu/bits/wordsize.h \
+  /usr/include/x86_64-linux-gnu/c++/13/bits/c++config.h \
+  /usr/include/x86_64-linux-gnu/c++/13/bits/cpu_defines.h \
+  /usr/include/x86_64-linux-gnu/c++/13/bits/os_defines.h \
+  /usr/include/x86_64-linux-gnu/gnu/stubs-64.h \
+  /usr/include/x86_64-linux-gnu/gnu/stubs.h \
+  /usr/include/x86_64-linux-gnu/sys/cdefs.h \
+  /usr/lib/gcc/x86_64-linux-gnu/13/include/stdarg.h \
+  /usr/lib/gcc/x86_64-linux-gnu/13/include/stddef.h \
+  /usr/lib/gcc/x86_64-linux-gnu/13/include/stdint.h
 
 CMakeFiles/xell-terminal.dir/src/renderer/window_chrome.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/window_chrome.cpp \
+  _deps/sdl3-src/include/SDL3/SDL.h \
+  _deps/sdl3-src/include/SDL3/SDL_assert.h \
+  _deps/sdl3-src/include/SDL3/SDL_asyncio.h \
+  _deps/sdl3-src/include/SDL3/SDL_atomic.h \
+  _deps/sdl3-src/include/SDL3/SDL_audio.h \
+  _deps/sdl3-src/include/SDL3/SDL_begin_code.h \
+  _deps/sdl3-src/include/SDL3/SDL_bits.h \
+  _deps/sdl3-src/include/SDL3/SDL_blendmode.h \
+  _deps/sdl3-src/include/SDL3/SDL_camera.h \
+  _deps/sdl3-src/include/SDL3/SDL_clipboard.h \
+  _deps/sdl3-src/include/SDL3/SDL_close_code.h \
+  _deps/sdl3-src/include/SDL3/SDL_cpuinfo.h \
+  _deps/sdl3-src/include/SDL3/SDL_dialog.h \
+  _deps/sdl3-src/include/SDL3/SDL_endian.h \
+  _deps/sdl3-src/include/SDL3/SDL_error.h \
+  _deps/sdl3-src/include/SDL3/SDL_events.h \
+  _deps/sdl3-src/include/SDL3/SDL_filesystem.h \
+  _deps/sdl3-src/include/SDL3/SDL_gamepad.h \
+  _deps/sdl3-src/include/SDL3/SDL_gpu.h \
+  _deps/sdl3-src/include/SDL3/SDL_guid.h \
+  _deps/sdl3-src/include/SDL3/SDL_haptic.h \
+  _deps/sdl3-src/include/SDL3/SDL_hidapi.h \
+  _deps/sdl3-src/include/SDL3/SDL_hints.h \
+  _deps/sdl3-src/include/SDL3/SDL_init.h \
+  _deps/sdl3-src/include/SDL3/SDL_iostream.h \
+  _deps/sdl3-src/include/SDL3/SDL_joystick.h \
+  _deps/sdl3-src/include/SDL3/SDL_keyboard.h \
+  _deps/sdl3-src/include/SDL3/SDL_keycode.h \
+  _deps/sdl3-src/include/SDL3/SDL_loadso.h \
+  _deps/sdl3-src/include/SDL3/SDL_locale.h \
+  _deps/sdl3-src/include/SDL3/SDL_log.h \
+  _deps/sdl3-src/include/SDL3/SDL_messagebox.h \
+  _deps/sdl3-src/include/SDL3/SDL_metal.h \
+  _deps/sdl3-src/include/SDL3/SDL_misc.h \
+  _deps/sdl3-src/include/SDL3/SDL_mouse.h \
+  _deps/sdl3-src/include/SDL3/SDL_mutex.h \
+  _deps/sdl3-src/include/SDL3/SDL_oldnames.h \
+  _deps/sdl3-src/include/SDL3/SDL_pen.h \
+  _deps/sdl3-src/include/SDL3/SDL_pixels.h \
+  _deps/sdl3-src/include/SDL3/SDL_platform.h \
+  _deps/sdl3-src/include/SDL3/SDL_platform_defines.h \
+  _deps/sdl3-src/include/SDL3/SDL_power.h \
+  _deps/sdl3-src/include/SDL3/SDL_process.h \
+  _deps/sdl3-src/include/SDL3/SDL_properties.h \
+  _deps/sdl3-src/include/SDL3/SDL_rect.h \
+  _deps/sdl3-src/include/SDL3/SDL_render.h \
+  _deps/sdl3-src/include/SDL3/SDL_scancode.h \
+  _deps/sdl3-src/include/SDL3/SDL_sensor.h \
+  _deps/sdl3-src/include/SDL3/SDL_stdinc.h \
+  _deps/sdl3-src/include/SDL3/SDL_storage.h \
+  _deps/sdl3-src/include/SDL3/SDL_surface.h \
+  _deps/sdl3-src/include/SDL3/SDL_system.h \
+  _deps/sdl3-src/include/SDL3/SDL_thread.h \
+  _deps/sdl3-src/include/SDL3/SDL_time.h \
+  _deps/sdl3-src/include/SDL3/SDL_timer.h \
+  _deps/sdl3-src/include/SDL3/SDL_touch.h \
+  _deps/sdl3-src/include/SDL3/SDL_tray.h \
+  _deps/sdl3-src/include/SDL3/SDL_version.h \
+  _deps/sdl3-src/include/SDL3/SDL_video.h \
+  _deps/sdl3_ttf-src/include/SDL3_ttf/SDL_ttf.h \
   /home/DATA/CODE/code/Xell/xell-terminal/src/terminal/types.hpp \
   /home/DATA/CODE/code/Xell/xell-terminal/src/theme/theme.hpp \
   /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/ui_renderer.hpp \
   /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/window_chrome.hpp \
-  /usr/include/SDL2/SDL.h \
-  /usr/include/SDL2/SDL_assert.h \
-  /usr/include/SDL2/SDL_atomic.h \
-  /usr/include/SDL2/SDL_audio.h \
-  /usr/include/SDL2/SDL_blendmode.h \
-  /usr/include/SDL2/SDL_clipboard.h \
-  /usr/include/SDL2/SDL_config.h \
-  /usr/include/SDL2/SDL_cpuinfo.h \
-  /usr/include/SDL2/SDL_endian.h \
-  /usr/include/SDL2/SDL_error.h \
-  /usr/include/SDL2/SDL_events.h \
-  /usr/include/SDL2/SDL_filesystem.h \
-  /usr/include/SDL2/SDL_gamecontroller.h \
-  /usr/include/SDL2/SDL_gesture.h \
-  /usr/include/SDL2/SDL_guid.h \
-  /usr/include/SDL2/SDL_haptic.h \
-  /usr/include/SDL2/SDL_hidapi.h \
-  /usr/include/SDL2/SDL_hints.h \
-  /usr/include/SDL2/SDL_joystick.h \
-  /usr/include/SDL2/SDL_keyboard.h \
-  /usr/include/SDL2/SDL_keycode.h \
-  /usr/include/SDL2/SDL_loadso.h \
-  /usr/include/SDL2/SDL_locale.h \
-  /usr/include/SDL2/SDL_log.h \
-  /usr/include/SDL2/SDL_main.h \
-  /usr/include/SDL2/SDL_messagebox.h \
-  /usr/include/SDL2/SDL_metal.h \
-  /usr/include/SDL2/SDL_misc.h \
-  /usr/include/SDL2/SDL_mouse.h \
-  /usr/include/SDL2/SDL_mutex.h \
-  /usr/include/SDL2/SDL_pixels.h \
-  /usr/include/SDL2/SDL_platform.h \
-  /usr/include/SDL2/SDL_power.h \
-  /usr/include/SDL2/SDL_quit.h \
-  /usr/include/SDL2/SDL_rect.h \
-  /usr/include/SDL2/SDL_render.h \
-  /usr/include/SDL2/SDL_rwops.h \
-  /usr/include/SDL2/SDL_scancode.h \
-  /usr/include/SDL2/SDL_sensor.h \
-  /usr/include/SDL2/SDL_shape.h \
-  /usr/include/SDL2/SDL_stdinc.h \
-  /usr/include/SDL2/SDL_surface.h \
-  /usr/include/SDL2/SDL_system.h \
-  /usr/include/SDL2/SDL_thread.h \
-  /usr/include/SDL2/SDL_timer.h \
-  /usr/include/SDL2/SDL_touch.h \
-  /usr/include/SDL2/SDL_ttf.h \
-  /usr/include/SDL2/SDL_version.h \
-  /usr/include/SDL2/SDL_video.h \
-  /usr/include/SDL2/begin_code.h \
-  /usr/include/SDL2/close_code.h \
   /usr/include/alloca.h \
   /usr/include/asm-generic/errno-base.h \
   /usr/include/asm-generic/errno.h \
@@ -1906,7 +1758,6 @@ CMakeFiles/xell-terminal.dir/src/renderer/window_chrome.cpp.o: /home/DATA/CODE/c
   /usr/include/c++/13/bits/range_access.h \
   /usr/include/c++/13/bits/refwrap.h \
   /usr/include/c++/13/bits/requires_hosted.h \
-  /usr/include/c++/13/bits/specfun.h \
   /usr/include/c++/13/bits/std_abs.h \
   /usr/include/c++/13/bits/std_function.h \
   /usr/include/c++/13/bits/stl_algo.h \
@@ -1934,7 +1785,6 @@ CMakeFiles/xell-terminal.dir/src/renderer/window_chrome.cpp.o: /home/DATA/CODE/c
   /usr/include/c++/13/cctype \
   /usr/include/c++/13/cerrno \
   /usr/include/c++/13/clocale \
-  /usr/include/c++/13/cmath \
   /usr/include/c++/13/compare \
   /usr/include/c++/13/cstddef \
   /usr/include/c++/13/cstdint \
@@ -1951,27 +1801,12 @@ CMakeFiles/xell-terminal.dir/src/renderer/window_chrome.cpp.o: /home/DATA/CODE/c
   /usr/include/c++/13/functional \
   /usr/include/c++/13/initializer_list \
   /usr/include/c++/13/iosfwd \
-  /usr/include/c++/13/limits \
-  /usr/include/c++/13/math.h \
   /usr/include/c++/13/new \
   /usr/include/c++/13/pstl/execution_defs.h \
   /usr/include/c++/13/pstl/glue_algorithm_defs.h \
   /usr/include/c++/13/pstl/pstl_config.h \
-  /usr/include/c++/13/stdlib.h \
   /usr/include/c++/13/string \
   /usr/include/c++/13/string_view \
-  /usr/include/c++/13/tr1/bessel_function.tcc \
-  /usr/include/c++/13/tr1/beta_function.tcc \
-  /usr/include/c++/13/tr1/ell_integral.tcc \
-  /usr/include/c++/13/tr1/exp_integral.tcc \
-  /usr/include/c++/13/tr1/gamma.tcc \
-  /usr/include/c++/13/tr1/hypergeometric.tcc \
-  /usr/include/c++/13/tr1/legendre_function.tcc \
-  /usr/include/c++/13/tr1/modified_bessel_func.tcc \
-  /usr/include/c++/13/tr1/poly_hermite.tcc \
-  /usr/include/c++/13/tr1/poly_laguerre.tcc \
-  /usr/include/c++/13/tr1/riemann_zeta.tcc \
-  /usr/include/c++/13/tr1/special_function_util.h \
   /usr/include/c++/13/tuple \
   /usr/include/c++/13/type_traits \
   /usr/include/c++/13/typeinfo \
@@ -1983,10 +1818,8 @@ CMakeFiles/xell-terminal.dir/src/renderer/window_chrome.cpp.o: /home/DATA/CODE/c
   /usr/include/errno.h \
   /usr/include/features-time64.h \
   /usr/include/features.h \
-  /usr/include/inttypes.h \
   /usr/include/linux/errno.h \
   /usr/include/locale.h \
-  /usr/include/math.h \
   /usr/include/stdc-predef.h \
   /usr/include/stdint.h \
   /usr/include/stdio.h \
@@ -1994,7 +1827,6 @@ CMakeFiles/xell-terminal.dir/src/renderer/window_chrome.cpp.o: /home/DATA/CODE/c
   /usr/include/string.h \
   /usr/include/strings.h \
   /usr/include/wchar.h \
-  /usr/include/x86_64-linux-gnu/SDL2/_real_SDL_config.h \
   /usr/include/x86_64-linux-gnu/asm/errno.h \
   /usr/include/x86_64-linux-gnu/bits/atomic_wide_counter.h \
   /usr/include/x86_64-linux-gnu/bits/byteswap.h \
@@ -2003,18 +1835,9 @@ CMakeFiles/xell-terminal.dir/src/renderer/window_chrome.cpp.o: /home/DATA/CODE/c
   /usr/include/x86_64-linux-gnu/bits/errno.h \
   /usr/include/x86_64-linux-gnu/bits/floatn-common.h \
   /usr/include/x86_64-linux-gnu/bits/floatn.h \
-  /usr/include/x86_64-linux-gnu/bits/flt-eval-method.h \
-  /usr/include/x86_64-linux-gnu/bits/fp-fast.h \
-  /usr/include/x86_64-linux-gnu/bits/fp-logb.h \
-  /usr/include/x86_64-linux-gnu/bits/iscanonical.h \
   /usr/include/x86_64-linux-gnu/bits/libc-header-start.h \
-  /usr/include/x86_64-linux-gnu/bits/libm-simd-decl-stubs.h \
   /usr/include/x86_64-linux-gnu/bits/locale.h \
   /usr/include/x86_64-linux-gnu/bits/long-double.h \
-  /usr/include/x86_64-linux-gnu/bits/math-vector.h \
-  /usr/include/x86_64-linux-gnu/bits/mathcalls-helper-functions.h \
-  /usr/include/x86_64-linux-gnu/bits/mathcalls-narrow.h \
-  /usr/include/x86_64-linux-gnu/bits/mathcalls.h \
   /usr/include/x86_64-linux-gnu/bits/pthreadtypes-arch.h \
   /usr/include/x86_64-linux-gnu/bits/pthreadtypes.h \
   /usr/include/x86_64-linux-gnu/bits/select-decl.h \
@@ -2076,157 +1899,71 @@ CMakeFiles/xell-terminal.dir/src/renderer/window_chrome.cpp.o: /home/DATA/CODE/c
   /usr/include/x86_64-linux-gnu/sys/cdefs.h \
   /usr/include/x86_64-linux-gnu/sys/select.h \
   /usr/include/x86_64-linux-gnu/sys/types.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/adxintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxbf16intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxcomplexintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxfp16intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxint8intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxtileintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx2intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx5124fmapsintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx5124vnniwintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bf16intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bf16vlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bitalgintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bwintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512cdintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512dqintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512erintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512fintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512fp16intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512fp16vlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512ifmaintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512ifmavlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512pfintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmi2intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmi2vlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmiintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmivlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vlbwintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vldqintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vnniintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vnnivlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vp2intersectintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vp2intersectvlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vpopcntdqintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vpopcntdqvlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxifmaintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxneconvertintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxvnniint8intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxvnniintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/bmi2intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/bmiintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/cetintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/cldemoteintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/clflushoptintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/clwbintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/clzerointrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/cmpccxaddintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/emmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/enqcmdintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/f16cintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/float.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/fmaintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/fxsrintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/gfniintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/hresetintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/ia32intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/immintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/keylockerintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/lwpintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/lzcntintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/mm_malloc.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/mmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/movdirintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/mwaitintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/mwaitxintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/pconfigintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/pkuintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/pmmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/popcntintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/prfchiintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/prfchwintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/raointintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/rdseedintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/rtmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/serializeintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/sgxintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/shaintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/smmintrin.h \
   /usr/lib/gcc/x86_64-linux-gnu/13/include/stdarg.h \
   /usr/lib/gcc/x86_64-linux-gnu/13/include/stddef.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/stdint.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/tbmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/tmmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/tsxldtrkintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/uintrintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/vaesintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/vpclmulqdqintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/waitpkgintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/wbnoinvdintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/wmmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/x86gprintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xmmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xsavecintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xsaveintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xsaveoptintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xsavesintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xtestintrin.h
+  /usr/lib/gcc/x86_64-linux-gnu/13/include/stdint.h
 
 CMakeFiles/xell-terminal.dir/src/terminal/input_handler.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/src/terminal/input_handler.cpp \
+  _deps/sdl3-src/include/SDL3/SDL.h \
+  _deps/sdl3-src/include/SDL3/SDL_assert.h \
+  _deps/sdl3-src/include/SDL3/SDL_asyncio.h \
+  _deps/sdl3-src/include/SDL3/SDL_atomic.h \
+  _deps/sdl3-src/include/SDL3/SDL_audio.h \
+  _deps/sdl3-src/include/SDL3/SDL_begin_code.h \
+  _deps/sdl3-src/include/SDL3/SDL_bits.h \
+  _deps/sdl3-src/include/SDL3/SDL_blendmode.h \
+  _deps/sdl3-src/include/SDL3/SDL_camera.h \
+  _deps/sdl3-src/include/SDL3/SDL_clipboard.h \
+  _deps/sdl3-src/include/SDL3/SDL_close_code.h \
+  _deps/sdl3-src/include/SDL3/SDL_cpuinfo.h \
+  _deps/sdl3-src/include/SDL3/SDL_dialog.h \
+  _deps/sdl3-src/include/SDL3/SDL_endian.h \
+  _deps/sdl3-src/include/SDL3/SDL_error.h \
+  _deps/sdl3-src/include/SDL3/SDL_events.h \
+  _deps/sdl3-src/include/SDL3/SDL_filesystem.h \
+  _deps/sdl3-src/include/SDL3/SDL_gamepad.h \
+  _deps/sdl3-src/include/SDL3/SDL_gpu.h \
+  _deps/sdl3-src/include/SDL3/SDL_guid.h \
+  _deps/sdl3-src/include/SDL3/SDL_haptic.h \
+  _deps/sdl3-src/include/SDL3/SDL_hidapi.h \
+  _deps/sdl3-src/include/SDL3/SDL_hints.h \
+  _deps/sdl3-src/include/SDL3/SDL_init.h \
+  _deps/sdl3-src/include/SDL3/SDL_iostream.h \
+  _deps/sdl3-src/include/SDL3/SDL_joystick.h \
+  _deps/sdl3-src/include/SDL3/SDL_keyboard.h \
+  _deps/sdl3-src/include/SDL3/SDL_keycode.h \
+  _deps/sdl3-src/include/SDL3/SDL_loadso.h \
+  _deps/sdl3-src/include/SDL3/SDL_locale.h \
+  _deps/sdl3-src/include/SDL3/SDL_log.h \
+  _deps/sdl3-src/include/SDL3/SDL_messagebox.h \
+  _deps/sdl3-src/include/SDL3/SDL_metal.h \
+  _deps/sdl3-src/include/SDL3/SDL_misc.h \
+  _deps/sdl3-src/include/SDL3/SDL_mouse.h \
+  _deps/sdl3-src/include/SDL3/SDL_mutex.h \
+  _deps/sdl3-src/include/SDL3/SDL_oldnames.h \
+  _deps/sdl3-src/include/SDL3/SDL_pen.h \
+  _deps/sdl3-src/include/SDL3/SDL_pixels.h \
+  _deps/sdl3-src/include/SDL3/SDL_platform.h \
+  _deps/sdl3-src/include/SDL3/SDL_platform_defines.h \
+  _deps/sdl3-src/include/SDL3/SDL_power.h \
+  _deps/sdl3-src/include/SDL3/SDL_process.h \
+  _deps/sdl3-src/include/SDL3/SDL_properties.h \
+  _deps/sdl3-src/include/SDL3/SDL_rect.h \
+  _deps/sdl3-src/include/SDL3/SDL_render.h \
+  _deps/sdl3-src/include/SDL3/SDL_scancode.h \
+  _deps/sdl3-src/include/SDL3/SDL_sensor.h \
+  _deps/sdl3-src/include/SDL3/SDL_stdinc.h \
+  _deps/sdl3-src/include/SDL3/SDL_storage.h \
+  _deps/sdl3-src/include/SDL3/SDL_surface.h \
+  _deps/sdl3-src/include/SDL3/SDL_system.h \
+  _deps/sdl3-src/include/SDL3/SDL_thread.h \
+  _deps/sdl3-src/include/SDL3/SDL_time.h \
+  _deps/sdl3-src/include/SDL3/SDL_timer.h \
+  _deps/sdl3-src/include/SDL3/SDL_touch.h \
+  _deps/sdl3-src/include/SDL3/SDL_tray.h \
+  _deps/sdl3-src/include/SDL3/SDL_version.h \
+  _deps/sdl3-src/include/SDL3/SDL_video.h \
   /home/DATA/CODE/code/Xell/xell-terminal/src/terminal/input_handler.hpp \
-  /usr/include/SDL2/SDL.h \
-  /usr/include/SDL2/SDL_assert.h \
-  /usr/include/SDL2/SDL_atomic.h \
-  /usr/include/SDL2/SDL_audio.h \
-  /usr/include/SDL2/SDL_blendmode.h \
-  /usr/include/SDL2/SDL_clipboard.h \
-  /usr/include/SDL2/SDL_config.h \
-  /usr/include/SDL2/SDL_cpuinfo.h \
-  /usr/include/SDL2/SDL_endian.h \
-  /usr/include/SDL2/SDL_error.h \
-  /usr/include/SDL2/SDL_events.h \
-  /usr/include/SDL2/SDL_filesystem.h \
-  /usr/include/SDL2/SDL_gamecontroller.h \
-  /usr/include/SDL2/SDL_gesture.h \
-  /usr/include/SDL2/SDL_guid.h \
-  /usr/include/SDL2/SDL_haptic.h \
-  /usr/include/SDL2/SDL_hidapi.h \
-  /usr/include/SDL2/SDL_hints.h \
-  /usr/include/SDL2/SDL_joystick.h \
-  /usr/include/SDL2/SDL_keyboard.h \
-  /usr/include/SDL2/SDL_keycode.h \
-  /usr/include/SDL2/SDL_loadso.h \
-  /usr/include/SDL2/SDL_locale.h \
-  /usr/include/SDL2/SDL_log.h \
-  /usr/include/SDL2/SDL_main.h \
-  /usr/include/SDL2/SDL_messagebox.h \
-  /usr/include/SDL2/SDL_metal.h \
-  /usr/include/SDL2/SDL_misc.h \
-  /usr/include/SDL2/SDL_mouse.h \
-  /usr/include/SDL2/SDL_mutex.h \
-  /usr/include/SDL2/SDL_pixels.h \
-  /usr/include/SDL2/SDL_platform.h \
-  /usr/include/SDL2/SDL_power.h \
-  /usr/include/SDL2/SDL_quit.h \
-  /usr/include/SDL2/SDL_rect.h \
-  /usr/include/SDL2/SDL_render.h \
-  /usr/include/SDL2/SDL_rwops.h \
-  /usr/include/SDL2/SDL_scancode.h \
-  /usr/include/SDL2/SDL_sensor.h \
-  /usr/include/SDL2/SDL_shape.h \
-  /usr/include/SDL2/SDL_stdinc.h \
-  /usr/include/SDL2/SDL_surface.h \
-  /usr/include/SDL2/SDL_system.h \
-  /usr/include/SDL2/SDL_thread.h \
-  /usr/include/SDL2/SDL_timer.h \
-  /usr/include/SDL2/SDL_touch.h \
-  /usr/include/SDL2/SDL_version.h \
-  /usr/include/SDL2/SDL_video.h \
-  /usr/include/SDL2/begin_code.h \
-  /usr/include/SDL2/close_code.h \
   /usr/include/alloca.h \
   /usr/include/asm-generic/errno-base.h \
   /usr/include/asm-generic/errno.h \
@@ -2259,7 +1996,6 @@ CMakeFiles/xell-terminal.dir/src/terminal/input_handler.cpp.o: /home/DATA/CODE/c
   /usr/include/c++/13/bits/range_access.h \
   /usr/include/c++/13/bits/refwrap.h \
   /usr/include/c++/13/bits/requires_hosted.h \
-  /usr/include/c++/13/bits/specfun.h \
   /usr/include/c++/13/bits/std_abs.h \
   /usr/include/c++/13/bits/stl_algobase.h \
   /usr/include/c++/13/bits/stl_construct.h \
@@ -2276,7 +2012,6 @@ CMakeFiles/xell-terminal.dir/src/terminal/input_handler.cpp.o: /home/DATA/CODE/c
   /usr/include/c++/13/cctype \
   /usr/include/c++/13/cerrno \
   /usr/include/c++/13/clocale \
-  /usr/include/c++/13/cmath \
   /usr/include/c++/13/cstddef \
   /usr/include/c++/13/cstdio \
   /usr/include/c++/13/cstdlib \
@@ -2289,25 +2024,10 @@ CMakeFiles/xell-terminal.dir/src/terminal/input_handler.cpp.o: /home/DATA/CODE/c
   /usr/include/c++/13/ext/type_traits.h \
   /usr/include/c++/13/initializer_list \
   /usr/include/c++/13/iosfwd \
-  /usr/include/c++/13/limits \
-  /usr/include/c++/13/math.h \
   /usr/include/c++/13/new \
   /usr/include/c++/13/pstl/pstl_config.h \
-  /usr/include/c++/13/stdlib.h \
   /usr/include/c++/13/string \
   /usr/include/c++/13/string_view \
-  /usr/include/c++/13/tr1/bessel_function.tcc \
-  /usr/include/c++/13/tr1/beta_function.tcc \
-  /usr/include/c++/13/tr1/ell_integral.tcc \
-  /usr/include/c++/13/tr1/exp_integral.tcc \
-  /usr/include/c++/13/tr1/gamma.tcc \
-  /usr/include/c++/13/tr1/hypergeometric.tcc \
-  /usr/include/c++/13/tr1/legendre_function.tcc \
-  /usr/include/c++/13/tr1/modified_bessel_func.tcc \
-  /usr/include/c++/13/tr1/poly_hermite.tcc \
-  /usr/include/c++/13/tr1/poly_laguerre.tcc \
-  /usr/include/c++/13/tr1/riemann_zeta.tcc \
-  /usr/include/c++/13/tr1/special_function_util.h \
   /usr/include/c++/13/tuple \
   /usr/include/c++/13/type_traits \
   /usr/include/ctype.h \
@@ -2315,10 +2035,8 @@ CMakeFiles/xell-terminal.dir/src/terminal/input_handler.cpp.o: /home/DATA/CODE/c
   /usr/include/errno.h \
   /usr/include/features-time64.h \
   /usr/include/features.h \
-  /usr/include/inttypes.h \
   /usr/include/linux/errno.h \
   /usr/include/locale.h \
-  /usr/include/math.h \
   /usr/include/stdc-predef.h \
   /usr/include/stdint.h \
   /usr/include/stdio.h \
@@ -2326,7 +2044,6 @@ CMakeFiles/xell-terminal.dir/src/terminal/input_handler.cpp.o: /home/DATA/CODE/c
   /usr/include/string.h \
   /usr/include/strings.h \
   /usr/include/wchar.h \
-  /usr/include/x86_64-linux-gnu/SDL2/_real_SDL_config.h \
   /usr/include/x86_64-linux-gnu/asm/errno.h \
   /usr/include/x86_64-linux-gnu/bits/atomic_wide_counter.h \
   /usr/include/x86_64-linux-gnu/bits/byteswap.h \
@@ -2335,18 +2052,9 @@ CMakeFiles/xell-terminal.dir/src/terminal/input_handler.cpp.o: /home/DATA/CODE/c
   /usr/include/x86_64-linux-gnu/bits/errno.h \
   /usr/include/x86_64-linux-gnu/bits/floatn-common.h \
   /usr/include/x86_64-linux-gnu/bits/floatn.h \
-  /usr/include/x86_64-linux-gnu/bits/flt-eval-method.h \
-  /usr/include/x86_64-linux-gnu/bits/fp-fast.h \
-  /usr/include/x86_64-linux-gnu/bits/fp-logb.h \
-  /usr/include/x86_64-linux-gnu/bits/iscanonical.h \
   /usr/include/x86_64-linux-gnu/bits/libc-header-start.h \
-  /usr/include/x86_64-linux-gnu/bits/libm-simd-decl-stubs.h \
   /usr/include/x86_64-linux-gnu/bits/locale.h \
   /usr/include/x86_64-linux-gnu/bits/long-double.h \
-  /usr/include/x86_64-linux-gnu/bits/math-vector.h \
-  /usr/include/x86_64-linux-gnu/bits/mathcalls-helper-functions.h \
-  /usr/include/x86_64-linux-gnu/bits/mathcalls-narrow.h \
-  /usr/include/x86_64-linux-gnu/bits/mathcalls.h \
   /usr/include/x86_64-linux-gnu/bits/pthreadtypes-arch.h \
   /usr/include/x86_64-linux-gnu/bits/pthreadtypes.h \
   /usr/include/x86_64-linux-gnu/bits/select-decl.h \
@@ -2408,104 +2116,9 @@ CMakeFiles/xell-terminal.dir/src/terminal/input_handler.cpp.o: /home/DATA/CODE/c
   /usr/include/x86_64-linux-gnu/sys/cdefs.h \
   /usr/include/x86_64-linux-gnu/sys/select.h \
   /usr/include/x86_64-linux-gnu/sys/types.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/adxintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxbf16intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxcomplexintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxfp16intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxint8intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxtileintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx2intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx5124fmapsintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx5124vnniwintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bf16intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bf16vlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bitalgintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bwintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512cdintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512dqintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512erintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512fintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512fp16intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512fp16vlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512ifmaintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512ifmavlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512pfintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmi2intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmi2vlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmiintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmivlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vlbwintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vldqintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vnniintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vnnivlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vp2intersectintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vp2intersectvlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vpopcntdqintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vpopcntdqvlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxifmaintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxneconvertintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxvnniint8intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxvnniintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/bmi2intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/bmiintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/cetintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/cldemoteintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/clflushoptintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/clwbintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/clzerointrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/cmpccxaddintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/emmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/enqcmdintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/f16cintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/float.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/fmaintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/fxsrintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/gfniintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/hresetintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/ia32intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/immintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/keylockerintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/lwpintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/lzcntintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/mm_malloc.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/mmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/movdirintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/mwaitintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/mwaitxintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/pconfigintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/pkuintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/pmmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/popcntintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/prfchiintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/prfchwintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/raointintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/rdseedintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/rtmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/serializeintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/sgxintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/shaintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/smmintrin.h \
   /usr/lib/gcc/x86_64-linux-gnu/13/include/stdarg.h \
   /usr/lib/gcc/x86_64-linux-gnu/13/include/stddef.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/stdint.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/tbmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/tmmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/tsxldtrkintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/uintrintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/vaesintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/vpclmulqdqintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/waitpkgintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/wbnoinvdintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/wmmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/x86gprintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xmmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xsavecintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xsaveintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xsaveoptintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xsavesintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xtestintrin.h
+  /usr/lib/gcc/x86_64-linux-gnu/13/include/stdint.h
 
 CMakeFiles/xell-terminal.dir/src/terminal/screen_buffer.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/src/terminal/screen_buffer.cpp \
   /home/DATA/CODE/code/Xell/xell-terminal/src/terminal/screen_buffer.hpp \
@@ -2866,59 +2479,68 @@ CMakeFiles/xell-terminal.dir/src/terminal/vt_parser.cpp.o: /home/DATA/CODE/code/
   /usr/lib/gcc/x86_64-linux-gnu/13/include/stdint.h
 
 CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/src/theme/theme.cpp \
+  _deps/sdl3-src/include/SDL3/SDL.h \
+  _deps/sdl3-src/include/SDL3/SDL_assert.h \
+  _deps/sdl3-src/include/SDL3/SDL_asyncio.h \
+  _deps/sdl3-src/include/SDL3/SDL_atomic.h \
+  _deps/sdl3-src/include/SDL3/SDL_audio.h \
+  _deps/sdl3-src/include/SDL3/SDL_begin_code.h \
+  _deps/sdl3-src/include/SDL3/SDL_bits.h \
+  _deps/sdl3-src/include/SDL3/SDL_blendmode.h \
+  _deps/sdl3-src/include/SDL3/SDL_camera.h \
+  _deps/sdl3-src/include/SDL3/SDL_clipboard.h \
+  _deps/sdl3-src/include/SDL3/SDL_close_code.h \
+  _deps/sdl3-src/include/SDL3/SDL_cpuinfo.h \
+  _deps/sdl3-src/include/SDL3/SDL_dialog.h \
+  _deps/sdl3-src/include/SDL3/SDL_endian.h \
+  _deps/sdl3-src/include/SDL3/SDL_error.h \
+  _deps/sdl3-src/include/SDL3/SDL_events.h \
+  _deps/sdl3-src/include/SDL3/SDL_filesystem.h \
+  _deps/sdl3-src/include/SDL3/SDL_gamepad.h \
+  _deps/sdl3-src/include/SDL3/SDL_gpu.h \
+  _deps/sdl3-src/include/SDL3/SDL_guid.h \
+  _deps/sdl3-src/include/SDL3/SDL_haptic.h \
+  _deps/sdl3-src/include/SDL3/SDL_hidapi.h \
+  _deps/sdl3-src/include/SDL3/SDL_hints.h \
+  _deps/sdl3-src/include/SDL3/SDL_init.h \
+  _deps/sdl3-src/include/SDL3/SDL_iostream.h \
+  _deps/sdl3-src/include/SDL3/SDL_joystick.h \
+  _deps/sdl3-src/include/SDL3/SDL_keyboard.h \
+  _deps/sdl3-src/include/SDL3/SDL_keycode.h \
+  _deps/sdl3-src/include/SDL3/SDL_loadso.h \
+  _deps/sdl3-src/include/SDL3/SDL_locale.h \
+  _deps/sdl3-src/include/SDL3/SDL_log.h \
+  _deps/sdl3-src/include/SDL3/SDL_messagebox.h \
+  _deps/sdl3-src/include/SDL3/SDL_metal.h \
+  _deps/sdl3-src/include/SDL3/SDL_misc.h \
+  _deps/sdl3-src/include/SDL3/SDL_mouse.h \
+  _deps/sdl3-src/include/SDL3/SDL_mutex.h \
+  _deps/sdl3-src/include/SDL3/SDL_oldnames.h \
+  _deps/sdl3-src/include/SDL3/SDL_pen.h \
+  _deps/sdl3-src/include/SDL3/SDL_pixels.h \
+  _deps/sdl3-src/include/SDL3/SDL_platform.h \
+  _deps/sdl3-src/include/SDL3/SDL_platform_defines.h \
+  _deps/sdl3-src/include/SDL3/SDL_power.h \
+  _deps/sdl3-src/include/SDL3/SDL_process.h \
+  _deps/sdl3-src/include/SDL3/SDL_properties.h \
+  _deps/sdl3-src/include/SDL3/SDL_rect.h \
+  _deps/sdl3-src/include/SDL3/SDL_render.h \
+  _deps/sdl3-src/include/SDL3/SDL_scancode.h \
+  _deps/sdl3-src/include/SDL3/SDL_sensor.h \
+  _deps/sdl3-src/include/SDL3/SDL_stdinc.h \
+  _deps/sdl3-src/include/SDL3/SDL_storage.h \
+  _deps/sdl3-src/include/SDL3/SDL_surface.h \
+  _deps/sdl3-src/include/SDL3/SDL_system.h \
+  _deps/sdl3-src/include/SDL3/SDL_thread.h \
+  _deps/sdl3-src/include/SDL3/SDL_time.h \
+  _deps/sdl3-src/include/SDL3/SDL_timer.h \
+  _deps/sdl3-src/include/SDL3/SDL_touch.h \
+  _deps/sdl3-src/include/SDL3/SDL_tray.h \
+  _deps/sdl3-src/include/SDL3/SDL_version.h \
+  _deps/sdl3-src/include/SDL3/SDL_video.h \
   /home/DATA/CODE/code/Xell/xell-terminal/src/terminal/types.hpp \
   /home/DATA/CODE/code/Xell/xell-terminal/src/theme/theme.hpp \
   /home/DATA/CODE/code/Xell/xell-terminal/src/theme/theme_loader.hpp \
-  /usr/include/SDL2/SDL.h \
-  /usr/include/SDL2/SDL_assert.h \
-  /usr/include/SDL2/SDL_atomic.h \
-  /usr/include/SDL2/SDL_audio.h \
-  /usr/include/SDL2/SDL_blendmode.h \
-  /usr/include/SDL2/SDL_clipboard.h \
-  /usr/include/SDL2/SDL_config.h \
-  /usr/include/SDL2/SDL_cpuinfo.h \
-  /usr/include/SDL2/SDL_endian.h \
-  /usr/include/SDL2/SDL_error.h \
-  /usr/include/SDL2/SDL_events.h \
-  /usr/include/SDL2/SDL_filesystem.h \
-  /usr/include/SDL2/SDL_gamecontroller.h \
-  /usr/include/SDL2/SDL_gesture.h \
-  /usr/include/SDL2/SDL_guid.h \
-  /usr/include/SDL2/SDL_haptic.h \
-  /usr/include/SDL2/SDL_hidapi.h \
-  /usr/include/SDL2/SDL_hints.h \
-  /usr/include/SDL2/SDL_joystick.h \
-  /usr/include/SDL2/SDL_keyboard.h \
-  /usr/include/SDL2/SDL_keycode.h \
-  /usr/include/SDL2/SDL_loadso.h \
-  /usr/include/SDL2/SDL_locale.h \
-  /usr/include/SDL2/SDL_log.h \
-  /usr/include/SDL2/SDL_main.h \
-  /usr/include/SDL2/SDL_messagebox.h \
-  /usr/include/SDL2/SDL_metal.h \
-  /usr/include/SDL2/SDL_misc.h \
-  /usr/include/SDL2/SDL_mouse.h \
-  /usr/include/SDL2/SDL_mutex.h \
-  /usr/include/SDL2/SDL_pixels.h \
-  /usr/include/SDL2/SDL_platform.h \
-  /usr/include/SDL2/SDL_power.h \
-  /usr/include/SDL2/SDL_quit.h \
-  /usr/include/SDL2/SDL_rect.h \
-  /usr/include/SDL2/SDL_render.h \
-  /usr/include/SDL2/SDL_rwops.h \
-  /usr/include/SDL2/SDL_scancode.h \
-  /usr/include/SDL2/SDL_sensor.h \
-  /usr/include/SDL2/SDL_shape.h \
-  /usr/include/SDL2/SDL_stdinc.h \
-  /usr/include/SDL2/SDL_surface.h \
-  /usr/include/SDL2/SDL_system.h \
-  /usr/include/SDL2/SDL_thread.h \
-  /usr/include/SDL2/SDL_timer.h \
-  /usr/include/SDL2/SDL_touch.h \
-  /usr/include/SDL2/SDL_version.h \
-  /usr/include/SDL2/SDL_video.h \
-  /usr/include/SDL2/begin_code.h \
-  /usr/include/SDL2/close_code.h \
   /usr/include/alloca.h \
   /usr/include/asm-generic/errno-base.h \
   /usr/include/asm-generic/errno.h \
@@ -2986,7 +2608,6 @@ CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o: /home/DATA/CODE/code/Xell/xe
   /usr/include/c++/13/bits/requires_hosted.h \
   /usr/include/c++/13/bits/shared_ptr.h \
   /usr/include/c++/13/bits/shared_ptr_base.h \
-  /usr/include/c++/13/bits/specfun.h \
   /usr/include/c++/13/bits/sstream.tcc \
   /usr/include/c++/13/bits/std_abs.h \
   /usr/include/c++/13/bits/stl_algo.h \
@@ -3016,7 +2637,6 @@ CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o: /home/DATA/CODE/code/Xell/xe
   /usr/include/c++/13/cctype \
   /usr/include/c++/13/cerrno \
   /usr/include/c++/13/clocale \
-  /usr/include/c++/13/cmath \
   /usr/include/c++/13/codecvt \
   /usr/include/c++/13/compare \
   /usr/include/c++/13/cstddef \
@@ -3046,7 +2666,6 @@ CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o: /home/DATA/CODE/code/Xell/xe
   /usr/include/c++/13/istream \
   /usr/include/c++/13/limits \
   /usr/include/c++/13/locale \
-  /usr/include/c++/13/math.h \
   /usr/include/c++/13/new \
   /usr/include/c++/13/ostream \
   /usr/include/c++/13/pstl/execution_defs.h \
@@ -3055,23 +2674,10 @@ CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o: /home/DATA/CODE/code/Xell/xe
   /usr/include/c++/13/ratio \
   /usr/include/c++/13/sstream \
   /usr/include/c++/13/stdexcept \
-  /usr/include/c++/13/stdlib.h \
   /usr/include/c++/13/streambuf \
   /usr/include/c++/13/string \
   /usr/include/c++/13/string_view \
   /usr/include/c++/13/system_error \
-  /usr/include/c++/13/tr1/bessel_function.tcc \
-  /usr/include/c++/13/tr1/beta_function.tcc \
-  /usr/include/c++/13/tr1/ell_integral.tcc \
-  /usr/include/c++/13/tr1/exp_integral.tcc \
-  /usr/include/c++/13/tr1/gamma.tcc \
-  /usr/include/c++/13/tr1/hypergeometric.tcc \
-  /usr/include/c++/13/tr1/legendre_function.tcc \
-  /usr/include/c++/13/tr1/modified_bessel_func.tcc \
-  /usr/include/c++/13/tr1/poly_hermite.tcc \
-  /usr/include/c++/13/tr1/poly_laguerre.tcc \
-  /usr/include/c++/13/tr1/riemann_zeta.tcc \
-  /usr/include/c++/13/tr1/special_function_util.h \
   /usr/include/c++/13/tuple \
   /usr/include/c++/13/type_traits \
   /usr/include/c++/13/typeinfo \
@@ -3082,11 +2688,9 @@ CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o: /home/DATA/CODE/code/Xell/xe
   /usr/include/errno.h \
   /usr/include/features-time64.h \
   /usr/include/features.h \
-  /usr/include/inttypes.h \
   /usr/include/libintl.h \
   /usr/include/linux/errno.h \
   /usr/include/locale.h \
-  /usr/include/math.h \
   /usr/include/pthread.h \
   /usr/include/sched.h \
   /usr/include/stdc-predef.h \
@@ -3098,7 +2702,6 @@ CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o: /home/DATA/CODE/code/Xell/xe
   /usr/include/time.h \
   /usr/include/wchar.h \
   /usr/include/wctype.h \
-  /usr/include/x86_64-linux-gnu/SDL2/_real_SDL_config.h \
   /usr/include/x86_64-linux-gnu/asm/errno.h \
   /usr/include/x86_64-linux-gnu/bits/atomic_wide_counter.h \
   /usr/include/x86_64-linux-gnu/bits/byteswap.h \
@@ -3108,18 +2711,9 @@ CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o: /home/DATA/CODE/code/Xell/xe
   /usr/include/x86_64-linux-gnu/bits/errno.h \
   /usr/include/x86_64-linux-gnu/bits/floatn-common.h \
   /usr/include/x86_64-linux-gnu/bits/floatn.h \
-  /usr/include/x86_64-linux-gnu/bits/flt-eval-method.h \
-  /usr/include/x86_64-linux-gnu/bits/fp-fast.h \
-  /usr/include/x86_64-linux-gnu/bits/fp-logb.h \
-  /usr/include/x86_64-linux-gnu/bits/iscanonical.h \
   /usr/include/x86_64-linux-gnu/bits/libc-header-start.h \
-  /usr/include/x86_64-linux-gnu/bits/libm-simd-decl-stubs.h \
   /usr/include/x86_64-linux-gnu/bits/locale.h \
   /usr/include/x86_64-linux-gnu/bits/long-double.h \
-  /usr/include/x86_64-linux-gnu/bits/math-vector.h \
-  /usr/include/x86_64-linux-gnu/bits/mathcalls-helper-functions.h \
-  /usr/include/x86_64-linux-gnu/bits/mathcalls-narrow.h \
-  /usr/include/x86_64-linux-gnu/bits/mathcalls.h \
   /usr/include/x86_64-linux-gnu/bits/pthread_stack_min-dynamic.h \
   /usr/include/x86_64-linux-gnu/bits/pthreadtypes-arch.h \
   /usr/include/x86_64-linux-gnu/bits/pthreadtypes.h \
@@ -3202,104 +2796,9 @@ CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o: /home/DATA/CODE/code/Xell/xe
   /usr/include/x86_64-linux-gnu/sys/select.h \
   /usr/include/x86_64-linux-gnu/sys/single_threaded.h \
   /usr/include/x86_64-linux-gnu/sys/types.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/adxintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxbf16intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxcomplexintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxfp16intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxint8intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxtileintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx2intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx5124fmapsintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx5124vnniwintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bf16intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bf16vlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bitalgintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bwintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512cdintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512dqintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512erintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512fintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512fp16intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512fp16vlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512ifmaintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512ifmavlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512pfintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmi2intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmi2vlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmiintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmivlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vlbwintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vldqintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vnniintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vnnivlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vp2intersectintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vp2intersectvlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vpopcntdqintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vpopcntdqvlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxifmaintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxneconvertintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxvnniint8intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxvnniintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/bmi2intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/bmiintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/cetintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/cldemoteintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/clflushoptintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/clwbintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/clzerointrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/cmpccxaddintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/emmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/enqcmdintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/f16cintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/float.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/fmaintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/fxsrintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/gfniintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/hresetintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/ia32intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/immintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/keylockerintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/lwpintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/lzcntintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/mm_malloc.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/mmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/movdirintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/mwaitintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/mwaitxintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/pconfigintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/pkuintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/pmmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/popcntintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/prfchiintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/prfchwintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/raointintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/rdseedintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/rtmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/serializeintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/sgxintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/shaintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/smmintrin.h \
   /usr/lib/gcc/x86_64-linux-gnu/13/include/stdarg.h \
   /usr/lib/gcc/x86_64-linux-gnu/13/include/stddef.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/stdint.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/tbmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/tmmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/tsxldtrkintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/uintrintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/vaesintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/vpclmulqdqintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/waitpkgintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/wbnoinvdintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/wmmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/x86gprintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xmmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xsavecintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xsaveintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xsaveoptintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xsavesintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xtestintrin.h
+  /usr/lib/gcc/x86_64-linux-gnu/13/include/stdint.h
 
 CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/src/ui/ide_shell.cpp \
   /home/DATA/CODE/code/Xell/src/hash/hash_algorithm.hpp \
@@ -3309,6 +2808,66 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
   /home/DATA/CODE/code/Xell/src/common/json.hpp \
   /home/DATA/CODE/code/Xell/src/lexer/lexer.hpp \
   /home/DATA/CODE/code/Xell/src/lexer/token.hpp \
+  _deps/sdl3-src/include/SDL3/SDL.h \
+  _deps/sdl3-src/include/SDL3/SDL_assert.h \
+  _deps/sdl3-src/include/SDL3/SDL_asyncio.h \
+  _deps/sdl3-src/include/SDL3/SDL_atomic.h \
+  _deps/sdl3-src/include/SDL3/SDL_audio.h \
+  _deps/sdl3-src/include/SDL3/SDL_begin_code.h \
+  _deps/sdl3-src/include/SDL3/SDL_bits.h \
+  _deps/sdl3-src/include/SDL3/SDL_blendmode.h \
+  _deps/sdl3-src/include/SDL3/SDL_camera.h \
+  _deps/sdl3-src/include/SDL3/SDL_clipboard.h \
+  _deps/sdl3-src/include/SDL3/SDL_close_code.h \
+  _deps/sdl3-src/include/SDL3/SDL_cpuinfo.h \
+  _deps/sdl3-src/include/SDL3/SDL_dialog.h \
+  _deps/sdl3-src/include/SDL3/SDL_endian.h \
+  _deps/sdl3-src/include/SDL3/SDL_error.h \
+  _deps/sdl3-src/include/SDL3/SDL_events.h \
+  _deps/sdl3-src/include/SDL3/SDL_filesystem.h \
+  _deps/sdl3-src/include/SDL3/SDL_gamepad.h \
+  _deps/sdl3-src/include/SDL3/SDL_gpu.h \
+  _deps/sdl3-src/include/SDL3/SDL_guid.h \
+  _deps/sdl3-src/include/SDL3/SDL_haptic.h \
+  _deps/sdl3-src/include/SDL3/SDL_hidapi.h \
+  _deps/sdl3-src/include/SDL3/SDL_hints.h \
+  _deps/sdl3-src/include/SDL3/SDL_init.h \
+  _deps/sdl3-src/include/SDL3/SDL_iostream.h \
+  _deps/sdl3-src/include/SDL3/SDL_joystick.h \
+  _deps/sdl3-src/include/SDL3/SDL_keyboard.h \
+  _deps/sdl3-src/include/SDL3/SDL_keycode.h \
+  _deps/sdl3-src/include/SDL3/SDL_loadso.h \
+  _deps/sdl3-src/include/SDL3/SDL_locale.h \
+  _deps/sdl3-src/include/SDL3/SDL_log.h \
+  _deps/sdl3-src/include/SDL3/SDL_messagebox.h \
+  _deps/sdl3-src/include/SDL3/SDL_metal.h \
+  _deps/sdl3-src/include/SDL3/SDL_misc.h \
+  _deps/sdl3-src/include/SDL3/SDL_mouse.h \
+  _deps/sdl3-src/include/SDL3/SDL_mutex.h \
+  _deps/sdl3-src/include/SDL3/SDL_oldnames.h \
+  _deps/sdl3-src/include/SDL3/SDL_pen.h \
+  _deps/sdl3-src/include/SDL3/SDL_pixels.h \
+  _deps/sdl3-src/include/SDL3/SDL_platform.h \
+  _deps/sdl3-src/include/SDL3/SDL_platform_defines.h \
+  _deps/sdl3-src/include/SDL3/SDL_power.h \
+  _deps/sdl3-src/include/SDL3/SDL_process.h \
+  _deps/sdl3-src/include/SDL3/SDL_properties.h \
+  _deps/sdl3-src/include/SDL3/SDL_rect.h \
+  _deps/sdl3-src/include/SDL3/SDL_render.h \
+  _deps/sdl3-src/include/SDL3/SDL_scancode.h \
+  _deps/sdl3-src/include/SDL3/SDL_sensor.h \
+  _deps/sdl3-src/include/SDL3/SDL_stdinc.h \
+  _deps/sdl3-src/include/SDL3/SDL_storage.h \
+  _deps/sdl3-src/include/SDL3/SDL_surface.h \
+  _deps/sdl3-src/include/SDL3/SDL_system.h \
+  _deps/sdl3-src/include/SDL3/SDL_thread.h \
+  _deps/sdl3-src/include/SDL3/SDL_time.h \
+  _deps/sdl3-src/include/SDL3/SDL_timer.h \
+  _deps/sdl3-src/include/SDL3/SDL_touch.h \
+  _deps/sdl3-src/include/SDL3/SDL_tray.h \
+  _deps/sdl3-src/include/SDL3/SDL_version.h \
+  _deps/sdl3-src/include/SDL3/SDL_video.h \
+  _deps/sdl3_ttf-src/include/SDL3_ttf/SDL_ttf.h \
   /home/DATA/CODE/code/Xell/xell-terminal/src/theme/theme_loader.hpp \
   /home/DATA/CODE/code/Xell/xell-terminal/src/highlight/highlighter.hpp \
   /home/DATA/CODE/code/Xell/xell-terminal/src/ui/file_tree.hpp \
@@ -3336,57 +2895,6 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
   /home/DATA/CODE/code/Xell/xell-terminal/src/ui/repl_panel.hpp \
   /home/DATA/CODE/code/Xell/xell-terminal/src/ui/snippet_engine.hpp \
   /home/DATA/CODE/code/Xell/xell-terminal/src/ui/visual_effects.hpp \
-  /usr/include/SDL2/SDL.h \
-  /usr/include/SDL2/SDL_assert.h \
-  /usr/include/SDL2/SDL_atomic.h \
-  /usr/include/SDL2/SDL_audio.h \
-  /usr/include/SDL2/SDL_blendmode.h \
-  /usr/include/SDL2/SDL_clipboard.h \
-  /usr/include/SDL2/SDL_config.h \
-  /usr/include/SDL2/SDL_cpuinfo.h \
-  /usr/include/SDL2/SDL_endian.h \
-  /usr/include/SDL2/SDL_error.h \
-  /usr/include/SDL2/SDL_events.h \
-  /usr/include/SDL2/SDL_filesystem.h \
-  /usr/include/SDL2/SDL_gamecontroller.h \
-  /usr/include/SDL2/SDL_gesture.h \
-  /usr/include/SDL2/SDL_guid.h \
-  /usr/include/SDL2/SDL_haptic.h \
-  /usr/include/SDL2/SDL_hidapi.h \
-  /usr/include/SDL2/SDL_hints.h \
-  /usr/include/SDL2/SDL_joystick.h \
-  /usr/include/SDL2/SDL_keyboard.h \
-  /usr/include/SDL2/SDL_keycode.h \
-  /usr/include/SDL2/SDL_loadso.h \
-  /usr/include/SDL2/SDL_locale.h \
-  /usr/include/SDL2/SDL_log.h \
-  /usr/include/SDL2/SDL_main.h \
-  /usr/include/SDL2/SDL_messagebox.h \
-  /usr/include/SDL2/SDL_metal.h \
-  /usr/include/SDL2/SDL_misc.h \
-  /usr/include/SDL2/SDL_mouse.h \
-  /usr/include/SDL2/SDL_mutex.h \
-  /usr/include/SDL2/SDL_pixels.h \
-  /usr/include/SDL2/SDL_platform.h \
-  /usr/include/SDL2/SDL_power.h \
-  /usr/include/SDL2/SDL_quit.h \
-  /usr/include/SDL2/SDL_rect.h \
-  /usr/include/SDL2/SDL_render.h \
-  /usr/include/SDL2/SDL_rwops.h \
-  /usr/include/SDL2/SDL_scancode.h \
-  /usr/include/SDL2/SDL_sensor.h \
-  /usr/include/SDL2/SDL_shape.h \
-  /usr/include/SDL2/SDL_stdinc.h \
-  /usr/include/SDL2/SDL_surface.h \
-  /usr/include/SDL2/SDL_system.h \
-  /usr/include/SDL2/SDL_thread.h \
-  /usr/include/SDL2/SDL_timer.h \
-  /usr/include/SDL2/SDL_touch.h \
-  /usr/include/SDL2/SDL_ttf.h \
-  /usr/include/SDL2/SDL_version.h \
-  /usr/include/SDL2/SDL_video.h \
-  /usr/include/SDL2/begin_code.h \
-  /usr/include/SDL2/close_code.h \
   /usr/include/alloca.h \
   /usr/include/asm-generic/bitsperlong.h \
   /usr/include/asm-generic/errno-base.h \
@@ -3559,7 +3067,6 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
   /usr/include/c++/13/limits \
   /usr/include/c++/13/locale \
   /usr/include/c++/13/map \
-  /usr/include/c++/13/math.h \
   /usr/include/c++/13/memory \
   /usr/include/c++/13/mutex \
   /usr/include/c++/13/new \
@@ -3573,7 +3080,6 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
   /usr/include/c++/13/sstream \
   /usr/include/c++/13/stack \
   /usr/include/c++/13/stdexcept \
-  /usr/include/c++/13/stdlib.h \
   /usr/include/c++/13/streambuf \
   /usr/include/c++/13/string \
   /usr/include/c++/13/string_view \
@@ -3605,7 +3111,6 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
   /usr/include/fcntl.h \
   /usr/include/features-time64.h \
   /usr/include/features.h \
-  /usr/include/inttypes.h \
   /usr/include/libintl.h \
   /usr/include/linux/close_range.h \
   /usr/include/linux/errno.h \
@@ -3629,7 +3134,6 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
   /usr/include/unistd.h \
   /usr/include/wchar.h \
   /usr/include/wctype.h \
-  /usr/include/x86_64-linux-gnu/SDL2/_real_SDL_config.h \
   /usr/include/x86_64-linux-gnu/asm/bitsperlong.h \
   /usr/include/x86_64-linux-gnu/asm/errno.h \
   /usr/include/x86_64-linux-gnu/asm/posix_types.h \
@@ -3785,104 +3289,9 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
   /usr/include/x86_64-linux-gnu/sys/ucontext.h \
   /usr/include/x86_64-linux-gnu/sys/un.h \
   /usr/include/x86_64-linux-gnu/sys/wait.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/adxintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxbf16intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxcomplexintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxfp16intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxint8intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/amxtileintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx2intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx5124fmapsintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx5124vnniwintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bf16intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bf16vlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bitalgintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bwintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512cdintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512dqintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512erintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512fintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512fp16intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512fp16vlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512ifmaintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512ifmavlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512pfintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmi2intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmi2vlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmiintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmivlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vlbwintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vldqintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vnniintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vnnivlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vp2intersectintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vp2intersectvlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vpopcntdqintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vpopcntdqvlintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxifmaintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxneconvertintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxvnniint8intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/avxvnniintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/bmi2intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/bmiintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/cetintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/cldemoteintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/clflushoptintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/clwbintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/clzerointrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/cmpccxaddintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/emmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/enqcmdintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/f16cintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/float.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/fmaintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/fxsrintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/gfniintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/hresetintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/ia32intrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/immintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/keylockerintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/lwpintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/lzcntintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/mm_malloc.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/mmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/movdirintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/mwaitintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/mwaitxintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/pconfigintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/pkuintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/pmmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/popcntintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/prfchiintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/prfchwintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/raointintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/rdseedintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/rtmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/serializeintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/sgxintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/shaintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/smmintrin.h \
   /usr/lib/gcc/x86_64-linux-gnu/13/include/stdarg.h \
   /usr/lib/gcc/x86_64-linux-gnu/13/include/stddef.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/stdint.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/tbmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/tmmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/tsxldtrkintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/uintrintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/vaesintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/vpclmulqdqintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/waitpkgintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/wbnoinvdintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/wmmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/x86gprintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xmmintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xsavecintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xsaveintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xsaveoptintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xsavesintrin.h \
-  /usr/lib/gcc/x86_64-linux-gnu/13/include/xtestintrin.h
+  /usr/lib/gcc/x86_64-linux-gnu/13/include/stdint.h
 
 
 /home/DATA/CODE/code/Xell/xell-terminal/src/ui/ide_shell.cpp:
@@ -3893,145 +3302,29 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /home/DATA/CODE/code/Xell/xell-terminal/src/terminal/input_handler.cpp:
 
-/usr/include/x86_64-linux-gnu/sys/ttydefaults.h:
+/usr/include/x86_64-linux-gnu/bits/dlfcn.h:
 
-/usr/include/x86_64-linux-gnu/bits/termios.h:
+/usr/include/x86_64-linux-gnu/bits/dl_find_object.h:
 
-/usr/include/x86_64-linux-gnu/bits/termios-misc.h:
+/usr/include/c++/13/functional:
 
-/usr/include/x86_64-linux-gnu/bits/termios-c_oflag.h:
+_deps/sdl3-src/include/SDL3/SDL_events.h:
 
-/usr/include/x86_64-linux-gnu/bits/termios-c_lflag.h:
+/usr/include/x86_64-linux-gnu/bits/ss_flags.h:
 
-/usr/include/x86_64-linux-gnu/bits/termios-c_cflag.h:
+_deps/sdl3-src/include/SDL3/SDL_camera.h:
 
-/usr/include/x86_64-linux-gnu/bits/termios-c_cc.h:
+_deps/sdl3-src/include/SDL3/SDL_audio.h:
 
-/usr/include/x86_64-linux-gnu/bits/ioctl-types.h:
-
-/usr/include/termios.h:
-
-/usr/include/asm-generic/ioctl.h:
-
-/home/DATA/CODE/code/Xell/xell-terminal/src/pty/pty_unix.cpp:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/xsavesintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/xsaveoptintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/xsaveintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/xmmintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/x86gprintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/wmmintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/wbnoinvdintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/vpclmulqdqintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/vaesintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/tsxldtrkintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/tmmintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/syslimits.h:
-
-/usr/include/x86_64-linux-gnu/bits/termios-tcflow.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/shaintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/sgxintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/serializeintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/raointintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/prfchwintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/prfchiintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/mwaitxintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/movdirintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/lzcntintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/lwpintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/limits.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/keylockerintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/ia32intrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/hresetintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/gfniintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/fxsrintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/fmaintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/float.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/emmintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/cmpccxaddintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/clzerointrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/cldemoteintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/bmiintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/bmi2intrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avxvnniint8intrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avxneconvertintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vpopcntdqvlintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vp2intersectvlintrin.h:
-
-/home/DATA/CODE/code/Xell/xell-terminal/src/ui/ide_shell.hpp:
-
-/home/DATA/CODE/code/Xell/xell-terminal/src/ui/debug_client.hpp:
-
-/usr/include/x86_64-linux-gnu/bits/stdint-uintn.h:
-
-/usr/include/x86_64-linux-gnu/bits/types/struct_timespec.h:
-
-/home/DATA/CODE/code/Xell/xell-terminal/src/editor/editor_widget.hpp:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/immintrin.h:
-
-/home/DATA/CODE/code/Xell/xell-terminal/src/editor/editor_view.hpp:
-
-/usr/include/linux/ioctl.h:
-
-/usr/include/c++/13/new:
-
-/home/DATA/CODE/code/Xell/xell-terminal/src/ui/file_tree.hpp:
-
-/home/DATA/CODE/code/Xell/xell-terminal/src/terminal/input_handler.hpp:
-
-/usr/include/c++/13/bits/streambuf.tcc:
-
-/usr/include/c++/13/bits/specfun.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx512erintrin.h:
+_deps/sdl3-src/include/SDL3/SDL_pen.h:
 
 /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/ui_renderer.hpp:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/smmintrin.h:
+/usr/include/x86_64-linux-gnu/bits/wctype-wchar.h:
 
-/home/DATA/CODE/code/Xell/xell-terminal/src/theme/theme.hpp:
+_deps/sdl3-src/include/SDL3/SDL.h:
 
-/usr/include/stdc-predef.h:
+/usr/include/c++/13/unordered_set:
 
 /home/DATA/CODE/code/Xell/src/hash/hash_algorithm.hpp:
 
@@ -4039,21 +3332,21 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/c++/13/bits/functexcept.h:
 
+_deps/sdl3_ttf-src/include/SDL3_ttf/SDL_ttf.h:
+
 /usr/lib/gcc/x86_64-linux-gnu/13/include/stdint.h:
+
+/usr/include/x86_64-linux-gnu/c++/13/bits/cpu_defines.h:
+
+/usr/lib/gcc/x86_64-linux-gnu/13/include/stdarg.h:
 
 /usr/include/x86_64-linux-gnu/bits/siginfo-consts.h:
 
-/usr/include/c++/13/unordered_set:
-
-/usr/include/x86_64-linux-gnu/bits/ioctls.h:
-
-/usr/include/x86_64-linux-gnu/sys/cdefs.h:
-
 /usr/include/x86_64-linux-gnu/gnu/stubs-64.h:
 
-/usr/include/c++/13/bits/node_handle.h:
+_deps/sdl3-src/include/SDL3/SDL_haptic.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/rdseedintrin.h:
+/usr/include/c++/13/bits/node_handle.h:
 
 /usr/include/c++/13/bits/char_traits.h:
 
@@ -4061,15 +3354,17 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/pwd.h:
 
-/usr/include/x86_64-linux-gnu/bits/ss_flags.h:
-
-/usr/include/x86_64-linux-gnu/bits/types/sig_atomic_t.h:
-
 /usr/include/x86_64-linux-gnu/c++/13/bits/ctype_base.h:
 
 /usr/include/x86_64-linux-gnu/bits/wordsize.h:
 
-/home/DATA/CODE/code/Xell/xell-terminal/src/ui/layout_manager.hpp:
+/usr/include/x86_64-linux-gnu/bits/wchar2.h:
+
+/home/DATA/CODE/code/Xell/xell-terminal/src/renderer/window_backdrop.hpp:
+
+/usr/include/x86_64-linux-gnu/bits/types/idtype_t.h:
+
+/usr/include/x86_64-linux-gnu/bits/fp-logb.h:
 
 /usr/include/c++/13/bits/exception_defines.h:
 
@@ -4077,27 +3372,15 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/x86_64-linux-gnu/bits/typesizes.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vp2intersectintrin.h:
-
-/usr/include/SDL2/SDL_gamecontroller.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/pconfigintrin.h:
-
 /usr/include/c++/13/bits/regex_compiler.tcc:
 
 /usr/include/c++/13/ext/atomicity.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/tbmintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/pkuintrin.h:
 
 /usr/include/x86_64-linux-gnu/bits/types/struct_sched_param.h:
 
 /usr/include/x86_64-linux-gnu/bits/types/struct___jmp_buf_tag.h:
 
 /usr/include/x86_64-linux-gnu/bits/types/clockid_t.h:
-
-/usr/include/x86_64-linux-gnu/bits/wctype-wchar.h:
 
 /usr/include/c++/13/bits/hashtable.h:
 
@@ -4109,21 +3392,31 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/c++/13/bits/charconv.h:
 
+_deps/sdl3-src/include/SDL3/SDL_clipboard.h:
+
+_deps/sdl3-src/include/SDL3/SDL_joystick.h:
+
 /usr/include/x86_64-linux-gnu/bits/types/__locale_t.h:
 
+_deps/sdl3-src/include/SDL3/SDL_iostream.h:
+
 /usr/include/x86_64-linux-gnu/bits/types/struct_sigstack.h:
+
+/usr/include/dlfcn.h:
+
+_deps/sdl3-src/include/SDL3/SDL_filesystem.h:
+
+/usr/include/c++/13/bits/hash_bytes.h:
 
 /usr/include/x86_64-linux-gnu/bits/types/__FILE.h:
 
 /usr/include/x86_64-linux-gnu/asm/sockios.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/stdarg.h:
-
-/usr/include/x86_64-linux-gnu/c++/13/bits/cpu_defines.h:
-
 /usr/include/x86_64-linux-gnu/bits/timex.h:
 
 /usr/include/x86_64-linux-gnu/bits/timesize.h:
+
+_deps/sdl3-src/include/SDL3/SDL_stdinc.h:
 
 /home/DATA/CODE/code/Xell/xell-terminal/src/terminal/vt_parser.hpp:
 
@@ -4131,11 +3424,9 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/x86_64-linux-gnu/bits/time.h:
 
-/usr/include/x86_64-linux-gnu/c++/13/bits/gthr-default.h:
-
-/usr/include/x86_64-linux-gnu/bits/select.h:
-
 /usr/include/x86_64-linux-gnu/bits/struct_rwlock.h:
+
+/home/DATA/CODE/code/Xell/xell-terminal/src/pty/pty_unix.cpp:
 
 /usr/include/x86_64-linux-gnu/bits/struct_mutex.h:
 
@@ -4149,13 +3440,23 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/x86_64-linux-gnu/bits/stdio.h:
 
+_deps/sdl3-src/include/SDL3/SDL_oldnames.h:
+
+/usr/include/x86_64-linux-gnu/bits/stdint-uintn.h:
+
+/usr/include/x86_64-linux-gnu/bits/select.h:
+
+/usr/include/x86_64-linux-gnu/c++/13/bits/gthr-default.h:
+
+/home/DATA/CODE/code/Xell/xell-terminal/src/renderer/window_backdrop.cpp:
+
+/usr/include/x86_64-linux-gnu/bits/types/struct_timespec.h:
+
 /usr/include/x86_64-linux-gnu/bits/types/__fpos64_t.h:
 
+_deps/sdl3-src/include/SDL3/SDL_blendmode.h:
+
 /usr/include/time.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/enqcmdintrin.h:
-
-/home/DATA/CODE/code/Xell/xell-terminal/src/editor/editor_input.hpp:
 
 /usr/include/x86_64-linux-gnu/bits/select2.h:
 
@@ -4165,11 +3466,17 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/x86_64-linux-gnu/bits/pthreadtypes.h:
 
+/usr/include/x86_64-linux-gnu/bits/floatn.h:
+
+_deps/sdl3-src/include/SDL3/SDL_platform.h:
+
 /usr/include/c++/13/limits:
 
 /usr/include/x86_64-linux-gnu/bits/floatn-common.h:
 
 /usr/include/c++/13/bits/requires_hosted.h:
+
+/usr/include/x86_64-linux-gnu/bits/termios-c_cc.h:
 
 /usr/include/x86_64-linux-gnu/bits/cpu-set.h:
 
@@ -4178,6 +3485,8 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 /usr/include/x86_64-linux-gnu/bits/byteswap.h:
 
 /usr/include/x86_64-linux-gnu/bits/atomic_wide_counter.h:
+
+_deps/sdl3-src/include/SDL3/SDL_hints.h:
 
 /usr/include/x86_64-linux-gnu/bits/types/struct_timeval.h:
 
@@ -4189,6 +3498,8 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/poll.h:
 
+/usr/include/c++/13/bits/uses_allocator.h:
+
 /usr/include/stdlib.h:
 
 /usr/include/stdio.h:
@@ -4199,9 +3510,9 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/stdint.h:
 
-/usr/include/endian.h:
+/usr/include/stdc-predef.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/xtestintrin.h:
+/home/DATA/CODE/code/Xell/xell-terminal/src/theme/theme.hpp:
 
 /usr/include/sched.h:
 
@@ -4209,37 +3520,35 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/pthread.h:
 
-/usr/include/SDL2/SDL_hints.h:
+/usr/include/x86_64-linux-gnu/bits/errno.h:
 
-/home/DATA/CODE/code/Xell/xell-terminal/src/ui/autocomplete.hpp:
-
-/usr/include/SDL2/SDL_log.h:
+/usr/include/x86_64-linux-gnu/bits/signum-arch.h:
 
 /home/DATA/CODE/code/Xell/xell-terminal/src/ui/repl_panel.hpp:
 
-/usr/include/x86_64-linux-gnu/bits/endianness.h:
-
-/usr/include/c++/13/bits/chrono.h:
-
 /usr/include/c++/13/bits/refwrap.h:
+
+_deps/sdl3-src/include/SDL3/SDL_hidapi.h:
 
 /home/DATA/CODE/code/Xell/src/lexer/lexer.cpp:
 
 /usr/include/c++/13/fstream:
 
+_deps/sdl3-src/include/SDL3/SDL_power.h:
+
+_deps/sdl3-src/include/SDL3/SDL_begin_code.h:
+
+/usr/include/c++/13/tr1/ell_integral.tcc:
+
 /usr/include/c++/13/bits/parse_numbers.h:
-
-/usr/include/SDL2/SDL_misc.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/f16cintrin.h:
 
 /usr/include/c++/13/bits/memoryfwd.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/xsavecintrin.h:
-
 /usr/include/c++/13/streambuf:
 
-/usr/include/SDL2/SDL_power.h:
+_deps/sdl3-src/include/SDL3/SDL_init.h:
+
+/usr/include/c++/13/backward/auto_ptr.h:
 
 /usr/include/c++/13/bits/invoke.h:
 
@@ -4249,21 +3558,9 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/ctype.h:
 
-/usr/include/SDL2/SDL_gesture.h:
-
-/usr/include/c++/13/vector:
-
-/usr/include/x86_64-linux-gnu/bits/wchar.h:
-
-/usr/include/x86_64-linux-gnu/asm/socket.h:
-
-/home/DATA/CODE/code/Xell/xell-terminal/src/terminal/screen_buffer.hpp:
-
-/usr/include/x86_64-linux-gnu/c++/13/bits/c++config.h:
-
 /usr/include/c++/13/bits/ios_base.h:
 
-/usr/include/c++/13/bits/hash_bytes.h:
+/usr/include/x86_64-linux-gnu/bits/termios-c_cflag.h:
 
 /usr/include/asm-generic/errno-base.h:
 
@@ -4277,6 +3574,20 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/c++/13/iosfwd:
 
+_deps/sdl3-src/include/SDL3/SDL_close_code.h:
+
+/usr/include/x86_64-linux-gnu/bits/signum-generic.h:
+
+_deps/sdl3-src/include/SDL3/SDL_gamepad.h:
+
+/usr/include/x86_64-linux-gnu/bits/setjmp.h:
+
+/usr/include/x86_64-linux-gnu/bits/pthreadtypes-arch.h:
+
+_deps/sdl3-src/include/SDL3/SDL_atomic.h:
+
+/usr/include/x86_64-linux-gnu/bits/sigstack.h:
+
 /usr/include/c++/13/bits/basic_ios.h:
 
 /usr/include/c++/13/bits/regex_error.h:
@@ -4288,12 +3599,6 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 /usr/include/c++/13/cwchar:
 
 /home/DATA/CODE/code/Xell/xell-terminal/src/ui/visual_effects.hpp:
-
-/usr/include/SDL2/SDL_timer.h:
-
-/usr/include/x86_64-linux-gnu/bits/signum-generic.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx512fintrin.h:
 
 /usr/include/c++/13/condition_variable:
 
@@ -4325,19 +3630,29 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/x86_64-linux-gnu/sys/single_threaded.h:
 
-/usr/include/c++/13/bits/enable_special_members.h:
-
 /home/DATA/CODE/code/Xell/src/lexer/token.hpp:
+
+_deps/sdl3-src/include/SDL3/SDL_locale.h:
 
 /home/DATA/CODE/code/Xell/src/lexer/lexer.hpp:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/amxcomplexintrin.h:
+/home/DATA/CODE/code/Xell/xell-terminal/src/editor/editor_view.hpp:
+
+_deps/sdl3-src/include/SDL3/SDL_guid.h:
 
 /usr/include/x86_64-linux-gnu/bits/types/time_t.h:
 
 /usr/include/x86_64-linux-gnu/bits/types/FILE.h:
 
 /usr/include/x86_64-linux-gnu/c++/13/bits/os_defines.h:
+
+/usr/include/c++/13/bits/ostream.tcc:
+
+/usr/include/x86_64-linux-gnu/c++/13/bits/c++locale.h:
+
+_deps/sdl3-src/include/SDL3/SDL_cpuinfo.h:
+
+_deps/sdl3-src/include/SDL3/SDL_asyncio.h:
 
 /usr/include/c++/13/bits/alloc_traits.h:
 
@@ -4349,31 +3664,37 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/c++/13/bits/string_view.tcc:
 
-/usr/include/x86_64-linux-gnu/bits/floatn.h:
-
-/usr/include/SDL2/SDL_guid.h:
-
 /usr/include/c++/13/future:
 
-/usr/include/x86_64-linux-gnu/bits/termios-struct.h:
-
-/home/DATA/CODE/code/Xell/xell-terminal/src/editor/text_buffer.hpp:
-
-/usr/include/c++/13/codecvt:
+_deps/sdl3-src/include/SDL3/SDL_misc.h:
 
 /usr/include/c++/13/backward/binders.h:
 
+_deps/sdl3-src/include/SDL3/SDL_properties.h:
+
+/usr/include/x86_64-linux-gnu/bits/endianness.h:
+
+/usr/include/c++/13/bits/chrono.h:
+
+/home/DATA/CODE/code/Xell/xell-terminal/src/renderer/renderer.hpp:
+
 /usr/include/c++/13/bits/basic_string.h:
 
+/usr/include/x86_64-linux-gnu/bits/termios-tcflow.h:
+
 /usr/include/x86_64-linux-gnu/bits/types/clock_t.h:
+
+/usr/lib/gcc/x86_64-linux-gnu/13/include/syslimits.h:
 
 /usr/include/c++/13/bits/hashtable_policy.h:
 
 /usr/include/c++/13/bits/localefwd.h:
 
-/usr/include/c++/13/bits/locale_facets.h:
+/usr/include/c++/13/bits/stl_pair.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vlbwintrin.h:
+/usr/include/x86_64-linux-gnu/bits/socket_type.h:
+
+/usr/include/c++/13/bits/locale_facets.h:
 
 /usr/include/c++/13/bits/move.h:
 
@@ -4381,19 +3702,11 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/x86_64-linux-gnu/bits/types.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx512ifmavlintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/pmmintrin.h:
-
 /usr/include/x86_64-linux-gnu/bits/stdint-intn.h:
 
 /usr/include/features.h:
 
 /usr/include/c++/13/string:
-
-/usr/include/x86_64-linux-gnu/asm/ioctl.h:
-
-/usr/include/c++/13/bits/cpp_type_traits.h:
 
 /usr/include/c++/13/bits/cxxabi_forced.h:
 
@@ -4407,11 +3720,15 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/x86_64-linux-gnu/bits/wchar2-decl.h:
 
-/usr/include/c++/13/debug/debug.h:
+_deps/sdl3-src/include/SDL3/SDL_assert.h:
 
-/home/DATA/CODE/code/Xell/xell-terminal/src/ui/panel.hpp:
+/usr/include/x86_64-linux-gnu/bits/termios-c_oflag.h:
 
 /usr/include/c++/13/cstddef:
+
+/usr/include/c++/13/vector:
+
+/home/DATA/CODE/code/Xell/xell-terminal/src/ui/git_panel.hpp:
 
 /usr/include/c++/13/bits/istream.tcc:
 
@@ -4425,35 +3742,31 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/c++/13/unordered_map:
 
+/usr/include/c++/13/bits/stl_bvector.h:
+
 /usr/include/c++/13/bits/std_mutex.h:
-
-/usr/include/x86_64-linux-gnu/bits/wchar2.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmiintrin.h:
 
 /usr/include/x86_64-linux-gnu/bits/poll2.h:
 
 /usr/include/c++/13/bits/stl_construct.h:
 
-/home/DATA/CODE/code/Xell/xell-terminal/src/renderer/window_chrome.hpp:
-
-/usr/include/x86_64-linux-gnu/bits/libc-header-start.h:
-
-/usr/include/x86_64-linux-gnu/bits/termios-c_iflag.h:
-
-/usr/include/c++/13/bits/new_allocator.h:
-
 /usr/include/c++/13/bits/unordered_map.h:
 
 /usr/include/x86_64-linux-gnu/sys/socket.h:
 
+/usr/include/x86_64-linux-gnu/bits/sockaddr.h:
+
+/usr/include/c++/13/bits/streambuf.tcc:
+
+/usr/include/c++/13/bits/enable_special_members.h:
+
+_deps/sdl3-src/include/SDL3/SDL_scancode.h:
+
+/home/DATA/CODE/code/Xell/xell-terminal/src/terminal/input_handler.hpp:
+
+/usr/include/c++/13/bits/specfun.h:
+
 /usr/include/c++/13/bits/postypes.h:
-
-/usr/include/c++/13/bits/uses_allocator.h:
-
-/usr/include/x86_64-linux-gnu/bits/errno.h:
-
-/usr/include/x86_64-linux-gnu/bits/signum-arch.h:
 
 /usr/include/c++/13/exception:
 
@@ -4461,9 +3774,7 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/c++/13/pstl/glue_memory_defs.h:
 
-/home/DATA/CODE/code/Xell/xell-terminal/src/pty/pty.hpp:
-
-/usr/include/SDL2/SDL_atomic.h:
+_deps/sdl3-src/include/SDL3/SDL_error.h:
 
 /usr/include/c++/13/bits/algorithmfwd.h:
 
@@ -4471,19 +3782,7 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/c++/13/bits/stl_function.h:
 
-/home/DATA/CODE/code/Xell/xell-terminal/src/terminal/types.hpp:
-
-/usr/include/c++/13/bits/utility.h:
-
-/usr/include/x86_64-linux-gnu/bits/setjmp.h:
-
-/usr/include/x86_64-linux-gnu/bits/pthreadtypes-arch.h:
-
-/usr/include/SDL2/SDL_rwops.h:
-
-/home/DATA/CODE/code/Xell/xell-terminal/src/ui/dashboard_panel.hpp:
-
-/usr/include/c++/13/bits/regex_scanner.h:
+/usr/include/c++/13/bits/vector.tcc:
 
 /usr/include/c++/13/regex:
 
@@ -4509,6 +3808,8 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/x86_64-linux-gnu/bits/libm-simd-decl-stubs.h:
 
+/usr/include/x86_64-linux-gnu/sys/ttydefaults.h:
+
 /usr/include/x86_64-linux-gnu/bits/types/__mbstate_t.h:
 
 /usr/include/math.h:
@@ -4523,23 +3824,11 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/c++/13/debug/assertions.h:
 
+_deps/sdl3-src/include/SDL3/SDL_mutex.h:
+
 /usr/lib/gcc/x86_64-linux-gnu/13/include/stddef.h:
 
-/usr/include/pty.h:
-
-/usr/include/x86_64-linux-gnu/bits/environments.h:
-
-/usr/include/SDL2/SDL_mutex.h:
-
 /usr/include/c++/13/bits/functional_hash.h:
-
-/usr/include/SDL2/SDL_endian.h:
-
-/home/DATA/CODE/code/Xell/xell-terminal/src/ui/embedded_terminal.hpp:
-
-/usr/include/SDL2/close_code.h:
-
-/usr/include/errno.h:
 
 /usr/include/locale.h:
 
@@ -4555,27 +3844,7 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/asm-generic/bitsperlong.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx512fp16intrin.h:
-
 /usr/include/c++/13/ext/string_conversions.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx512ifmaintrin.h:
-
-/home/DATA/CODE/code/Xell/xell-terminal/src/renderer/renderer.cpp:
-
-/usr/include/x86_64-linux-gnu/bits/time64.h:
-
-/usr/include/c++/13/ext/type_traits.h:
-
-/usr/include/SDL2/SDL_rect.h:
-
-/usr/include/x86_64-linux-gnu/bits/posix2_lim.h:
-
-/home/DATA/CODE/code/Xell/xell-terminal/src/ui/git_diff_engine.hpp:
-
-/usr/include/x86_64-linux-gnu/asm/errno.h:
-
-/usr/include/x86_64-linux-gnu/bits/fcntl.h:
 
 /usr/include/asm-generic/errno.h:
 
@@ -4587,8 +3856,6 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/c++/13/bits/std_thread.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/mmintrin.h:
-
 /usr/include/c++/13/tr1/bessel_function.tcc:
 
 /usr/include/c++/13/cstdlib:
@@ -4597,17 +3864,19 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /home/DATA/CODE/code/Xell/src/lib/errors/error.hpp:
 
+/usr/include/c++/13/tr1/exp_integral.tcc:
+
 /usr/include/c++/13/istream:
 
 /usr/include/c++/13/bits/regex_scanner.tcc:
 
 /usr/include/c++/13/string_view:
 
+/usr/include/c++/13/map:
+
 /usr/include/x86_64-linux-gnu/bits/iscanonical.h:
 
 /usr/include/x86_64-linux-gnu/bits/types/locale_t.h:
-
-/usr/include/SDL2/SDL_pixels.h:
 
 /usr/include/c++/13/type_traits:
 
@@ -4615,21 +3884,13 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/c++/13/bits/unique_lock.h:
 
-/usr/include/c++/13/tr1/exp_integral.tcc:
-
-/usr/include/c++/13/math.h:
-
 /usr/include/c++/13/mutex:
 
 /usr/include/c++/13/bits/sstream.tcc:
 
+/usr/include/asm-generic/ioctls.h:
+
 /usr/include/c++/13/cwctype:
-
-/usr/include/SDL2/SDL_version.h:
-
-/usr/include/c++/13/bits/stl_bvector.h:
-
-/usr/include/SDL2/begin_code.h:
 
 /usr/include/x86_64-linux-gnu/asm/posix_types.h:
 
@@ -4643,9 +3904,13 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/c++/13/ostream:
 
+_deps/sdl3-src/include/SDL3/SDL_gpu.h:
+
 /usr/include/c++/13/pstl/pstl_config.h:
 
 /usr/include/c++/13/bits/regex_automaton.h:
+
+_deps/sdl3-src/include/SDL3/SDL_endian.h:
 
 /usr/include/c++/13/bits/range_access.h:
 
@@ -4655,125 +3920,157 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/c++/13/compare:
 
-/usr/include/SDL2/SDL_render.h:
-
 /usr/include/c++/13/bits/stl_algobase.h:
 
 /home/DATA/CODE/code/Xell/src/common/json.hpp:
 
 /usr/include/c++/13/bits/cxxabi_init_exception.h:
 
+_deps/sdl3-src/include/SDL3/SDL_version.h:
+
 /usr/include/c++/13/typeinfo:
 
 /usr/include/x86_64-linux-gnu/c++/13/bits/c++io.h:
 
+/usr/include/c++/13/new:
+
+/usr/include/linux/ioctl.h:
+
 /usr/include/x86_64-linux-gnu/bits/pthread_stack_min-dynamic.h:
+
+_deps/sdl3-src/include/SDL3/SDL_storage.h:
+
+_deps/sdl3-src/include/SDL3/SDL_keycode.h:
+
+/usr/include/endian.h:
+
+_deps/sdl3-src/include/SDL3/SDL_loadso.h:
+
+/usr/include/x86_64-linux-gnu/bits/wchar.h:
+
+/usr/include/x86_64-linux-gnu/asm/socket.h:
+
+/usr/include/x86_64-linux-gnu/c++/13/bits/c++config.h:
+
+/home/DATA/CODE/code/Xell/xell-terminal/src/terminal/screen_buffer.hpp:
+
+_deps/sdl3-src/include/SDL3/SDL_log.h:
+
+_deps/sdl3-src/include/SDL3/SDL_messagebox.h:
+
+/usr/include/x86_64-linux-gnu/bits/types/mbstate_t.h:
+
+/usr/include/linux/falloc.h:
+
+/usr/include/x86_64-linux-gnu/bits/stdlib-bsearch.h:
+
+/usr/include/x86_64-linux-gnu/bits/mathcalls-narrow.h:
+
+_deps/sdl3-src/include/SDL3/SDL_metal.h:
+
+_deps/sdl3-src/include/SDL3/SDL_mouse.h:
+
+/usr/include/c++/13/bits/fstream.tcc:
+
+_deps/sdl3-src/include/SDL3/SDL_process.h:
+
+_deps/sdl3-src/include/SDL3/SDL_rect.h:
 
 /usr/include/c++/13/bits/locale_classes.h:
 
-/usr/include/x86_64-linux-gnu/SDL2/_real_SDL_config.h:
+_deps/sdl3-src/include/SDL3/SDL_sensor.h:
 
-/usr/include/SDL2/SDL_assert.h:
+_deps/sdl3-src/include/SDL3/SDL_surface.h:
 
-/usr/include/x86_64-linux-gnu/bits/poll.h:
+/usr/include/x86_64-linux-gnu/bits/types/sig_atomic_t.h:
 
-/usr/include/SDL2/SDL_audio.h:
+_deps/sdl3-src/include/SDL3/SDL_system.h:
 
-/usr/include/asm-generic/ioctls.h:
+_deps/sdl3-src/include/SDL3/SDL_thread.h:
 
-/usr/include/SDL2/SDL_blendmode.h:
+_deps/sdl3-src/include/SDL3/SDL_time.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/rtmintrin.h:
+_deps/sdl3-src/include/SDL3/SDL_timer.h:
 
-/usr/include/c++/13/bits/ostream.tcc:
+_deps/sdl3-src/include/SDL3/SDL_touch.h:
 
-/usr/include/x86_64-linux-gnu/c++/13/bits/c++locale.h:
+_deps/sdl3-src/include/SDL3/SDL_tray.h:
 
-/usr/include/SDL2/SDL_clipboard.h:
+/usr/include/string.h:
 
-/usr/include/SDL2/SDL_config.h:
+_deps/sdl3-src/include/SDL3/SDL_video.h:
 
-/usr/include/SDL2/SDL_cpuinfo.h:
+/usr/include/x86_64-linux-gnu/bits/types/stack_t.h:
 
-/usr/include/SDL2/SDL_events.h:
+/home/DATA/CODE/code/Xell/xell-terminal/src/pty/pty.hpp:
 
-/usr/include/c++/13/bits/stl_uninitialized.h:
+_deps/sdl3-src/include/SDL3/SDL_dialog.h:
 
-/usr/include/c++/13/bits/regex_automaton.tcc:
+/usr/include/x86_64-linux-gnu/bits/libc-header-start.h:
 
-/usr/include/SDL2/SDL_haptic.h:
+/home/DATA/CODE/code/Xell/xell-terminal/src/renderer/window_chrome.hpp:
 
-/usr/include/c++/13/map:
+/usr/include/c++/13/bits/utility.h:
 
-/usr/include/SDL2/SDL_hidapi.h:
+/home/DATA/CODE/code/Xell/xell-terminal/src/terminal/types.hpp:
 
-/usr/include/SDL2/SDL_keyboard.h:
+/usr/include/asm-generic/ioctl.h:
 
-/usr/include/SDL2/SDL_keycode.h:
+/home/DATA/CODE/code/Xell/xell-terminal/src/ui/file_tree.hpp:
+
+/usr/include/x86_64-linux-gnu/bits/posix2_lim.h:
+
+/home/DATA/CODE/code/Xell/xell-terminal/src/ui/git_diff_engine.hpp:
+
+/usr/include/x86_64-linux-gnu/asm/errno.h:
+
+/usr/include/x86_64-linux-gnu/bits/fcntl.h:
+
+/usr/include/c++/13/debug/debug.h:
+
+/home/DATA/CODE/code/Xell/xell-terminal/src/ui/panel.hpp:
+
+/home/DATA/CODE/code/Xell/xell-terminal/src/editor/editor_input.hpp:
+
+/home/DATA/CODE/code/Xell/xell-terminal/src/editor/editor_widget.hpp:
+
+/usr/include/x86_64-linux-gnu/bits/termios-struct.h:
+
+/home/DATA/CODE/code/Xell/xell-terminal/src/editor/text_buffer.hpp:
+
+_deps/sdl3-src/include/SDL3/SDL_pixels.h:
+
+/usr/include/c++/13/codecvt:
+
+/home/DATA/CODE/code/Xell/xell-terminal/src/ui/autocomplete.hpp:
+
+/usr/include/c++/13/bits/regex_scanner.h:
+
+/home/DATA/CODE/code/Xell/xell-terminal/src/ui/dashboard_panel.hpp:
+
+/home/DATA/CODE/code/Xell/xell-terminal/src/ui/debug_client.hpp:
+
+/usr/include/errno.h:
+
+/home/DATA/CODE/code/Xell/xell-terminal/src/ui/embedded_terminal.hpp:
+
+/home/DATA/CODE/code/Xell/xell-terminal/src/ui/ide_shell.hpp:
+
+/home/DATA/CODE/code/Xell/xell-terminal/src/ui/layout_manager.hpp:
+
+/usr/include/asm-generic/int-ll64.h:
 
 /usr/include/x86_64-linux-gnu/sys/types.h:
 
 /usr/include/asm-generic/socket.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avxintrin.h:
-
-/usr/include/c++/13/bits/regex_constants.h:
-
-/usr/include/x86_64-linux-gnu/bits/socket_type.h:
-
-/usr/include/c++/13/bits/stl_pair.h:
-
-/usr/include/SDL2/SDL_main.h:
-
-/home/DATA/CODE/code/Xell/xell-terminal/src/renderer/renderer.hpp:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx5124fmapsintrin.h:
-
-/usr/include/SDL2/SDL_messagebox.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/cetintrin.h:
-
-/usr/include/SDL2/SDL_platform.h:
-
-/usr/include/c++/13/bits/regex.tcc:
-
-/usr/include/SDL2/SDL_quit.h:
-
-/usr/include/SDL2/SDL_shape.h:
-
-/usr/include/SDL2/SDL_sensor.h:
-
-/usr/include/SDL2/SDL_stdinc.h:
-
-/usr/include/SDL2/SDL_surface.h:
-
-/usr/include/SDL2/SDL_system.h:
-
-/usr/include/SDL2/SDL_ttf.h:
-
-/usr/include/x86_64-linux-gnu/bits/types/struct_tm.h:
-
-/usr/include/c++/13/deque:
-
-/usr/include/inttypes.h:
-
-/usr/include/SDL2/SDL_video.h:
-
-/usr/include/asm-generic/int-ll64.h:
-
-/usr/include/x86_64-linux-gnu/sys/ioctl.h:
-
-/usr/include/asm-generic/posix_types.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/mm_malloc.h:
-
 /usr/include/c++/13/algorithm:
 
 /usr/include/c++/13/atomic:
 
-/usr/include/c++/13/backward/auto_ptr.h:
-
 /usr/include/c++/13/bits/align.h:
+
+/usr/include/x86_64-linux-gnu/bits/ioctl-types.h:
 
 /usr/include/c++/13/variant:
 
@@ -4781,29 +4078,15 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/c++/13/bits/atomic_futex.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vpopcntdqintrin.h:
-
 /usr/include/c++/13/bits/codecvt.h:
 
 /usr/include/c++/13/bits/stl_tree.h:
 
 /usr/include/c++/13/bits/deque.tcc:
 
-/usr/include/SDL2/SDL_mouse.h:
-
-/usr/include/x86_64-linux-gnu/sys/un.h:
-
-/usr/include/c++/13/bits/fs_dir.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/mwaitintrin.h:
-
-/usr/include/c++/13/bits/vector.tcc:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vnnivlintrin.h:
+/usr/include/x86_64-linux-gnu/bits/termios-c_lflag.h:
 
 /usr/include/c++/13/bits/fs_fwd.h:
-
-/usr/include/SDL2/SDL.h:
 
 /usr/include/x86_64-linux-gnu/bits/sigaction.h:
 
@@ -4811,21 +4094,21 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/c++/13/bits/fs_path.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avxvnniintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bf16vlintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/adxintrin.h:
-
-/usr/include/c++/13/bits/fstream.tcc:
-
 /usr/include/c++/13/bits/locale_facets_nonio.h:
-
-/usr/include/SDL2/SDL_filesystem.h:
 
 /usr/include/x86_64-linux-gnu/bits/confname.h:
 
+/usr/include/c++/13/bits/locale_facets_nonio.tcc:
+
 /usr/include/c++/13/bits/regex.h:
+
+/usr/include/c++/13/bits/regex.tcc:
+
+/usr/include/c++/13/bits/stl_uninitialized.h:
+
+/usr/include/c++/13/bits/regex_automaton.tcc:
+
+/usr/include/c++/13/bits/regex_constants.h:
 
 /usr/include/c++/13/bits/shared_ptr.h:
 
@@ -4839,13 +4122,13 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/c++/13/bits/stl_heap.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/uintrintrin.h:
-
-/usr/include/SDL2/SDL_joystick.h:
-
 /usr/include/c++/13/utility:
 
-/usr/include/SDL2/SDL_metal.h:
+/usr/include/x86_64-linux-gnu/bits/getopt_posix.h:
+
+/usr/include/c++/13/locale:
+
+/usr/include/c++/13/bits/stl_map.h:
 
 /usr/include/x86_64-linux-gnu/bits/types/sigval_t.h:
 
@@ -4871,6 +4154,10 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/x86_64-linux-gnu/bits/types/__sigval_t.h:
 
+/usr/include/c++/13/bits/cpp_type_traits.h:
+
+/usr/include/x86_64-linux-gnu/asm/ioctl.h:
+
 /usr/include/c++/13/bitset:
 
 /home/DATA/CODE/code/Xell/xell-terminal/src/ui/config_manager.hpp:
@@ -4885,25 +4172,21 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/c++/13/cstring:
 
+/usr/include/x86_64-linux-gnu/bits/types/struct_tm.h:
+
+/usr/include/c++/13/deque:
+
 /home/DATA/CODE/code/Xell/xell-terminal/src/theme/theme.cpp:
 
 /usr/include/c++/13/ext/concurrence.h:
 
-/usr/include/c++/13/filesystem:
+_deps/sdl3-src/include/SDL3/SDL_bits.h:
 
-/usr/include/c++/13/functional:
+/usr/include/c++/13/filesystem:
 
 /usr/include/c++/13/iomanip:
 
 /usr/include/strings.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/popcntintrin.h:
-
-/usr/include/x86_64-linux-gnu/bits/getopt_posix.h:
-
-/usr/include/c++/13/bits/stl_map.h:
-
-/usr/include/c++/13/locale:
 
 /usr/include/x86_64-linux-gnu/asm/ioctls.h:
 
@@ -4919,8 +4202,6 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/c++/13/tr1/beta_function.tcc:
 
-/usr/include/c++/13/tr1/ell_integral.tcc:
-
 /usr/include/c++/13/tr1/gamma.tcc:
 
 /usr/include/asm-generic/types.h:
@@ -4929,15 +4210,15 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/c++/13/tr1/modified_bessel_func.tcc:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx512pfintrin.h:
+/usr/lib/gcc/x86_64-linux-gnu/13/include/limits.h:
 
 /home/DATA/CODE/code/Xell/xell-terminal/src/theme/theme_loader.hpp:
 
 /usr/include/x86_64-linux-gnu/bits/types/timer_t.h:
 
-/usr/include/c++/13/tr1/poly_hermite.tcc:
+_deps/sdl3-src/include/SDL3/SDL_render.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmi2intrin.h:
+/usr/include/c++/13/tr1/poly_hermite.tcc:
 
 /usr/include/c++/13/tr1/riemann_zeta.tcc:
 
@@ -4949,25 +4230,13 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/x86_64-linux-gnu/bits/thread-shared-types.h:
 
-/usr/include/libintl.h:
+_deps/sdl3-src/include/SDL3/SDL_keyboard.h:
 
-/usr/include/SDL2/SDL_touch.h:
+/usr/include/libintl.h:
 
 /usr/include/linux/close_range.h:
 
-/usr/include/x86_64-linux-gnu/bits/types/mbstate_t.h:
-
-/usr/include/linux/falloc.h:
-
-/usr/include/x86_64-linux-gnu/bits/stdlib-bsearch.h:
-
-/usr/include/x86_64-linux-gnu/bits/mathcalls-narrow.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vlintrin.h:
-
 /usr/include/linux/types.h:
-
-/usr/include/string.h:
 
 /usr/include/unistd.h:
 
@@ -4987,15 +4256,13 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/x86_64-linux-gnu/bits/getopt_core.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bwintrin.h:
-
 /usr/include/x86_64-linux-gnu/bits/local_lim.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/waitpkgintrin.h:
 
 /usr/include/x86_64-linux-gnu/bits/math-vector.h:
 
 /usr/include/x86_64-linux-gnu/bits/mathcalls-helper-functions.h:
+
+/usr/include/x86_64-linux-gnu/bits/poll.h:
 
 /usr/include/x86_64-linux-gnu/bits/locale.h:
 
@@ -5005,27 +4272,19 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/x86_64-linux-gnu/bits/siginfo-arch.h:
 
-/usr/include/SDL2/SDL_locale.h:
-
 /usr/include/x86_64-linux-gnu/bits/siginfo-consts-arch.h:
 
-/usr/include/x86_64-linux-gnu/bits/sigstack.h:
-
 /usr/include/x86_64-linux-gnu/bits/sigstksz.h:
-
-/usr/include/c++/13/bits/this_thread_sleep.h:
 
 /usr/include/x86_64-linux-gnu/bits/waitstatus.h:
 
 /usr/include/c++/13/bits/exception_ptr.h:
 
+/usr/include/c++/13/bits/this_thread_sleep.h:
+
 /usr/include/x86_64-linux-gnu/bits/stat.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmivlintrin.h:
-
 /usr/include/x86_64-linux-gnu/bits/sigthread.h:
-
-/usr/include/x86_64-linux-gnu/bits/sockaddr.h:
 
 /usr/include/x86_64-linux-gnu/bits/long-double.h:
 
@@ -5045,10 +4304,6 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/x86_64-linux-gnu/bits/string_fortified.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/clflushoptintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx2intrin.h:
-
 /usr/include/x86_64-linux-gnu/bits/strings_fortified.h:
 
 /usr/include/x86_64-linux-gnu/bits/types/wint_t.h:
@@ -5059,23 +4314,19 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/x86_64-linux-gnu/bits/struct_stat.h:
 
-/usr/include/x86_64-linux-gnu/bits/fp-logb.h:
-
-/usr/include/x86_64-linux-gnu/bits/types/idtype_t.h:
+_deps/sdl3-src/include/SDL3/SDL_platform_defines.h:
 
 /usr/include/c++/13/array:
 
 /usr/include/x86_64-linux-gnu/bits/types/sigevent_t.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/clwbintrin.h:
-
 /usr/include/x86_64-linux-gnu/bits/types/struct_osockaddr.h:
-
-/usr/include/SDL2/SDL_loadso.h:
 
 /usr/include/x86_64-linux-gnu/bits/types/siginfo_t.h:
 
-/usr/include/x86_64-linux-gnu/bits/types/stack_t.h:
+/usr/include/x86_64-linux-gnu/sys/cdefs.h:
+
+/usr/include/x86_64-linux-gnu/bits/ioctls.h:
 
 /usr/include/c++/13/bits/stl_multimap.h:
 
@@ -5083,9 +4334,13 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/x86_64-linux-gnu/bits/types/struct_statx_timestamp.h:
 
-/home/DATA/CODE/code/Xell/xell-terminal/src/renderer/window_chrome.cpp:
+/usr/include/x86_64-linux-gnu/bits/time64.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avxifmaintrin.h:
+/usr/include/c++/13/ext/type_traits.h:
+
+/home/DATA/CODE/code/Xell/xell-terminal/src/renderer/renderer.cpp:
+
+/home/DATA/CODE/code/Xell/xell-terminal/src/renderer/window_chrome.cpp:
 
 /usr/include/x86_64-linux-gnu/bits/uio_lim.h:
 
@@ -5103,10 +4358,6 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/x86_64-linux-gnu/c++/13/bits/messages_members.h:
 
-/usr/include/c++/13/bits/locale_facets_nonio.tcc:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx512cdintrin.h:
-
 /usr/include/x86_64-linux-gnu/c++/13/bits/time_members.h:
 
 /usr/include/fcntl.h:
@@ -5119,42 +4370,30 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
 
 /usr/include/x86_64-linux-gnu/sys/ucontext.h:
 
-/usr/include/c++/13/stdlib.h:
+/usr/include/c++/13/bits/fs_dir.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/amxbf16intrin.h:
+/usr/include/x86_64-linux-gnu/sys/un.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/amxfp16intrin.h:
+/usr/include/x86_64-linux-gnu/bits/environments.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/amxint8intrin.h:
+/usr/include/pty.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/amxtileintrin.h:
-
-/home/DATA/CODE/code/Xell/xell-terminal/src/ui/git_panel.hpp:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx5124vnniwintrin.h:
-
-/usr/include/x86_64-linux-gnu/bits/termios-baud.h:
+/usr/include/termios.h:
 
 /usr/include/c++/13/bits/shared_ptr_base.h:
 
 /usr/include/libgen.h:
 
-/usr/include/SDL2/SDL_scancode.h:
+/usr/include/x86_64-linux-gnu/bits/termios-baud.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bf16intrin.h:
+/usr/include/c++/13/bits/new_allocator.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx512bitalgintrin.h:
+/usr/include/x86_64-linux-gnu/bits/termios-c_iflag.h:
 
-/usr/include/SDL2/SDL_error.h:
+/usr/include/x86_64-linux-gnu/bits/termios-misc.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx512dqintrin.h:
+/usr/include/x86_64-linux-gnu/bits/termios.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx512fp16vlintrin.h:
+/usr/include/asm-generic/posix_types.h:
 
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vbmi2vlintrin.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vldqintrin.h:
-
-/usr/include/SDL2/SDL_thread.h:
-
-/usr/lib/gcc/x86_64-linux-gnu/13/include/avx512vnniintrin.h:
+/usr/include/x86_64-linux-gnu/sys/ioctl.h:

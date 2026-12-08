@@ -576,7 +576,7 @@ namespace xterm
             lastPixelHeight_ = r.h;
             ui.pushClip(r);
 
-            ui.fillRect(r, theme.surfaces.sidebarBg.withAlpha(255));
+            ui.fillRect(r, theme.surfaces.sidebarBg);
 
             const int hdrH = theme.metrics.panelHeaderHeight; // 32
             const int rowH = std::max(theme.metrics.treeRowHeight, ui.lineHeight(UIFontRole::UIRegular) + 8);
@@ -708,7 +708,7 @@ namespace xterm
                 auto drawFooter = [&](int y, const char *label, bool expanded)
                 {
                     PixelRect fr{r.x, y, r.w, footRowH};
-                    ui.fillRect(fr, theme.surfaces.sidebarBg.withAlpha(255));
+                    ui.fillRect(fr, theme.surfaces.sidebarBg);
                     ui.drawHairlineH(fr.x, fr.y, fr.w, theme.surfaces.borderSubtle);
                     float cy = static_cast<float>(fr.y) + footRowH * 0.5f;
                     float cx = static_cast<float>(fr.x + 12);

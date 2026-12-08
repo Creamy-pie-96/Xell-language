@@ -1107,9 +1107,7 @@ namespace xterm
 
                 if (active)
                 {
-                    Color topGrad = Color::lerp(theme.controls.itemSelected, theme.text.accent, 0.22f);
-                    ui.fillRoundedRectGradient(tr, 6.0f, topGrad, theme.controls.itemSelected);
-                    ui.strokeRoundedRect(tr, 6.0f, theme.text.accent.withAlpha(75), 1.0f);
+                    ui.fillRect({tr.x + 8, barRect.y + barRect.h - 2, std::max(8, tr.w - 16), 2}, theme.text.primary.withAlpha(220));
                 }
                 else if (hovered)
                 {

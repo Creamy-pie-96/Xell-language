@@ -174,6 +174,45 @@ xell-terminal/fast:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/build
 .PHONY : xell-terminal/fast
 
+#=============================================================================
+# Target rules for targets named SDL3-static
+
+# Build rule for target.
+SDL3-static: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 SDL3-static
+.PHONY : SDL3-static
+
+# fast build rule for target.
+SDL3-static/fast:
+	$(MAKE) $(MAKESILENT) -f _deps/sdl3-build/CMakeFiles/SDL3-static.dir/build.make _deps/sdl3-build/CMakeFiles/SDL3-static.dir/build
+.PHONY : SDL3-static/fast
+
+#=============================================================================
+# Target rules for targets named SDL_uclibc
+
+# Build rule for target.
+SDL_uclibc: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 SDL_uclibc
+.PHONY : SDL_uclibc
+
+# fast build rule for target.
+SDL_uclibc/fast:
+	$(MAKE) $(MAKESILENT) -f _deps/sdl3-build/CMakeFiles/SDL_uclibc.dir/build.make _deps/sdl3-build/CMakeFiles/SDL_uclibc.dir/build
+.PHONY : SDL_uclibc/fast
+
+#=============================================================================
+# Target rules for targets named SDL3_ttf-static
+
+# Build rule for target.
+SDL3_ttf-static: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 SDL3_ttf-static
+.PHONY : SDL3_ttf-static
+
+# fast build rule for target.
+SDL3_ttf-static/fast:
+	$(MAKE) $(MAKESILENT) -f _deps/sdl3_ttf-build/CMakeFiles/SDL3_ttf-static.dir/build.make _deps/sdl3_ttf-build/CMakeFiles/SDL3_ttf-static.dir/build
+.PHONY : SDL3_ttf-static/fast
+
 home/DATA/CODE/code/Xell/src/lexer/lexer.o: home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o
 .PHONY : home/DATA/CODE/code/Xell/src/lexer/lexer.o
 
@@ -293,6 +332,30 @@ src/renderer/ui_renderer.s: src/renderer/ui_renderer.cpp.s
 src/renderer/ui_renderer.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/renderer/ui_renderer.cpp.s
 .PHONY : src/renderer/ui_renderer.cpp.s
+
+src/renderer/window_backdrop.o: src/renderer/window_backdrop.cpp.o
+.PHONY : src/renderer/window_backdrop.o
+
+# target to build an object file
+src/renderer/window_backdrop.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/renderer/window_backdrop.cpp.o
+.PHONY : src/renderer/window_backdrop.cpp.o
+
+src/renderer/window_backdrop.i: src/renderer/window_backdrop.cpp.i
+.PHONY : src/renderer/window_backdrop.i
+
+# target to preprocess a source file
+src/renderer/window_backdrop.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/renderer/window_backdrop.cpp.i
+.PHONY : src/renderer/window_backdrop.cpp.i
+
+src/renderer/window_backdrop.s: src/renderer/window_backdrop.cpp.s
+.PHONY : src/renderer/window_backdrop.s
+
+# target to generate assembly for a file
+src/renderer/window_backdrop.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/renderer/window_backdrop.cpp.s
+.PHONY : src/renderer/window_backdrop.cpp.s
 
 src/renderer/window_chrome.o: src/renderer/window_chrome.cpp.o
 .PHONY : src/renderer/window_chrome.o
@@ -450,6 +513,9 @@ help:
 	@echo "... install/strip"
 	@echo "... list_install_components"
 	@echo "... rebuild_cache"
+	@echo "... SDL3-static"
+	@echo "... SDL3_ttf-static"
+	@echo "... SDL_uclibc"
 	@echo "... xell-terminal"
 	@echo "... home/DATA/CODE/code/Xell/src/lexer/lexer.o"
 	@echo "... home/DATA/CODE/code/Xell/src/lexer/lexer.i"
@@ -466,6 +532,9 @@ help:
 	@echo "... src/renderer/ui_renderer.o"
 	@echo "... src/renderer/ui_renderer.i"
 	@echo "... src/renderer/ui_renderer.s"
+	@echo "... src/renderer/window_backdrop.o"
+	@echo "... src/renderer/window_backdrop.i"
+	@echo "... src/renderer/window_backdrop.s"
 	@echo "... src/renderer/window_chrome.o"
 	@echo "... src/renderer/window_chrome.i"
 	@echo "... src/renderer/window_chrome.s"

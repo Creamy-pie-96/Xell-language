@@ -731,12 +731,14 @@ namespace xterm
                 return;
 
             ui.pushClip(barRect);
-            ui.fillRect(barRect, theme.surfaces.titleBarBg.withAlpha(255));
+            ui.fillRect(barRect, theme.surfaces.titleBarBg);
             ui.drawHairlineH(barRect.x, barRect.y + barRect.h - 1, barRect.w, theme.surfaces.borderSubtle);
 
             tabHitRects_.resize(tabs_.size());
             tabCloseRects_.resize(tabs_.size());
 
+            const int runBtnSpace = 34;
+            const int tabsRightLimit = std::max(barRect.x + 8, barRect.x + barRect.w - runBtnSpace);
             int x = barRect.x + 6;
             const int tabH = std::max(14, barRect.h - 4);
             const int tabY = barRect.y + 2;
@@ -751,27 +753,31 @@ namespace xterm
 
                 int labelW = ui.measureText(fname, UIFontRole::UIRegular).first;
                 int tabW = std::min(200, std::max(84, 14 + 14 + labelW + 24));
-                if (x >= barRect.x + barRect.w - 8)
+                if (x >= tabsRightLimit - 4)
                 {
                     tabHitRects_[i] = {};
                     tabCloseRects_[i] = {};
                     continue;
                 }
 
-                PixelRect tr{x, tabY, std::min(tabW, barRect.x + barRect.w - x - 4), tabH};
+                PixelRect tr{x, tabY, std::min(tabW, tabsRightLimit - x), tabH};
                 tabHitRects_[i] = {tr.x - barRect.x, tr.y - barRect.y, tr.w, tr.h};
 
                 if (active)
                 {
-                    Color topGrad = Color::lerp(theme.controls.itemSelected, theme.text.accent, 0.22f);
-                    Color botGrad = theme.controls.itemSelected;
                     if (tabDragActive_ && (int)i == tabDragSourceIdx_)
                     {
-                        topGrad = theme.controls.itemHover.withAlpha(90);
-                        botGrad = theme.controls.itemHover.withAlpha(70);
+                        ui.fillRoundedRect(tr, 6.0f, theme.controls.itemHover.withAlpha(90));
+                        ui.strokeRoundedRect(tr, 6.0f, theme.text.accent.withAlpha(40), 1.0f);
                     }
-                    ui.fillRoundedRectGradient(tr, 6.0f, topGrad, botGrad);
-                    ui.strokeRoundedRect(tr, 6.0f, theme.text.accent.withAlpha(tabDragActive_ && (int)i == tabDragSourceIdx_ ? 40 : 75), 1.0f);
+                    else
+                    {
+                        PixelRect seamlessTr{tr.x, tr.y, tr.w, barRect.y + barRect.h - tr.y};
+                        Color topCol = Color::lerp(theme.controls.tabActiveBg, Color::white(), 0.04f);
+                        Color botCol = theme.surfaces.editorBg;
+                        ui.fillRoundedRectGradient(seamlessTr, 6.0f, topCol, botCol);
+                        ui.drawHairlineH(seamlessTr.x + 4, seamlessTr.y, std::max(0, seamlessTr.w - 8), theme.surfaces.borderSubtle);
+                    }
                 }
                 else if (tabDragActive_ && (int)i == tabDragSourceIdx_)
                 {
@@ -861,7 +867,26 @@ namespace xterm
                 }
             }
 
+            // Right-aligned Run ▶ button
+            const int runSz = std::min(22, std::max(16, barRect.h - 4));
+            PixelRect runR{barRect.x + barRect.w - runSz - 6, barRect.y + (barRect.h - runSz) / 2, runSz, runSz};
+            tabRunBtnRect_ = {runR.x - barRect.x, runR.y - barRect.y, runR.w, runR.h};
+            if (tabRunBtnHovered_)
+            {
+                ui.fillRoundedRect(runR, 5.0f, theme.controls.itemHover);
+                ui.strokeRoundedRect(runR, 5.0f, theme.status.success.withAlpha(110), 1.0f);
+            }
+            {
+                Color playCol = tabRunBtnHovered_ ? theme.status.success : theme.text.secondary;
+                ui.drawPlayIcon({runR.x + 3, runR.y + 3, std::max(8, runR.w - 6), std::max(8, runR.h - 6)}, playCol);
+            }
+
             ui.popClip();
+        }
+
+        bool isPointInTabRunButton(int localX, int localY) const
+        {
+            return !tabRunBtnRect_.empty() && tabRunBtnRect_.contains(localX, localY);
         }
 
         int pixelTabIndexAt(int localX, int localY, bool *isCloseOut = nullptr) const
@@ -910,8 +935,14 @@ namespace xterm
         {
             hoveredTabIdx_ = -1;
             hoveredCloseIdx_ = -1;
+            tabRunBtnHovered_ = false;
             if (localX < 0 || localY < 0)
                 return;
+            if (!tabRunBtnRect_.empty() && tabRunBtnRect_.contains(localX, localY))
+            {
+                tabRunBtnHovered_ = true;
+                return;
+            }
             for (size_t i = 0; i < tabHitRects_.size(); ++i)
             {
                 if (!tabHitRects_[i].empty() && tabHitRects_[i].contains(localX, localY))
@@ -1454,6 +1485,8 @@ namespace xterm
         mutable std::vector<PixelRect> tabCloseRects_;
         mutable int hoveredTabIdx_ = -1;
         mutable int hoveredCloseIdx_ = -1;
+        mutable PixelRect tabRunBtnRect_{};
+        mutable bool tabRunBtnHovered_ = false;
 
         void loadThemeColors()
         {

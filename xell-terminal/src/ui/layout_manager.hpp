@@ -595,6 +595,8 @@ namespace xterm
         }
         SidebarView sidebarView() const { return sidebarView_; }
 
+        void runCurrentFile() { handleRunFile(); }
+
         bool isFindReplaceActive() const { return findReplaceActive_; }
 
         void openFindBar()
@@ -1521,10 +1523,17 @@ namespace xterm
                                 {
                                     if (panes_[paneIdx].widget->pixelTabBarEnabled())
                                     {
+                                        int localPxX = static_cast<int>(event.button.x) - r.x * cellW_;
+                                        int localPxY = static_cast<int>(event.button.y) - r.y * cellH_;
+                                        if (panes_[paneIdx].widget->isPointInTabRunButton(localPxX, localPxY))
+                                        {
+                                            handleRunFile();
+                                            return LayoutAction::HANDLED;
+                                        }
                                         bool isClose = false;
                                         int tabIdx = panes_[paneIdx].widget->pixelTabIndexAt(
-                                            event.button.x - r.x * cellW_,
-                                            event.button.y - r.y * cellH_,
+                                            localPxX,
+                                            localPxY,
                                             &isClose);
                                         if (isClose && tabIdx >= 0)
                                         {

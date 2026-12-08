@@ -90,6 +90,8 @@ namespace xterm
         initCircleTexture();
         initSmallCircleTexture();
         initRingTexture();
+        initPlayIconTexture();
+        initFrostedNoiseTexture();
         initialized_ = true;
         return true;
     }
@@ -110,6 +112,16 @@ namespace xterm
         {
             SDL_DestroyTexture(ringTex_);
             ringTex_ = nullptr;
+        }
+        if (playIconTex_)
+        {
+            SDL_DestroyTexture(playIconTex_);
+            playIconTex_ = nullptr;
+        }
+        if (frostedNoiseTex_)
+        {
+            SDL_DestroyTexture(frostedNoiseTex_);
+            frostedNoiseTex_ = nullptr;
         }
         closeFonts();
         clipStack_.clear();
@@ -615,6 +627,150 @@ namespace xterm
     bool UIRenderer::initRingTexture()
     {
         return true;
+    }
+
+    bool UIRenderer::initPlayIconTexture()
+    {
+        if (!renderer_)
+            return false;
+        constexpr int size = 64;
+        playIconTex_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888,
+                                         SDL_TEXTUREACCESS_STATIC, size, size);
+        if (!playIconTex_)
+            return false;
+        SDL_SetTextureBlendMode(playIconTex_, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(playIconTex_, SDL_SCALEMODE_LINEAR);
+
+        auto segDist = [](float px, float py, float ax, float ay, float bx, float by) -> float
+        {
+            float vx = bx - ax, vy = by - ay;
+            float wx = px - ax, wy = py - ay;
+            float lenSq = vx * vx + vy * vy;
+            float t = (lenSq > 0.0f) ? std::clamp((wx * vx + wy * vy) / lenSq, 0.0f, 1.0f) : 0.0f;
+            float dx = px - (ax + t * vx);
+            float dy = py - (ay + t * vy);
+            return std::sqrt(dx * dx + dy * dy);
+        };
+
+        std::vector<Uint32> pixels(size * size, 0);
+        constexpr float ax = 18.0f, ay = 12.0f;
+        constexpr float bx = 50.0f, by = 32.0f;
+        constexpr float cx = 18.0f, cy = 52.0f;
+        constexpr float halfStroke = 2.4f;
+        constexpr float feather = 2.2f;
+
+        for (int py = 0; py < size; ++py)
+        {
+            for (int px = 0; px < size; ++px)
+            {
+                float fx = static_cast<float>(px) + 0.5f;
+                float fy = static_cast<float>(py) + 0.5f;
+                float d1 = segDist(fx, fy, ax, ay, bx, by);
+                float d2 = segDist(fx, fy, bx, by, cx, cy);
+                float d3 = segDist(fx, fy, cx, cy, ax, ay);
+                float d = std::min({d1, d2, d3});
+                float t = std::clamp((halfStroke + feather * 0.5f - d) / feather, 0.0f, 1.0f);
+                float smooth = t * t * (3.0f - 2.0f * t);
+                Uint8 a = static_cast<Uint8>(std::lround(smooth * 255.0f));
+                pixels[static_cast<size_t>(py) * size + px] =
+                    (static_cast<Uint32>(a) << 24) | 0x00FFFFFFu;
+            }
+        }
+        SDL_UpdateTexture(playIconTex_, nullptr, pixels.data(), size * static_cast<int>(sizeof(Uint32)));
+        return true;
+    }
+
+    bool UIRenderer::initFrostedNoiseTexture()
+    {
+        if (!renderer_)
+            return false;
+        constexpr int size = 128;
+        frostedNoiseTex_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888,
+                                             SDL_TEXTUREACCESS_STATIC, size, size);
+        if (!frostedNoiseTex_)
+            return false;
+        SDL_SetTextureBlendMode(frostedNoiseTex_, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(frostedNoiseTex_, SDL_SCALEMODE_NEAREST);
+
+        std::vector<Uint32> pixels(size * size, 0);
+        Uint32 state = 0x9E3779B9u;
+        for (int i = 0; i < size * size; ++i)
+        {
+            state = state * 1664525u + 1013904223u;
+            Uint8 lum = static_cast<Uint8>(185 + ((state >> 24) % 70));
+            Uint8 a = static_cast<Uint8>(10 + ((state >> 16) % 13));
+            pixels[static_cast<size_t>(i)] =
+                (static_cast<Uint32>(a) << 24) |
+                (static_cast<Uint32>(lum) << 16) |
+                (static_cast<Uint32>(lum) << 8) |
+                static_cast<Uint32>(lum);
+        }
+        SDL_UpdateTexture(frostedNoiseTex_, nullptr, pixels.data(), size * static_cast<int>(sizeof(Uint32)));
+        return true;
+    }
+
+    void UIRenderer::drawPlayIcon(PixelRect r, Color c)
+    {
+        if (!renderer_ || !playIconTex_ || r.empty() || c.a == 0)
+            return;
+        SDL_SetTextureColorMod(playIconTex_, c.r, c.g, c.b);
+        SDL_SetTextureAlphaMod(playIconTex_, c.a);
+        SDL_FRect dst{static_cast<float>(r.x), static_cast<float>(r.y),
+                      static_cast<float>(r.w), static_cast<float>(r.h)};
+        SDL_RenderTexture(renderer_, playIconTex_, nullptr, &dst);
+    }
+
+    void UIRenderer::drawFrostedGlassOverlay(int winW, int winH, const UITheme &theme)
+    {
+        if (!renderer_ || !theme.isDark || winW <= 0 || winH <= 0)
+            return;
+
+        const float w = static_cast<float>(winW);
+        const float h = static_cast<float>(winH);
+
+        // 1. Soft multi-point ambient slate-blue frosted light sheen
+        const SDL_FColor cTopLeft{120.0f / 255.0f, 165.0f / 255.0f, 225.0f / 255.0f, 16.0f / 255.0f};
+        const SDL_FColor cBotMid{145.0f / 255.0f, 185.0f / 255.0f, 235.0f / 255.0f, 22.0f / 255.0f};
+        const SDL_FColor cClear{0.0f, 0.0f, 0.0f, 0.0f};
+
+        SDL_Vertex verts[5] = {
+            {{0.0f, 0.0f}, cTopLeft, {0.0f, 0.0f}},
+            {{w, 0.0f}, cClear, {0.0f, 0.0f}},
+            {{w, h}, cClear, {0.0f, 0.0f}},
+            {{0.0f, h}, cTopLeft, {0.0f, 0.0f}},
+            {{w * 0.42f, h * 0.68f}, cBotMid, {0.0f, 0.0f}}};
+        static constexpr int indices[12] = {0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4};
+        SDL_RenderGeometry(renderer_, nullptr, verts, 5, indices, 12);
+
+        // 2. Subtle top specular glass sheen
+        const SDL_FColor topSpec{1.0f, 1.0f, 1.0f, 10.0f / 255.0f};
+        SDL_Vertex sheen[4] = {
+            {{0.0f, 0.0f}, topSpec, {0.0f, 0.0f}},
+            {{w, 0.0f}, topSpec, {0.0f, 0.0f}},
+            {{w, std::min(48.0f, h)}, cClear, {0.0f, 0.0f}},
+            {{0.0f, std::min(48.0f, h)}, cClear, {0.0f, 0.0f}}};
+        static constexpr int sheenIdx[6] = {0, 1, 2, 0, 2, 3};
+        SDL_RenderGeometry(renderer_, nullptr, sheen, 4, sheenIdx, 6);
+        drawHairlineH(0, 0, winW, Color{255, 255, 255, 18});
+
+        // 3. Subtle 128x128 frosted grain
+        if (frostedNoiseTex_)
+        {
+            SDL_SetTextureColorMod(frostedNoiseTex_, 255, 255, 255);
+            SDL_SetTextureAlphaMod(frostedNoiseTex_, 65);
+            for (int ty = 0; ty < winH; ty += 128)
+            {
+                for (int tx = 0; tx < winW; tx += 128)
+                {
+                    int cw = std::min(128, winW - tx);
+                    int ch = std::min(128, winH - ty);
+                    SDL_FRect src{0.0f, 0.0f, static_cast<float>(cw), static_cast<float>(ch)};
+                    SDL_FRect dst{static_cast<float>(tx), static_cast<float>(ty),
+                                  static_cast<float>(cw), static_cast<float>(ch)};
+                    SDL_RenderTexture(renderer_, frostedNoiseTex_, &src, &dst);
+                }
+            }
+        }
     }
 
     void UIRenderer::maskRoundedWindowCorners(int winW, int winH, float radius)

@@ -85,6 +85,8 @@ namespace xterm
         void drawHairlineH(int x, int y, int w, Color c);
         void drawHairlineV(int x, int y, int h, Color c);
         void drawShadow(PixelRect r, float radius, int spread, uint8_t maxAlpha);
+        void drawPlayIcon(PixelRect r, Color c);
+        void drawFrostedGlassOverlay(int winW, int winH, const UITheme &theme);
 
         // ── Clipping stack ──────────────────────────────────────────────
         void pushClip(PixelRect r);
@@ -140,10 +142,14 @@ namespace xterm
         SDL_Texture *circleTex_ = nullptr;
         SDL_Texture *smallCircleTex_ = nullptr;
         SDL_Texture *ringTex_ = nullptr;
+        SDL_Texture *playIconTex_ = nullptr;
+        SDL_Texture *frostedNoiseTex_ = nullptr;
 
         bool initCircleTexture();
         bool initSmallCircleTexture();
         bool initRingTexture();
+        bool initPlayIconTexture();
+        bool initFrostedNoiseTexture();
         bool loadFonts();
         void closeFonts();
         void clearSlotAtlas(FontSlot &slot);

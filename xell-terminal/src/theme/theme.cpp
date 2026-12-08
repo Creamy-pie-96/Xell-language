@@ -13,18 +13,18 @@ namespace xterm
 
         t.metrics = LayoutMetrics{};
 
-        t.surfaces.windowBackdrop = Color::fromHex(0x070B12D8);
-        t.surfaces.titleBarBg = Color::fromHex(0x0E1522E4);
-        t.surfaces.activityBarBg = Color::fromHex(0x0C131FDC);
-        t.surfaces.sidebarBg = Color::fromHex(0x111926D4);
-        t.surfaces.editorBg = Color::fromHex(0x0B111CFF);
-        t.surfaces.terminalBg = Color::fromHex(0x0D1420F0);
-        t.surfaces.inspectorBg = Color::fromHex(0x111926D4);
-        t.surfaces.aiPanelBg = Color::fromHex(0x111926D4);
-        t.surfaces.statusBarBg = Color::fromHex(0x182842E8);
-        t.surfaces.elevatedBg = Color::fromHex(0x162033F5);
-        t.surfaces.borderSubtle = Color::fromHex(0xFFFFFF14);
-        t.surfaces.borderStrong = Color::fromHex(0xFFFFFF26);
+        t.surfaces.windowBackdrop = Color::fromHex(0x131B2AF0);
+        t.surfaces.titleBarBg = Color::fromHex(0x182233E0);
+        t.surfaces.activityBarBg = Color::fromHex(0x131C2CE4);
+        t.surfaces.sidebarBg = Color::fromHex(0x182233D8);
+        t.surfaces.editorBg = Color::fromHex(0x161F2EF0);
+        t.surfaces.terminalBg = Color::fromHex(0x131C2BE8);
+        t.surfaces.inspectorBg = Color::fromHex(0x182233D8);
+        t.surfaces.aiPanelBg = Color::fromHex(0x182233D8);
+        t.surfaces.statusBarBg = Color::fromHex(0x141D2CE8);
+        t.surfaces.elevatedBg = Color::fromHex(0x1D293CF5);
+        t.surfaces.borderSubtle = Color::fromHex(0xFFFFFF16);
+        t.surfaces.borderStrong = Color::fromHex(0xFFFFFF2A);
         t.surfaces.borderFocus = Color::fromHex(0x58A6FFFF);
 
         t.text.primary = Color::fromHex(0xE6EDF7FF);
@@ -36,9 +36,9 @@ namespace xterm
 
         t.controls.itemHover = Color::fromHex(0xFFFFFF0D);
         t.controls.itemActive = Color::fromHex(0x58A6FF24);
-        t.controls.itemSelected = Color::fromHex(0x1F3556CC);
-        t.controls.tabActiveBg = Color::fromHex(0x0B111CFF);
-        t.controls.tabInactiveBg = Color::fromHex(0x0E1522AA);
+        t.controls.itemSelected = Color::fromHex(0x263854CC);
+        t.controls.tabActiveBg = Color::fromHex(0x233046E6);
+        t.controls.tabInactiveBg = Color::fromHex(0x18223300);
         t.controls.tabActiveIndicator = Color::fromHex(0x58A6FFFF);
         t.controls.scrollbarTrack = Color::fromHex(0x00000000);
         t.controls.scrollbarThumb = Color::fromHex(0x8B9BB440);
@@ -64,7 +64,7 @@ namespace xterm
         t.syntax.errorUnderline = Color::fromHex(0xF85149FF);
         t.syntax.warningUnderline = Color::fromHex(0xD29922FF);
 
-        t.editor.gutterBg = Color::fromHex(0x0B111CFF);
+        t.editor.gutterBg = Color::fromHex(0x161F2EFF);
         t.editor.gutterText = Color::fromHex(0x4E5E78FF);
         t.editor.gutterActiveText = Color::fromHex(0xC9D7ECFF);
         t.editor.activeLineBg = Color::fromHex(0xFFFFFF0A);
@@ -75,7 +75,7 @@ namespace xterm
         t.editor.minimapBg = Color::fromHex(0x0B111CCC);
         t.editor.minimapSlider = Color::fromHex(0x58A6FF26);
 
-        t.terminal.bg = Color::fromHex(0x0D1420F0);
+        t.terminal.bg = Color::fromHex(0x131C2BE8);
         t.terminal.fg = Color::fromHex(0xD8E2F0FF);
         t.terminal.cursor = Color::fromHex(0x58A6FFFF);
         t.terminal.selection = Color::fromHex(0x264F7880);

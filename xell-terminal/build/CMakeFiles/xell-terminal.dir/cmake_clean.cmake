@@ -9,6 +9,8 @@ file(REMOVE_RECURSE
   "CMakeFiles/xell-terminal.dir/src/renderer/renderer.cpp.o.d"
   "CMakeFiles/xell-terminal.dir/src/renderer/ui_renderer.cpp.o"
   "CMakeFiles/xell-terminal.dir/src/renderer/ui_renderer.cpp.o.d"
+  "CMakeFiles/xell-terminal.dir/src/renderer/window_backdrop.cpp.o"
+  "CMakeFiles/xell-terminal.dir/src/renderer/window_backdrop.cpp.o.d"
   "CMakeFiles/xell-terminal.dir/src/renderer/window_chrome.cpp.o"
   "CMakeFiles/xell-terminal.dir/src/renderer/window_chrome.cpp.o.d"
   "CMakeFiles/xell-terminal.dir/src/terminal/input_handler.cpp.o"

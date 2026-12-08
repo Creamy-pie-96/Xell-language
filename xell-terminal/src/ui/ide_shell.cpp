@@ -418,14 +418,11 @@ namespace xterm
                 ui.drawLineThick(static_cast<float>(cx - 3), static_cast<float>(cy + 1),
                                  static_cast<float>(cx + 4), static_cast<float>(cy - 1), 1.4f, iconCol);
             }
-            else if (i == 3) // Debug / Run (crisp play triangle inside rounded frame)
+            else if (i == 3) // Run (crisp SDF play triangle inside rounded frame)
             {
-                ui.strokeRoundedRect({cx - 7, cy - 7, 14, 14}, 3.5f, iconCol, 1.2f);
-                ui.fillTriangle(
-                    {static_cast<float>(cx - 2), static_cast<float>(cy - 4)},
-                    {static_cast<float>(cx - 2), static_cast<float>(cy + 4)},
-                    {static_cast<float>(cx + 4), static_cast<float>(cy)},
-                    iconCol);
+                Color runCol = hovered ? theme.status.success : iconCol;
+                ui.strokeRoundedRect({cx - 7, cy - 7, 14, 14}, 3.5f, runCol, 1.2f);
+                ui.drawPlayIcon({cx - 5, cy - 5, 10, 10}, runCol);
             }
             else if (i == 4) // Inspector
             {

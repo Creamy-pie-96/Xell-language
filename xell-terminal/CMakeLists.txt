@@ -63,6 +63,7 @@ set(TERMINAL_SOURCES
     src/renderer/renderer.cpp
     src/renderer/ui_renderer.cpp
     src/renderer/window_chrome.cpp
+    src/renderer/window_backdrop.cpp
     src/ui/ide_shell.cpp
     src/theme/theme.cpp
     ${XELL_CORE_SOURCES}

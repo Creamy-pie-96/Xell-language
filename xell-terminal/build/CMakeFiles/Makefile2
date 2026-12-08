@@ -64,29 +64,67 @@ CMAKE_BINARY_DIR = /home/DATA/CODE/code/Xell/xell-terminal/build
 
 # The main recursive "all" target.
 all: CMakeFiles/xell-terminal.dir/all
+all: _deps/sdl3-build/all
+all: _deps/sdl3_ttf-build/all
 .PHONY : all
 
 # The main recursive "preinstall" target.
-preinstall:
+preinstall: _deps/sdl3-build/preinstall
+preinstall: _deps/sdl3_ttf-build/preinstall
 .PHONY : preinstall
 
 # The main recursive "clean" target.
 clean: CMakeFiles/xell-terminal.dir/clean
+clean: _deps/sdl3-build/clean
+clean: _deps/sdl3_ttf-build/clean
 .PHONY : clean
+
+#=============================================================================
+# Directory level rules for directory _deps/sdl3-build
+
+# Recursive "all" directory target.
+_deps/sdl3-build/all: _deps/sdl3-build/CMakeFiles/SDL3-static.dir/all
+_deps/sdl3-build/all: _deps/sdl3-build/CMakeFiles/SDL_uclibc.dir/all
+.PHONY : _deps/sdl3-build/all
+
+# Recursive "preinstall" directory target.
+_deps/sdl3-build/preinstall:
+.PHONY : _deps/sdl3-build/preinstall
+
+# Recursive "clean" directory target.
+_deps/sdl3-build/clean: _deps/sdl3-build/CMakeFiles/SDL3-static.dir/clean
+_deps/sdl3-build/clean: _deps/sdl3-build/CMakeFiles/SDL_uclibc.dir/clean
+.PHONY : _deps/sdl3-build/clean
+
+#=============================================================================
+# Directory level rules for directory _deps/sdl3_ttf-build
+
+# Recursive "all" directory target.
+_deps/sdl3_ttf-build/all: _deps/sdl3_ttf-build/CMakeFiles/SDL3_ttf-static.dir/all
+.PHONY : _deps/sdl3_ttf-build/all
+
+# Recursive "preinstall" directory target.
+_deps/sdl3_ttf-build/preinstall:
+.PHONY : _deps/sdl3_ttf-build/preinstall
+
+# Recursive "clean" directory target.
+_deps/sdl3_ttf-build/clean: _deps/sdl3_ttf-build/CMakeFiles/SDL3_ttf-static.dir/clean
+.PHONY : _deps/sdl3_ttf-build/clean
 
 #=============================================================================
 # Target rules for target CMakeFiles/xell-terminal.dir
 
 # All Build rule for target.
-CMakeFiles/xell-terminal.dir/all:
+CMakeFiles/xell-terminal.dir/all: _deps/sdl3_ttf-build/CMakeFiles/SDL3_ttf-static.dir/all
+CMakeFiles/xell-terminal.dir/all: _deps/sdl3-build/CMakeFiles/SDL3-static.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=1,2,3,4,5,6,7,8,9,10,11,12 "Built target xell-terminal"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=97,98,99,100 "Built target xell-terminal"
 .PHONY : CMakeFiles/xell-terminal.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/xell-terminal.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles 12
+	$(CMAKE_COMMAND) -E cmake_progress_start /home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles 100
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/xell-terminal.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles 0
 .PHONY : CMakeFiles/xell-terminal.dir/rule
@@ -99,6 +137,84 @@ xell-terminal: CMakeFiles/xell-terminal.dir/rule
 CMakeFiles/xell-terminal.dir/clean:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/clean
 .PHONY : CMakeFiles/xell-terminal.dir/clean
+
+#=============================================================================
+# Target rules for target _deps/sdl3-build/CMakeFiles/SDL3-static.dir
+
+# All Build rule for target.
+_deps/sdl3-build/CMakeFiles/SDL3-static.dir/all: _deps/sdl3-build/CMakeFiles/SDL_uclibc.dir/all
+	$(MAKE) $(MAKESILENT) -f _deps/sdl3-build/CMakeFiles/SDL3-static.dir/build.make _deps/sdl3-build/CMakeFiles/SDL3-static.dir/depend
+	$(MAKE) $(MAKESILENT) -f _deps/sdl3-build/CMakeFiles/SDL3-static.dir/build.make _deps/sdl3-build/CMakeFiles/SDL3-static.dir/build
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87 "Built target SDL3-static"
+.PHONY : _deps/sdl3-build/CMakeFiles/SDL3-static.dir/all
+
+# Build rule for subdir invocation for target.
+_deps/sdl3-build/CMakeFiles/SDL3-static.dir/rule: cmake_check_build_system
+	$(CMAKE_COMMAND) -E cmake_progress_start /home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles 94
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 _deps/sdl3-build/CMakeFiles/SDL3-static.dir/all
+	$(CMAKE_COMMAND) -E cmake_progress_start /home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles 0
+.PHONY : _deps/sdl3-build/CMakeFiles/SDL3-static.dir/rule
+
+# Convenience name for target.
+SDL3-static: _deps/sdl3-build/CMakeFiles/SDL3-static.dir/rule
+.PHONY : SDL3-static
+
+# clean rule for target.
+_deps/sdl3-build/CMakeFiles/SDL3-static.dir/clean:
+	$(MAKE) $(MAKESILENT) -f _deps/sdl3-build/CMakeFiles/SDL3-static.dir/build.make _deps/sdl3-build/CMakeFiles/SDL3-static.dir/clean
+.PHONY : _deps/sdl3-build/CMakeFiles/SDL3-static.dir/clean
+
+#=============================================================================
+# Target rules for target _deps/sdl3-build/CMakeFiles/SDL_uclibc.dir
+
+# All Build rule for target.
+_deps/sdl3-build/CMakeFiles/SDL_uclibc.dir/all:
+	$(MAKE) $(MAKESILENT) -f _deps/sdl3-build/CMakeFiles/SDL_uclibc.dir/build.make _deps/sdl3-build/CMakeFiles/SDL_uclibc.dir/depend
+	$(MAKE) $(MAKESILENT) -f _deps/sdl3-build/CMakeFiles/SDL_uclibc.dir/build.make _deps/sdl3-build/CMakeFiles/SDL_uclibc.dir/build
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=90,91,92,93,94,95,96 "Built target SDL_uclibc"
+.PHONY : _deps/sdl3-build/CMakeFiles/SDL_uclibc.dir/all
+
+# Build rule for subdir invocation for target.
+_deps/sdl3-build/CMakeFiles/SDL_uclibc.dir/rule: cmake_check_build_system
+	$(CMAKE_COMMAND) -E cmake_progress_start /home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles 7
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 _deps/sdl3-build/CMakeFiles/SDL_uclibc.dir/all
+	$(CMAKE_COMMAND) -E cmake_progress_start /home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles 0
+.PHONY : _deps/sdl3-build/CMakeFiles/SDL_uclibc.dir/rule
+
+# Convenience name for target.
+SDL_uclibc: _deps/sdl3-build/CMakeFiles/SDL_uclibc.dir/rule
+.PHONY : SDL_uclibc
+
+# clean rule for target.
+_deps/sdl3-build/CMakeFiles/SDL_uclibc.dir/clean:
+	$(MAKE) $(MAKESILENT) -f _deps/sdl3-build/CMakeFiles/SDL_uclibc.dir/build.make _deps/sdl3-build/CMakeFiles/SDL_uclibc.dir/clean
+.PHONY : _deps/sdl3-build/CMakeFiles/SDL_uclibc.dir/clean
+
+#=============================================================================
+# Target rules for target _deps/sdl3_ttf-build/CMakeFiles/SDL3_ttf-static.dir
+
+# All Build rule for target.
+_deps/sdl3_ttf-build/CMakeFiles/SDL3_ttf-static.dir/all:
+	$(MAKE) $(MAKESILENT) -f _deps/sdl3_ttf-build/CMakeFiles/SDL3_ttf-static.dir/build.make _deps/sdl3_ttf-build/CMakeFiles/SDL3_ttf-static.dir/depend
+	$(MAKE) $(MAKESILENT) -f _deps/sdl3_ttf-build/CMakeFiles/SDL3_ttf-static.dir/build.make _deps/sdl3_ttf-build/CMakeFiles/SDL3_ttf-static.dir/build
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=88,89 "Built target SDL3_ttf-static"
+.PHONY : _deps/sdl3_ttf-build/CMakeFiles/SDL3_ttf-static.dir/all
+
+# Build rule for subdir invocation for target.
+_deps/sdl3_ttf-build/CMakeFiles/SDL3_ttf-static.dir/rule: cmake_check_build_system
+	$(CMAKE_COMMAND) -E cmake_progress_start /home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles 2
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 _deps/sdl3_ttf-build/CMakeFiles/SDL3_ttf-static.dir/all
+	$(CMAKE_COMMAND) -E cmake_progress_start /home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles 0
+.PHONY : _deps/sdl3_ttf-build/CMakeFiles/SDL3_ttf-static.dir/rule
+
+# Convenience name for target.
+SDL3_ttf-static: _deps/sdl3_ttf-build/CMakeFiles/SDL3_ttf-static.dir/rule
+.PHONY : SDL3_ttf-static
+
+# clean rule for target.
+_deps/sdl3_ttf-build/CMakeFiles/SDL3_ttf-static.dir/clean:
+	$(MAKE) $(MAKESILENT) -f _deps/sdl3_ttf-build/CMakeFiles/SDL3_ttf-static.dir/build.make _deps/sdl3_ttf-build/CMakeFiles/SDL3_ttf-static.dir/clean
+.PHONY : _deps/sdl3_ttf-build/CMakeFiles/SDL3_ttf-static.dir/clean
 
 #=============================================================================
 # Special targets to cleanup operation of make.

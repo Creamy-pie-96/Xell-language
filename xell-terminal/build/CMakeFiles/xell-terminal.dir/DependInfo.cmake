@@ -13,6 +13,7 @@ set(CMAKE_DEPENDS_DEPENDENCY_FILES
   "/home/DATA/CODE/code/Xell/xell-terminal/src/pty/pty_unix.cpp" "CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o.d"
   "/home/DATA/CODE/code/Xell/xell-terminal/src/renderer/renderer.cpp" "CMakeFiles/xell-terminal.dir/src/renderer/renderer.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/renderer/renderer.cpp.o.d"
   "/home/DATA/CODE/code/Xell/xell-terminal/src/renderer/ui_renderer.cpp" "CMakeFiles/xell-terminal.dir/src/renderer/ui_renderer.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/renderer/ui_renderer.cpp.o.d"
+  "/home/DATA/CODE/code/Xell/xell-terminal/src/renderer/window_backdrop.cpp" "CMakeFiles/xell-terminal.dir/src/renderer/window_backdrop.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/renderer/window_backdrop.cpp.o.d"
   "/home/DATA/CODE/code/Xell/xell-terminal/src/renderer/window_chrome.cpp" "CMakeFiles/xell-terminal.dir/src/renderer/window_chrome.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/renderer/window_chrome.cpp.o.d"
   "/home/DATA/CODE/code/Xell/xell-terminal/src/terminal/input_handler.cpp" "CMakeFiles/xell-terminal.dir/src/terminal/input_handler.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/terminal/input_handler.cpp.o.d"
   "/home/DATA/CODE/code/Xell/xell-terminal/src/terminal/screen_buffer.cpp" "CMakeFiles/xell-terminal.dir/src/terminal/screen_buffer.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/terminal/screen_buffer.cpp.o.d"

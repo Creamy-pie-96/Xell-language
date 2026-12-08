@@ -14,6 +14,7 @@
 #include "renderer/renderer.hpp"
 #include "renderer/ui_renderer.hpp"
 #include "renderer/window_chrome.hpp"
+#include "renderer/window_backdrop.hpp"
 #include "theme/theme.hpp"
 #include "theme/theme_loader.hpp"
 #include "ui/ide_shell.hpp"
@@ -495,6 +496,7 @@ int main(int argc, char *argv[])
     xterm::WindowChrome windowChrome;
     windowChrome.setTitleBarHeight(topBarH);
     windowChrome.attach(renderer.get_window());
+    xterm::applyWindowBackdrop(renderer.get_window(), xterm::ThemeRegistry::instance().active().isDark);
 
     // --- Calculate initial terminal dimensions ---
     int term_rows, term_cols;
@@ -980,8 +982,7 @@ int main(int argc, char *argv[])
                             layout->openFindBar();
                             break;
                         case xterm::ShellAction::ActivateDebug:
-                            if (!layout->bottomPanelVisible())
-                                layout->toggleBottomPanel();
+                            layout->runCurrentFile();
                             break;
                         case xterm::ShellAction::OpenDiagnostics:
                             layout->openDiagnosticsPanel();
@@ -989,6 +990,7 @@ int main(int argc, char *argv[])
                         case xterm::ShellAction::CycleTheme:
                             xterm::ThemeRegistry::instance().cycleTheme();
                             layout->applyUITheme(xterm::ThemeRegistry::instance().active());
+                            xterm::applyWindowBackdrop(renderer.get_window(), xterm::ThemeRegistry::instance().active().isDark);
                             syncShellLayout();
                             break;
                         case xterm::ShellAction::ToggleAI:
@@ -1752,6 +1754,7 @@ int main(int argc, char *argv[])
                 if (shellState.ideMode && layout)
                     layout->renderPixelChrome(uiRenderer, ideShell.layout().workspace, activeTheme);
                 ideShell.render(uiRenderer, shellState, activeTheme);
+                uiRenderer.drawFrostedGlassOverlay(win_w, win_h, activeTheme);
 
                 const bool isMaximized = (SDL_GetWindowFlags(renderer.get_window()) & SDL_WINDOW_MAXIMIZED) != 0;
                 const float winCornerR = isMaximized ? 0.0f : 12.0f;
