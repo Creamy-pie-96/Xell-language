@@ -731,7 +731,7 @@ namespace xterm
                 return;
 
             ui.pushClip(barRect);
-            ui.fillRect(barRect, theme.surfaces.titleBarBg);
+            ui.fillSurface(barRect, theme.surfaces.titleBarBg);
             ui.drawHairlineH(barRect.x, barRect.y + barRect.h - 1, barRect.w, theme.surfaces.borderSubtle);
 
             tabHitRects_.resize(tabs_.size());

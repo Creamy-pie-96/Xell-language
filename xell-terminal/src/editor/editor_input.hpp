@@ -12,6 +12,7 @@
 #include <string>
 #include <functional>
 #include "editor_view.hpp"
+#include "../settings/keymap_manager.hpp"
 
 namespace xterm
 {
@@ -54,64 +55,79 @@ namespace xterm
             bool alt = (key.mod & SDL_KMOD_ALT) != 0;
             (void)alt; // reserved for future
 
-            // ── Ctrl+key combos ──────────────────────────────────────
+            // ── KeymapManager-driven shortcuts ───────────────────────
+            {
+                auto &km = KeymapManager::instance();
+                if (km.matches(KeyAction::SaveAs, key))
+                    return EditorAction::SAVE_AS;
+                if (km.matches(KeyAction::Save, key))
+                    return EditorAction::SAVE;
+                if (km.matches(KeyAction::OpenFile, key))
+                    return EditorAction::OPEN_FILE;
+                if (km.matches(KeyAction::CloseTab, key))
+                    return EditorAction::CLOSE_TAB;
+                if (km.matches(KeyAction::NewFile, key))
+                    return EditorAction::NEW_FILE;
+                if (km.matches(KeyAction::Quit, key))
+                    return EditorAction::QUIT_EDITOR;
+                if (km.matches(KeyAction::Find, key))
+                    return EditorAction::FIND;
+                if (km.matches(KeyAction::FindReplace, key))
+                    return EditorAction::FIND_REPLACE;
+                if (km.matches(KeyAction::GotoLine, key))
+                    return EditorAction::GOTO_LINE;
+                if (km.matches(KeyAction::CommandPalette, key))
+                    return EditorAction::COMMAND_PALETTE;
+                if (km.matches(KeyAction::ToggleBottomPanel, key))
+                    return EditorAction::TOGGLE_TERMINAL;
+                if (km.matches(KeyAction::Copy, key))
+                    return EditorAction::COPY;
+                if (km.matches(KeyAction::Cut, key))
+                    return EditorAction::CUT;
+                if (km.matches(KeyAction::Paste, key))
+                    return EditorAction::PASTE;
+                if (km.matches(KeyAction::Redo, key))
+                {
+                    view_.redo();
+                    return EditorAction::HANDLED;
+                }
+                if (km.matches(KeyAction::Undo, key))
+                {
+                    view_.undo();
+                    return EditorAction::HANDLED;
+                }
+                if (km.matches(KeyAction::SelectAll, key))
+                {
+                    view_.selectAll();
+                    return EditorAction::HANDLED;
+                }
+                if (km.matches(KeyAction::DuplicateLine, key))
+                {
+                    view_.duplicateLine();
+                    return EditorAction::HANDLED;
+                }
+                if (km.matches(KeyAction::DeleteLine, key))
+                {
+                    view_.deleteLine();
+                    return EditorAction::HANDLED;
+                }
+                if (km.matches(KeyAction::Indent, key))
+                {
+                    view_.indent();
+                    return EditorAction::HANDLED;
+                }
+                if (km.matches(KeyAction::Outdent, key))
+                {
+                    view_.outdent();
+                    return EditorAction::HANDLED;
+                }
+            }
+
+            // ── Ctrl+navigation combos ───────────────────────────────
             if (ctrl)
             {
                 switch (key.key)
                 {
-                case SDLK_S:
-                    return shift ? EditorAction::SAVE_AS : EditorAction::SAVE;
-                case SDLK_O:
-                    return EditorAction::OPEN_FILE;
-                case SDLK_W:
-                    return EditorAction::CLOSE_TAB;
-                case SDLK_N:
-                    return EditorAction::NEW_FILE;
-                case SDLK_Q:
-                    return EditorAction::QUIT_EDITOR;
-                case SDLK_F:
-                    return EditorAction::FIND;
-                case SDLK_H:
-                    return EditorAction::FIND_REPLACE;
-                case SDLK_G:
-                    return EditorAction::GOTO_LINE;
-                case SDLK_P:
-                    if (shift)
-                        return EditorAction::COMMAND_PALETTE;
-                    break;
-                case SDLK_GRAVE:
-                    return EditorAction::TOGGLE_TERMINAL;
-
-                case SDLK_C:
-                    return EditorAction::COPY;
-                case SDLK_X:
-                    return EditorAction::CUT;
-                case SDLK_V:
-                    return EditorAction::PASTE;
-
-                case SDLK_Z:
-                    if (shift)
-                        view_.redo();
-                    else
-                        view_.undo();
-                    return EditorAction::HANDLED;
-
-                case SDLK_Y:
-                    view_.redo();
-                    return EditorAction::HANDLED;
-
-                case SDLK_A:
-                    view_.selectAll();
-                    return EditorAction::HANDLED;
-
-                case SDLK_D:
-                    view_.duplicateLine();
-                    return EditorAction::HANDLED;
-
-                case SDLK_L:
-                    view_.deleteLine();
-                    return EditorAction::HANDLED;
-
                 case SDLK_LEFT:
                     view_.moveCursorWordLeft(shift);
                     return EditorAction::HANDLED;
@@ -136,14 +152,6 @@ namespace xterm
 
                 case SDLK_END:
                     view_.moveCursorToEnd(shift);
-                    return EditorAction::HANDLED;
-
-                case SDLK_RIGHTBRACKET:
-                    view_.indent();
-                    return EditorAction::HANDLED;
-
-                case SDLK_LEFTBRACKET:
-                    view_.outdent();
                     return EditorAction::HANDLED;
 
                 default:

@@ -7,6 +7,7 @@
 // =============================================================================
 
 #include "input_handler.hpp"
+#include "../settings/keymap_manager.hpp"
 #include <string>
 
 namespace xterm
@@ -25,31 +26,28 @@ namespace xterm
         bool shift = (mod & SDL_KMOD_SHIFT) != 0;
         bool alt = (mod & SDL_KMOD_ALT) != 0;
 
-        // ---- Terminal-internal shortcuts (never sent to PTY) ----
+        // ---- Terminal-internal shortcuts via KeymapManager (never sent to PTY) ----
+        auto &km = KeymapManager::instance();
 
-        // Copy: Ctrl+Shift+C, OR Ctrl+C when text is selected
-        if (ctrl && sym == SDLK_C && (shift || has_selection))
+        // Copy: Ctrl+Shift+C, OR Copy binding when text is selected (otherwise Ctrl+C sends SIGINT)
+        if ((ctrl && shift && sym == SDLK_C) || (has_selection && km.matches(KeyAction::Copy, key)))
             return {InputAction::COPY, {}};
 
-        // Paste: Ctrl+Shift+V, Ctrl+V, or Shift+Insert
-        if ((ctrl && sym == SDLK_V) ||
-            (shift && sym == SDLK_INSERT))
+        // Paste: Paste binding or Shift+Insert
+        if (km.matches(KeyAction::Paste, key) || (shift && sym == SDLK_INSERT))
             return {InputAction::PASTE, {}};
 
-        // Select All: Ctrl+Shift+A
+        // Select All
         if (ctrl && shift && sym == SDLK_A)
             return {InputAction::SELECT_ALL, {}};
 
-        // Zoom: Ctrl+= / Ctrl++ (in), Ctrl+- (out), Ctrl+0 (reset)
-        if (ctrl && !alt)
-        {
-            if (sym == SDLK_EQUALS || sym == SDLK_PLUS || sym == SDLK_KP_PLUS)
-                return {InputAction::ZOOM_IN, {}};
-            if (!shift && (sym == SDLK_MINUS || sym == SDLK_KP_MINUS))
-                return {InputAction::ZOOM_OUT, {}};
-            if (!shift && (sym == SDLK_0 || sym == SDLK_KP_0))
-                return {InputAction::ZOOM_RESET, {}};
-        }
+        // Zoom: ZoomIn / ZoomOut / ZoomReset
+        if (km.matches(KeyAction::ZoomIn, key))
+            return {InputAction::ZOOM_IN, {}};
+        if (km.matches(KeyAction::ZoomOut, key))
+            return {InputAction::ZOOM_OUT, {}};
+        if (km.matches(KeyAction::ZoomReset, key))
+            return {InputAction::ZOOM_RESET, {}};
 
         // ---- Ctrl + letter combos → control codes to PTY ----
         if (ctrl && !alt && !shift)

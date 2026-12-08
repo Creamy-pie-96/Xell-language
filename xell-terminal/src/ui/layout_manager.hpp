@@ -28,6 +28,7 @@
 #include <fstream>
 #include <unordered_map>
 #include <chrono>
+#include "../settings/keymap_manager.hpp"
 #include <future>
 #include <regex>
 #include <SDL3/SDL.h>
@@ -974,233 +975,189 @@ namespace xterm
                 bool ctrl = (key.mod & SDL_KMOD_CTRL) != 0;
                 bool shift = (key.mod & SDL_KMOD_SHIFT) != 0;
 
-                // ── Debug function keys (F5/F9/F10/F11/F12) ─────────
-                switch (key.key)
+                // ── Global & Debug keybindings via KeymapManager ────────
                 {
-                case SDLK_F5:
-                    if (debugState_.active && debugState_.paused)
+                    auto &km = KeymapManager::instance();
+                    if (km.matches(KeyAction::DebugContinueOrStart, key))
                     {
-                        // Continue execution
-                        debugClient_.sendContinue();
-                        activeEditor().setStatusMessage("▶ Continue");
-                    }
-                    else if (!debugState_.active)
-                    {
-                        // Start debug session
-                        handleDebugLaunch();
-                    }
-                    return LayoutAction::HANDLED;
-
-                case SDLK_F9:
-                {
-                    // Toggle breakpoint on current line
-                    int row = activeEditor().cursorRow();
-                    if (row >= 0)
-                    {
-                        activeEditor().toggleBreakpoint(row);
-                        // If debug session is active, sync to interpreter
-                        if (debugState_.active)
+                        if (debugState_.active && debugState_.paused)
                         {
-                            auto bps = activeEditor().breakpoints();
-                            if (bps && bps->count(row))
-                                debugClient_.sendAddBreakpoint(row + 1); // 1-based for interpreter
-                            else
-                                debugClient_.sendRemoveBreakpoint(row + 1);
+                            debugClient_.sendContinue();
+                            activeEditor().setStatusMessage("▶ Continue");
                         }
-                        activeEditor().setStatusMessage("Breakpoint toggled at line " + std::to_string(row + 1));
+                        else if (!debugState_.active)
+                        {
+                            handleDebugLaunch();
+                        }
+                        return LayoutAction::HANDLED;
                     }
-                    return LayoutAction::HANDLED;
-                }
-
-                case SDLK_F10:
-                    if (debugState_.active && debugState_.paused)
+                    if (km.matches(KeyAction::DebugToggleBreakpoint, key))
                     {
-                        debugClient_.sendStepOver();
-                        activeEditor().setStatusMessage("⤳ Step Over");
+                        int row = activeEditor().cursorRow();
+                        if (row >= 0)
+                        {
+                            activeEditor().toggleBreakpoint(row);
+                            if (debugState_.active)
+                            {
+                                auto bps = activeEditor().breakpoints();
+                                if (bps && bps->count(row))
+                                    debugClient_.sendAddBreakpoint(row + 1);
+                                else
+                                    debugClient_.sendRemoveBreakpoint(row + 1);
+                            }
+                            activeEditor().setStatusMessage("Breakpoint toggled at line " + std::to_string(row + 1));
+                        }
+                        return LayoutAction::HANDLED;
                     }
-                    return LayoutAction::HANDLED;
-
-                case SDLK_F11:
-                    if (debugState_.active && debugState_.paused)
+                    if (km.matches(KeyAction::DebugStepOver, key))
                     {
-                        if (shift)
+                        if (debugState_.active && debugState_.paused)
+                        {
+                            debugClient_.sendStepOver();
+                            activeEditor().setStatusMessage("⤳ Step Over");
+                        }
+                        return LayoutAction::HANDLED;
+                    }
+                    if (km.matches(KeyAction::DebugStepOut, key))
+                    {
+                        if (debugState_.active && debugState_.paused)
                         {
                             debugClient_.sendStepOut();
                             activeEditor().setStatusMessage("⤴ Step Out");
                         }
-                        else
+                        return LayoutAction::HANDLED;
+                    }
+                    if (km.matches(KeyAction::DebugStepInto, key))
+                    {
+                        if (debugState_.active && debugState_.paused)
                         {
                             debugClient_.sendStepInto();
                             activeEditor().setStatusMessage("⤵ Step Into");
                         }
+                        return LayoutAction::HANDLED;
                     }
-                    return LayoutAction::HANDLED;
-
-                case SDLK_F12:
-                    if (debugState_.active)
+                    if (km.matches(KeyAction::DebugStop, key))
                     {
-                        // Stop debug session
-                        debugClient_.sendStop();
-                        endDebugSession();
-                        activeEditor().setStatusMessage("⏹ Debug Stopped");
-                    }
-                    return LayoutAction::HANDLED;
-
-                default:
-                    break;
-                }
-
-                // Global shortcuts (regardless of focus)
-                if (ctrl)
-                {
-                    switch (key.key)
-                    {
-                    case SDLK_SPACE:
-                        if (!shift && focus_ == FocusRegion::Editor)
+                        if (debugState_.active)
                         {
-                            // Ctrl+Space — Force autocomplete
-                            acManualTrigger_ = true;
-                            updateAcPrefix();
-                            showAutocomplete();
-                            return LayoutAction::HANDLED;
+                            debugClient_.sendStop();
+                            endDebugSession();
+                            activeEditor().setStatusMessage("⏹ Debug Stopped");
                         }
-                        break;
-                    case SDLK_PAGEDOWN:
+                        return LayoutAction::HANDLED;
+                    }
+                    if (km.matches(KeyAction::Autocomplete, key) && focus_ == FocusRegion::Editor)
+                    {
+                        acManualTrigger_ = true;
+                        updateAcPrefix();
+                        showAutocomplete();
+                        return LayoutAction::HANDLED;
+                    }
+                    if (km.matches(KeyAction::NextBottomTab, key))
+                    {
                         if (!showBottomPanel_)
                             toggleBottomPanel();
                         replPanel_.cycleTab();
                         return LayoutAction::HANDLED;
-                    case SDLK_PAGEUP:
+                    }
+                    if (km.matches(KeyAction::PrevBottomTab, key))
+                    {
                         if (!showBottomPanel_)
                             toggleBottomPanel();
                         replPanel_.cycleTabPrev();
                         return LayoutAction::HANDLED;
-                    case SDLK_B:
-                        if (!shift)
-                        {
-                            toggleSidebar();
-                            return LayoutAction::TOGGLE_SIDEBAR;
-                        }
-                        break;
-                    case SDLK_GRAVE:
+                    }
+                    if (km.matches(KeyAction::ToggleSidebar, key))
+                    {
+                        toggleSidebar();
+                        return LayoutAction::TOGGLE_SIDEBAR;
+                    }
+                    if (km.matches(KeyAction::ToggleBottomPanel, key))
+                    {
                         toggleBottomPanel();
                         return LayoutAction::TOGGLE_BOTTOM;
-                    case SDLK_TAB:
-                        if (shift)
-                            activeEditor().prevTab();
-                        else
-                            activeEditor().nextTab();
+                    }
+                    if (km.matches(KeyAction::PrevTab, key))
+                    {
+                        activeEditor().prevTab();
                         syncActivePaneContext();
                         return LayoutAction::HANDLED;
-                    case SDLK_RETURN:
-                        // Ctrl+Enter — Run selection in REPL
+                    }
+                    if (km.matches(KeyAction::NextTab, key))
+                    {
+                        activeEditor().nextTab();
+                        syncActivePaneContext();
+                        return LayoutAction::HANDLED;
+                    }
+                    if (km.matches(KeyAction::RunSelection, key))
+                    {
                         handleRunSelection();
                         return LayoutAction::RUN_SELECTION;
-                    case SDLK_E:
-                        if (shift)
+                    }
+                    if (km.matches(KeyAction::InlineEval, key))
+                    {
+                        handleInlineEval();
+                        return LayoutAction::INLINE_EVAL;
+                    }
+                    if (km.matches(KeyAction::ToggleDashboard, key))
+                    {
+                        toggleDashboard();
+                        return LayoutAction::HANDLED;
+                    }
+                    if (km.matches(KeyAction::ToggleGitPanel, key))
+                    {
+                        if (!showSidebar_)
                         {
-                            // Ctrl+Shift+E — Inline eval
-                            handleInlineEval();
-                            return LayoutAction::INLINE_EVAL;
-                        }
-                        break;
-                    case SDLK_D:
-                        if (shift)
-                        {
-                            // Ctrl+Shift+D — Toggle dashboard panel
-                            toggleDashboard();
-                            return LayoutAction::HANDLED;
-                        }
-                        break;
-                    case SDLK_G:
-                        if (shift)
-                        {
-                            // Ctrl+Shift+G — Toggle left sidebar between Explorer and Git
-                            if (!showSidebar_)
-                            {
-                                showSidebar_ = true;
-                                recalcLayout();
-                                sidebarView_ = SidebarView::Git;
-                            }
-                            else
-                            {
-                                sidebarView_ = (sidebarView_ == SidebarView::Explorer)
-                                                   ? SidebarView::Git
-                                                   : SidebarView::Explorer;
-                            }
-                            if (sidebarView_ == SidebarView::Git)
-                                gitPanel_.refresh();
-                            setFocus(FocusRegion::Sidebar);
-                            return LayoutAction::HANDLED;
-                        }
-                        break;
-                    case SDLK_N:
-                        if (!shift)
-                        {
-                            // Ctrl+N — New file in selected directory
-                            handleNewFile();
-                            return LayoutAction::NEW_FILE;
-                        }
-                        break;
-                    case SDLK_R:
-                        if (shift)
-                        {
-                            // Ctrl+Shift+R — Debug Run
-                            handleDebugRun();
-                            return LayoutAction::RUN_SELECTION;
+                            showSidebar_ = true;
+                            recalcLayout();
+                            sidebarView_ = SidebarView::Git;
                         }
                         else
                         {
-                            // Ctrl+R — Run current file
-                            handleRunFile();
-                            return LayoutAction::RUN_FILE;
+                            sidebarView_ = (sidebarView_ == SidebarView::Explorer)
+                                               ? SidebarView::Git
+                                               : SidebarView::Explorer;
                         }
-                        break;
-                    case SDLK_T:
-                        if (!shift)
+                        if (sidebarView_ == SidebarView::Git)
+                            gitPanel_.refresh();
+                        setFocus(FocusRegion::Sidebar);
+                        return LayoutAction::HANDLED;
+                    }
+                    if (km.matches(KeyAction::NewFile, key))
+                    {
+                        handleNewFile();
+                        return LayoutAction::NEW_FILE;
+                    }
+                    if (km.matches(KeyAction::DebugRun, key))
+                    {
+                        handleDebugRun();
+                        return LayoutAction::RUN_SELECTION;
+                    }
+                    if (km.matches(KeyAction::RunFile, key))
+                    {
+                        handleRunFile();
+                        return LayoutAction::RUN_FILE;
+                    }
+                    if (km.matches(KeyAction::SwitchToTerminal, key))
+                    {
+                        return LayoutAction::SWITCH_TO_TERMINAL;
+                    }
+                    if (km.matches(KeyAction::EmergencyStop, key))
+                    {
+                        if (killRunningProcess())
                         {
-                            // Ctrl+T — Switch to terminal mode
-                            return LayoutAction::SWITCH_TO_TERMINAL;
-                        }
-                        break;
-                    case SDLK_K:
-                        if (shift)
-                        {
-                            // Ctrl+Shift+K — Emergency stop running program
-                            if (killRunningProcess())
-                            {
-                                activeEditor().setStatusMessage("⚠ Terminated with emergency key");
-                                replPanel_.appendOutputLine("⚠ Terminated with emergency key (Ctrl+Shift+K)", REPLLine::ERROR);
-                            }
-                            else
-                            {
-                                activeEditor().setStatusMessage("No running process to stop");
-                            }
-                            return LayoutAction::HANDLED;
-                        }
-                        break;
-                    case SDLK_Q:
-                        if (shift)
-                        {
-                            // Ctrl+Shift+Q — Alternative emergency stop
-                            if (killRunningProcess())
-                            {
-                                activeEditor().setStatusMessage("⚠ Terminated with emergency key");
-                                replPanel_.appendOutputLine("⚠ Terminated with emergency key (Ctrl+Shift+Q)", REPLLine::ERROR);
-                            }
-                            else
-                            {
-                                activeEditor().setStatusMessage("No running process to stop");
-                            }
-                            return LayoutAction::HANDLED;
+                            activeEditor().setStatusMessage("⚠ Terminated with emergency key");
+                            replPanel_.appendOutputLine("⚠ Terminated with emergency key", REPLLine::ERROR);
                         }
                         else
                         {
-                            // Ctrl+Q — Quit Xell
-                            return LayoutAction::QUIT;
+                            activeEditor().setStatusMessage("No running process to stop");
                         }
-                    default:
-                        break;
+                        return LayoutAction::HANDLED;
+                    }
+                    if (km.matches(KeyAction::Quit, key))
+                    {
+                        return LayoutAction::QUIT;
                     }
                 }
             }

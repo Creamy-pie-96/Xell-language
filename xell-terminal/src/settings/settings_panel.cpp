@@ -1,0 +1,824 @@
+#include "settings_panel.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+
+namespace xterm
+{
+    namespace
+    {
+        enum TargetKind
+        {
+            kClose = 1,
+            kCategory = 2,
+            kSelectTheme = 3,
+            kNewTheme = 4,
+            kDuplicateTheme = 5,
+            kSaveTheme = 6,
+            kDeleteTheme = 7,
+            kThemeNameInput = 8,
+            kStepper = 9,     // index = stepper id, sub = -1 or +1
+            kColorField = 10, // index = field index
+            kKeyFilter = 11,
+            kResetKeys = 12,
+            kKeyPill = 13 // index = binding index
+        };
+
+        std::string toLowerStr(std::string s)
+        {
+            for (char &c : s)
+                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            return s;
+        }
+    } // namespace
+
+    void SettingsPanel::open()
+    {
+        open_ = true;
+        scrollY_ = 0;
+        activeFieldIdx_ = -1;
+        capturingKeyIdx_ = -1;
+        statusBanner_.clear();
+        caretResetMs_ = SDL_GetTicks();
+        syncDraftFromManager();
+    }
+
+    void SettingsPanel::close()
+    {
+        commitActiveTextField();
+        open_ = false;
+        activeFieldIdx_ = -1;
+        capturingKeyIdx_ = -1;
+    }
+
+    void SettingsPanel::toggle()
+    {
+        if (open_)
+            close();
+        else
+            open();
+    }
+
+    void SettingsPanel::syncDraftFromManager()
+    {
+        auto &tm = ThemeManager::instance();
+        if (const auto *e = tm.activeEntry())
+        {
+            draftTheme_ = e->theme;
+            draftVisual_ = tm.visualSettings();
+        }
+        else
+        {
+            draftTheme_ = makeMidnightGlassTheme();
+            draftVisual_ = tm.visualSettings();
+        }
+        hasDraft_ = true;
+    }
+
+    std::vector<SettingsPanel::ColorFieldRef> SettingsPanel::buildColorFields()
+    {
+        return {
+            {"Surfaces", "Window Backdrop", &draftTheme_.surfaces.windowBackdrop},
+            {"Surfaces", "Title Bar", &draftTheme_.surfaces.titleBarBg},
+            {"Surfaces", "Activity Bar", &draftTheme_.surfaces.activityBarBg},
+            {"Surfaces", "Sidebar", &draftTheme_.surfaces.sidebarBg},
+            {"Surfaces", "Editor", &draftTheme_.surfaces.editorBg},
+            {"Surfaces", "Terminal", &draftTheme_.surfaces.terminalBg},
+            {"Surfaces", "Inspector", &draftTheme_.surfaces.inspectorBg},
+            {"Surfaces", "AI Panel", &draftTheme_.surfaces.aiPanelBg},
+            {"Surfaces", "Status Bar", &draftTheme_.surfaces.statusBarBg},
+            {"Surfaces", "Border Subtle", &draftTheme_.surfaces.borderSubtle},
+            {"Surfaces", "Border Strong", &draftTheme_.surfaces.borderStrong},
+
+            {"Text", "Primary Text", &draftTheme_.text.primary},
+            {"Text", "Secondary Text", &draftTheme_.text.secondary},
+            {"Text", "Muted Text", &draftTheme_.text.muted},
+            {"Text", "Accent", &draftTheme_.text.accent},
+
+            {"Controls", "Item Hover", &draftTheme_.controls.itemHover},
+            {"Controls", "Item Selected", &draftTheme_.controls.itemSelected},
+            {"Controls", "Active Tab", &draftTheme_.controls.tabActiveBg},
+            {"Controls", "Input Background", &draftTheme_.controls.inputBg},
+            {"Controls", "Input Focus Border", &draftTheme_.controls.inputFocusBorder},
+
+            {"Syntax", "Keyword", &draftTheme_.syntax.keyword},
+            {"Syntax", "Type", &draftTheme_.syntax.type},
+            {"Syntax", "Function", &draftTheme_.syntax.function},
+            {"Syntax", "String", &draftTheme_.syntax.string},
+            {"Syntax", "Number", &draftTheme_.syntax.number},
+            {"Syntax", "Comment", &draftTheme_.syntax.comment},
+            {"Syntax", "Operator", &draftTheme_.syntax.operatorToken},
+
+            {"Editor & Terminal", "Gutter Background", &draftTheme_.editor.gutterBg},
+            {"Editor & Terminal", "Active Line", &draftTheme_.editor.activeLineBg},
+            {"Editor & Terminal", "Selection", &draftTheme_.editor.selectionBg},
+            {"Editor & Terminal", "Cursor", &draftTheme_.editor.cursor},
+            {"Editor & Terminal", "Terminal Foreground", &draftTheme_.terminal.fg},
+
+            {"Status", "Success", &draftTheme_.status.success},
+            {"Status", "Warning", &draftTheme_.status.warning},
+            {"Status", "Error", &draftTheme_.status.error},
+        };
+    }
+
+    void SettingsPanel::applyDraftLive(bool persist)
+    {
+        auto &tm = ThemeManager::instance();
+        if (auto *e = tm.activeEntry())
+        {
+            e->theme = draftTheme_;
+            e->visual = draftVisual_;
+        }
+        tm.applyLive(draftTheme_, draftVisual_, persist);
+    }
+
+    void SettingsPanel::commitActiveTextField()
+    {
+        if (activeFieldIdx_ == -2)
+        {
+            if (!fieldBuffer_.empty())
+            {
+                draftTheme_.displayName = fieldBuffer_;
+                applyDraftLive(true);
+            }
+        }
+        else if (activeFieldIdx_ >= 0)
+        {
+            auto fields = buildColorFields();
+            if (activeFieldIdx_ < static_cast<int>(fields.size()))
+            {
+                Color parsed;
+                if (ThemeManager::parseHexColor(fieldBuffer_, parsed))
+                {
+                    *fields[activeFieldIdx_].ptr = parsed;
+                    applyDraftLive(true);
+                }
+            }
+        }
+    }
+
+    bool SettingsPanel::handleEvent(const SDL_Event &event)
+    {
+        if (!open_)
+            return false;
+
+        if (event.type == SDL_EVENT_KEY_DOWN)
+        {
+            const auto &key = event.key;
+            caretResetMs_ = SDL_GetTicks();
+
+            // Keybinding capture mode
+            if (capturingKeyIdx_ >= 0)
+            {
+                if (key.key == SDLK_ESCAPE)
+                {
+                    capturingKeyIdx_ = -1;
+                    return true;
+                }
+                if (key.key == SDLK_LCTRL || key.key == SDLK_RCTRL ||
+                    key.key == SDLK_LSHIFT || key.key == SDLK_RSHIFT ||
+                    key.key == SDLK_LALT || key.key == SDLK_RALT ||
+                    key.key == SDLK_LGUI || key.key == SDLK_RGUI)
+                {
+                    return true;
+                }
+                KeyChord chord;
+                chord.key = key.key;
+                chord.ctrl = (key.mod & SDL_KMOD_CTRL) != 0;
+                chord.shift = (key.mod & SDL_KMOD_SHIFT) != 0;
+                chord.alt = (key.mod & SDL_KMOD_ALT) != 0;
+
+                const auto &bindings = KeymapManager::instance().bindings();
+                if (capturingKeyIdx_ < static_cast<int>(bindings.size()))
+                {
+                    KeymapManager::instance().setBinding(bindings[capturingKeyIdx_].action, chord);
+                    statusBanner_ = "Bound " + bindings[capturingKeyIdx_].label + " to " + KeymapManager::formatChord(chord);
+                }
+                capturingKeyIdx_ = -1;
+                return true;
+            }
+
+            // Text field editing
+            if (activeFieldIdx_ != -1)
+            {
+                std::string &buf = (activeFieldIdx_ == -3) ? keyFilter_ : fieldBuffer_;
+                int &cur = fieldCursor_;
+                cur = std::clamp(cur, 0, static_cast<int>(buf.size()));
+
+                if (key.key == SDLK_ESCAPE)
+                {
+                    activeFieldIdx_ = -1;
+                    return true;
+                }
+                if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER)
+                {
+                    commitActiveTextField();
+                    activeFieldIdx_ = -1;
+                    return true;
+                }
+                if (key.key == SDLK_BACKSPACE)
+                {
+                    if (!buf.empty() && cur > 0)
+                    {
+                        buf.erase(cur - 1, 1);
+                        --cur;
+                        if (activeFieldIdx_ >= 0)
+                        {
+                            Color parsed;
+                            auto fields = buildColorFields();
+                            if (activeFieldIdx_ < static_cast<int>(fields.size()) &&
+                                ThemeManager::parseHexColor(buf, parsed))
+                            {
+                                *fields[activeFieldIdx_].ptr = parsed;
+                                applyDraftLive(false);
+                            }
+                        }
+                    }
+                    return true;
+                }
+                if (key.key == SDLK_DELETE)
+                {
+                    if (cur < static_cast<int>(buf.size()))
+                        buf.erase(cur, 1);
+                    return true;
+                }
+                if (key.key == SDLK_LEFT)
+                {
+                    if (cur > 0)
+                        --cur;
+                    return true;
+                }
+                if (key.key == SDLK_RIGHT)
+                {
+                    if (cur < static_cast<int>(buf.size()))
+                        ++cur;
+                    return true;
+                }
+                if (key.key == SDLK_HOME)
+                {
+                    cur = 0;
+                    return true;
+                }
+                if (key.key == SDLK_END)
+                {
+                    cur = static_cast<int>(buf.size());
+                    return true;
+                }
+                return true;
+            }
+
+            if (key.key == SDLK_ESCAPE)
+            {
+                close();
+                return true;
+            }
+            return true;
+        }
+
+        if (event.type == SDL_EVENT_TEXT_INPUT)
+        {
+            if (capturingKeyIdx_ >= 0)
+                return true;
+            if (activeFieldIdx_ != -1)
+            {
+                caretResetMs_ = SDL_GetTicks();
+                std::string &buf = (activeFieldIdx_ == -3) ? keyFilter_ : fieldBuffer_;
+                std::string text = event.text.text;
+                fieldCursor_ = std::clamp(fieldCursor_, 0, static_cast<int>(buf.size()));
+                buf.insert(fieldCursor_, text);
+                fieldCursor_ += static_cast<int>(text.size());
+
+                if (activeFieldIdx_ >= 0)
+                {
+                    Color parsed;
+                    auto fields = buildColorFields();
+                    if (activeFieldIdx_ < static_cast<int>(fields.size()) &&
+                        ThemeManager::parseHexColor(buf, parsed))
+                    {
+                        *fields[activeFieldIdx_].ptr = parsed;
+                        applyDraftLive(false);
+                    }
+                }
+                else if (activeFieldIdx_ == -2 && !buf.empty())
+                {
+                    draftTheme_.displayName = buf;
+                }
+            }
+            return true;
+        }
+
+        if (event.type == SDL_EVENT_MOUSE_MOTION)
+        {
+            hoverPxX_ = static_cast<int>(event.motion.x);
+            hoverPxY_ = static_cast<int>(event.motion.y);
+            return true;
+        }
+
+        if (event.type == SDL_EVENT_MOUSE_WHEEL)
+        {
+            int dy = static_cast<int>(std::lround(event.wheel.y * 36.0f));
+            scrollY_ = std::clamp(scrollY_ - dy, 0, maxScrollY_);
+            return true;
+        }
+
+        if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT)
+        {
+            int mx = static_cast<int>(event.button.x);
+            int my = static_cast<int>(event.button.y);
+            caretResetMs_ = SDL_GetTicks();
+            capturingKeyIdx_ = -1;
+
+            for (auto it = clickTargets_.rbegin(); it != clickTargets_.rend(); ++it)
+            {
+                if (!it->rect.contains(mx, my))
+                    continue;
+
+                if (it->kind != kThemeNameInput && it->kind != kColorField && it->kind != kKeyFilter)
+                {
+                    commitActiveTextField();
+                    activeFieldIdx_ = -1;
+                }
+
+                switch (it->kind)
+                {
+                case kClose:
+                    close();
+                    return true;
+                case kCategory:
+                    category_ = static_cast<Category>(it->index);
+                    scrollY_ = 0;
+                    return true;
+                case kSelectTheme:
+                {
+                    const auto &themes = ThemeManager::instance().themes();
+                    if (it->index >= 0 && it->index < static_cast<int>(themes.size()))
+                    {
+                        ThemeManager::instance().selectTheme(themes[it->index].theme.id);
+                        syncDraftFromManager();
+                        statusBanner_ = "Selected: " + draftTheme_.displayName;
+                    }
+                    return true;
+                }
+                case kNewTheme:
+                {
+                    std::string newName = "Custom Theme";
+                    ThemeManager::instance().createNewTheme(newName);
+                    syncDraftFromManager();
+                    statusBanner_ = "Created new theme file";
+                    return true;
+                }
+                case kDuplicateTheme:
+                {
+                    auto *cur = ThemeManager::instance().activeEntry();
+                    std::string dupName = draftTheme_.displayName + " Copy";
+                    ThemeManager::instance().createNewTheme(dupName, cur);
+                    syncDraftFromManager();
+                    statusBanner_ = "Duplicated theme";
+                    return true;
+                }
+                case kSaveTheme:
+                {
+                    auto &tm = ThemeManager::instance();
+                    if (auto *e = tm.activeEntry())
+                    {
+                        bool wasBuiltIn = e->builtIn;
+                        e->theme = draftTheme_;
+                        e->visual = draftVisual_;
+                        if (wasBuiltIn)
+                            e->theme.displayName = draftTheme_.displayName + " Custom";
+                        if (tm.saveTheme(*e))
+                        {
+                            syncDraftFromManager();
+                            tm.applyLive(draftTheme_, draftVisual_, true);
+                            statusBanner_ = "Saved to " + e->filePath;
+                        }
+                    }
+                    return true;
+                }
+                case kDeleteTheme:
+                {
+                    if (ThemeManager::instance().deleteTheme(draftTheme_.id))
+                    {
+                        syncDraftFromManager();
+                        statusBanner_ = "Deleted custom theme";
+                    }
+                    else
+                    {
+                        statusBanner_ = "Built-in themes cannot be deleted";
+                    }
+                    return true;
+                }
+                case kThemeNameInput:
+                    commitActiveTextField();
+                    activeFieldIdx_ = -2;
+                    fieldBuffer_ = draftTheme_.displayName;
+                    fieldCursor_ = static_cast<int>(fieldBuffer_.size());
+                    return true;
+                case kStepper:
+                {
+                    int delta = it->sub;
+                    if (it->index == 0)
+                        draftVisual_.editorFontSize = std::clamp(draftVisual_.editorFontSize + delta, 8, 36);
+                    else if (it->index == 1)
+                        draftVisual_.uiFontScale = std::clamp(draftVisual_.uiFontScale + delta * 0.05f, 0.80f, 1.50f);
+                    else if (it->index == 2)
+                        draftVisual_.glassOpacityPct = std::clamp(draftVisual_.glassOpacityPct + delta * 4, 35, 100);
+                    else if (it->index == 3)
+                        draftTheme_.metrics.tabBarHeight = std::clamp(draftTheme_.metrics.tabBarHeight + delta * 2, 24, 46);
+                    else if (it->index == 4)
+                        draftTheme_.metrics.treeRowHeight = std::clamp(draftTheme_.metrics.treeRowHeight + delta * 2, 20, 36);
+                    applyDraftLive(true);
+                    return true;
+                }
+                case kColorField:
+                {
+                    commitActiveTextField();
+                    auto fields = buildColorFields();
+                    if (it->index >= 0 && it->index < static_cast<int>(fields.size()))
+                    {
+                        activeFieldIdx_ = it->index;
+                        fieldBuffer_ = ThemeManager::colorToHexRGBA(*fields[it->index].ptr);
+                        fieldCursor_ = static_cast<int>(fieldBuffer_.size());
+                    }
+                    return true;
+                }
+                case kKeyFilter:
+                    commitActiveTextField();
+                    activeFieldIdx_ = -3;
+                    fieldCursor_ = static_cast<int>(keyFilter_.size());
+                    return true;
+                case kResetKeys:
+                    KeymapManager::instance().resetToDefaults();
+                    statusBanner_ = "Reset all keybindings to defaults";
+                    return true;
+                case kKeyPill:
+                    capturingKeyIdx_ = it->index;
+                    statusBanner_ = "Press new key combination (Esc to cancel)...";
+                    return true;
+                default:
+                    break;
+                }
+            }
+
+            commitActiveTextField();
+            activeFieldIdx_ = -1;
+            return true;
+        }
+
+        return true;
+    }
+
+    void SettingsPanel::render(UIRenderer &ui, const PixelRect &ws, const UITheme &theme)
+    {
+        if (!open_ || ws.empty())
+            return;
+
+        if (!hasDraft_)
+            syncDraftFromManager();
+
+        lastBounds_ = ws;
+        clickTargets_.clear();
+
+        auto pushTarget = [&](PixelRect absR, int kind, int index = 0, int sub = 0)
+        {
+            clickTargets_.push_back({{absR.x - ws.x, absR.y - ws.y, absR.w, absR.h}, kind, index, sub});
+        };
+        auto isHovered = [&](PixelRect absR) -> bool
+        {
+            return hoverPxX_ >= 0 && hoverPxY_ >= 0 &&
+                   absR.contains(ws.x + hoverPxX_, ws.y + hoverPxY_);
+        };
+
+        ui.pushClip(ws);
+        ui.fillSurface(ws, theme.surfaces.editorBg);
+
+        // Header bar
+        const int hdrH = 44;
+        PixelRect hdr{ws.x, ws.y, ws.w, hdrH};
+        ui.fillRect(hdr, theme.surfaces.titleBarBg);
+        ui.drawHairlineH(hdr.x, hdr.y + hdr.h - 1, hdr.w, theme.surfaces.borderSubtle);
+
+        int titleH = ui.lineHeight(UIFontRole::UISemiBold);
+        int smallH = ui.lineHeight(UIFontRole::UISmall);
+        int regH = ui.lineHeight(UIFontRole::UIRegular);
+        ui.drawText(hdr.x + 20, hdr.y + (hdrH - titleH) / 2, "Settings", UIFontRole::UISemiBold, theme.text.primary);
+
+        if (!statusBanner_.empty())
+        {
+            int bw = ui.measureText(statusBanner_, UIFontRole::UISmall).first;
+            ui.drawText(hdr.x + hdr.w - 64 - bw, hdr.y + (hdrH - smallH) / 2,
+                        statusBanner_, UIFontRole::UISmall, theme.text.accent, std::max(60, hdr.w - 220));
+        }
+
+        PixelRect closeBtn{hdr.x + hdr.w - 38, hdr.y + (hdrH - 26) / 2, 26, 26};
+        pushTarget(closeBtn, kClose);
+        if (isHovered(closeBtn))
+            ui.fillRoundedRect(closeBtn, 6.0f, theme.controls.itemHover);
+        {
+            float cx = closeBtn.x + closeBtn.w * 0.5f;
+            float cy = closeBtn.y + closeBtn.h * 0.5f;
+            Color xCol = isHovered(closeBtn) ? theme.status.error : theme.text.secondary;
+            ui.drawLineThick(cx - 4.5f, cy - 4.5f, cx + 4.5f, cy + 4.5f, 1.5f, xCol);
+            ui.drawLineThick(cx + 4.5f, cy - 4.5f, cx - 4.5f, cy + 4.5f, 1.5f, xCol);
+        }
+
+        // Left category rail
+        const int railW = std::min(190, std::max(140, ws.w / 5));
+        PixelRect rail{ws.x, ws.y + hdrH, railW, std::max(0, ws.h - hdrH)};
+        ui.fillRect(rail, theme.surfaces.sidebarBg);
+        ui.drawHairlineV(rail.x + rail.w - 1, rail.y, rail.h, theme.surfaces.borderSubtle);
+
+        const char *kCats[2] = {"Themes & Visuals", "Keybindings"};
+        for (int i = 0; i < 2; ++i)
+        {
+            PixelRect cr{rail.x + 10, rail.y + 14 + i * 38, rail.w - 20, 32};
+            pushTarget(cr, kCategory, i);
+            bool active = (static_cast<int>(category_) == i);
+            if (active)
+            {
+                ui.fillRoundedRect(cr, 6.0f, theme.controls.itemSelected);
+                ui.strokeRoundedRect(cr, 6.0f, theme.text.accent.withAlpha(90), 1.0f);
+            }
+            else if (isHovered(cr))
+            {
+                ui.fillRoundedRect(cr, 6.0f, theme.controls.itemHover);
+            }
+            ui.drawText(cr.x + 12, cr.y + (cr.h - regH) / 2, kCats[i], UIFontRole::UIRegular,
+                        active ? theme.text.primary : theme.text.secondary, cr.w - 20);
+        }
+
+        // Right content pane
+        PixelRect body{rail.x + rail.w, ws.y + hdrH, std::max(0, ws.w - railW), std::max(0, ws.h - hdrH)};
+        ui.pushClip(body);
+
+        const bool caretOn = (((SDL_GetTicks() - caretResetMs_) / 530) % 2) == 0;
+        const int padX = body.x + 24;
+        const int contentW = std::max(200, body.w - 56);
+        int y = body.y + 18 - scrollY_;
+
+        auto drawBtn = [&](PixelRect br, const std::string &lbl, bool accent = false)
+        {
+            bool hov = isHovered(br);
+            Color bg = accent ? (hov ? theme.controls.buttonHover : theme.controls.itemSelected)
+                              : (hov ? theme.controls.buttonHover : theme.controls.buttonBg);
+            ui.fillRoundedRect(br, 6.0f, bg);
+            ui.strokeRoundedRect(br, 6.0f, accent ? theme.text.accent.withAlpha(120) : theme.surfaces.borderSubtle, 1.0f);
+            int lw = ui.measureText(lbl, UIFontRole::UISmall).first;
+            ui.drawText(br.x + (br.w - lw) / 2, br.y + (br.h - smallH) / 2, lbl,
+                        UIFontRole::UISmall, theme.text.primary);
+        };
+
+        if (category_ == Category::Themes)
+        {
+            // 1. Theme selector pills
+            ui.drawText(padX, y, "SAVED & BUILT-IN THEMES", UIFontRole::UISmall, theme.text.muted);
+            y += smallH + 10;
+
+            const auto &themes = ThemeManager::instance().themes();
+            int curX = padX;
+            const int cardH = 34;
+            for (size_t i = 0; i < themes.size(); ++i)
+            {
+                const auto &te = themes[i];
+                int nameW = ui.measureText(te.theme.displayName, UIFontRole::UIRegular).first;
+                int cardW = std::min(220, nameW + 58);
+                if (curX + cardW > padX + contentW && curX > padX)
+                {
+                    curX = padX;
+                    y += cardH + 8;
+                }
+                PixelRect tc{curX, y, cardW, cardH};
+                pushTarget(tc, kSelectTheme, static_cast<int>(i));
+
+                bool isSel = (static_cast<int>(i) == ThemeManager::instance().activeIndex());
+                ui.fillRoundedRect(tc, 7.0f, isSel ? theme.controls.itemSelected : (isHovered(tc) ? theme.controls.itemHover : theme.controls.inputBg));
+                ui.strokeRoundedRect(tc, 7.0f, isSel ? theme.text.accent : theme.surfaces.borderSubtle, 1.0f);
+
+                // 3-dot palette swatch
+                ui.fillCircle(static_cast<float>(tc.x + 14), static_cast<float>(tc.y + cardH / 2), 4.5f, te.theme.surfaces.editorBg.withAlpha(255));
+                ui.fillCircle(static_cast<float>(tc.x + 23), static_cast<float>(tc.y + cardH / 2), 4.5f, te.theme.text.accent);
+                ui.fillCircle(static_cast<float>(tc.x + 32), static_cast<float>(tc.y + cardH / 2), 4.5f, te.theme.syntax.keyword);
+
+                ui.drawText(tc.x + 44, tc.y + (cardH - regH) / 2, te.theme.displayName, UIFontRole::UIRegular,
+                            isSel ? theme.text.primary : theme.text.secondary, tc.w - 50);
+                curX += cardW + 8;
+            }
+            y += cardH + 12;
+
+            // Theme actions row + editable Theme Name
+            PixelRect nameBox{padX, y, std::min(220, contentW / 2), 30};
+            pushTarget(nameBox, kThemeNameInput);
+            bool editingName = (activeFieldIdx_ == -2);
+            ui.fillRoundedRect(nameBox, 6.0f, theme.controls.inputBg);
+            ui.strokeRoundedRect(nameBox, 6.0f, editingName ? theme.controls.inputFocusBorder : theme.controls.inputBorder, 1.0f);
+            std::string nameVal = editingName ? fieldBuffer_ : draftTheme_.displayName;
+            ui.drawText(nameBox.x + 10, nameBox.y + (nameBox.h - regH) / 2, nameVal, UIFontRole::UIRegular, theme.text.primary, nameBox.w - 20);
+            if (editingName && caretOn)
+            {
+                int cc = std::clamp(fieldCursor_, 0, static_cast<int>(nameVal.size()));
+                int cx = nameBox.x + 10 + ui.measureText(nameVal.substr(0, cc), UIFontRole::UIRegular).first;
+                ui.fillRect({cx, nameBox.y + 6, 2, nameBox.h - 12}, theme.editor.cursor);
+            }
+
+            int bx = nameBox.x + nameBox.w + 10;
+            PixelRect btnNew{bx, y, 70, 30};
+            pushTarget(btnNew, kNewTheme);
+            drawBtn(btnNew, "+ New", true);
+            bx += 76;
+
+            PixelRect btnDup{bx, y, 82, 30};
+            pushTarget(btnDup, kDuplicateTheme);
+            drawBtn(btnDup, "Duplicate");
+            bx += 88;
+
+            PixelRect btnSave{bx, y, 66, 30};
+            pushTarget(btnSave, kSaveTheme);
+            drawBtn(btnSave, "Save", true);
+            bx += 72;
+
+            PixelRect btnDel{bx, y, 68, 30};
+            pushTarget(btnDel, kDeleteTheme);
+            drawBtn(btnDel, "Delete");
+
+            y += 46;
+
+            // 2. Typography & Glass steppers
+            ui.drawText(padX, y, "TYPOGRAPHY, METRICS & GLASS", UIFontRole::UISmall, theme.text.muted);
+            y += smallH + 8;
+
+            struct StepperDef
+            {
+                const char *label;
+                std::string valueStr;
+            };
+            char scaleBuf[16];
+            std::snprintf(scaleBuf, sizeof(scaleBuf), "%d%%", static_cast<int>(std::lround(draftVisual_.uiFontScale * 100.0f)));
+            StepperDef steppers[5] = {
+                {"Editor & Terminal Font Size", std::to_string(draftVisual_.editorFontSize) + " px"},
+                {"UI Chrome Font Scale", std::string(scaleBuf)},
+                {"Frosted Glass Opacity", std::to_string(draftVisual_.glassOpacityPct) + "%"},
+                {"Editor Tab Bar Height", std::to_string(draftTheme_.metrics.tabBarHeight) + " px"},
+                {"Explorer / Panel Row Height", std::to_string(draftTheme_.metrics.treeRowHeight) + " px"}};
+
+            for (int si = 0; si < 5; ++si)
+            {
+                PixelRect rowR{padX, y, contentW, 32};
+                ui.fillRoundedRect(rowR, 6.0f, theme.controls.inputBg.withAlpha(140));
+                ui.drawText(rowR.x + 12, rowR.y + (rowR.h - regH) / 2, steppers[si].label, UIFontRole::UIRegular, theme.text.primary);
+
+                PixelRect plusR{rowR.x + rowR.w - 34, rowR.y + 4, 26, 24};
+                PixelRect valR{plusR.x - 62, rowR.y + 4, 58, 24};
+                PixelRect minusR{valR.x - 30, rowR.y + 4, 26, 24};
+                pushTarget(minusR, kStepper, si, -1);
+                pushTarget(plusR, kStepper, si, +1);
+
+                drawBtn(minusR, "-");
+                int vw = ui.measureText(steppers[si].valueStr, UIFontRole::UISmall).first;
+                ui.drawText(valR.x + (valR.w - vw) / 2, valR.y + (valR.h - smallH) / 2, steppers[si].valueStr, UIFontRole::UISmall, theme.text.accent);
+                drawBtn(plusR, "+");
+                y += 36;
+            }
+            y += 12;
+
+            // 3. Live Color Fields
+            auto fields = buildColorFields();
+            std::string lastGroup;
+            const int colCount = (contentW >= 620) ? 2 : 1;
+            const int colW = (colCount == 2) ? (contentW - 12) / 2 : contentW;
+            int colIdx = 0;
+
+            for (size_t fi = 0; fi < fields.size(); ++fi)
+            {
+                if (lastGroup != fields[fi].group)
+                {
+                    if (colIdx != 0)
+                    {
+                        y += 34;
+                        colIdx = 0;
+                    }
+                    if (!lastGroup.empty())
+                        y += 8;
+                    lastGroup = fields[fi].group;
+                    ui.drawText(padX, y, toLowerStr(lastGroup) == "surfaces" ? "SURFACES" : fields[fi].group, UIFontRole::UISmall, theme.text.muted);
+                    y += smallH + 6;
+                }
+
+                int fx = padX + colIdx * (colW + 12);
+                PixelRect fr{fx, y, colW, 30};
+                ui.fillRoundedRect(fr, 6.0f, theme.controls.inputBg.withAlpha(130));
+                ui.drawText(fr.x + 10, fr.y + (fr.h - smallH) / 2, fields[fi].label, UIFontRole::UISmall, theme.text.secondary, colW - 140);
+
+                // Live swatch + hex input box
+                PixelRect sw{fr.x + colW - 126, fr.y + 6, 18, 18};
+                ui.fillRoundedRect(sw, 4.0f, *fields[fi].ptr);
+                ui.strokeRoundedRect(sw, 4.0f, theme.surfaces.borderStrong, 1.0f);
+
+                PixelRect hexBox{fr.x + colW - 102, fr.y + 3, 94, 24};
+                pushTarget(hexBox, kColorField, static_cast<int>(fi));
+                bool editingHex = (activeFieldIdx_ == static_cast<int>(fi));
+                ui.fillRoundedRect(hexBox, 4.0f, theme.controls.inputBg);
+                ui.strokeRoundedRect(hexBox, 4.0f, editingHex ? theme.controls.inputFocusBorder : theme.controls.inputBorder, 1.0f);
+                std::string hexText = editingHex ? fieldBuffer_ : ThemeManager::colorToHexRGBA(*fields[fi].ptr);
+                ui.drawText(hexBox.x + 6, hexBox.y + (hexBox.h - smallH) / 2, hexText, UIFontRole::MonoSmall, theme.text.primary, hexBox.w - 10);
+
+                if (editingHex && caretOn)
+                {
+                    int cc = std::clamp(fieldCursor_, 0, static_cast<int>(hexText.size()));
+                    int cx = hexBox.x + 6 + ui.measureText(hexText.substr(0, cc), UIFontRole::MonoSmall).first;
+                    ui.fillRect({cx, hexBox.y + 4, 2, hexBox.h - 8}, theme.editor.cursor);
+                }
+
+                ++colIdx;
+                if (colIdx >= colCount)
+                {
+                    colIdx = 0;
+                    y += 34;
+                }
+            }
+            if (colIdx != 0)
+                y += 34;
+        }
+        else // Keybindings
+        {
+            // Filter box + Reset Defaults button
+            PixelRect filterBox{padX, y, std::max(140, contentW - 140), 30};
+            pushTarget(filterBox, kKeyFilter);
+            bool editingFilter = (activeFieldIdx_ == -3);
+            ui.fillRoundedRect(filterBox, 6.0f, theme.controls.inputBg);
+            ui.strokeRoundedRect(filterBox, 6.0f, editingFilter ? theme.controls.inputFocusBorder : theme.controls.inputBorder, 1.0f);
+            ui.drawText(filterBox.x + 10, filterBox.y + (filterBox.h - regH) / 2,
+                        keyFilter_.empty() ? "Filter keybindings..." : keyFilter_,
+                        UIFontRole::UIRegular, keyFilter_.empty() ? theme.text.muted : theme.text.primary, filterBox.w - 20);
+            if (editingFilter && caretOn)
+            {
+                int cc = std::clamp(fieldCursor_, 0, static_cast<int>(keyFilter_.size()));
+                int cx = filterBox.x + 10 + ui.measureText(keyFilter_.substr(0, cc), UIFontRole::UIRegular).first;
+                ui.fillRect({cx, filterBox.y + 6, 2, filterBox.h - 12}, theme.editor.cursor);
+            }
+
+            PixelRect resetBtn{filterBox.x + filterBox.w + 10, y, 130, 30};
+            pushTarget(resetBtn, kResetKeys);
+            drawBtn(resetBtn, "Reset Defaults");
+            y += 42;
+
+            const auto &bindings = KeymapManager::instance().bindings();
+            std::string filterLow = toLowerStr(keyFilter_);
+            std::string lastCat;
+
+            for (size_t i = 0; i < bindings.size(); ++i)
+            {
+                const auto &b = bindings[i];
+                std::string shortcut = KeymapManager::formatChord(b.chord);
+                if (!filterLow.empty())
+                {
+                    std::string hay = toLowerStr(b.label + " " + b.category + " " + shortcut);
+                    if (hay.find(filterLow) == std::string::npos)
+                        continue;
+                }
+
+                if (b.category != lastCat)
+                {
+                    if (!lastCat.empty())
+                        y += 8;
+                    lastCat = b.category;
+                    ui.drawText(padX, y, lastCat, UIFontRole::UISmall, theme.text.muted);
+                    y += smallH + 6;
+                }
+
+                PixelRect rowR{padX, y, contentW, 32};
+                if (isHovered(rowR))
+                    ui.fillRoundedRect(rowR, 6.0f, theme.controls.itemHover);
+                ui.drawText(rowR.x + 10, rowR.y + (rowR.h - regH) / 2, b.label, UIFontRole::UIRegular, theme.text.primary, contentW - 180);
+
+                bool isCap = (capturingKeyIdx_ == static_cast<int>(i));
+                std::string pillText = isCap ? "Press keys..." : shortcut;
+                int pw = std::max(72, ui.measureText(pillText, UIFontRole::UISmall).first + 20);
+                PixelRect pill{rowR.x + rowR.w - pw - 6, rowR.y + 4, pw, 24};
+                pushTarget(pill, kKeyPill, static_cast<int>(i));
+                ui.fillRoundedRect(pill, 5.0f, isCap ? theme.controls.itemSelected : theme.controls.inputBg);
+                ui.strokeRoundedRect(pill, 5.0f, isCap ? theme.text.accent : theme.surfaces.borderStrong, 1.0f);
+                int tw = ui.measureText(pillText, UIFontRole::UISmall).first;
+                ui.drawText(pill.x + (pill.w - tw) / 2, pill.y + (pill.h - smallH) / 2, pillText,
+                            UIFontRole::UISmall, isCap ? theme.text.accent : theme.text.secondary);
+
+                y += 34;
+            }
+        }
+
+        int totalContentH = (y + scrollY_) - (body.y + 18) + 24;
+        maxScrollY_ = std::max(0, totalContentH - body.h);
+        scrollY_ = std::clamp(scrollY_, 0, maxScrollY_);
+
+        if (maxScrollY_ > 0)
+        {
+            float visRatio = static_cast<float>(body.h) / static_cast<float>(totalContentH);
+            float scrRatio = static_cast<float>(scrollY_) / static_cast<float>(maxScrollY_);
+            ui.drawScrollbar({body.x + body.w - 10, body.y + 4, 8, body.h - 8}, visRatio, scrRatio, theme);
+        }
+
+        ui.popClip();
+        ui.popClip();
+    }
+} // namespace xterm

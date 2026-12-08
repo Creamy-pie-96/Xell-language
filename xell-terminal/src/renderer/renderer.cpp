@@ -440,8 +440,8 @@ namespace xterm
         SDL_RenderFillRect(renderer_, &full_win);
         SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
 
-        // Copy up-to-date canvas texture to active viewport with matching glass alpha
-        SDL_SetTextureBlendMode(canvas_texture_, SDL_BLENDMODE_BLEND);
+        // Copy up-to-date canvas texture to active viewport with exact glass alpha (no double-compounding)
+        SDL_SetTextureBlendMode(canvas_texture_, SDL_BLENDMODE_NONE);
         SDL_SetTextureAlphaMod(canvas_texture_, backdrop_color_.a);
         SDL_FRect canvas_dst = {
             static_cast<float>(origin_x),
@@ -449,6 +449,7 @@ namespace xterm
             static_cast<float>(canvas_w_),
             static_cast<float>(canvas_h_)};
         SDL_RenderTexture(renderer_, canvas_texture_, nullptr, &canvas_dst);
+        SDL_SetTextureBlendMode(canvas_texture_, SDL_BLENDMODE_BLEND);
 
         // Draw cursor overlay on window backbuffer
         if (cursor_visible && buffer.cursor_visible && scroll_offset == 0)

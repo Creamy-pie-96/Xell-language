@@ -1,0 +1,100 @@
+{
+  "id": "midnight-glass",
+  "displayName": "Midnight Glass",
+  "isDark": true,
+  "visual": {
+    "editorFontSize": 13,
+    "uiFontScale": 1.0,
+    "glassOpacityPct": 76
+  },
+  "metrics": {
+    "topBarHeight": 36,
+    "statusBarHeight": 24,
+    "activityBarWidth": 44,
+    "tabBarHeight": 34,
+    "panelHeaderHeight": 32,
+    "treeRowHeight": 24,
+    "treeIndent": 16,
+    "windowRadius": 10,
+    "cardRadius": 8
+  },
+  "surfaces": {
+    "windowBackdrop": "#141D2CC4",
+    "titleBarBg": "#182233BC",
+    "activityBarBg": "#131C2CC2",
+    "sidebarBg": "#182233B8",
+    "editorBg": "#161F2EC8",
+    "terminalBg": "#131C2BC2",
+    "inspectorBg": "#182233B8",
+    "aiPanelBg": "#182233B8",
+    "statusBarBg": "#141D2CC8",
+    "elevatedBg": "#1D293CF5",
+    "borderSubtle": "#FFFFFF16",
+    "borderStrong": "#FFFFFF2A",
+    "borderFocus": "#58A6FFFF"
+  },
+  "text": {
+    "primary": "#E6EDF7FF",
+    "secondary": "#8B9BB4FF",
+    "muted": "#5A6B85FF",
+    "disabled": "#3D4C63FF",
+    "accent": "#58A6FFFF",
+    "onAccent": "#08101CFF"
+  },
+  "controls": {
+    "itemHover": "#FFFFFF0D",
+    "itemActive": "#58A6FF24",
+    "itemSelected": "#263854CC",
+    "tabActiveBg": "#233046E6",
+    "tabInactiveBg": "#18223300",
+    "tabActiveIndicator": "#58A6FFFF",
+    "scrollbarThumb": "#8B9BB440",
+    "scrollbarThumbHover": "#8B9BB478",
+    "buttonBg": "#1D2B42FF",
+    "buttonHover": "#283B5AFF",
+    "inputBg": "#0C1320E6",
+    "inputBorder": "#FFFFFF1A",
+    "inputFocusBorder": "#58A6FFFF"
+  },
+  "syntax": {
+    "keyword": "#FF7B72FF",
+    "preprocessor": "#FF8E72FF",
+    "type": "#79C0FFFF",
+    "function": "#D2A8FFFF",
+    "variable": "#E6EDF7FF",
+    "member": "#A5D6FFFF",
+    "string": "#A5D6A7FF",
+    "number": "#F2CC60FF",
+    "comment": "#63738DFF",
+    "operatorToken": "#79C0FFFF",
+    "punctuation": "#8B9BB4FF",
+    "constant": "#D2A8FFFF",
+    "errorUnderline": "#F85149FF",
+    "warningUnderline": "#D29922FF"
+  },
+  "editor": {
+    "gutterBg": "#161F2EFF",
+    "gutterText": "#4E5E78FF",
+    "gutterActiveText": "#C9D7ECFF",
+    "activeLineBg": "#FFFFFF0A",
+    "selectionBg": "#264F7880",
+    "cursor": "#58A6FFFF",
+    "indentGuide": "#FFFFFF12",
+    "indentGuideActive": "#58A6FF4D"
+  },
+  "terminal": {
+    "bg": "#131C2BE8",
+    "fg": "#D8E2F0FF",
+    "cursor": "#58A6FFFF",
+    "selection": "#264F7880"
+  },
+  "status": {
+    "info": "#58A6FFFF",
+    "success": "#3FB950FF",
+    "warning": "#D29922FF",
+    "error": "#F85149FF",
+    "gitAdded": "#3FB950FF",
+    "gitModified": "#D29922FF",
+    "gitDeleted": "#F85149FF"
+  }
+}

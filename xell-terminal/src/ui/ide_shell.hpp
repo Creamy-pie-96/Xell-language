@@ -31,6 +31,7 @@ namespace xterm
         bool bottomVisible = true;
         bool dashboardVisible = true;
         bool aiVisible = true;
+        bool settingsOpen = false;
         int activeActivity = 0; // 0=Explorer, 1=Search, 2=Git, 3=Debug, 4=Inspector
         LayoutManager::ShellStatusInfo status{};
     };
@@ -48,6 +49,7 @@ namespace xterm
         ActivateGit,
         ActivateDebug,
         OpenDiagnostics,
+        OpenSettings,
         CycleTheme,
         LayoutChanged
     };

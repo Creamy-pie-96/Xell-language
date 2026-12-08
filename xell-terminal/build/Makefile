@@ -381,6 +381,102 @@ src/renderer/window_chrome.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/renderer/window_chrome.cpp.s
 .PHONY : src/renderer/window_chrome.cpp.s
 
+src/settings/keymap_manager.o: src/settings/keymap_manager.cpp.o
+.PHONY : src/settings/keymap_manager.o
+
+# target to build an object file
+src/settings/keymap_manager.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/settings/keymap_manager.cpp.o
+.PHONY : src/settings/keymap_manager.cpp.o
+
+src/settings/keymap_manager.i: src/settings/keymap_manager.cpp.i
+.PHONY : src/settings/keymap_manager.i
+
+# target to preprocess a source file
+src/settings/keymap_manager.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/settings/keymap_manager.cpp.i
+.PHONY : src/settings/keymap_manager.cpp.i
+
+src/settings/keymap_manager.s: src/settings/keymap_manager.cpp.s
+.PHONY : src/settings/keymap_manager.s
+
+# target to generate assembly for a file
+src/settings/keymap_manager.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/settings/keymap_manager.cpp.s
+.PHONY : src/settings/keymap_manager.cpp.s
+
+src/settings/settings_panel.o: src/settings/settings_panel.cpp.o
+.PHONY : src/settings/settings_panel.o
+
+# target to build an object file
+src/settings/settings_panel.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.o
+.PHONY : src/settings/settings_panel.cpp.o
+
+src/settings/settings_panel.i: src/settings/settings_panel.cpp.i
+.PHONY : src/settings/settings_panel.i
+
+# target to preprocess a source file
+src/settings/settings_panel.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.i
+.PHONY : src/settings/settings_panel.cpp.i
+
+src/settings/settings_panel.s: src/settings/settings_panel.cpp.s
+.PHONY : src/settings/settings_panel.s
+
+# target to generate assembly for a file
+src/settings/settings_panel.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.s
+.PHONY : src/settings/settings_panel.cpp.s
+
+src/settings/settings_paths.o: src/settings/settings_paths.cpp.o
+.PHONY : src/settings/settings_paths.o
+
+# target to build an object file
+src/settings/settings_paths.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.o
+.PHONY : src/settings/settings_paths.cpp.o
+
+src/settings/settings_paths.i: src/settings/settings_paths.cpp.i
+.PHONY : src/settings/settings_paths.i
+
+# target to preprocess a source file
+src/settings/settings_paths.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.i
+.PHONY : src/settings/settings_paths.cpp.i
+
+src/settings/settings_paths.s: src/settings/settings_paths.cpp.s
+.PHONY : src/settings/settings_paths.s
+
+# target to generate assembly for a file
+src/settings/settings_paths.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.s
+.PHONY : src/settings/settings_paths.cpp.s
+
+src/settings/theme_manager.o: src/settings/theme_manager.cpp.o
+.PHONY : src/settings/theme_manager.o
+
+# target to build an object file
+src/settings/theme_manager.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/settings/theme_manager.cpp.o
+.PHONY : src/settings/theme_manager.cpp.o
+
+src/settings/theme_manager.i: src/settings/theme_manager.cpp.i
+.PHONY : src/settings/theme_manager.i
+
+# target to preprocess a source file
+src/settings/theme_manager.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/settings/theme_manager.cpp.i
+.PHONY : src/settings/theme_manager.cpp.i
+
+src/settings/theme_manager.s: src/settings/theme_manager.cpp.s
+.PHONY : src/settings/theme_manager.s
+
+# target to generate assembly for a file
+src/settings/theme_manager.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/settings/theme_manager.cpp.s
+.PHONY : src/settings/theme_manager.cpp.s
+
 src/terminal/input_handler.o: src/terminal/input_handler.cpp.o
 .PHONY : src/terminal/input_handler.o
 
@@ -538,6 +634,18 @@ help:
 	@echo "... src/renderer/window_chrome.o"
 	@echo "... src/renderer/window_chrome.i"
 	@echo "... src/renderer/window_chrome.s"
+	@echo "... src/settings/keymap_manager.o"
+	@echo "... src/settings/keymap_manager.i"
+	@echo "... src/settings/keymap_manager.s"
+	@echo "... src/settings/settings_panel.o"
+	@echo "... src/settings/settings_panel.i"
+	@echo "... src/settings/settings_panel.s"
+	@echo "... src/settings/settings_paths.o"
+	@echo "... src/settings/settings_paths.i"
+	@echo "... src/settings/settings_paths.s"
+	@echo "... src/settings/theme_manager.o"
+	@echo "... src/settings/theme_manager.i"
+	@echo "... src/settings/theme_manager.s"
 	@echo "... src/terminal/input_handler.o"
 	@echo "... src/terminal/input_handler.i"
 	@echo "... src/terminal/input_handler.s"

@@ -188,4 +188,10 @@ CMakeFiles/xell-terminal.dir/src/terminal/input_handler.cpp.o: \
  /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include/SDL3/SDL_timer.h \
  /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include/SDL3/SDL_tray.h \
  /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include/SDL3/SDL_version.h \
- /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include/SDL3/SDL_oldnames.h
+ /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include/SDL3/SDL_oldnames.h \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/terminal/../settings/keymap_manager.hpp \
+ /usr/include/c++/13/utility /usr/include/c++/13/bits/stl_relops.h \
+ /usr/include/c++/13/vector /usr/include/c++/13/bits/stl_uninitialized.h \
+ /usr/include/c++/13/bits/stl_vector.h \
+ /usr/include/c++/13/bits/stl_bvector.h \
+ /usr/include/c++/13/bits/vector.tcc

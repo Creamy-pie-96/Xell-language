@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include "../settings/keymap_manager.hpp"
 #include <fstream>
 #include <atomic>
 #include <thread>
@@ -1046,7 +1047,7 @@ namespace xterm
 
             lastPixelTabBarW_ = barRect.w;
             ui.pushClip(barRect);
-            ui.fillRect(barRect, theme.surfaces.titleBarBg.withAlpha(255));
+            ui.fillSurface(barRect, theme.surfaces.titleBarBg);
             ui.drawHairlineH(barRect.x, barRect.y + barRect.h - 1, barRect.w, theme.surfaces.borderSubtle);
 
             struct TabDef
@@ -1202,7 +1203,7 @@ namespace xterm
 
             lastPixelContentRect_ = contentRect;
             ui.pushClip(contentRect);
-            ui.fillRect(contentRect, theme.surfaces.terminalBg.withAlpha(255));
+            ui.fillSurface(contentRect, theme.surfaces.terminalBg);
 
             const int rowH = 22;
             const int textH = ui.lineHeight(UIFontRole::UIRegular);
@@ -4554,52 +4555,15 @@ namespace xterm
 
         // ── Help content ─────────────────────────────────────────────
 
-        static const std::vector<std::pair<std::string, std::string>> &helpEntries()
+        static std::vector<std::pair<std::string, std::string>> helpEntries()
         {
-            static const std::vector<std::pair<std::string, std::string>> entries = {
-                {"", "Execution"},
-                {"Ctrl+Enter", "Quick Run: selection or top-to-cursor"},
-                {"Ctrl+R", "Normal Run: run the current file"},
-                {"Ctrl+Shift+R", "Debug Run (with lifecycle)"},
-                {"Ctrl+Shift+E", "Inline Eval (ghost text)"},
-                {"", ""},
-                {"", "Debugging"},
-                {"F5", "Start/Continue debug session"},
-                {"F9", "Toggle Breakpoint on current line"},
-                {"F10", "Step Over"},
-                {"F11", "Step Into"},
-                {"Shift+F11", "Step Out"},
-                {"F12", "Stop Debug"},
-                {"", ""},
-                {"", "Editor & Navigation"},
-                {"Ctrl+S", "Save current file"},
-                {"Ctrl+N", "New file"},
-                {"Ctrl+W", "Close tab"},
-                {"Ctrl+D", "Duplicate line"},
-                {"Ctrl+L", "Delete line (Editor) / Clear Output (Output tab)"},
-                {"Ctrl+Space", "Autocomplete"},
-                {"Ctrl+F", "Find (regex)"},
-                {"Ctrl+H", "Find & Replace (regex)"},
-                {"Ctrl+G", "Go to line"},
-                {"Ctrl+Z / Ctrl+Y", "Undo / Redo"},
-                {"Ctrl+Tab / Ctrl+Shift+Tab", "Next / Prev editor tab"},
-                {"", ""},
-                {"", "Panels & Modes"},
-                {"Ctrl+B", "Toggle Sidebar"},
-                {"Ctrl+Shift+G", "Toggle Git Panel"},
-                {"Ctrl+Shift+D", "Toggle Dashboard"},
-                {"Ctrl+`", "Toggle Bottom Panel"},
-                {"Ctrl+PageDown / Ctrl+PageUp", "Next / Prev bottom tab"},
-                {"Ctrl+T / Ctrl+Shift+`", "Switch to Terminal"},
-                {"Ctrl+Shift+K", "Emergency Stop"},
-                {"Ctrl+Q", "Quit Xell"},
-                {"", ""},
-                {"", "Commands"},
-                {":ide", "Switch to IDE mode"},
-                {":terminal", "Switch to terminal mode"},
-                {":help", "Show help in terminal mode"},
-                {":quit", "Exit Xell"},
-            };
+            auto entries = KeymapManager::instance().getHelpEntries();
+            entries.push_back({"", ""});
+            entries.push_back({"-- Commands --", ""});
+            entries.push_back({":ide", "Switch to IDE mode"});
+            entries.push_back({":terminal", "Switch to terminal mode"});
+            entries.push_back({":help", "Show help in terminal mode"});
+            entries.push_back({":quit", "Exit Xell"});
             return entries;
         }
 

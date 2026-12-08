@@ -261,26 +261,19 @@ else
     warn "Skipping grammar generation (python not found)"
 fi
 
-# ---- Step 5b: Build + Install xell-terminal (if SDL2 available) ----
+# ---- Step 5b: Build + Install xell-terminal (CMake fetches SDL3/SDL3_ttf) ----
 
 step "5/7" "Building xell-terminal..."
 
 TERMINAL_SRC="$SCRIPT_DIR/xell-terminal"
-HAS_SDL2=false
 
 if [ -d "$TERMINAL_SRC" ]; then
-    if pkg-config --exists sdl2 sdl2_ttf 2>/dev/null; then
-        HAS_SDL2=true
-    elif [ -f /usr/include/SDL2/SDL.h ] 2>/dev/null; then
-        HAS_SDL2=true
-    fi
-
-    if [ "$HAS_SDL2" = true ]; then
+    if command -v cmake >/dev/null 2>&1; then
         TERMINAL_BUILD="$TERMINAL_SRC/build"
         mkdir -p "$TERMINAL_BUILD"
         cd "$TERMINAL_BUILD"
         cmake .. -DCMAKE_BUILD_TYPE=Release >/dev/null 2>&1
-        make -j"$(nproc)" 2>&1 | tail -3
+        cmake --build . -j"$(nproc)" 2>&1 | tail -5
 
         if [ -f "$TERMINAL_BUILD/xell-terminal" ]; then
             ok "xell-terminal built"
@@ -295,9 +288,10 @@ if [ -d "$TERMINAL_SRC" ]; then
                 # Copy binary
                 cp "$TERMINAL_BUILD/xell-terminal" "$TMP_TERM/xell-terminal"
 
-                # Copy font assets
-                mkdir -p "$TMP_TERM/fonts"
+                # Copy font & theme assets
+                mkdir -p "$TMP_TERM/fonts" "$TMP_TERM/themes"
                 cp "$TERMINAL_SRC"/assets/fonts/*.ttf "$TMP_TERM/fonts/" 2>/dev/null || true
+                cp "$TERMINAL_SRC"/assets/themes/*.xell-theme.json "$TMP_TERM/themes/" 2>/dev/null || true
 
                 # Copy terminal_colors.json (theme data)
                 COLORS_SRC="$SCRIPT_DIR/Extensions/xell-vscode/color_customizer/terminal_colors.json"
@@ -314,9 +308,10 @@ if [ -d "$TERMINAL_SRC" ]; then
                 $SUDO mv "$TMP_TERM/xell-terminal" "$BIN_DIR/xell-terminal"
                 $SUDO chmod 755 "$BIN_DIR/xell-terminal"
 
-                # Install fonts
-                $SUDO mkdir -p "$TERM_SHARE_DIR/fonts"
+                # Install fonts & themes
+                $SUDO mkdir -p "$TERM_SHARE_DIR/fonts" "$TERM_SHARE_DIR/themes"
                 $SUDO cp "$TMP_TERM"/fonts/*.ttf "$TERM_SHARE_DIR/fonts/" 2>/dev/null || true
+                $SUDO cp "$TMP_TERM"/themes/*.xell-theme.json "$TERM_SHARE_DIR/themes/" 2>/dev/null || true
 
                 # Install theme data
                 [ -f "$TMP_TERM/terminal_colors.json" ] && \
@@ -339,8 +334,9 @@ if [ -d "$TERMINAL_SRC" ]; then
                 cp "$TERMINAL_BUILD/xell-terminal" "$BIN_DIR/xell-terminal"
                 chmod 755 "$BIN_DIR/xell-terminal"
 
-                mkdir -p "$TERM_SHARE_DIR/fonts"
+                mkdir -p "$TERM_SHARE_DIR/fonts" "$TERM_SHARE_DIR/themes"
                 cp "$TERMINAL_SRC"/assets/fonts/*.ttf "$TERM_SHARE_DIR/fonts/" 2>/dev/null || true
+                cp "$TERMINAL_SRC"/assets/themes/*.xell-theme.json "$TERM_SHARE_DIR/themes/" 2>/dev/null || true
 
                 # Install theme data
                 COLORS_SRC="$SCRIPT_DIR/Extensions/xell-vscode/color_customizer/terminal_colors.json"
@@ -358,7 +354,7 @@ if [ -d "$TERMINAL_SRC" ]; then
             warn "xell-terminal build failed"
         fi
     else
-        warn "SDL2/SDL2_ttf not found — skipping xell-terminal (install: sudo apt install libsdl2-dev libsdl2-ttf-dev)"
+        warn "cmake not found — skipping xell-terminal"
     fi
 else
     warn "xell-terminal source not found — skipping"

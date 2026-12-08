@@ -630,7 +630,7 @@ namespace xterm
             lastPixelHeight_ = r.h;
             ui.pushClip(r);
 
-            ui.fillRect(r, theme.surfaces.inspectorBg);
+            ui.fillSurface(r, theme.surfaces.inspectorBg);
 
             const int hdrH = theme.metrics.panelHeaderHeight; // 32
             const int rowH = std::max(theme.metrics.treeRowHeight, ui.lineHeight(UIFontRole::UIRegular) + 8);

@@ -321,6 +321,17 @@ namespace xterm
     // Primitives
     // =========================================================================
 
+    void UIRenderer::fillSurface(PixelRect r, Color c)
+    {
+        if (!renderer_ || r.empty())
+            return;
+        SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_NONE);
+        SDL_SetRenderDrawColor(renderer_, c.r, c.g, c.b, c.a);
+        SDL_FRect sr{static_cast<float>(r.x), static_cast<float>(r.y), static_cast<float>(r.w), static_cast<float>(r.h)};
+        SDL_RenderFillRect(renderer_, &sr);
+        SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+    }
+
     void UIRenderer::fillRect(PixelRect r, Color c)
     {
         if (!renderer_ || r.empty() || c.a == 0)

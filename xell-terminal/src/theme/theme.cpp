@@ -13,15 +13,15 @@ namespace xterm
 
         t.metrics = LayoutMetrics{};
 
-        t.surfaces.windowBackdrop = Color::fromHex(0x131B2AF0);
-        t.surfaces.titleBarBg = Color::fromHex(0x182233E0);
-        t.surfaces.activityBarBg = Color::fromHex(0x131C2CE4);
-        t.surfaces.sidebarBg = Color::fromHex(0x182233D8);
-        t.surfaces.editorBg = Color::fromHex(0x161F2EF0);
-        t.surfaces.terminalBg = Color::fromHex(0x131C2BE8);
-        t.surfaces.inspectorBg = Color::fromHex(0x182233D8);
-        t.surfaces.aiPanelBg = Color::fromHex(0x182233D8);
-        t.surfaces.statusBarBg = Color::fromHex(0x141D2CE8);
+        t.surfaces.windowBackdrop = Color::fromHex(0x141D2CC4);
+        t.surfaces.titleBarBg = Color::fromHex(0x182233BC);
+        t.surfaces.activityBarBg = Color::fromHex(0x131C2CC2);
+        t.surfaces.sidebarBg = Color::fromHex(0x182233B8);
+        t.surfaces.editorBg = Color::fromHex(0x161F2EC8);
+        t.surfaces.terminalBg = Color::fromHex(0x131C2BC2);
+        t.surfaces.inspectorBg = Color::fromHex(0x182233B8);
+        t.surfaces.aiPanelBg = Color::fromHex(0x182233B8);
+        t.surfaces.statusBarBg = Color::fromHex(0x141D2CC8);
         t.surfaces.elevatedBg = Color::fromHex(0x1D293CF5);
         t.surfaces.borderSubtle = Color::fromHex(0xFFFFFF16);
         t.surfaces.borderStrong = Color::fromHex(0xFFFFFF2A);
@@ -110,7 +110,7 @@ namespace xterm
         t.dashboard.symbolVariable = Color::fromHex(0xA5D6FFFF);
         t.dashboard.symbolImport = Color::fromHex(0x3FB950FF);
 
-        t.ai.bg = Color::fromHex(0x111926E0);
+        t.ai.bg = Color::fromHex(0x182233B8);
         t.ai.assistantAvatarBg = Color::fromHex(0x233858FF);
         t.ai.assistantText = Color::fromHex(0xDCE5F2FF);
         t.ai.userBubbleBg = Color::fromHex(0x1B2B44CC);

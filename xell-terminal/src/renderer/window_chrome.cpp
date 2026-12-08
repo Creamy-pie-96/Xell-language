@@ -127,7 +127,7 @@ namespace xterm
         updateButtonRects();
         const int h = titleBarHeight_;
 
-        ui.fillRect({0, 0, winW, h}, theme.surfaces.titleBarBg);
+        ui.fillSurface({0, 0, winW, h}, theme.surfaces.titleBarBg);
         ui.drawHairlineH(0, h - 1, winW, theme.surfaces.borderSubtle);
 
         // Traffic light window controls (2x supersampled SDF circles, individual hover, context-aware maximize/restore)

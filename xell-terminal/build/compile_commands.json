@@ -49,6 +49,30 @@
 },
 {
   "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
+  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/settings/settings_paths.cpp",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/src/settings/settings_paths.cpp",
+  "output": "CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
+  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/settings/theme_manager.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/settings/theme_manager.cpp",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/src/settings/theme_manager.cpp",
+  "output": "CMakeFiles/xell-terminal.dir/src/settings/theme_manager.cpp.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
+  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/settings/keymap_manager.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/settings/keymap_manager.cpp",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/src/settings/keymap_manager.cpp",
+  "output": "CMakeFiles/xell-terminal.dir/src/settings/keymap_manager.cpp.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
+  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/settings/settings_panel.cpp",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/src/settings/settings_panel.cpp",
+  "output": "CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
   "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/ui/ide_shell.cpp",
   "file": "/home/DATA/CODE/code/Xell/xell-terminal/src/ui/ide_shell.cpp",
   "output": "CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o"

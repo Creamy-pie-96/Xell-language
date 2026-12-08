@@ -181,10 +181,66 @@ CMakeFiles/xell-terminal.dir/src/renderer/window_backdrop.cpp.s: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/xell-terminal.dir/src/renderer/window_backdrop.cpp.s"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/window_backdrop.cpp -o CMakeFiles/xell-terminal.dir/src/renderer/window_backdrop.cpp.s
 
+CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
+CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/src/settings/settings_paths.cpp
+CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_9) "Building CXX object CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.o -MF CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.o.d -o CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/settings/settings_paths.cpp
+
+CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/DATA/CODE/code/Xell/xell-terminal/src/settings/settings_paths.cpp > CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.i
+
+CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/DATA/CODE/code/Xell/xell-terminal/src/settings/settings_paths.cpp -o CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.s
+
+CMakeFiles/xell-terminal.dir/src/settings/theme_manager.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
+CMakeFiles/xell-terminal.dir/src/settings/theme_manager.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/src/settings/theme_manager.cpp
+CMakeFiles/xell-terminal.dir/src/settings/theme_manager.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_10) "Building CXX object CMakeFiles/xell-terminal.dir/src/settings/theme_manager.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/src/settings/theme_manager.cpp.o -MF CMakeFiles/xell-terminal.dir/src/settings/theme_manager.cpp.o.d -o CMakeFiles/xell-terminal.dir/src/settings/theme_manager.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/settings/theme_manager.cpp
+
+CMakeFiles/xell-terminal.dir/src/settings/theme_manager.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/xell-terminal.dir/src/settings/theme_manager.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/DATA/CODE/code/Xell/xell-terminal/src/settings/theme_manager.cpp > CMakeFiles/xell-terminal.dir/src/settings/theme_manager.cpp.i
+
+CMakeFiles/xell-terminal.dir/src/settings/theme_manager.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/xell-terminal.dir/src/settings/theme_manager.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/DATA/CODE/code/Xell/xell-terminal/src/settings/theme_manager.cpp -o CMakeFiles/xell-terminal.dir/src/settings/theme_manager.cpp.s
+
+CMakeFiles/xell-terminal.dir/src/settings/keymap_manager.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
+CMakeFiles/xell-terminal.dir/src/settings/keymap_manager.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/src/settings/keymap_manager.cpp
+CMakeFiles/xell-terminal.dir/src/settings/keymap_manager.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_11) "Building CXX object CMakeFiles/xell-terminal.dir/src/settings/keymap_manager.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/src/settings/keymap_manager.cpp.o -MF CMakeFiles/xell-terminal.dir/src/settings/keymap_manager.cpp.o.d -o CMakeFiles/xell-terminal.dir/src/settings/keymap_manager.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/settings/keymap_manager.cpp
+
+CMakeFiles/xell-terminal.dir/src/settings/keymap_manager.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/xell-terminal.dir/src/settings/keymap_manager.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/DATA/CODE/code/Xell/xell-terminal/src/settings/keymap_manager.cpp > CMakeFiles/xell-terminal.dir/src/settings/keymap_manager.cpp.i
+
+CMakeFiles/xell-terminal.dir/src/settings/keymap_manager.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/xell-terminal.dir/src/settings/keymap_manager.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/DATA/CODE/code/Xell/xell-terminal/src/settings/keymap_manager.cpp -o CMakeFiles/xell-terminal.dir/src/settings/keymap_manager.cpp.s
+
+CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
+CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/src/settings/settings_panel.cpp
+CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_12) "Building CXX object CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.o -MF CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.o.d -o CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/settings/settings_panel.cpp
+
+CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/DATA/CODE/code/Xell/xell-terminal/src/settings/settings_panel.cpp > CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.i
+
+CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/DATA/CODE/code/Xell/xell-terminal/src/settings/settings_panel.cpp -o CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.s
+
 CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
 CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/src/ui/ide_shell.cpp
 CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_9) "Building CXX object CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_13) "Building CXX object CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o -MF CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o.d -o CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/ui/ide_shell.cpp
 
 CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.i: cmake_force
@@ -198,7 +254,7 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.s: cmake_force
 CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
 CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/src/theme/theme.cpp
 CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_10) "Building CXX object CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_14) "Building CXX object CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o -MF CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o.d -o CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/theme/theme.cpp
 
 CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.i: cmake_force
@@ -212,7 +268,7 @@ CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.s: cmake_force
 CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
 CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o: /home/DATA/CODE/code/Xell/src/lexer/lexer.cpp
 CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_11) "Building CXX object CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_15) "Building CXX object CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o -MF CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o.d -o CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o -c /home/DATA/CODE/code/Xell/src/lexer/lexer.cpp
 
 CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.i: cmake_force
@@ -226,7 +282,7 @@ CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.s: cma
 CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
 CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/src/pty/pty_unix.cpp
 CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_12) "Building CXX object CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_16) "Building CXX object CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o -MF CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o.d -o CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/pty/pty_unix.cpp
 
 CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.i: cmake_force
@@ -247,6 +303,10 @@ xell__terminal_OBJECTS = \
 "CMakeFiles/xell-terminal.dir/src/renderer/ui_renderer.cpp.o" \
 "CMakeFiles/xell-terminal.dir/src/renderer/window_chrome.cpp.o" \
 "CMakeFiles/xell-terminal.dir/src/renderer/window_backdrop.cpp.o" \
+"CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.o" \
+"CMakeFiles/xell-terminal.dir/src/settings/theme_manager.cpp.o" \
+"CMakeFiles/xell-terminal.dir/src/settings/keymap_manager.cpp.o" \
+"CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.o" \
 "CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o" \
 "CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o" \
 "CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o" \
@@ -263,6 +323,10 @@ xell-terminal: CMakeFiles/xell-terminal.dir/src/renderer/renderer.cpp.o
 xell-terminal: CMakeFiles/xell-terminal.dir/src/renderer/ui_renderer.cpp.o
 xell-terminal: CMakeFiles/xell-terminal.dir/src/renderer/window_chrome.cpp.o
 xell-terminal: CMakeFiles/xell-terminal.dir/src/renderer/window_backdrop.cpp.o
+xell-terminal: CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.o
+xell-terminal: CMakeFiles/xell-terminal.dir/src/settings/theme_manager.cpp.o
+xell-terminal: CMakeFiles/xell-terminal.dir/src/settings/keymap_manager.cpp.o
+xell-terminal: CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.o
 xell-terminal: CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o
 xell-terminal: CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o
 xell-terminal: CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o
@@ -273,7 +337,7 @@ xell-terminal: _deps/sdl3_ttf-build/libSDL3_ttf.a
 xell-terminal: /usr/lib/x86_64-linux-gnu/libharfbuzz.so
 xell-terminal: /usr/lib/x86_64-linux-gnu/libfreetype.so
 xell-terminal: CMakeFiles/xell-terminal.dir/link.txt
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_13) "Linking CXX executable xell-terminal"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_17) "Linking CXX executable xell-terminal"
 	$(CMAKE_COMMAND) -E cmake_link_script CMakeFiles/xell-terminal.dir/link.txt --verbose=$(VERBOSE)
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --blue --bold "Copying fonts to build directory"
 	/usr/bin/cmake -E make_directory /home/DATA/CODE/code/Xell/xell-terminal/build/assets/fonts
@@ -286,6 +350,9 @@ xell-terminal: CMakeFiles/xell-terminal.dir/link.txt
 	/usr/bin/cmake -E copy_if_different /home/DATA/CODE/code/Xell/xell-terminal/../Extensions/xell-vscode/src/server/language_data.json /home/DATA/CODE/code/Xell/xell-terminal/build/assets/language_data.json
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --blue --bold "Copying xell_snippets.json to build directory"
 	/usr/bin/cmake -E copy_if_different /home/DATA/CODE/code/Xell/xell-terminal/../Extensions/xell-vscode/snippets/xell.json /home/DATA/CODE/code/Xell/xell-terminal/build/assets/xell_snippets.json
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --blue --bold "Copying IDE themes to build directory"
+	/usr/bin/cmake -E make_directory /home/DATA/CODE/code/Xell/xell-terminal/build/assets/themes
+	/usr/bin/cmake -E copy_directory /home/DATA/CODE/code/Xell/xell-terminal/assets/themes /home/DATA/CODE/code/Xell/xell-terminal/build/assets/themes
 
 # Rule to build all files generated by this target.
 CMakeFiles/xell-terminal.dir/build: xell-terminal

@@ -74,6 +74,7 @@ namespace xterm
         float zoomScale() const { return zoomScale_; }
 
         // ── Primitives ──────────────────────────────────────────────────
+        void fillSurface(PixelRect r, Color c);
         void fillRect(PixelRect r, Color c);
         void fillRoundedRect(PixelRect r, float radius, Color c);
         void fillRoundedRectGradient(PixelRect r, float radius, Color topCol, Color botCol);

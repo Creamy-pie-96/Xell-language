@@ -64,6 +64,10 @@ set(TERMINAL_SOURCES
     src/renderer/ui_renderer.cpp
     src/renderer/window_chrome.cpp
     src/renderer/window_backdrop.cpp
+    src/settings/settings_paths.cpp
+    src/settings/theme_manager.cpp
+    src/settings/keymap_manager.cpp
+    src/settings/settings_panel.cpp
     src/ui/ide_shell.cpp
     src/theme/theme.cpp
     ${XELL_CORE_SOURCES}
@@ -146,8 +150,18 @@ add_custom_command(TARGET xell-terminal POST_BUILD
     COMMENT "Copying xell_snippets.json to build directory"
 )
 
+# ---- Copy .xell-theme.json files to build directory -------------------------
+
+add_custom_command(TARGET xell-terminal POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/assets/themes"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/assets/themes" "${CMAKE_CURRENT_BINARY_DIR}/assets/themes"
+    COMMENT "Copying IDE themes to build directory"
+)
+
 # ---- Install -----------------------------------------------------------------
 
 install(TARGETS xell-terminal DESTINATION bin)
 install(DIRECTORY assets/fonts/ DESTINATION share/xell-terminal/fonts
     FILES_MATCHING PATTERN "*.ttf")
+install(DIRECTORY assets/themes/ DESTINATION share/xell-terminal/themes
+    FILES_MATCHING PATTERN "*.xell-theme.json")

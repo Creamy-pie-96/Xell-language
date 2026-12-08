@@ -1,0 +1,100 @@
+{
+  "id": "deep-obsidian",
+  "displayName": "Deep Obsidian",
+  "isDark": true,
+  "visual": {
+    "editorFontSize": 13,
+    "uiFontScale": 1.0,
+    "glassOpacityPct": 88
+  },
+  "metrics": {
+    "topBarHeight": 36,
+    "statusBarHeight": 24,
+    "activityBarWidth": 44,
+    "tabBarHeight": 34,
+    "panelHeaderHeight": 32,
+    "treeRowHeight": 24,
+    "treeIndent": 16,
+    "windowRadius": 10,
+    "cardRadius": 8
+  },
+  "surfaces": {
+    "windowBackdrop": "#0B0E14F0",
+    "titleBarBg": "#10141DF2",
+    "activityBarBg": "#0D1119F0",
+    "sidebarBg": "#10151FF2",
+    "editorBg": "#0A0D13FF",
+    "terminalBg": "#0B0E14F8",
+    "inspectorBg": "#10151FF2",
+    "aiPanelBg": "#10151FF2",
+    "statusBarBg": "#141B29F4",
+    "elevatedBg": "#171D2AFC",
+    "borderSubtle": "#FFFFFF12",
+    "borderStrong": "#FFFFFF22",
+    "borderFocus": "#6CB6FFFF"
+  },
+  "text": {
+    "primary": "#E2E8F0FF",
+    "secondary": "#8B95A7FF",
+    "muted": "#586274FF",
+    "disabled": "#3C4454FF",
+    "accent": "#6CB6FFFF",
+    "onAccent": "#070B12FF"
+  },
+  "controls": {
+    "itemHover": "#FFFFFF0B",
+    "itemActive": "#6CB6FF22",
+    "itemSelected": "#1E2B42D8",
+    "tabActiveBg": "#141B27F2",
+    "tabInactiveBg": "#10141D00",
+    "tabActiveIndicator": "#6CB6FFFF",
+    "scrollbarThumb": "#8B95A738",
+    "scrollbarThumbHover": "#8B95A770",
+    "buttonBg": "#1C2434FF",
+    "buttonHover": "#273248FF",
+    "inputBg": "#090C11F0",
+    "inputBorder": "#FFFFFF16",
+    "inputFocusBorder": "#6CB6FFFF"
+  },
+  "syntax": {
+    "keyword": "#FF7B72FF",
+    "preprocessor": "#FF8E72FF",
+    "type": "#79C0FFFF",
+    "function": "#D2A8FFFF",
+    "variable": "#E2E8F0FF",
+    "member": "#A5D6FFFF",
+    "string": "#A5D6A7FF",
+    "number": "#F2CC60FF",
+    "comment": "#5F6B7EFF",
+    "operatorToken": "#79C0FFFF",
+    "punctuation": "#8B95A7FF",
+    "constant": "#D2A8FFFF",
+    "errorUnderline": "#F85149FF",
+    "warningUnderline": "#D29922FF"
+  },
+  "editor": {
+    "gutterBg": "#0A0D13FF",
+    "gutterText": "#475264FF",
+    "gutterActiveText": "#C2CDE0FF",
+    "activeLineBg": "#FFFFFF08",
+    "selectionBg": "#24406880",
+    "cursor": "#6CB6FFFF",
+    "indentGuide": "#FFFFFF10",
+    "indentGuideActive": "#6CB6FF44"
+  },
+  "terminal": {
+    "bg": "#0B0E14F8",
+    "fg": "#D5DFEEFF",
+    "cursor": "#6CB6FFFF",
+    "selection": "#24406880"
+  },
+  "status": {
+    "info": "#6CB6FFFF",
+    "success": "#3FB950FF",
+    "warning": "#D29922FF",
+    "error": "#F85149FF",
+    "gitAdded": "#3FB950FF",
+    "gitModified": "#D29922FF",
+    "gitDeleted": "#F85149FF"
+  }
+}

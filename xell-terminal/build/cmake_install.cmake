@@ -76,6 +76,10 @@ if(CMAKE_INSTALL_COMPONENT STREQUAL "Unspecified" OR NOT CMAKE_INSTALL_COMPONENT
   file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}/share/xell-terminal/fonts" TYPE DIRECTORY FILES "/home/DATA/CODE/code/Xell/xell-terminal/assets/fonts/" FILES_MATCHING REGEX "/[^/]*\\.ttf$")
 endif()
 
+if(CMAKE_INSTALL_COMPONENT STREQUAL "Unspecified" OR NOT CMAKE_INSTALL_COMPONENT)
+  file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}/share/xell-terminal/themes" TYPE DIRECTORY FILES "/home/DATA/CODE/code/Xell/xell-terminal/assets/themes/" FILES_MATCHING REGEX "/[^/]*\\.xell\\-theme\\.json$")
+endif()
+
 if(CMAKE_INSTALL_COMPONENT)
   set(CMAKE_INSTALL_MANIFEST "install_manifest_${CMAKE_INSTALL_COMPONENT}.txt")
 else()

@@ -280,7 +280,7 @@ namespace xterm
             if (activityRects_[4].contains(x, y))
                 return ShellAction::ToggleDashboard;
             if (activityRects_[5].contains(x, y))
-                return ShellAction::CycleTheme;
+                return ShellAction::OpenSettings;
 
             // 4. Status bar theme & diagnostics pills
             if (themePillRect_.contains(x, y))
@@ -361,7 +361,7 @@ namespace xterm
         if (ab.empty())
             return;
 
-        ui.fillRect(ab, theme.surfaces.activityBarBg);
+        ui.fillSurface(ab, theme.surfaces.activityBarBg);
         ui.drawHairlineV(ab.x + ab.w - 1, ab.y, ab.h, theme.surfaces.borderSubtle);
 
         static constexpr std::array<const char *, 6> kLabels = {"E", "S", "G", "D", "I", "T"};
@@ -371,7 +371,7 @@ namespace xterm
             state.sidebarVisible && state.activeActivity == 2,
             state.activeActivity == 3,
             state.dashboardVisible,
-            false};
+            state.settingsOpen};
 
         for (int i = 0; i < 6; ++i)
         {
@@ -431,11 +431,21 @@ namespace xterm
                 ui.drawHairlineH(cx - 4, cy + 1, 6, iconCol);
                 ui.drawHairlineH(cx - 4, cy + 5, 4, iconCol);
             }
-            else // Theme switcher
+            else // Settings (crisp vector gear)
             {
-                ui.fillCircle(static_cast<float>(cx), static_cast<float>(cy), 7.0f, iconCol.withAlpha(60));
-                ui.strokeRoundedRect({cx - 7, cy - 7, 14, 14}, 7.0f, iconCol, 1.3f);
-                ui.fillCircle(static_cast<float>(cx + 2), static_cast<float>(cy - 2), 2.5f, theme.text.accent);
+                Color bgFill = active ? theme.controls.itemActive : theme.surfaces.activityBarBg;
+                for (int t = 0; t < 8; ++t)
+                {
+                    float ang = static_cast<float>(t) * 0.78539816f;
+                    float x1 = static_cast<float>(cx) + std::cos(ang) * 4.5f;
+                    float y1 = static_cast<float>(cy) + std::sin(ang) * 4.5f;
+                    float x2 = static_cast<float>(cx) + std::cos(ang) * 7.8f;
+                    float y2 = static_cast<float>(cy) + std::sin(ang) * 7.8f;
+                    ui.drawLineThick(x1, y1, x2, y2, 2.0f, iconCol);
+                }
+                ui.fillCircle(static_cast<float>(cx), static_cast<float>(cy), 5.6f, iconCol);
+                ui.fillCircle(static_cast<float>(cx), static_cast<float>(cy), 3.4f, bgFill);
+                ui.fillCircle(static_cast<float>(cx), static_cast<float>(cy), 1.6f, iconCol);
             }
             (void)kLabels;
         }
@@ -446,7 +456,7 @@ namespace xterm
         const PixelRect &ap = layout_.aiPanel;
         ui.pushClip(ap);
 
-        ui.fillRect(ap, theme.ai.bg);
+        ui.fillSurface(ap, theme.ai.bg);
         ui.drawHairlineV(ap.x, ap.y, ap.h, theme.surfaces.borderSubtle);
 
         // Header
@@ -501,7 +511,7 @@ namespace xterm
             return;
 
         ui.pushClip(sb);
-        ui.fillRect(sb, theme.surfaces.statusBarBg);
+        ui.fillSurface(sb, theme.surfaces.statusBarBg);
         ui.drawHairlineH(sb.x, sb.y, sb.w, theme.surfaces.borderSubtle);
 
         const int textH = ui.lineHeight(UIFontRole::UISmall);

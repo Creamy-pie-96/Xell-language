@@ -282,6 +282,9 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: \
  /usr/include/c++/13/bits/allocated_ptr.h \
  /usr/include/c++/13/bits/unique_ptr.h /usr/include/c++/13/bits/fs_dir.h \
  /usr/include/c++/13/bits/fs_ops.h \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/settings/theme_manager.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/settings/keymap_manager.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/settings/settings_panel.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/ide_shell.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/layout_manager.hpp \
  /usr/include/c++/13/memory \

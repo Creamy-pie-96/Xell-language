@@ -17,6 +17,9 @@
 #include "renderer/window_backdrop.hpp"
 #include "theme/theme.hpp"
 #include "theme/theme_loader.hpp"
+#include "settings/theme_manager.hpp"
+#include "settings/keymap_manager.hpp"
+#include "settings/settings_panel.hpp"
 #include "ui/ide_shell.hpp"
 #include "ui/layout_manager.hpp"
 
@@ -484,6 +487,8 @@ int main(int argc, char *argv[])
     // --- Load theme & initialize UIRenderer + borderless WindowChrome ---
     xterm::ThemeData ideTheme = xterm::loadDefaultTheme();
     xterm::syncThemeRegistryFromThemeData(ideTheme);
+    xterm::ThemeManager::instance().loadAll();
+    xterm::KeymapManager::instance().load();
     const int topBarH = xterm::ThemeRegistry::instance().active().metrics.topBarHeight;
     renderer.set_top_inset(topBarH);
 
@@ -600,8 +605,9 @@ int main(int argc, char *argv[])
     int scroll_offset = 0; // 0 = live view, >0 = scrolled back
     xterm::TextSelection selection;
 
-    // 5-zone pixel IDE shell
+    // 5-zone pixel IDE shell + modular Settings panel
     xterm::IDEShell ideShell;
+    xterm::SettingsPanel settingsPanel;
     auto syncShellLayout = [&]()
     {
         int win_w = 0, win_h = 0;
@@ -842,7 +848,7 @@ int main(int argc, char *argv[])
     } context_menu;
 
     // --- Font zoom state ---
-    int current_font_size = DEFAULT_FONT_SIZE;
+    int current_font_size = xterm::ThemeManager::instance().visualSettings().editorFontSize;
     auto applyZoom = [&](int new_size)
     {
         new_size = std::clamp(new_size, 8, 36);
@@ -865,6 +871,28 @@ int main(int argc, char *argv[])
             syncShellLayout();
             needs_redraw = true;
         }
+    };
+    if (current_font_size != DEFAULT_FONT_SIZE)
+    {
+        int target = current_font_size;
+        current_font_size = DEFAULT_FONT_SIZE;
+        applyZoom(target);
+    }
+    else
+    {
+        uiRenderer.setZoomScale(xterm::ThemeManager::instance().visualSettings().uiFontScale);
+    }
+
+    xterm::ThemeManager::instance().onLiveThemeApply = [&](const xterm::UITheme &t, const xterm::VisualSettings &vis)
+    {
+        if (layout)
+            layout->applyUITheme(t);
+        if (vis.editorFontSize != current_font_size)
+            applyZoom(vis.editorFontSize);
+        uiRenderer.setZoomScale(vis.uiFontScale * (static_cast<float>(current_font_size) / static_cast<float>(DEFAULT_FONT_SIZE)));
+        xterm::applyWindowBackdrop(renderer.get_window(), t.isDark);
+        syncShellLayout();
+        needs_redraw = true;
     };
 
     // --- Double-click detection ---
@@ -985,7 +1013,11 @@ int main(int argc, char *argv[])
                             layout->runCurrentFile();
                             break;
                         case xterm::ShellAction::OpenDiagnostics:
+                            settingsPanel.close();
                             layout->openDiagnosticsPanel();
+                            break;
+                        case xterm::ShellAction::OpenSettings:
+                            settingsPanel.toggle();
                             break;
                         case xterm::ShellAction::CycleTheme:
                             xterm::ThemeRegistry::instance().cycleTheme();
@@ -1047,42 +1079,46 @@ int main(int argc, char *argv[])
             {
                 needs_redraw = true;
 
-                // Check for :terminal command via Escape key (quick switch back) and zoom shortcuts
+                // Global IDE shortcuts via KeymapManager (switch to terminal, settings, zoom)
                 if (event.type == SDL_EVENT_KEY_DOWN)
                 {
-                    const auto &key = event.key;
-                    bool ctrl = (key.mod & SDL_KMOD_CTRL) != 0;
-                    bool shift = (key.mod & SDL_KMOD_SHIFT) != 0;
-                    bool alt = (key.mod & SDL_KMOD_ALT) != 0;
-
-                    // Ctrl+Shift+` switches back to terminal mode
-                    // (Ctrl+` alone toggles bottom panel via layout manager)
-                    if (ctrl && shift && key.key == SDLK_GRAVE)
+                    auto &km = xterm::KeymapManager::instance();
+                    if (km.matches(xterm::KeyAction::OpenSettings, event.key))
+                    {
+                        settingsPanel.toggle();
+                        continue;
+                    }
+                    if (settingsPanel.isOpen())
+                    {
+                        settingsPanel.handleEvent(event);
+                        continue;
+                    }
+                    if (km.matches(xterm::KeyAction::SwitchToTerminal, event.key))
                     {
                         switchToTerminal();
                         continue;
                     }
-
-                    // Zoom: Ctrl+= / Ctrl++ (in), Ctrl+- (out), Ctrl+0 (reset)
-                    if (ctrl && !alt)
+                    if (km.matches(xterm::KeyAction::ZoomIn, event.key))
                     {
-                        if (key.key == SDLK_EQUALS || key.key == SDLK_PLUS || key.key == SDLK_KP_PLUS)
-                        {
-                            applyZoom(std::min(36, current_font_size + 1));
-                            continue;
-                        }
-                        if (!shift && (key.key == SDLK_MINUS || key.key == SDLK_KP_MINUS))
-                        {
-                            applyZoom(std::max(8, current_font_size - 1));
-                            continue;
-                        }
-                        if (!shift && (key.key == SDLK_0 || key.key == SDLK_KP_0))
-                        {
-                            if (current_font_size != DEFAULT_FONT_SIZE)
-                                applyZoom(DEFAULT_FONT_SIZE);
-                            continue;
-                        }
+                        applyZoom(std::min(36, current_font_size + 1));
+                        continue;
                     }
+                    if (km.matches(xterm::KeyAction::ZoomOut, event.key))
+                    {
+                        applyZoom(std::max(8, current_font_size - 1));
+                        continue;
+                    }
+                    if (km.matches(xterm::KeyAction::ZoomReset, event.key))
+                    {
+                        if (current_font_size != DEFAULT_FONT_SIZE)
+                            applyZoom(DEFAULT_FONT_SIZE);
+                        continue;
+                    }
+                }
+                else if (settingsPanel.isOpen())
+                {
+                    if (settingsPanel.handleEvent(event))
+                        continue;
                 }
 
                 // Route ALL events to layout (keyboard, mouse, etc.)
@@ -1733,6 +1769,7 @@ int main(int argc, char *argv[])
                 xterm::ShellState shellState;
                 shellState.ideMode = (appMode == AppMode::IDE);
                 shellState.aiVisible = ideShell.aiVisible();
+                shellState.settingsOpen = settingsPanel.isOpen();
                 if (layout)
                 {
                     shellState.sidebarVisible = layout->sidebarVisible();
@@ -1752,7 +1789,11 @@ int main(int argc, char *argv[])
 
                 windowChrome.render(uiRenderer, win_w, chromeTitle, activeTheme);
                 if (shellState.ideMode && layout)
+                {
                     layout->renderPixelChrome(uiRenderer, ideShell.layout().workspace, activeTheme);
+                    if (settingsPanel.isOpen())
+                        settingsPanel.render(uiRenderer, ideShell.layout().workspace, activeTheme);
+                }
                 ideShell.render(uiRenderer, shellState, activeTheme);
                 uiRenderer.drawFrostedGlassOverlay(win_w, win_h, activeTheme);
 
