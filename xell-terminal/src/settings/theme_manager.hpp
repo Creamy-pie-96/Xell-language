@@ -11,7 +11,11 @@ namespace xterm
     {
         int editorFontSize = 13;
         float uiFontScale = 1.0f;
-        int glassOpacityPct = 76; // 40..100
+        int glassOpacityPct = 76; // 35..100
+        bool blurEnabled = true;  // Native OS blur hint
+        bool wallpaperBlurMode = false; // false = OS Glass (real see-through), true = Wallpaper Blur
+        int blurRadius = 18;      // 0..40
+        int frostedGrainPct = 40; // 0..100
     };
 
     struct ThemeEntry

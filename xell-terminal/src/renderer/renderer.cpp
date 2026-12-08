@@ -7,6 +7,7 @@
 // =============================================================================
 
 #include "renderer.hpp"
+#include "backdrop_blur.hpp"
 
 #include <SDL3/SDL.h>
 #include <SDL3_ttf/SDL_ttf.h>
@@ -429,19 +430,36 @@ namespace xterm
             }
         }
 
-        // Clear window backbuffer with transparent black, then paint translucent backdrop
+        // Clear window backbuffer with transparent black, then paint blurred backdrop + translucent glass tint
         SDL_SetRenderTarget(renderer_, nullptr);
         SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_NONE);
         SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 0);
         SDL_RenderClear(renderer_);
 
-        SDL_FRect full_win = {0.0f, 0.0f, static_cast<float>(win_w), static_cast<float>(win_h)};
-        SDL_SetRenderDrawColor(renderer_, backdrop_color_.r, backdrop_color_.g, backdrop_color_.b, backdrop_color_.a);
-        SDL_RenderFillRect(renderer_, &full_win);
-        SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+        const bool hasBlurBackdrop = (backdrop_blur_ && backdrop_blur_->isActive());
+        if (hasBlurBackdrop)
+        {
+            backdrop_blur_->renderBackdrop(window_, win_w, win_h);
+            SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+            // Only tint areas outside the canvas (e.g. top bar / margins) if needed;
+            // the canvas itself carries the single-pass glass alpha so we don't double-compound.
+            if (origin_y > 0)
+            {
+                SDL_FRect topStrip = {0.0f, 0.0f, static_cast<float>(win_w), static_cast<float>(origin_y)};
+                SDL_SetRenderDrawColor(renderer_, backdrop_color_.r, backdrop_color_.g, backdrop_color_.b, backdrop_color_.a);
+                SDL_RenderFillRect(renderer_, &topStrip);
+            }
+        }
+        else
+        {
+            SDL_FRect full_win = {0.0f, 0.0f, static_cast<float>(win_w), static_cast<float>(win_h)};
+            SDL_SetRenderDrawColor(renderer_, backdrop_color_.r, backdrop_color_.g, backdrop_color_.b, backdrop_color_.a);
+            SDL_RenderFillRect(renderer_, &full_win);
+            SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+        }
 
-        // Copy up-to-date canvas texture to active viewport with exact glass alpha (no double-compounding)
-        SDL_SetTextureBlendMode(canvas_texture_, SDL_BLENDMODE_NONE);
+        // Copy up-to-date canvas texture to active viewport
+        SDL_SetTextureBlendMode(canvas_texture_, hasBlurBackdrop ? SDL_BLENDMODE_BLEND : SDL_BLENDMODE_NONE);
         SDL_SetTextureAlphaMod(canvas_texture_, backdrop_color_.a);
         SDL_FRect canvas_dst = {
             static_cast<float>(origin_x),

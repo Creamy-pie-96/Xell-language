@@ -217,8 +217,10 @@ CMakeFiles/xell-terminal.dir/src/renderer/renderer.cpp.o: \
  /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include/SDL3/SDL_oldnames.h \
  /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include/SDL3_ttf/SDL_ttf.h \
  /usr/include/c++/13/functional /usr/include/c++/13/bits/std_function.h \
- /usr/include/c++/13/typeinfo /usr/include/c++/13/cmath \
- /usr/include/math.h /usr/include/x86_64-linux-gnu/bits/math-vector.h \
+ /usr/include/c++/13/typeinfo \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/backdrop_blur.hpp \
+ /usr/include/c++/13/cmath /usr/include/math.h \
+ /usr/include/x86_64-linux-gnu/bits/math-vector.h \
  /usr/include/x86_64-linux-gnu/bits/libm-simd-decl-stubs.h \
  /usr/include/x86_64-linux-gnu/bits/flt-eval-method.h \
  /usr/include/x86_64-linux-gnu/bits/fp-logb.h \

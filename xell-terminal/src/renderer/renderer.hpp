@@ -23,6 +23,7 @@ struct SDL_Texture;
 
 namespace xterm
 {
+    class BackdropBlur;
 
     class Renderer
     {
@@ -101,6 +102,8 @@ namespace xterm
         /// @param scroll_offset Current scroll position (0 = live)
         void draw_scrollbar(int visible_rows, int scrollback, int scroll_offset);
 
+        void set_backdrop_blur(const BackdropBlur *blur) { backdrop_blur_ = blur; }
+
         /// Clean up all resources.
         void shutdown();
 
@@ -125,6 +128,7 @@ namespace xterm
         PixelRect viewport_rect_{};
         bool has_viewport_ = false;
         Color backdrop_color_ = Color::fromHex(0x070B12FF);
+        const BackdropBlur *backdrop_blur_ = nullptr;
         bool bar_cursor_mode_ = false;
         Color cursor_accent_ = Color::fromHex(0x58A6FFFF);
 

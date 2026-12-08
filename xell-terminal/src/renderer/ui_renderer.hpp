@@ -72,6 +72,7 @@ namespace xterm
         float dpiScale() const { return dpiScale_; }
         void setZoomScale(float scale);
         float zoomScale() const { return zoomScale_; }
+        void setCompositeOverBackdrop(bool v) { compositeOverBackdrop_ = v; }
 
         // ── Primitives ──────────────────────────────────────────────────
         void fillSurface(PixelRect r, Color c);
@@ -87,7 +88,7 @@ namespace xterm
         void drawHairlineV(int x, int y, int h, Color c);
         void drawShadow(PixelRect r, float radius, int spread, uint8_t maxAlpha);
         void drawPlayIcon(PixelRect r, Color c);
-        void drawFrostedGlassOverlay(int winW, int winH, const UITheme &theme);
+        void drawFrostedGlassOverlay(int winW, int winH, const UITheme &theme, int grainPct = 40);
 
         // ── Clipping stack ──────────────────────────────────────────────
         void pushClip(PixelRect r);
@@ -137,6 +138,7 @@ namespace xterm
         std::string uiSemiBoldPath_;
         float dpiScale_ = 1.0f;
         float zoomScale_ = 1.0f;
+        bool compositeOverBackdrop_ = false;
 
         std::array<FontSlot, static_cast<size_t>(UIFontRole::Count)> fonts_;
         std::vector<SDL_Rect> clipStack_;

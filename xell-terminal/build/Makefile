@@ -285,6 +285,30 @@ src/pty/pty_unix.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.s
 .PHONY : src/pty/pty_unix.cpp.s
 
+src/renderer/backdrop_blur.o: src/renderer/backdrop_blur.cpp.o
+.PHONY : src/renderer/backdrop_blur.o
+
+# target to build an object file
+src/renderer/backdrop_blur.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/renderer/backdrop_blur.cpp.o
+.PHONY : src/renderer/backdrop_blur.cpp.o
+
+src/renderer/backdrop_blur.i: src/renderer/backdrop_blur.cpp.i
+.PHONY : src/renderer/backdrop_blur.i
+
+# target to preprocess a source file
+src/renderer/backdrop_blur.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/renderer/backdrop_blur.cpp.i
+.PHONY : src/renderer/backdrop_blur.cpp.i
+
+src/renderer/backdrop_blur.s: src/renderer/backdrop_blur.cpp.s
+.PHONY : src/renderer/backdrop_blur.s
+
+# target to generate assembly for a file
+src/renderer/backdrop_blur.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/renderer/backdrop_blur.cpp.s
+.PHONY : src/renderer/backdrop_blur.cpp.s
+
 src/renderer/renderer.o: src/renderer/renderer.cpp.o
 .PHONY : src/renderer/renderer.o
 
@@ -622,6 +646,9 @@ help:
 	@echo "... src/pty/pty_unix.o"
 	@echo "... src/pty/pty_unix.i"
 	@echo "... src/pty/pty_unix.s"
+	@echo "... src/renderer/backdrop_blur.o"
+	@echo "... src/renderer/backdrop_blur.i"
+	@echo "... src/renderer/backdrop_blur.s"
 	@echo "... src/renderer/renderer.o"
 	@echo "... src/renderer/renderer.i"
 	@echo "... src/renderer/renderer.s"

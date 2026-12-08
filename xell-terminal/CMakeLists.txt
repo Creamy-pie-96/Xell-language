@@ -64,6 +64,7 @@ set(TERMINAL_SOURCES
     src/renderer/ui_renderer.cpp
     src/renderer/window_chrome.cpp
     src/renderer/window_backdrop.cpp
+    src/renderer/backdrop_blur.cpp
     src/settings/settings_paths.cpp
     src/settings/theme_manager.cpp
     src/settings/keymap_manager.cpp

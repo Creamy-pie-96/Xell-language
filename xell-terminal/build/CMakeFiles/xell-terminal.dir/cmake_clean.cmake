@@ -5,6 +5,8 @@ file(REMOVE_RECURSE
   "CMakeFiles/xell-terminal.dir/src/main.cpp.o.d"
   "CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o"
   "CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o.d"
+  "CMakeFiles/xell-terminal.dir/src/renderer/backdrop_blur.cpp.o"
+  "CMakeFiles/xell-terminal.dir/src/renderer/backdrop_blur.cpp.o.d"
   "CMakeFiles/xell-terminal.dir/src/renderer/renderer.cpp.o"
   "CMakeFiles/xell-terminal.dir/src/renderer/renderer.cpp.o.d"
   "CMakeFiles/xell-terminal.dir/src/renderer/ui_renderer.cpp.o"

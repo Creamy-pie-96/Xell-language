@@ -353,6 +353,10 @@ namespace xterm
         getInt("visual.editorFontSize", entry.visual.editorFontSize);
         getFloat("visual.uiFontScale", entry.visual.uiFontScale);
         getInt("visual.glassOpacityPct", entry.visual.glassOpacityPct);
+        getBool("visual.blurEnabled", entry.visual.blurEnabled);
+        getBool("visual.wallpaperBlurMode", entry.visual.wallpaperBlurMode);
+        getInt("visual.blurRadius", entry.visual.blurRadius);
+        getInt("visual.frostedGrainPct", entry.visual.frostedGrainPct);
 
         getInt("metrics.topBarHeight", entry.theme.metrics.topBarHeight);
         getInt("metrics.statusBarHeight", entry.theme.metrics.statusBarHeight);
@@ -500,6 +504,30 @@ namespace xterm
             {
             }
         }
+        if (auto it = kv.find("blurEnabled"); it != kv.end())
+            visual_.blurEnabled = (it->second == "true");
+        if (auto it = kv.find("wallpaperBlurMode"); it != kv.end())
+            visual_.wallpaperBlurMode = (it->second == "true");
+        if (auto it = kv.find("blurRadius"); it != kv.end())
+        {
+            try
+            {
+                visual_.blurRadius = std::clamp(std::stoi(it->second), 0, 40);
+            }
+            catch (...)
+            {
+            }
+        }
+        if (auto it = kv.find("frostedGrainPct"); it != kv.end())
+        {
+            try
+            {
+                visual_.frostedGrainPct = std::clamp(std::stoi(it->second), 0, 100);
+            }
+            catch (...)
+            {
+            }
+        }
     }
 
     bool ThemeManager::saveSettings()
@@ -516,7 +544,11 @@ namespace xterm
           << "  \"activeThemeId\": \"" << escapeJson(activeId) << "\",\n"
           << "  \"editorFontSize\": " << visual_.editorFontSize << ",\n"
           << "  \"uiFontScale\": " << visual_.uiFontScale << ",\n"
-          << "  \"glassOpacityPct\": " << visual_.glassOpacityPct << "\n"
+          << "  \"glassOpacityPct\": " << visual_.glassOpacityPct << ",\n"
+          << "  \"blurEnabled\": " << (visual_.blurEnabled ? "true" : "false") << ",\n"
+          << "  \"wallpaperBlurMode\": " << (visual_.wallpaperBlurMode ? "true" : "false") << ",\n"
+          << "  \"blurRadius\": " << visual_.blurRadius << ",\n"
+          << "  \"frostedGrainPct\": " << visual_.frostedGrainPct << "\n"
           << "}\n";
         return f.good();
     }
@@ -576,7 +608,11 @@ namespace xterm
           << "  \"visual\": {\n"
           << "    \"editorFontSize\": " << v.editorFontSize << ",\n"
           << "    \"uiFontScale\": " << v.uiFontScale << ",\n"
-          << "    \"glassOpacityPct\": " << v.glassOpacityPct << "\n"
+          << "    \"glassOpacityPct\": " << v.glassOpacityPct << ",\n"
+          << "    \"blurEnabled\": " << (v.blurEnabled ? "true" : "false") << ",\n"
+          << "    \"wallpaperBlurMode\": " << (v.wallpaperBlurMode ? "true" : "false") << ",\n"
+          << "    \"blurRadius\": " << v.blurRadius << ",\n"
+          << "    \"frostedGrainPct\": " << v.frostedGrainPct << "\n"
           << "  },\n"
           << "  \"metrics\": {\n"
           << "    \"topBarHeight\": " << t.metrics.topBarHeight << ",\n"

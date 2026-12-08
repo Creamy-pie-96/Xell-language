@@ -49,6 +49,12 @@
 },
 {
   "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
+  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/renderer/backdrop_blur.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/backdrop_blur.cpp",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/src/renderer/backdrop_blur.cpp",
+  "output": "CMakeFiles/xell-terminal.dir/src/renderer/backdrop_blur.cpp.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
   "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/settings/settings_paths.cpp",
   "file": "/home/DATA/CODE/code/Xell/xell-terminal/src/settings/settings_paths.cpp",
   "output": "CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.o"

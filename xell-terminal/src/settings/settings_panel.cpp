@@ -23,7 +23,9 @@ namespace xterm
             kColorField = 10, // index = field index
             kKeyFilter = 11,
             kResetKeys = 12,
-            kKeyPill = 13 // index = binding index
+            kKeyPill = 13, // index = binding index
+            kToggleBlur = 14,
+            kToggleBackdropMode = 15
         };
 
         std::string toLowerStr(std::string s)
@@ -416,6 +418,14 @@ namespace xterm
                     fieldBuffer_ = draftTheme_.displayName;
                     fieldCursor_ = static_cast<int>(fieldBuffer_.size());
                     return true;
+                case kToggleBlur:
+                    draftVisual_.blurEnabled = !draftVisual_.blurEnabled;
+                    applyDraftLive(true);
+                    return true;
+                case kToggleBackdropMode:
+                    draftVisual_.wallpaperBlurMode = !draftVisual_.wallpaperBlurMode;
+                    applyDraftLive(true);
+                    return true;
                 case kStepper:
                 {
                     int delta = it->sub;
@@ -426,8 +436,12 @@ namespace xterm
                     else if (it->index == 2)
                         draftVisual_.glassOpacityPct = std::clamp(draftVisual_.glassOpacityPct + delta * 4, 35, 100);
                     else if (it->index == 3)
-                        draftTheme_.metrics.tabBarHeight = std::clamp(draftTheme_.metrics.tabBarHeight + delta * 2, 24, 46);
+                        draftVisual_.blurRadius = std::clamp(draftVisual_.blurRadius + delta * 2, 0, 40);
                     else if (it->index == 4)
+                        draftVisual_.frostedGrainPct = std::clamp(draftVisual_.frostedGrainPct + delta * 10, 0, 100);
+                    else if (it->index == 5)
+                        draftTheme_.metrics.tabBarHeight = std::clamp(draftTheme_.metrics.tabBarHeight + delta * 2, 24, 46);
+                    else if (it->index == 6)
                         draftTheme_.metrics.treeRowHeight = std::clamp(draftTheme_.metrics.treeRowHeight + delta * 2, 20, 36);
                     applyDraftLive(true);
                     return true;
@@ -644,9 +658,30 @@ namespace xterm
 
             y += 46;
 
-            // 2. Typography & Glass steppers
+            // 2. Typography & Glass steppers + Background Blur toggle
             ui.drawText(padX, y, "TYPOGRAPHY, METRICS & GLASS", UIFontRole::UISmall, theme.text.muted);
             y += smallH + 8;
+
+            {
+                PixelRect modeRow{padX, y, contentW, 32};
+                ui.fillRoundedRect(modeRow, 6.0f, theme.controls.inputBg.withAlpha(140));
+                ui.drawText(modeRow.x + 12, modeRow.y + (modeRow.h - regH) / 2,
+                            "Backdrop Mode", UIFontRole::UIRegular, theme.text.primary);
+                PixelRect modeBtn{modeRow.x + modeRow.w - 134, modeRow.y + 4, 126, 24};
+                pushTarget(modeBtn, kToggleBackdropMode);
+                drawBtn(modeBtn, draftVisual_.wallpaperBlurMode ? "Wallpaper Blur" : "OS Glass", true);
+                y += 36;
+            }
+            {
+                PixelRect blurRow{padX, y, contentW, 32};
+                ui.fillRoundedRect(blurRow, 6.0f, theme.controls.inputBg.withAlpha(140));
+                ui.drawText(blurRow.x + 12, blurRow.y + (blurRow.h - regH) / 2,
+                            "Native OS Blur Hint", UIFontRole::UIRegular, theme.text.primary);
+                PixelRect toggleR{blurRow.x + blurRow.w - 78, blurRow.y + 4, 70, 24};
+                pushTarget(toggleR, kToggleBlur);
+                drawBtn(toggleR, draftVisual_.blurEnabled ? "On" : "Off", draftVisual_.blurEnabled);
+                y += 36;
+            }
 
             struct StepperDef
             {
@@ -655,14 +690,16 @@ namespace xterm
             };
             char scaleBuf[16];
             std::snprintf(scaleBuf, sizeof(scaleBuf), "%d%%", static_cast<int>(std::lround(draftVisual_.uiFontScale * 100.0f)));
-            StepperDef steppers[5] = {
+            StepperDef steppers[7] = {
                 {"Editor & Terminal Font Size", std::to_string(draftVisual_.editorFontSize) + " px"},
                 {"UI Chrome Font Scale", std::string(scaleBuf)},
                 {"Frosted Glass Opacity", std::to_string(draftVisual_.glassOpacityPct) + "%"},
+                {"Background Blur Radius", std::to_string(draftVisual_.blurRadius) + " px"},
+                {"Frosted Glass Grain", std::to_string(draftVisual_.frostedGrainPct) + "%"},
                 {"Editor Tab Bar Height", std::to_string(draftTheme_.metrics.tabBarHeight) + " px"},
                 {"Explorer / Panel Row Height", std::to_string(draftTheme_.metrics.treeRowHeight) + " px"}};
 
-            for (int si = 0; si < 5; ++si)
+            for (int si = 0; si < 7; ++si)
             {
                 PixelRect rowR{padX, y, contentW, 32};
                 ui.fillRoundedRect(rowR, 6.0f, theme.controls.inputBg.withAlpha(140));

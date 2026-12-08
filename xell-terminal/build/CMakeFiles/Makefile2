@@ -115,8 +115,8 @@ _deps/sdl3_ttf-build/clean: _deps/sdl3_ttf-build/CMakeFiles/SDL3_ttf-static.dir/
 # Target rules for target CMakeFiles/xell-terminal.dir
 
 # All Build rule for target.
-CMakeFiles/xell-terminal.dir/all: _deps/sdl3-build/CMakeFiles/SDL3-static.dir/all
 CMakeFiles/xell-terminal.dir/all: _deps/sdl3_ttf-build/CMakeFiles/SDL3_ttf-static.dir/all
+CMakeFiles/xell-terminal.dir/all: _deps/sdl3-build/CMakeFiles/SDL3-static.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/build
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=96,97,98,99,100 "Built target xell-terminal"

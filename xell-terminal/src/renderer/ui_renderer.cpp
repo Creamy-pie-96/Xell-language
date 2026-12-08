@@ -325,7 +325,7 @@ namespace xterm
     {
         if (!renderer_ || r.empty())
             return;
-        SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_NONE);
+        SDL_SetRenderDrawBlendMode(renderer_, compositeOverBackdrop_ ? SDL_BLENDMODE_BLEND : SDL_BLENDMODE_NONE);
         SDL_SetRenderDrawColor(renderer_, c.r, c.g, c.b, c.a);
         SDL_FRect sr{static_cast<float>(r.x), static_cast<float>(r.y), static_cast<float>(r.w), static_cast<float>(r.h)};
         SDL_RenderFillRect(renderer_, &sr);
@@ -731,7 +731,7 @@ namespace xterm
         SDL_RenderTexture(renderer_, playIconTex_, nullptr, &dst);
     }
 
-    void UIRenderer::drawFrostedGlassOverlay(int winW, int winH, const UITheme &theme)
+    void UIRenderer::drawFrostedGlassOverlay(int winW, int winH, const UITheme &theme, int grainPct)
     {
         if (!renderer_ || !theme.isDark || winW <= 0 || winH <= 0)
             return;
@@ -765,10 +765,11 @@ namespace xterm
         drawHairlineH(0, 0, winW, Color{255, 255, 255, 18});
 
         // 3. Subtle 128x128 frosted grain
-        if (frostedNoiseTex_)
+        if (frostedNoiseTex_ && grainPct > 0)
         {
+            Uint8 noiseAlpha = static_cast<Uint8>(std::clamp((grainPct * 160) / 100, 0, 255));
             SDL_SetTextureColorMod(frostedNoiseTex_, 255, 255, 255);
-            SDL_SetTextureAlphaMod(frostedNoiseTex_, 65);
+            SDL_SetTextureAlphaMod(frostedNoiseTex_, noiseAlpha);
             for (int ty = 0; ty < winH; ty += 128)
             {
                 for (int tx = 0; tx < winW; tx += 128)

@@ -15,6 +15,7 @@
 #include "renderer/ui_renderer.hpp"
 #include "renderer/window_chrome.hpp"
 #include "renderer/window_backdrop.hpp"
+#include "renderer/backdrop_blur.hpp"
 #include "theme/theme.hpp"
 #include "theme/theme_loader.hpp"
 #include "settings/theme_manager.hpp"
@@ -501,7 +502,14 @@ int main(int argc, char *argv[])
     xterm::WindowChrome windowChrome;
     windowChrome.setTitleBarHeight(topBarH);
     windowChrome.attach(renderer.get_window());
-    xterm::applyWindowBackdrop(renderer.get_window(), xterm::ThemeRegistry::instance().active().isDark);
+
+    const auto &initVis = xterm::ThemeManager::instance().visualSettings();
+    xterm::applyWindowBackdrop(renderer.get_window(), xterm::ThemeRegistry::instance().active().isDark, initVis.blurEnabled);
+    xterm::BackdropBlur backdropBlur;
+    backdropBlur.init(renderer.get_sdl_renderer(), renderer.get_window(), initVis.blurRadius);
+    backdropBlur.setEnabled(initVis.wallpaperBlurMode);
+    renderer.set_backdrop_blur(&backdropBlur);
+    uiRenderer.setCompositeOverBackdrop(backdropBlur.isActive());
 
     // --- Calculate initial terminal dimensions ---
     int term_rows, term_cols;
@@ -890,7 +898,10 @@ int main(int argc, char *argv[])
         if (vis.editorFontSize != current_font_size)
             applyZoom(vis.editorFontSize);
         uiRenderer.setZoomScale(vis.uiFontScale * (static_cast<float>(current_font_size) / static_cast<float>(DEFAULT_FONT_SIZE)));
-        xterm::applyWindowBackdrop(renderer.get_window(), t.isDark);
+        backdropBlur.setEnabled(vis.wallpaperBlurMode);
+        backdropBlur.setBlurRadius(vis.blurRadius);
+        uiRenderer.setCompositeOverBackdrop(backdropBlur.isActive());
+        xterm::applyWindowBackdrop(renderer.get_window(), t.isDark, vis.blurEnabled);
         syncShellLayout();
         needs_redraw = true;
     };
@@ -941,6 +952,7 @@ int main(int argc, char *argv[])
                 if (event.type == SDL_EVENT_WINDOW_RESIZED ||
                     event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
                     event.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED ||
+                    event.type == SDL_EVENT_WINDOW_MOVED ||
                     event.type == SDL_EVENT_WINDOW_EXPOSED ||
                     event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
                     event.type == SDL_EVENT_WINDOW_MOUSE_LEAVE)
@@ -1795,7 +1807,8 @@ int main(int argc, char *argv[])
                         settingsPanel.render(uiRenderer, ideShell.layout().workspace, activeTheme);
                 }
                 ideShell.render(uiRenderer, shellState, activeTheme);
-                uiRenderer.drawFrostedGlassOverlay(win_w, win_h, activeTheme);
+                uiRenderer.drawFrostedGlassOverlay(win_w, win_h, activeTheme,
+                                                   xterm::ThemeManager::instance().visualSettings().frostedGrainPct);
 
                 const bool isMaximized = (SDL_GetWindowFlags(renderer.get_window()) & SDL_WINDOW_MAXIMIZED) != 0;
                 const float winCornerR = isMaximized ? 0.0f : 12.0f;
@@ -1830,6 +1843,7 @@ int main(int argc, char *argv[])
 
     ideShell.shutdown();
     uiRenderer.shutdown();
+    backdropBlur.shutdown();
     renderer.shutdown();
 
     std::cout << "[Xell Terminal] Goodbye.\n";

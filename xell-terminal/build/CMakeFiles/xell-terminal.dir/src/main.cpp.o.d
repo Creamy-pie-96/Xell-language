@@ -223,6 +223,7 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: \
  /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/window_chrome.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/../theme/theme.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/window_backdrop.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/backdrop_blur.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/theme/theme_loader.hpp \
  /usr/include/c++/13/fstream /usr/include/c++/13/istream \
  /usr/include/c++/13/ios /usr/include/c++/13/exception \
