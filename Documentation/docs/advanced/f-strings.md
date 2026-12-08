@@ -30,9 +30,9 @@ Think of f‑strings as **strings with holes** – you write the template, and X
 An f‑string is a string literal prefixed with `f`:
 
 ```xell
-let name = "Xell"
-let version = 0.1
-let message = f"Welcome to {name} v{version}"
+name = "Xell"
+version = 0.1
+message = f"Welcome to {name} v{version}"
 print(message)
 ```
 
@@ -44,8 +44,8 @@ Welcome to Xell v0.1
 Inside the `{...}`, you can put **any expression** – not just variable names:
 
 ```xell
-let x = 10
-let y = 20
+x = 10
+y = 20
 print(f"{x} + {y} = {x + y}")   # 10 + 20 = 30
 print(f"sqrt(2) = {sqrt(2):.4f}")   # sqrt(2) = 1.4142
 ```
@@ -70,11 +70,10 @@ Format specifiers control how values are displayed. They follow a colon (`:`) af
 
 | Specifier | Description | Example |
 |-----------|-------------|---------|
-| `{:<n}` | Left‑aligned in field width `n` | `{"abc":<5}` → `"abc  "` |
-| `{:>n}` | Right‑aligned in field width `n` | `{"abc":>5}` → `"  abc"` |
-| `{:^n}` | Centred in field width `n` | `{"abc":^5}` → `" abc "` |
-| `{:=n}` | Sign‑aware padding (numbers) | `{-42:=6}` → `"-   42"` |
-| `{:#n}` | Uses `0x`, `0o`, `0b` prefix | `{42:#x}` → `"0x2a"` |
+| `{:<n}` | Left‑aligned in field width `n` | `{'abc':<5}` → `"abc  "` |
+| `{:>n}` | Right‑aligned in field width `n` | `{'abc':>5}` → `"  abc"` |
+| `{:^n}` | Centred in field width `n` | `{'abc':^5}` → `" abc "` |
+| `{:c<n}` / `{:c>n}` | Custom fill character `c` | `{'abc':_<5}` → `"abc__"` |
 
 ```xell
 print(f"|{'left':<10}|")   # |left      |
@@ -94,49 +93,27 @@ print(f"|{'center':^10}|") # |  center  |
 | Specifier | Description | Example |
 |-----------|-------------|---------|
 | `{:.nf}` | Float with `n` decimal places | `{PI:.2f}` → `"3.14"` |
-| `{:.Ne}` | Scientific notation with `N` digits | `{1234.567:.2e}` → `"1.23e+03"` |
-| `{:.Ng}` | General format (auto‑choose) | `{1234.567:.4g}` → `"1235"` |
+| `{:w.nf}` | Float in width `w` with `n` decimal places | `{3.14159:8.2f}` → `"    3.14"` |
 | `{:d}` | Integer (decimal) | `{42:d}` → `"42"` |
-| `{:x}` | Hexadecimal (lowercase) | `{255:x}` → `"ff"` |
-| `{:X}` | Hexadecimal (uppercase) | `{255:X}` → `"FF"` |
-| `{:o}` | Octal | `{42:o}` → `"52"` |
-| `{:b}` | Binary | `{42:b}` → `"101010"` |
-| `{:#x}` | Hex with `0x` prefix | `{255:#x}` → `"0xff"` |
+| `{:0nd}` | Zero‑padded integer of width `n` | `{42:05d}` → `"00042"` |
+| `{:s}` | String representation | `{3.14159:s}` → `"3.14159"` |
 
 ```xell
-let pi = 3.141592653589793
-let n = 42
+pi = 3.141592653589793
+n = 42
 
 print(f"Pi: {pi:.2f}")           # Pi: 3.14
 print(f"Pi: {pi:.5f}")           # Pi: 3.14159
-print(f"Hex: {n:x}")             # Hex: 2a
-print(f"Hex: {n:#x}")            # Hex: 0x2a
-print(f"Binary: {n:b}")          # Binary: 101010
-print(f"Scientific: {1234.567:.2e}")  # Scientific: 1.23e+03
+print(f"Padded: {n:05d}")        # Padded: 00042
+print(f"Width: {pi:8.2f}")       # Width:     3.14
 ```
 
 **Output:**
 ```
 Pi: 3.14
 Pi: 3.14159
-Hex: 2a
-Hex: 0x2a
-Binary: 101010
-Scientific: 1.23e+03
-```
-
-### Sign Formatting (Numbers)
-
-| Specifier | Description | Example |
-|-----------|-------------|---------|
-| `{:+}` | Show sign for both positive and negative | `{42:+}` → `"+42"` |
-| `{:-}` | Show sign only for negative (default) | `{-42:-}` → `"-42"` |
-| `{: }` | Space for positive sign | `{42: }` → `" 42"` |
-
-```xell
-print(f"{42:+}")    # +42
-print(f"{-42:+}")   # -42
-print(f"{42: }")    #  42
+Padded: 00042
+Width:     3.14
 ```
 
 ### Complex Numbers
@@ -144,7 +121,7 @@ print(f"{42: }")    #  42
 Complex numbers show real and imaginary parts:
 
 ```xell
-let z = 2 + 3i
+z = 2 + 3i
 print(f"{z}")           # (2+3i)
 print(f"{z:.2f}")       # (2.00+3.00i)
 ```
@@ -159,30 +136,17 @@ print(f"{z:.2f}")       # (2.00+3.00i)
 
 ## Nesting F‑Strings
 
-You can nest f‑strings inside expressions:
+You can nest f‑strings inside expressions using single quotes inside double quotes (or vice versa):
 
 ```xell
-let name = "Xell"
-let greeting = f"Hello, {f"{name}"}!"   # nested
+name = "Xell"
+greeting = f"Hello, {f'{name}'}!"   # nested
 print(greeting)   # Hello, Xell!
 ```
 
 **Output:**
 ```
 Hello, Xell!
-```
-
-Nesting is useful when you need dynamic format specifiers:
-
-```xell
-let precision = 3
-let value = 3.14159
-print(f"Pi: {value:.{precision}f}")   # Pi: 3.142
-```
-
-**Output:**
-```
-Pi: 3.142
 ```
 
 ---
@@ -192,7 +156,7 @@ Pi: 3.142
 To include literal `{` or `}` characters in an f‑string, double them:
 
 ```xell
-let name = "Xell"
+name = "Xell"
 print(f"{{name}} is a variable")   # {name} is a variable
 print(f"{{{name}}}")               # {Xell}
 ```
@@ -222,7 +186,7 @@ class Person :
     ;
 ;
 
-let p = Person({ name: "Alice", age: 30 })
+p = Person("Alice", 30)
 print(f"User: {p}")   # User: Person(Alice, 30)
 ```
 
@@ -238,23 +202,26 @@ If no `__str__` is defined, the default `toString()` representation is used (usu
 ## Complete Example: Report Generator
 
 ```xell
-let name = "Project Xell"
-let version = "1.2.0"
-let author = "The Xell Team"
-let lines_of_code = 12438
-let test_coverage = 87.5
-let is_public = true
+bring * of datetime
 
-let report = f"""
+name = "Project Xell"
+version = "1.2.0"
+author = "The Xell Team"
+lines_of_code = 12438
+test_coverage = 87.5
+is_public = true
+status = if is_public : "Open source" else : "Private"
+
+report = f"""
 === Project Report ===
 Name:        {name}
 Version:     {version}
 Author:      {author}
-Lines of code: {lines_of_code:,}
+Lines of code: {lines_of_code}
 Test coverage: {test_coverage:.1f}%
 Public:      {is_public}
-Status:      {if is_public : "Open source" else : "Private"}
-Last updated: {now()}->format_date("%Y-%m-%d")
+Status:      {status}
+Last updated: {now()->format_date("%Y-%m-%d")}
 """
 
 print(report)
@@ -266,7 +233,7 @@ print(report)
 Name:        Project Xell
 Version:     1.2.0
 Author:      The Xell Team
-Lines of code: 12,438
+Lines of code: 12438
 Test coverage: 87.5%
 Public:      true
 Status:      Open source
@@ -294,7 +261,7 @@ Last updated: 2026-07-23
 ### 1. Forgetting the `f` Prefix
 
 ```xell
-let name = "Xell"
+name = "Xell"
 print("{name}")   # ❌ prints "{name}", not "Xell"
 ```
 
@@ -335,7 +302,7 @@ Xell's format specifiers support the most common ones (alignment, padding, preci
 ### 7. Expecting F‑Strings to Work in Raw Strings
 
 ```xell
-let s = fr"hello {name}"   # ❌ f and r can't be combined
+s = fr"hello {name}"   # ❌ f and r can't be combined
 ```
 
 **Why it fails:** `f` and `r` prefixes are mutually exclusive. Use `f"..."` for interpolation and `r"..."` for raw strings.
