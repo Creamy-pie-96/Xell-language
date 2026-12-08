@@ -7,9 +7,22 @@
 
 #include "builtin_registry.hpp"
 #include <regex>
+#include <unordered_map>
 
 namespace xell
 {
+
+    inline const std::regex &getCachedRegex(const std::string &pattern)
+    {
+        static thread_local std::unordered_map<std::string, std::regex> cache;
+        auto it = cache.find(pattern);
+        if (it != cache.end())
+            return it->second;
+        if (cache.size() >= 128)
+            cache.clear();
+        auto [inserted, _] = cache.emplace(pattern, std::regex(pattern));
+        return inserted->second;
+    }
 
     inline void registerRegexBuiltins(BuiltinTable &t)
     {
@@ -23,7 +36,7 @@ namespace xell
 
             try
             {
-                std::regex re(args[1].asString());
+                const std::regex &re = getCachedRegex(args[1].asString());
                 return XObject::makeBool(
                     std::regex_search(args[0].asString(), re));
             }
@@ -44,7 +57,7 @@ namespace xell
 
             try
             {
-                std::regex re(args[1].asString());
+                const std::regex &re = getCachedRegex(args[1].asString());
                 return XObject::makeBool(
                     std::regex_match(args[0].asString(), re));
             }
@@ -65,7 +78,7 @@ namespace xell
 
             try
             {
-                std::regex re(args[1].asString());
+                const std::regex &re = getCachedRegex(args[1].asString());
                 std::smatch m;
                 if (std::regex_search(args[0].asString(), m, re))
                     return XObject::makeString(m[0].str());
@@ -88,7 +101,7 @@ namespace xell
 
             try
             {
-                std::regex re(args[1].asString());
+                const std::regex &re = getCachedRegex(args[1].asString());
                 const std::string &s = args[0].asString();
                 std::vector<XObject> results;
 
@@ -116,7 +129,7 @@ namespace xell
 
             try
             {
-                std::regex re(args[1].asString());
+                const std::regex &re = getCachedRegex(args[1].asString());
                 // format_first_only → only first match
                 std::string result = std::regex_replace(
                     args[0].asString(), re, args[2].asString(),
@@ -140,7 +153,7 @@ namespace xell
 
             try
             {
-                std::regex re(args[1].asString());
+                const std::regex &re = getCachedRegex(args[1].asString());
                 std::string result = std::regex_replace(
                     args[0].asString(), re, args[2].asString());
                 return XObject::makeString(result);
@@ -162,14 +175,21 @@ namespace xell
 
             try
             {
-                std::regex re(args[1].asString());
+                const std::regex &re = getCachedRegex(args[1].asString());
                 const std::string &s = args[0].asString();
                 std::vector<XObject> parts;
 
-                std::sregex_token_iterator begin(s.begin(), s.end(), re, -1);
-                std::sregex_token_iterator end;
+                size_t lastPos = 0;
+                auto begin = std::sregex_iterator(s.begin(), s.end(), re);
+                auto end = std::sregex_iterator();
                 for (auto it = begin; it != end; ++it)
-                    parts.push_back(XObject::makeString(it->str()));
+                {
+                    size_t mPos = static_cast<size_t>(it->position());
+                    size_t mLen = static_cast<size_t>(it->length());
+                    parts.push_back(XObject::makeString(s.substr(lastPos, mPos - lastPos)));
+                    lastPos = mPos + mLen;
+                }
+                parts.push_back(XObject::makeString(s.substr(lastPos)));
 
                 return XObject::makeList(std::move(parts));
             }
@@ -190,7 +210,7 @@ namespace xell
 
             try
             {
-                std::regex re(args[1].asString());
+                const std::regex &re = getCachedRegex(args[1].asString());
                 std::smatch m;
                 std::vector<XObject> groups;
 
@@ -198,7 +218,7 @@ namespace xell
                 {
                     // Skip m[0] (full match), return capture groups m[1], m[2], ...
                     for (size_t i = 1; i < m.size(); ++i)
-                        groups.push_back(XObject::makeString(m[i].str()));
+                        groups.push_back(m[i].matched ? XObject::makeString(m[i].str()) : XObject::makeNone());
                 }
 
                 return XObject::makeList(std::move(groups));
@@ -208,6 +228,26 @@ namespace xell
                 throw RuntimeError(
                     std::string("regex_groups() invalid pattern: ") + e.what(), line);
             }
+        };
+
+        // regex_escape(str) — escape regex metacharacters
+        t["regex_escape"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 1)
+                throw ArityError("regex_escape", 1, (int)args.size(), line);
+            if (!args[0].isString())
+                throw TypeError("regex_escape() expects a string", line);
+            static const std::string meta = "\\.^$|()[]{}+*?";
+            std::string out;
+            const std::string &s = args[0].asString();
+            out.reserve(s.size());
+            for (char c : s)
+            {
+                if (meta.find(c) != std::string::npos)
+                    out.push_back('\\');
+                out.push_back(c);
+            }
+            return XObject::makeString(std::move(out));
         };
     }
 

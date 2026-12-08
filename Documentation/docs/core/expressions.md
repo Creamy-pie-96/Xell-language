@@ -146,8 +146,7 @@ print(first_even)   # 2
 ```xell
 found = for i in [1, 3, 5]:
     if i % 2 == 0 : break i ;
-    give -1
-;
+    give -1 ;
 print(found)   # -1
 ```
 
@@ -160,9 +159,8 @@ Similar to `for`, a `while` loop can be used as an expression:
 ```xell
 result = while x > 0 :
     if x == 5 : break "found" ;
-    x = x - 1 ;
-    give "not found"   # default
-;
+    x = x - 1
+    give "not found" ;   # default
 ```
 
 - The body is a block of statements.
@@ -180,8 +178,7 @@ An infinite loop can also be an expression:
 val = loop :
     if condition : break "done" ;
     # ...
-    give "timeout"   # optional default
-;
+    give "timeout" ;   # optional default
 ```
 
 Same rules as `while` expression.
@@ -222,7 +219,7 @@ fn count_up_to(n):
 ;
 
 gen = count_up_to(3)
-for val in gen: print(val)   # 0, 1, 2
+for val in gen: print(val) ;   # 0, 1, 2
 ```
 
 - `yield` can appear anywhere an expression is allowed.
@@ -287,7 +284,7 @@ single = (1,)   # tuple with one element (trailing comma required)
 |------------|-----------|
 | Produces a value | Performs an action |
 | Can be used anywhere a value is expected | Cannot be used in expressions |
-| Examples: `x + y`, `if … else`, `for … give` | Examples: `if … ;`, `for … ;`, `assignment ;` |
+| Examples: `x + y`, `if … else`, `for … give` | Examples: `if … ;`, `for … ;`, `x = 10` |
 
 The same keyword (e.g., `if`, `for`, `loop`) can be used as either a statement or an expression depending on context:
 

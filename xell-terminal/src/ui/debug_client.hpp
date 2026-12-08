@@ -87,6 +87,7 @@ namespace xterm
                 fd_ = -1;
             }
 #endif
+            recvBuffer_.clear();
             connected_ = false;
         }
 
@@ -188,26 +189,36 @@ namespace xterm
                 return line;
             }
 
-            if (!hasMessage(0))
-                return "";
             // Read available data
 #ifndef _WIN32
+            if (fd_ < 0)
+                return "";
             char buf[4096];
             struct pollfd pfd{};
             pfd.fd = fd_;
             pfd.events = POLLIN;
-            while (::poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLIN))
+            while (::poll(&pfd, 1, 0) > 0)
             {
-                ssize_t n = ::read(fd_, buf, sizeof(buf));
-                if (n <= 0)
+                if (pfd.revents & POLLIN)
                 {
-                    // EOF or error — connection closing.
-                    // Don't return yet; check buffer first for any complete message.
-                    if (n == 0)
-                        connected_ = false;
+                    ssize_t n = ::read(fd_, buf, sizeof(buf));
+                    if (n <= 0)
+                    {
+                        // EOF or error — connection closing.
+                        // Don't return yet; check buffer first for any complete message.
+                        if (n == 0 || (errno != EAGAIN && errno != EWOULDBLOCK))
+                            connected_ = false;
+                        break;
+                    }
+                    recvBuffer_.append(buf, n);
+                }
+                if (pfd.revents & (POLLHUP | POLLERR))
+                {
+                    connected_ = false;
                     break;
                 }
-                recvBuffer_.append(buf, n);
+                if (!(pfd.revents & POLLIN))
+                    break;
             }
 #endif
             nlPos = recvBuffer_.find('\n');

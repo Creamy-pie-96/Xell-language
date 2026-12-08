@@ -544,6 +544,11 @@
       "kind": "Function"
     },
     {
+      "name": "tar_list",
+      "category": "archive",
+      "kind": "Function"
+    },
+    {
       "name": "unzip_archive",
       "category": "archive",
       "kind": "Function"
@@ -560,6 +565,11 @@
     },
     {
       "name": "zip_archive",
+      "category": "archive",
+      "kind": "Function"
+    },
+    {
+      "name": "zip_list",
       "category": "archive",
       "kind": "Function"
     },
@@ -584,7 +594,27 @@
       "kind": "Function"
     },
     {
+      "name": "bytes_contains",
+      "category": "bytes",
+      "kind": "Function"
+    },
+    {
+      "name": "bytes_find",
+      "category": "bytes",
+      "kind": "Function"
+    },
+    {
       "name": "bytes_slice",
+      "category": "bytes",
+      "kind": "Function"
+    },
+    {
+      "name": "bytes_to_hex",
+      "category": "bytes",
+      "kind": "Function"
+    },
+    {
+      "name": "bytes_to_list",
       "category": "bytes",
       "kind": "Function"
     },
@@ -595,6 +625,11 @@
     },
     {
       "name": "encode",
+      "category": "bytes",
+      "kind": "Function"
+    },
+    {
+      "name": "hex_to_bytes",
       "category": "bytes",
       "kind": "Function"
     },
@@ -625,6 +660,11 @@
     },
     {
       "name": "List",
+      "category": "casting",
+      "kind": "Function"
+    },
+    {
+      "name": "Map",
       "category": "casting",
       "kind": "Function"
     },
@@ -707,6 +747,11 @@
       "kind": "Function"
     },
     {
+      "name": "discard",
+      "category": "collection",
+      "kind": "Function"
+    },
+    {
       "name": "has",
       "category": "collection",
       "kind": "Function",
@@ -721,6 +766,21 @@
     },
     {
       "name": "intersect",
+      "category": "collection",
+      "kind": "Function"
+    },
+    {
+      "name": "is_disjoint",
+      "category": "collection",
+      "kind": "Function"
+    },
+    {
+      "name": "is_subset",
+      "category": "collection",
+      "kind": "Function"
+    },
+    {
+      "name": "is_superset",
       "category": "collection",
       "kind": "Function"
     },
@@ -807,6 +867,11 @@
       }
     },
     {
+      "name": "sym_diff",
+      "category": "collection",
+      "kind": "Function"
+    },
+    {
       "name": "to_list",
       "category": "collection",
       "kind": "Function"
@@ -839,7 +904,22 @@
       }
     },
     {
+      "name": "add_days",
+      "category": "datetime",
+      "kind": "Function"
+    },
+    {
+      "name": "date_diff",
+      "category": "datetime",
+      "kind": "Function"
+    },
+    {
       "name": "format_date",
+      "category": "datetime",
+      "kind": "Function"
+    },
+    {
+      "name": "is_leap_year",
       "category": "datetime",
       "kind": "Function"
     },
@@ -886,6 +966,16 @@
       "kind": "Function"
     },
     {
+      "name": "to_timestamp",
+      "category": "datetime",
+      "kind": "Function"
+    },
+    {
+      "name": "utc_now",
+      "category": "datetime",
+      "kind": "Function"
+    },
+    {
       "name": "cat",
       "category": "fs",
       "kind": "Function"
@@ -917,6 +1007,11 @@
     },
     {
       "name": "disk_usage",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "expand_user",
       "category": "fs",
       "kind": "Function"
     },
@@ -996,11 +1091,6 @@
       "kind": "Function"
     },
     {
-      "name": "pwd",
-      "category": "fs",
-      "kind": "Function"
-    },
-    {
       "name": "read_lines",
       "category": "fs",
       "kind": "Function"
@@ -1017,6 +1107,11 @@
     },
     {
       "name": "relative_path",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "same_file",
       "category": "fs",
       "kind": "Function"
     },
@@ -1096,6 +1191,11 @@
       "kind": "Function"
     },
     {
+      "name": "sha256",
+      "category": "hash",
+      "kind": "Function"
+    },
+    {
       "name": "exit",
       "category": "io",
       "kind": "Function"
@@ -1136,6 +1236,11 @@
       "kind": "Function"
     },
     {
+      "name": "csv_stringify",
+      "category": "json",
+      "kind": "Function"
+    },
+    {
       "name": "csv_write",
       "category": "json",
       "kind": "Function"
@@ -1166,12 +1271,42 @@
       "kind": "Function"
     },
     {
+      "name": "toml_parse",
+      "category": "json",
+      "kind": "Function"
+    },
+    {
       "name": "toml_read",
       "category": "json",
       "kind": "Function"
     },
     {
+      "name": "toml_stringify",
+      "category": "json",
+      "kind": "Function"
+    },
+    {
+      "name": "toml_write",
+      "category": "json",
+      "kind": "Function"
+    },
+    {
+      "name": "yaml_parse",
+      "category": "json",
+      "kind": "Function"
+    },
+    {
       "name": "yaml_read",
+      "category": "json",
+      "kind": "Function"
+    },
+    {
+      "name": "yaml_stringify",
+      "category": "json",
+      "kind": "Function"
+    },
+    {
+      "name": "yaml_write",
       "category": "json",
       "kind": "Function"
     },
@@ -1182,6 +1317,11 @@
     },
     {
       "name": "enumerate",
+      "category": "list",
+      "kind": "Function"
+    },
+    {
+      "name": "extend",
       "category": "list",
       "kind": "Function"
     },
@@ -1278,6 +1418,11 @@
       "kind": "Function"
     },
     {
+      "name": "sorted",
+      "category": "list",
+      "kind": "Function"
+    },
+    {
       "name": "sum",
       "category": "list",
       "kind": "Function"
@@ -1289,6 +1434,11 @@
     },
     {
       "name": "unshift",
+      "category": "list",
+      "kind": "Function"
+    },
+    {
+      "name": "wipe",
       "category": "list",
       "kind": "Function"
     },
@@ -1324,6 +1474,16 @@
     },
     {
       "name": "merge",
+      "category": "map",
+      "kind": "Function"
+    },
+    {
+      "name": "set_default",
+      "category": "map",
+      "kind": "Function"
+    },
+    {
+      "name": "update",
       "category": "map",
       "kind": "Function"
     },
@@ -1464,6 +1624,16 @@
       "kind": "Function"
     },
     {
+      "name": "degrees",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "exp",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
       "name": "factorial",
       "category": "math",
       "kind": "Function"
@@ -1487,6 +1657,16 @@
     },
     {
       "name": "hex",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "hypot",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "is_finite",
       "category": "math",
       "kind": "Function"
     },
@@ -1548,6 +1728,11 @@
       }
     },
     {
+      "name": "oct",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
       "name": "pow",
       "category": "math",
       "kind": "Function",
@@ -1559,6 +1744,11 @@
           "exp \u2014 exponent"
         ]
       }
+    },
+    {
+      "name": "radians",
+      "category": "math",
+      "kind": "Function"
     },
     {
       "name": "random",
@@ -1588,6 +1778,11 @@
       }
     },
     {
+      "name": "random_seed",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
       "name": "round",
       "category": "math",
       "kind": "Function",
@@ -1601,12 +1796,27 @@
       }
     },
     {
+      "name": "sample",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
       "name": "sec",
       "category": "math",
       "kind": "Function"
     },
     {
       "name": "sech",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "shuffle",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "sign",
       "category": "math",
       "kind": "Function"
     },
@@ -1681,6 +1891,11 @@
       }
     },
     {
+      "name": "trunc",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
       "name": "dns_lookup",
       "category": "net",
       "kind": "Function"
@@ -1712,6 +1927,11 @@
     },
     {
       "name": "http_put",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "http_request",
       "category": "net",
       "kind": "Function"
     },
@@ -1787,6 +2007,16 @@
     },
     {
       "name": "ufw",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "url_decode",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "url_encode",
       "category": "net",
       "kind": "Function"
     },
@@ -2017,6 +2247,11 @@
       }
     },
     {
+      "name": "mktemp",
+      "category": "os",
+      "kind": "Function"
+    },
+    {
       "name": "mv",
       "category": "os",
       "kind": "Function",
@@ -2039,6 +2274,11 @@
       }
     },
     {
+      "name": "pwd",
+      "category": "os",
+      "kind": "Function"
+    },
+    {
       "name": "read",
       "category": "os",
       "kind": "Function",
@@ -2049,6 +2289,11 @@
           "path \u2014 file path"
         ]
       }
+    },
+    {
+      "name": "read_bytes",
+      "category": "os",
+      "kind": "Function"
     },
     {
       "name": "rm",
@@ -2075,6 +2320,11 @@
       }
     },
     {
+      "name": "run_argv",
+      "category": "os",
+      "kind": "Function"
+    },
+    {
       "name": "run_capture",
       "category": "os",
       "kind": "Function",
@@ -2085,6 +2335,11 @@
           "command \u2014 shell command string"
         ]
       }
+    },
+    {
+      "name": "run_in_dir",
+      "category": "os",
+      "kind": "Function"
     },
     {
       "name": "set_e",
@@ -2108,6 +2363,11 @@
           "data \u2014 string content"
         ]
       }
+    },
+    {
+      "name": "write_bytes",
+      "category": "os",
+      "kind": "Function"
     },
     {
       "name": "arch",
@@ -2270,6 +2530,11 @@
       "kind": "Function"
     },
     {
+      "name": "regex_escape",
+      "category": "regex",
+      "kind": "Function"
+    },
+    {
       "name": "regex_find",
       "category": "regex",
       "kind": "Function"
@@ -2410,6 +2675,11 @@
       "kind": "Function"
     },
     {
+      "name": "capitalize",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
       "name": "center",
       "category": "string",
       "kind": "Function"
@@ -2426,6 +2696,11 @@
           "index \u2014 position"
         ]
       }
+    },
+    {
+      "name": "chr",
+      "category": "string",
+      "kind": "Function"
     },
     {
       "name": "count",
@@ -2459,7 +2734,17 @@
       }
     },
     {
+      "name": "is_alnum",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
       "name": "is_alpha",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "is_digit",
       "category": "string",
       "kind": "Function"
     },
@@ -2469,7 +2754,22 @@
       "kind": "Function"
     },
     {
+      "name": "is_lower",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
       "name": "is_numeric",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "is_space",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "is_upper",
       "category": "string",
       "kind": "Function"
     },
@@ -2485,6 +2785,11 @@
           "delimiter \u2014 separator string"
         ]
       }
+    },
+    {
+      "name": "last_index_of",
+      "category": "string",
+      "kind": "Function"
     },
     {
       "name": "lines",
@@ -2509,12 +2814,27 @@
       }
     },
     {
+      "name": "ord",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
       "name": "pad_end",
       "category": "string",
       "kind": "Function"
     },
     {
       "name": "pad_start",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "remove_prefix",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "remove_suffix",
       "category": "string",
       "kind": "Function"
     },
@@ -2598,6 +2918,11 @@
           "length \u2014 characters to extract"
         ]
       }
+    },
+    {
+      "name": "title",
+      "category": "string",
+      "kind": "Function"
     },
     {
       "name": "to_chars",
@@ -2690,6 +3015,11 @@
     },
     {
       "name": "last_logins",
+      "category": "sysmon",
+      "kind": "Function"
+    },
+    {
+      "name": "loadavg",
       "category": "sysmon",
       "kind": "Function"
     },
@@ -2956,6 +3286,11 @@
     },
     {
       "name": "format",
+      "category": "util",
+      "kind": "Function"
+    },
+    {
+      "name": "repr",
       "category": "util",
       "kind": "Function"
     }
@@ -3371,6 +3706,7 @@
       "Float",
       "Int",
       "List",
+      "Map",
       "Set",
       "String",
       "Tuple",
@@ -3383,6 +3719,7 @@
       "acsc",
       "acsch",
       "add",
+      "add_days",
       "alias",
       "append",
       "arch",
@@ -3405,9 +3742,14 @@
       "byte_len",
       "bytes",
       "bytes_concat",
+      "bytes_contains",
+      "bytes_find",
       "bytes_slice",
+      "bytes_to_hex",
+      "bytes_to_list",
       "bzip2_compress",
       "cal",
+      "capitalize",
       "cat",
       "cd",
       "ceil",
@@ -3416,6 +3758,7 @@
       "chgrp",
       "chmod",
       "chown",
+      "chr",
       "clamp",
       "clear",
       "clone",
@@ -3435,14 +3778,18 @@
       "csch",
       "csv_parse",
       "csv_read",
+      "csv_stringify",
       "csv_write",
       "cut",
       "cwd",
+      "date_diff",
       "date_str",
       "decode",
+      "degrees",
       "delete_key",
       "diff",
       "dirname",
+      "discard",
       "disk_free",
       "disk_usage",
       "dmesg",
@@ -3462,8 +3809,11 @@
       "exists",
       "exit",
       "exit_code",
+      "exp",
+      "expand_user",
       "export_env",
       "ext",
+      "extend",
       "extension",
       "factorial",
       "false_val",
@@ -3497,6 +3847,7 @@
       "hash_seed",
       "head",
       "hex",
+      "hex_to_bytes",
       "history",
       "history_add",
       "home_dir",
@@ -3506,6 +3857,8 @@
       "http_get",
       "http_post",
       "http_put",
+      "http_request",
+      "hypot",
       "iSet",
       "id",
       "ifconfig",
@@ -3519,17 +3872,27 @@
       "ip_cmd",
       "iptables",
       "is_absolute",
+      "is_alnum",
       "is_alpha",
+      "is_digit",
       "is_dir",
+      "is_disjoint",
       "is_empty",
       "is_exhausted",
       "is_file",
+      "is_finite",
       "is_hashable",
       "is_inf",
+      "is_leap_year",
+      "is_lower",
       "is_nan",
       "is_numeric",
       "is_root",
+      "is_space",
+      "is_subset",
+      "is_superset",
       "is_symlink",
+      "is_upper",
       "jobs",
       "join",
       "join_path",
@@ -3543,6 +3906,7 @@
       "kill",
       "kill_name",
       "last",
+      "last_index_of",
       "last_logins",
       "lcm",
       "len",
@@ -3550,6 +3914,7 @@
       "lines",
       "ljust",
       "ln",
+      "loadavg",
       "local_ip",
       "locate",
       "log",
@@ -3574,6 +3939,7 @@
       "merge",
       "min",
       "mkdir",
+      "mktemp",
       "mod",
       "modified_time",
       "more",
@@ -3590,6 +3956,8 @@
       "nslookup",
       "num",
       "number",
+      "oct",
+      "ord",
       "os_name",
       "pad_end",
       "pad_start",
@@ -3610,15 +3978,19 @@
       "public_ip",
       "push",
       "pwd",
+      "radians",
       "random",
       "random_choice",
       "random_int",
+      "random_seed",
       "range",
       "read",
+      "read_bytes",
       "read_lines",
       "readlink",
       "real",
       "realpath",
+      "regex_escape",
       "regex_find",
       "regex_find_all",
       "regex_groups",
@@ -3629,10 +4001,13 @@
       "regex_split",
       "relative_path",
       "remove",
+      "remove_prefix",
+      "remove_suffix",
       "remove_val",
       "repeat",
       "replace",
       "replace_first",
+      "repr",
       "reset",
       "reverse",
       "rjust",
@@ -3641,16 +4016,24 @@
       "route",
       "rsync",
       "run",
+      "run_argv",
       "run_capture",
+      "run_in_dir",
       "run_timeout",
+      "same_file",
+      "sample",
       "sar",
       "sec",
       "sech",
       "sed",
       "set",
+      "set_default",
       "set_e",
       "set_env",
+      "sha256",
       "shift",
+      "shuffle",
+      "sign",
       "signal_send",
       "sin",
       "sinh",
@@ -3661,6 +4044,7 @@
       "sort",
       "sort_desc",
       "sort_file",
+      "sorted",
       "source_file",
       "spawn",
       "split",
@@ -3674,6 +4058,7 @@
       "strings",
       "substr",
       "sum",
+      "sym_diff",
       "symlink",
       "sys_info",
       "tail",
@@ -3682,6 +4067,7 @@
       "tanh",
       "tar_create",
       "tar_extract",
+      "tar_list",
       "tee",
       "telnet_connect",
       "temp_dir",
@@ -3689,14 +4075,19 @@
       "time_since",
       "timestamp",
       "timestamp_ms",
+      "title",
       "to_bytes",
       "to_chars",
       "to_float",
       "to_int",
       "to_list",
       "to_set",
+      "to_timestamp",
       "to_tuple",
+      "toml_parse",
       "toml_read",
+      "toml_stringify",
+      "toml_write",
       "touch",
       "tr",
       "traceroute",
@@ -3705,6 +4096,7 @@
       "trim_end",
       "trim_start",
       "true_val",
+      "trunc",
       "type",
       "type_cmd",
       "typeof",
@@ -3719,8 +4111,12 @@
       "unset_e",
       "unshift",
       "unzip_archive",
+      "update",
       "upper",
       "uptime",
+      "url_decode",
+      "url_encode",
+      "utc_now",
       "values",
       "vmstat",
       "w_cmd",
@@ -3731,17 +4127,23 @@
       "which",
       "whoami",
       "whois",
+      "wipe",
       "write",
+      "write_bytes",
       "write_lines",
       "xargs",
       "xxd",
       "xz_compress",
       "xz_decompress",
+      "yaml_parse",
       "yaml_read",
+      "yaml_stringify",
+      "yaml_write",
       "yes_cmd",
       "zfill",
       "zip",
       "zip_archive",
+      "zip_list",
       "zip_longest",
       "~List",
       "~Set",

@@ -26,19 +26,66 @@ namespace xterm
 
     void ScreenBuffer::resize(int new_rows, int new_cols)
     {
+        if (new_rows <= 0 || new_cols <= 0)
+            return;
         if (new_rows == rows_ && new_cols == cols_)
             return;
 
-        // Build a new grid
         std::vector<std::vector<Cell>> new_grid(new_rows);
         for (int r = 0; r < new_rows; ++r)
-        {
             new_grid[r].resize(new_cols);
-            for (int c = 0; c < new_cols; ++c)
+
+        if (new_rows < rows_)
+        {
+            int shift = 0;
+            if (cursor_row >= new_rows)
+                shift = std::min(rows_ - new_rows, cursor_row - (new_rows - 1));
+
+            for (int r = 0; r < shift; ++r)
             {
-                if (r < rows_ && c < cols_)
+                scrollback_.push_back(std::move(grid_[r]));
+                if (static_cast<int>(scrollback_.size()) > MAX_SCROLLBACK)
+                    scrollback_.pop_front();
+            }
+
+            int copy_cols = std::min(cols_, new_cols);
+            for (int r = 0; r < new_rows; ++r)
+            {
+                for (int c = 0; c < copy_cols; ++c)
+                    new_grid[r][c] = grid_[shift + r][c];
+            }
+
+            cursor_row -= shift;
+        }
+        else if (new_rows > rows_)
+        {
+            int pull = std::min(new_rows - rows_, static_cast<int>(scrollback_.size()));
+
+            for (int i = pull - 1; i >= 0; --i)
+            {
+                const auto &line = scrollback_.back();
+                int copy_cols = std::min(static_cast<int>(line.size()), new_cols);
+                for (int c = 0; c < copy_cols; ++c)
+                    new_grid[i][c] = line[c];
+                scrollback_.pop_back();
+            }
+
+            int copy_cols = std::min(cols_, new_cols);
+            for (int r = 0; r < rows_; ++r)
+            {
+                for (int c = 0; c < copy_cols; ++c)
+                    new_grid[pull + r][c] = grid_[r][c];
+            }
+
+            cursor_row += pull;
+        }
+        else
+        {
+            int copy_cols = std::min(cols_, new_cols);
+            for (int r = 0; r < new_rows; ++r)
+            {
+                for (int c = 0; c < copy_cols; ++c)
                     new_grid[r][c] = grid_[r][c];
-                // else: default Cell (space)
             }
         }
 
@@ -93,6 +140,7 @@ namespace xterm
             row = make_empty_row();
         cursor_row = 0;
         cursor_col = 0;
+        pending_wrap_ = false;
     }
 
     void ScreenBuffer::clear_row(int row)
@@ -131,6 +179,32 @@ namespace xterm
             // New empty row at top
             grid_[0] = make_empty_row();
         }
+        mark_all_dirty();
+    }
+
+    void ScreenBuffer::insert_lines_at_cursor(int n)
+    {
+        if (n <= 0 || cursor_row < 0 || cursor_row >= rows_)
+            return;
+        clear_pending_wrap();
+        int count = std::min(n, rows_ - cursor_row);
+        for (int r = rows_ - 1; r >= cursor_row + count; --r)
+            grid_[r] = std::move(grid_[r - count]);
+        for (int r = cursor_row; r < cursor_row + count; ++r)
+            grid_[r] = make_empty_row();
+        mark_all_dirty();
+    }
+
+    void ScreenBuffer::delete_lines_at_cursor(int n)
+    {
+        if (n <= 0 || cursor_row < 0 || cursor_row >= rows_)
+            return;
+        clear_pending_wrap();
+        int count = std::min(n, rows_ - cursor_row);
+        for (int r = cursor_row; r < rows_ - count; ++r)
+            grid_[r] = std::move(grid_[r + count]);
+        for (int r = rows_ - count; r < rows_; ++r)
+            grid_[r] = make_empty_row();
         mark_all_dirty();
     }
 
@@ -193,9 +267,14 @@ namespace xterm
     // Cursor movement helpers
     // -----------------------------------------------------------------------------
 
-    void ScreenBuffer::move_cursor(int row, int col)
+    void ScreenBuffer::clear_pending_wrap()
     {
         pending_wrap_ = false;
+    }
+
+    void ScreenBuffer::move_cursor(int row, int col)
+    {
+        clear_pending_wrap();
         cursor_row = row;
         cursor_col = col;
         clamp_cursor();
@@ -232,12 +311,14 @@ namespace xterm
 
     void ScreenBuffer::backspace()
     {
+        clear_pending_wrap();
         if (cursor_col > 0)
             cursor_col--;
     }
 
     void ScreenBuffer::tab()
     {
+        clear_pending_wrap();
         // Move to next tab stop (every 8 columns)
         int next_tab = ((cursor_col / 8) + 1) * 8;
         cursor_col = std::min(next_tab, cols_ - 1);
@@ -245,6 +326,7 @@ namespace xterm
 
     void ScreenBuffer::reverse_index()
     {
+        clear_pending_wrap();
         if (cursor_row == 0)
         {
             scroll_down(1);
@@ -413,7 +495,7 @@ namespace xterm
                 line = row_to_string(grid_[abs_line], c_start, c_end);
             }
 
-            if (vrow > lo.row && !result.empty())
+            if (vrow > lo.row)
                 result += '\n';
             result += line;
         }

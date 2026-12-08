@@ -23,7 +23,7 @@ Xell's hash system is the foundation of its unordered collections – sets (`set
 | `murmur3` | 64‑bit finalizer, excellent avalanche | `hash("hello", "murmur3")` |
 | `siphash` | Keyed PRF, DoS‑resistant | `hash("hello", "siphash")` |
 | SHA‑256 | Cryptographic hash for cache invalidation | Used by `--make_module` |
-| `__hash__(self)` | Magic method for custom hashing | `fn __hash__(self): give hashme(self->id) ;` |
+| `__hash__(self)` | Magic method for custom hashing | `fn __hash__(self): give hash(self->id) ;` |
 
 ---
 
@@ -194,8 +194,8 @@ print(is_hashable({1, 2, 3}))       # false (set is mutable)
 A tuple is hashable only if all its elements are hashable. The hash is a combination of the hashes of each element.
 
 ```xell
-let t1 = (1, 2, 3)
-let t2 = (1, "hello", true)
+t1 = (1, 2, 3)
+t2 = (1, "hello", true)
 
 print(hash(t1))   # combines hashes of 1, 2, 3
 print(hash(t2))   # combines hashes of 1, "hello", true
@@ -206,8 +206,8 @@ print(hash(t2))   # combines hashes of 1, "hello", true
 A `frozen_set` is hashable if all its elements are hashable. The hash is **order‑independent** – it uses XOR of element hashes, so the order of elements does not affect the hash.
 
 ```xell
-let s1 = <1, 2, 3>
-let s2 = <3, 2, 1>
+s1 = ~{1, 2, 3}
+s2 = ~{3, 2, 1}
 
 print(hash(s1))   # same as hash(s2) – order-independent
 ```
@@ -226,11 +226,11 @@ class Point :
     y = 0
 
     fn __hash__(self):
-        give hashme(self->x) ^ hashme(self->y)
+        give hash(self->x) ^ hash(self->y)
     ;
 ;
 
-let p = ~Point(10, 20)
+p = ~Point(10, 20)
 print(hash(p))   # calls __hash__
 ```
 
@@ -318,24 +318,23 @@ Then use it with `hash()` by name (if registered) or via `hashRaw()`.
 
 ```xell
 # Using hashable types in maps and sets
-let m = {}
+m = {}
 set(m, "key", "value")
 set(m, (1, 2, 3), "tuple key")
-set(m, <1, 2, 3>, "frozen set key")
+set(m, ~{1, 2, 3}, "frozen set key")
 
 print(has(m, "key"))        # true
 print(has(m, (1, 2, 3)))    # true
-print(has(m, <1, 2, 3>))    # true
+print(has(m, ~{1, 2, 3}))   # true
 
 # Set of hashable elements
-let s = {}
-add(s, 42)
+s = {42}
 add(s, "hello")
 add(s, (1, 2, 3))
-add(s, <1, 2, 3>)
+add(s, ~{1, 2, 3})
 
-print(contains(s, 42))      # true
-print(contains(s, [1,2,3])) # false (list not hashable)
+print(contains(s, 42))        # true
+print(is_hashable([1, 2, 3])) # false (list not hashable; contains(s, [1,2,3]) raises HashError)
 
 # Using hash() directly
 print(hash(42))
@@ -363,8 +362,8 @@ false
 ### 1. Using a Mutable Type as a Map Key
 
 ```xell
-let m = {}
-set(m, [1, 2, 3], "value")   # ❌ TypeError – list is not hashable
+m = {}
+set(m, [1, 2, 3], "value")   # ❌ HashError – list is not hashable
 ```
 
 **Why it fails:** Lists are mutable – their hash would change if modified, breaking the map's invariants.
@@ -373,8 +372,8 @@ set(m, [1, 2, 3], "value")   # ❌ TypeError – list is not hashable
 
 ```xell
 class Point : x = 0 y = 0 ;
-let p = Point(10, 20)
-let s = {p}   # ❌ TypeError – instance is not hashable (not frozen)
+p = Point(10, 20)
+s = {p}   # ❌ HashError – instance is not hashable (not frozen)
 ```
 
 **Fix:** Make the instance frozen (`~Point(10, 20)`) or add `@immutable`.
@@ -388,8 +387,8 @@ class Bad :
     # ❌ no __hash__ – instances are NOT hashable
 ;
 
-let b = ~Bad({ id: 42 })
-hash(b)   # ❌ TypeError – no __hash__ method
+b = ~Bad(42)
+hash(b)   # ❌ HashError – no __hash__ method
 ```
 
 **Fix:** Implement `__hash__` in the class.
@@ -397,8 +396,8 @@ hash(b)   # ❌ TypeError – no __hash__ method
 ### 4. Expecting Two Equivalent Frozen Sets to Have the Same Hash
 
 ```xell
-let s1 = <1, 2, 3>
-let s2 = <3, 2, 1>
+s1 = ~{1, 2, 3}
+s2 = ~{3, 2, 1}
 print(hash(s1) == hash(s2))   # true
 ```
 

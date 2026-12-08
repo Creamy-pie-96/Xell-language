@@ -97,7 +97,7 @@ namespace xterm
             std::string needle = findText_;
             if (!caseSensitive_)
                 for (auto &c : needle)
-                    c = std::tolower(c);
+                    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 
             for (int row = 0; row < buffer.lineCount(); row++)
             {
@@ -105,7 +105,7 @@ namespace xterm
                 std::string searchLine = line;
                 if (!caseSensitive_)
                     for (auto &c : searchLine)
-                        c = std::tolower(c);
+                        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 
                 size_t pos = 0;
                 while ((pos = searchLine.find(needle, pos)) != std::string::npos)
@@ -258,7 +258,8 @@ namespace xterm
 
             if (key == SDLK_TAB)
             {
-                cursorInFind_ = !cursorInFind_;
+                if (showReplace_)
+                    cursorInFind_ = !cursorInFind_;
                 return true;
             }
 
@@ -382,7 +383,7 @@ namespace xterm
             {
                 std::string status = std::to_string(currentMatch_ + 1) + " of " +
                                      std::to_string(matches_.size());
-                int statusCol = width - (int)status.size() - 2;
+                int statusCol = std::max(0, width - (int)status.size() - 2);
                 {
                     size_t si = 0;
                     int i = 0;

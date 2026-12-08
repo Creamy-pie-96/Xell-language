@@ -10,6 +10,7 @@
 #include <fstream>
 
 // Pull in all components
+#include "src/terminal/screen_buffer.hpp"
 #include "src/editor/text_buffer.hpp"
 #include "src/editor/editor_view.hpp"
 #include "src/editor/editor_input.hpp"
@@ -166,7 +167,9 @@ void testEditorWidget()
     ThemeData theme = loadDefaultTheme();
     EditorWidget widget(theme);
 
-    // Starts with one untitled tab
+    // Starts with 0 tabs; newFile() creates one untitled tab
+    assert(widget.tabCount() == 0);
+    widget.newFile();
     assert(widget.tabCount() == 1);
 
     // Resize
@@ -246,10 +249,15 @@ void testLayoutManager()
     assert(layout.sidebarVisible());
 
     // Toggle bottom panel & focus cycling
+    assert(layout.bottomPanelVisible());
+    layout.toggleBottomPanel();
+    assert(!layout.bottomPanelVisible());
     layout.toggleBottomPanel();
     assert(layout.bottomPanelVisible());
 
     assert(layout.focus() == FocusRegion::Editor);
+    layout.cycleFocus();
+    assert(layout.focus() == FocusRegion::Dashboard);
     layout.cycleFocus();
     assert(layout.focus() == FocusRegion::BottomPanel);
     layout.cycleFocus();
@@ -263,7 +271,14 @@ void testAutocomplete()
     std::cout << "  Autocomplete..." << std::flush;
 
     CompletionDB db;
-    db.loadDefaults();
+    if (!db.loadFromJSON("assets/language_data.json") &&
+        !db.loadFromJSON("build/assets/language_data.json"))
+    {
+        db.addUserSymbol("fn", CompletionKind::Keyword, "keyword");
+        db.addUserSymbol("print", CompletionKind::Builtin, "builtin");
+        db.addUserSymbol("property", CompletionKind::Keyword, "keyword");
+    }
+    db.addUserSymbol("len", CompletionKind::Builtin, "builtin");
 
     // Test keyword matching
     auto results = db.match("fn");
@@ -421,6 +436,16 @@ void testREPLPanel()
     assert(panel.activeTab() == BottomTab::DIAGNOSTICS);
     panel.cycleTab();
     assert(panel.activeTab() == BottomTab::VARIABLES);
+    panel.cycleTab();
+    assert(panel.activeTab() == BottomTab::OBJECTS);
+    panel.cycleTab();
+    assert(panel.activeTab() == BottomTab::LIFECYCLE);
+    panel.cycleTab();
+    assert(panel.activeTab() == BottomTab::TIMELINE);
+    panel.cycleTab();
+    assert(panel.activeTab() == BottomTab::CALLSTACK);
+    panel.cycleTab();
+    assert(panel.activeTab() == BottomTab::HELP);
     panel.cycleTab();
     assert(panel.activeTab() == BottomTab::TERMINAL);
 
@@ -658,7 +683,10 @@ void testLayoutWithNewPanels()
     layout.resize(120, 40);
     layout.setProjectRoot("/home/DATA/CODE/code/Xell");
 
-    // Toggle bottom panel — should now render REPL panel
+    // Bottom panel is visible by default — toggle off and back on
+    assert(layout.bottomPanelVisible());
+    layout.toggleBottomPanel();
+    assert(!layout.bottomPanelVisible());
     layout.toggleBottomPanel();
     assert(layout.bottomPanelVisible());
 
@@ -684,6 +712,420 @@ void testLayoutWithNewPanels()
     std::cout << " OK" << std::endl;
 }
 
+void testUTF8AndScrollbar()
+{
+    std::cout << "  UTF8+Scrollbar..." << std::flush;
+
+    ThemeData theme = loadDefaultTheme();
+
+    // 1. UTF-8 rendering, cursor movement, and backspace
+    TextBuffer buf;
+    buf.insertText({0, 0}, "aé😀b");
+    EditorView view(buf, theme);
+    view.setRect({0, 0, 40, 10});
+
+    assert(view.cursor().col == 0);
+    view.moveCursorRight(); // past 'a' (1 byte)
+    assert(view.cursor().col == 1);
+    view.moveCursorRight(); // past 'é' (2 bytes)
+    assert(view.cursor().col == 3);
+    view.moveCursorRight(); // past '😀' (4 bytes)
+    assert(view.cursor().col == 7);
+    view.moveCursorRight(); // past 'b' (1 byte)
+    assert(view.cursor().col == 8);
+
+    auto out = view.render();
+    assert((int)out.cells.size() == 10);
+    // Find 'é' and '😀' on row 0
+    bool foundEAcute = false, foundEmoji = false;
+    for (const auto &cell : out.cells[0])
+    {
+        if (cell.ch == U'é')
+            foundEAcute = true;
+        if (cell.ch == U'😀')
+            foundEmoji = true;
+    }
+    assert(foundEAcute && foundEmoji);
+
+    // Backspace deletes whole UTF-8 codepoint ('b' then '😀')
+    view.backspace();
+    assert(buf.getLine(0) == "aé😀");
+    view.backspace();
+    assert(buf.getLine(0) == "aé");
+    assert(view.cursor().col == 3);
+
+    // 2. Scroll-beyond-last-line padding & dedicated horizontal scrollbar row
+    TextBuffer longBuf;
+    longBuf.insertText({0, 0}, std::string(100, 'x') + "\nline2\nline3");
+    EditorView view2(longBuf, theme);
+    view2.setRect({0, 0, 30, 8});
+    auto out2 = view2.render();
+    assert((int)out2.cells.size() == 8);
+    assert((int)out2.cells[7].size() == 30);
+
+    // Scroll down near last line — should still render cleanly without OOB
+    view2.scrollBy(10);
+    auto out3 = view2.render();
+    assert((int)out3.cells.size() == 8);
+
+    std::cout << " OK" << std::endl;
+}
+
+void testModifiedAndTabs()
+{
+    std::cout << "  Modified+Tabs..." << std::flush;
+
+    // 1. TextBuffer loadFromFile() / pushUndo() modified tracking
+    TextBuffer buf;
+    assert(!buf.isModified());
+    buf.insertText({0, 0}, "hello");
+    assert(buf.isModified());
+
+    std::string tmpFile = "/tmp/test_xell_mod_track.xel";
+    assert(buf.saveToFile(tmpFile));
+
+    TextBuffer buf2;
+    assert(buf2.loadFromFile(tmpFile));
+    assert(!buf2.isModified());
+
+    buf2.insertChar({0, 5}, '!');
+    assert(buf2.isModified());
+    buf2.undo();
+    assert(!buf2.isModified());
+    std::remove(tmpFile.c_str());
+
+    // 2. EditorWidget::closeTabByIndex() before active tab & saveAs()
+    ThemeData theme = loadDefaultTheme();
+    EditorWidget widget(theme);
+    widget.resize(80, 24);
+    widget.newFile(); // tab 0
+    widget.newFile(); // tab 1
+    widget.newFile(); // tab 2 (active)
+    assert(widget.tabCount() == 3);
+    assert(widget.activeTabIndex() == 2);
+
+    widget.closeTabByIndex(0);
+    assert(widget.tabCount() == 2);
+    assert(widget.activeTabIndex() == 1);
+
+    std::string savePath = "/tmp/test_xell_saveas.xel";
+    assert(widget.saveAs(savePath));
+    assert(widget.getCurrentFilePath() == savePath);
+    assert(!widget.hasUnsavedChanges());
+    std::remove(savePath.c_str());
+
+    std::cout << " OK" << std::endl;
+}
+
+void testPopupShrinkAndNarrowPanels()
+{
+    std::cout << "  PopupShrink+NarrowPanels..." << std::flush;
+
+    ThemeData theme = loadDefaultTheme();
+
+    // 1. AutocompletePopup filter shrink (no OOB when scrollOffset_ > items_.size())
+    CompletionDB db;
+    for (int i = 0; i < 15; ++i)
+        db.addUserSymbol("item_" + std::to_string(i), CompletionKind::Variable, "var");
+
+    AutocompletePopup popup(theme);
+    popup.show(5, 10, "item_", db);
+    for (int i = 0; i < 12; ++i)
+        popup.moveDown();
+    popup.show(5, 10, "item_14", db);
+    auto r = popup.render();
+    assert(r.h >= 1);
+
+    // 2. GitPanel & FindReplace narrow-width safety (2x2 rect doesn't crash)
+    GitPanel gitPanel(theme);
+    gitPanel.setRect({0, 0, 2, 2});
+    auto gpCells = gitPanel.render();
+    assert((int)gpCells.size() == 2);
+    assert((int)gpCells[0].size() == 2);
+
+    FindReplace fr(theme);
+    auto frRender = fr.render(2);
+    assert((int)frRender.cells[0].size() == 2);
+
+    std::cout << " OK" << std::endl;
+}
+
+void testScreenBufferResize()
+{
+    std::cout << "  ScreenBufferResize..." << std::flush;
+
+    ScreenBuffer sb(6, 20);
+    Cell style;
+    for (int r = 0; r < 6; r++)
+    {
+        sb.move_cursor(r, 0);
+        std::string line = "line" + std::to_string(r);
+        for (char ch : line)
+            sb.put_char((char32_t)ch, style);
+    }
+    sb.move_cursor(5, 2);
+
+    // Shrink rows from 6 -> 4: top 2 lines go to scrollback, bottom 4 preserved, cursor shifts
+    sb.resize(4, 20);
+    assert(sb.get_rows() == 4);
+    assert(sb.scrollback_size() == 2);
+    assert(sb.get_cell(0, 4).ch == U'2');
+    assert(sb.get_cell(3, 4).ch == U'5');
+    assert(sb.cursor_row == 3);
+    assert(sb.cursor_col == 2);
+
+    // Grow rows from 4 -> 6: pulls 2 lines back from scrollback, cursor shifts back
+    sb.resize(6, 20);
+    assert(sb.get_rows() == 6);
+    assert(sb.scrollback_size() == 0);
+    assert(sb.get_cell(0, 4).ch == U'0');
+    assert(sb.get_cell(5, 4).ch == U'5');
+    assert(sb.cursor_row == 5);
+    assert(sb.cursor_col == 2);
+
+    std::cout << " OK" << std::endl;
+}
+
+void testGitPanelInteractions()
+{
+    std::cout << "  GitPanelInteractions..." << std::flush;
+
+    std::string repoDir = "/tmp/test_xell_git_panel_repo";
+    std::filesystem::remove_all(repoDir);
+    std::filesystem::create_directories(repoDir);
+    std::string initCmd = "cd \"" + repoDir + "\" && git init -q";
+    assert(std::system(initCmd.c_str()) == 0);
+    for (int i = 0; i < 8; i++)
+    {
+        std::ofstream f(repoDir + "/file" + std::to_string(i) + ".xel");
+        f << "x = " << i << "\n";
+    }
+
+    ThemeData theme = loadDefaultTheme();
+    GitEngine engine;
+    engine.setWorkDir(repoDir);
+    GitPanel gp(theme);
+    gp.setEngine(&engine);
+    gp.setRect({0, 0, 32, 7}); // small height so 8 files require scrolling
+    gp.refresh();
+
+    // Mouse wheel scroll down & up
+    assert(gp.handleMouseWheel(-1));
+    auto c1 = gp.render();
+    assert((int)c1.size() == 7);
+    assert(gp.handleMouseWheel(1));
+
+    // Mouse click selection (row 1 = first file)
+    assert(gp.handleMouseClick(1, 10, false));
+
+    // Commit mode toggle: 'c' enters, Esc exits; 'c' enters, Ctrl+G exits
+    SDL_Event ev{};
+    ev.type = SDL_KEYDOWN;
+    ev.key.keysym.sym = SDLK_c;
+    ev.key.keysym.mod = KMOD_NONE;
+    assert(gp.handleKeyDown(ev));
+
+    // While in commit mode, plain letter 'm' is consumed
+    ev.key.keysym.sym = SDLK_m;
+    assert(gp.handleKeyDown(ev));
+
+    // Esc exits commit mode
+    ev.key.keysym.sym = SDLK_ESCAPE;
+    assert(gp.handleKeyDown(ev));
+
+    // Re-enter with 'c' and exit with Ctrl+G
+    ev.key.keysym.sym = SDLK_c;
+    ev.key.keysym.mod = KMOD_NONE;
+    assert(gp.handleKeyDown(ev));
+    ev.key.keysym.sym = SDLK_g;
+    ev.key.keysym.mod = KMOD_CTRL;
+    assert(gp.handleKeyDown(ev));
+
+    std::filesystem::remove_all(repoDir);
+    std::cout << " OK" << std::endl;
+}
+
+void testEditorWidgetTabScrollMoveDetach()
+{
+    std::cout << "  EditorWidgetTabs..." << std::flush;
+
+    ThemeData theme = loadDefaultTheme();
+    EditorWidget ew1(theme);
+    EditorWidget ew2(theme);
+    ew1.resize(32, 12);
+    ew2.resize(32, 12);
+
+    std::vector<std::string> paths;
+    for (int i = 0; i < 5; i++)
+    {
+        std::string p = "/tmp/test_ew_tab_" + std::to_string(i) + ".xel";
+        std::ofstream f(p);
+        f << "x = " << i << "\n";
+        paths.push_back(p);
+        ew1.openFile(p);
+    }
+    assert(ew1.tabCount() == 5);
+    assert(ew1.tabLabelAt(0) == "test_ew_tab_0.xel");
+
+    // Horizontal tab bar scrolling & hit-testing
+    ew1.scrollTabBar(-100);
+    int idx0 = ew1.tabIndexAtCol(2);
+    assert(idx0 == 0);
+    ew1.scrollTabBar(12);
+    bool isClose = false, isLeft = false, isRight = false;
+    ew1.tabIndexAtCol(0, &isClose, &isLeft, &isRight);
+    assert(isLeft);
+
+    // Move tab 0 -> 2
+    ew1.moveTab(0, 2);
+    assert(ew1.tabLabelAt(2) == "test_ew_tab_0.xel");
+
+    // Detach from ew1 and attach to ew2
+    EditorTab detached = ew1.detachTab(2);
+    assert(ew1.tabCount() == 4);
+    ew2.attachTab(std::move(detached));
+    assert(ew2.tabCount() == 1);
+    assert(ew2.tabLabelAt(0) == "test_ew_tab_0.xel");
+
+    for (const auto &p : paths)
+        std::remove(p.c_str());
+
+    std::cout << " OK" << std::endl;
+}
+
+void testLayoutManager4PaneSplitAndCollapse()
+{
+    std::cout << "  LayoutManager4Pane..." << std::flush;
+
+    ThemeData theme = loadDefaultTheme();
+    LayoutManager lm(theme);
+    lm.resize(120, 40);
+    assert(lm.paneCount() == 1);
+
+    // Split RIGHT -> 2 panes
+    int p1 = lm.splitPane(0, DropZone::RIGHT);
+    assert(p1 == 1);
+    assert(lm.paneCount() == 2);
+    assert(lm.splitGrid().size() == 1);
+    assert(lm.splitGrid()[0].size() == 2);
+    assert(lm.paneRect(0).x + lm.paneRect(0).w + 1 == lm.paneRect(1).x);
+
+    // Split BOTTOM on pane 0 -> 3 panes
+    int p2 = lm.splitPane(0, DropZone::BOTTOM);
+    assert(p2 == 2);
+    assert(lm.paneCount() == 3);
+    assert(lm.splitGrid().size() == 2);
+
+    // Split RIGHT on pane 2 -> 4 panes (2x2)
+    int p3 = lm.splitPane(p2, DropZone::RIGHT);
+    assert(p3 == 3);
+    assert(lm.paneCount() == 4);
+    assert(lm.splitGrid()[0].size() == 2);
+    assert(lm.splitGrid()[1].size() == 2);
+
+    // Cannot exceed 4 panes
+    int pExtra = lm.splitPane(p3, DropZone::RIGHT);
+    assert(pExtra == p3);
+    assert(lm.paneCount() == 4);
+
+    // Render 4-pane grid cleanly
+    auto &out = lm.render();
+    assert((int)out.cells.size() == 40);
+
+    // Open a tab in pane 3 by clicking it, then close via Ctrl+W -> auto-collapses back to 3 panes
+    Rect r3 = lm.paneRect(3);
+    SDL_Event click{};
+    click.type = SDL_MOUSEBUTTONDOWN;
+    click.button.button = SDL_BUTTON_LEFT;
+    click.button.x = (r3.x + 1) * lm.cellW();
+    click.button.y = (r3.y + 1) * lm.cellH();
+    lm.handleEvent(click);
+    assert(lm.activePaneIndex() == 3);
+    lm.activeEditor().newFile();
+    assert(lm.activeEditor().tabCount() == 1);
+
+    SDL_Event closeEv{};
+    closeEv.type = SDL_KEYDOWN;
+    closeEv.key.keysym.sym = SDLK_w;
+    closeEv.key.keysym.mod = KMOD_CTRL;
+    lm.handleEvent(closeEv);
+    assert(lm.paneCount() == 3);
+
+    std::cout << " OK" << std::endl;
+}
+
+void testFindXellBinarySmoothScrollAndTabDragPreview()
+{
+    std::cout << "  FindXellBinary/SmoothScroll/TabDragPreview..." << std::flush;
+
+    // 1. findXellBinary() returns an absolute path when a build binary exists
+    std::string xellBin = findXellBinary();
+    assert(!xellBin.empty());
+    assert(std::filesystem::path(xellBin).is_absolute());
+
+    // 2. Smooth scroll interpolation in EditorView converges cleanly
+    ThemeData theme = loadDefaultTheme();
+    TextBuffer buf;
+    std::string lines;
+    for (int i = 0; i < 60; i++)
+        lines += "line " + std::to_string(i) + "\n";
+    buf.insertText({0, 0}, lines);
+    EditorView view(buf, theme);
+    view.setRect({0, 0, 80, 20});
+    assert(view.scrollTopLine() == 0);
+    view.scrollBySmooth(6.0f);
+    assert(view.hasActiveAnimation());
+    for (int i = 0; i < 120 && view.tickSmoothScroll(0.016f); i++)
+    {
+    }
+    assert(!view.hasActiveAnimation());
+    assert(view.scrollTopLine() == 6);
+
+    // 3. Smooth scroll interpolation in REPLPanel (HELP tab) converges cleanly
+    REPLPanel repl(theme);
+    repl.setRect({0, 0, 80, 12});
+    repl.setActiveTab(BottomTab::HELP);
+    repl.handleMouseWheel(-3);
+    assert(repl.hasActiveAnimation());
+    for (int i = 0; i < 120 && repl.tickSmoothScroll(0.016f); i++)
+    {
+    }
+    assert(!repl.hasActiveAnimation());
+
+    // 4. EditorWidget::insertIndexAtCol, setTabDragPreview, clearTabDragPreview, tickAnimations
+    EditorWidget ew(theme);
+    ew.resize(80, 20);
+    ew.newFile();
+    ew.newFile();
+    ew.newFile();
+    assert(ew.tabCount() == 3);
+
+    assert(ew.insertIndexAtCol(-10) == 0);
+    int midIdx = ew.insertIndexAtCol(15);
+    assert(midIdx >= 0 && midIdx <= ew.tabCount());
+    assert(ew.insertIndexAtCol(9999) == ew.tabCount());
+
+    ew.setTabDragPreview(0, 2, "preview.xel");
+    for (int i = 0; i < 30; i++)
+        ew.tickAnimations(0.016f);
+    auto out = ew.render();
+    assert((int)out.cells.size() == 20);
+
+    ew.setTabDragPreview(-1, 1, "external.xel");
+    ew.tickAnimations(0.016f);
+    out = ew.render();
+    assert((int)out.cells.size() == 20);
+
+    ew.clearTabDragPreview();
+    for (int i = 0; i < 60 && ew.tickAnimations(0.016f); i++)
+    {
+    }
+    out = ew.render();
+    assert((int)out.cells.size() == 20);
+
+    std::cout << " OK" << std::endl;
+}
+
 int main()
 {
     std::cout << "=== Xell IDE Tests ===" << std::endl;
@@ -703,6 +1145,14 @@ int main()
     testVisualEffects();
     testConfigManager();
     testLayoutWithNewPanels();
+    testUTF8AndScrollbar();
+    testModifiedAndTabs();
+    testPopupShrinkAndNarrowPanels();
+    testScreenBufferResize();
+    testGitPanelInteractions();
+    testEditorWidgetTabScrollMoveDetach();
+    testLayoutManager4PaneSplitAndCollapse();
+    testFindXellBinarySmoothScrollAndTabDragPreview();
 
     std::cout << "\nAll IDE tests passed! ✓" << std::endl;
     return 0;

@@ -5,7 +5,7 @@
 
 ---
 
-Built‑in modules are pre‑compiled libraries that come with Xell. They provide functionality that is either too low‑level to implement in Xell itself, or that requires access to system resources (threads, network, filesystem, etc.). Some built‑in modules are always available (Tier 1), while others must be explicitly imported with `bring * from "module"` (Tier 2).
+Built‑in modules are pre‑compiled libraries that come with Xell. They provide functionality that is either too low‑level to implement in Xell itself, or that requires access to system resources (threads, network, filesystem, etc.). Some built‑in modules are always available (Tier 1), while others must be explicitly imported with `bring * of module` (Tier 2).
 
 ---
 
@@ -13,8 +13,9 @@ Built‑in modules are pre‑compiled libraries that come with Xell. They provid
 
 | Concept | What it does | Example |
 |---------|--------------|---------|
-| `bring * from "module"` | Loads a built‑in module’s functions into the current scope | `bring * from "threading"` |
-| `Module->__exports__` | Lists all exported function names of a module | `threading->__exports__` |
+| `bring * of module` | Loads a built‑in module’s functions into the current scope | `bring * of threading` |
+| `bring module` | Binds a built-in module placeholder object in the current scope | `bring threading` |
+| `Module->__exports__` | Lists all exported function names of a module | `Math->__exports__` |
 | `Module->__name__` | The module’s name | `threading->__name__` |
 
 ---
@@ -45,12 +46,11 @@ These functions are detailed in the [Built‑ins Reference](../core/builtins.md)
 
 ## Tier 2 – Require `bring`
 
-Tier 2 modules must be loaded explicitly with `bring * from "module"`, which registers their functions flatly into the current scope. (Note: a bare `bring module` currently binds a placeholder `XModule` with `isBuiltin = true` without populated `exports`.) They provide specialised functionality that may have external dependencies or be less frequently used.
+Tier 2 modules must be loaded explicitly with `bring * of module`, which registers their functions flatly into the current scope. (Note: a bare `bring module` currently binds a placeholder `XModule` with `isBuiltin = true` without populated `exports`.) They provide specialised functionality that may have external dependencies or be less frequently used.
 
 | Module | Description |
 |--------|-------------|
 | `casting` | Smart‑cast and container conversions: `Int`, `Float`, `List`, `~List`, … |
-|--------|-------------|
 | `datetime` | Date, time, and sleep functions |
 | `regex` | Regular expression matching and replacement |
 | `fs` | Extended filesystem operations (symlinks, permissions, tree, find) |
@@ -73,7 +73,7 @@ The `threading` module provides concurrency primitives for parallel execution.
 ### Loading
 
 ```xell
-bring * from "threading"
+bring * of threading
 ```
 
 ### Functions
@@ -92,18 +92,18 @@ bring * from "threading"
 ### Example: Parallel Computation
 
 ```xell
-bring * from "threading"
+bring * of threading
 
 fn square_worker(x):
     give x * x
 ;
 
-let handles = []
+handles = []
 for i in range(10):
     push(handles, thread_spawn(square_worker, i))
 ;
 
-let results = []
+results = []
 for h in handles:
     push(results, thread_join(h))
 ;
@@ -116,35 +116,36 @@ print(results)   # [0, 1, 4, 9, 16, 25, 36, 49, 64, 81]
 [0, 1, 4, 9, 16, 25, 36, 49, 64, 81]
 ```
 
-### Example: Mutex‑Protected Counter
+### Example: Mutex for Synchronizing Shared Resources
 
 ```xell
-bring * from "threading"
+bring * of threading
 
-let counter = 0
-let m = mutex_create()
+m = mutex_create()
 
-fn increment():
+fn log_worker(id):
     mutex_lock(m)
-    counter += 1
+    print("worker", id)
     mutex_unlock(m)
+    give id * 2
 ;
 
-let handles = []
-for i in range(100):
-    push(handles, thread_spawn(increment))
+handles = []
+for i in range(4):
+    push(handles, thread_spawn(log_worker, i))
 ;
 
-for h in handles: thread_join(h) ;
-print(counter)   # 100
+results = []
+for h in handles: push(results, thread_join(h)) ;
+print(results)   # [0, 2, 4, 6]
 ```
 
 ### Important Notes
 
-- Threads share the global environment; use mutexes to protect shared mutable state.
+- Mutexes synchronize access to shared external/system resources (such as stdout or files). Xell variables are **not** shared across threads.
 - `thread_join` blocks until the thread finishes; `thread_done` is non‑blocking.
 - Threads are **OS threads** – they are scheduled by the operating system, not by Xell.
-- The spawned thread runs in a **fresh interpreter instance** that shares the parent’s built‑ins but has its own global scope. Captured variables are copied by value (deep copy) at spawn time.
+- Each spawned thread runs in a **fresh interpreter instance** that shares the parent’s built‑ins but has its own global scope. Captured variables are copied by value (deep copy) at spawn time.
 
 ---
 
@@ -159,9 +160,10 @@ Every module object (built‑in or user‑defined) exposes the following dunder 
 - `__version__` – A user‑set version string (empty for built‑ins).
 
 ```xell
-bring * from "threading"
+bring threading
 print(threading->__name__)      # "threading"
-print(threading->__exports__)   # ["thread_spawn", "thread_join", "thread_done", ...]
+print(threading->__file__)      # ""
+print(threading->__exports__)   # [] (placeholder for built-in modules)
 ```
 
 ### Finding a Function’s Module
@@ -188,25 +190,29 @@ If you have a function name and want to know which built‑in module provides it
 ### 1. Forgetting to `bring` a Tier 2 Module
 
 ```xell
-thread_spawn(fn() -> print("hi"))   # ❌ error – thread_spawn is not defined
+thread_spawn(() => print("hi"))   # ❌ error – thread_spawn is not defined
 ```
 
-**Fix:** `bring * from "threading"` first.
+**Fix:** `bring * of threading` first.
 
 ### 2. Expecting Tier 1 Modules to Be Listed in `__exports__`
 
 Tier 1 functions are injected directly into the global scope; they are not associated with a module object. The `__exports__` field only applies to actual module objects (user‑defined or Tier 2 built‑ins).
 
-### 3. Mutating Shared State Without Synchronisation
+### 3. Expecting Threads to Mutate Parent Variables
 
 ```xell
-let shared = 0
-for i in range(100):
-    thread_spawn(fn() -> shared += 1)
+bring * of threading
+shared = 0
+handles = []
+for i in range(10):
+    push(handles, thread_spawn(() => shared += 1))
 ;
+for h in handles: thread_join(h) ;
+print(shared)   # 0 – each thread got its own deep copy
 ```
 
-**Why it fails:** Data races – use mutexes.
+**Why:** Captured variables are deep-copied into each thread's isolated interpreter; return values via `give` and collect them with `thread_join(h)` instead.
 
 ### 4. Using `thread_join` on an Already Joined Thread
 

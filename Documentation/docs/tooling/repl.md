@@ -17,7 +17,7 @@ The Xell REPL (Read‑Eval‑Print Loop) is an interactive environment for exper
 | Multi-line input | Continues input with `\` at end of line | `fn add(a,b): \` |
 | History | Command history (up/down arrows) | Press `↑` to recall previous commands |
 | Expression evaluation | Evaluates and prints the result | `42 * 2` → `84` |
-| Statement execution | Executes statements, no output unless `print` | `let x = 10` (no output) |
+| Statement execution | Executes statements, no output unless `print` | `x = 10` (no output) |
 | Shell integration | Run shell commands with `$` | `$ls` |
 | `@profile` | Profiles the next expression | `@profile fib(30)` |
 | `@track` | Tracks variables in the REPL session | `@track var(x)` |
@@ -61,7 +61,7 @@ Type any expression and press Enter. The result is printed automatically.
 Statements are executed, but they don't produce output unless they use `print`.
 
 ```
-> let x = 10
+> x = 10
 > print(x)
 10
 
@@ -74,12 +74,12 @@ x is big
 Variables defined in the REPL persist across commands.
 
 ```
-> let name = "Alice"
+> name = "Alice"
 > print("Hello, " + name)
 Hello, Alice
 
-> let greet = (n) => "Hello, " + n
-> greet("Bob")
+> greet = (n) => "Hello, " + n
+> print(greet("Bob"))
 Hello, Bob
 ```
 
@@ -146,7 +146,7 @@ Profiles the next expression and prints the execution time.
 Tracks variable changes in the REPL session.
 
 ```
-> let x = 10
+> x = 10
 > @track var(x)
 > x = 20
 [TRACK] x changed from 10 to 20
@@ -181,7 +181,7 @@ You can use debug decorators in the REPL just as you would in a script.
 ```
 > @debug on
 > @breakpoint("check")
-> let result = complex_calculation()
+> result = complex_calculation()
 [BREAKPOINT] check at line 1
 > 
 ```
@@ -210,7 +210,7 @@ Exit the REPL with:
 ```
 $ xell
 Xell v0.1.0
-> let numbers = [1, 2, 3, 4, 5]
+> numbers = [1, 2, 3, 4, 5]
 > map(numbers, x => x * 2)
 [2, 4, 6, 8, 10]
 > filter(numbers, x => x % 2 == 0)
@@ -229,13 +229,13 @@ Thu 23 Jul 2026 10:00:00 AM UTC
 
 ## What NOT to Do
 
-### 1. Forgetting the Semicolon in the REPL
+### 1. Forgetting `;` to Close a Block in the REPL
 
 ```
-> let x = 10   # ← no semicolon, this is a valid expression that prints "10"
+> fn square(x): give x * x   # ← missing `;`, block stays open
 ```
 
-In the REPL, `let x = 10` is parsed as an expression and prints `10`. If you want it to be a statement, add a semicolon.
+Blocks (`fn`, `if`, `for`, `while`, etc.) must be closed with `;` before they execute. Simple statements like `x = 10` do not use `;`.
 
 ### 2. Using `\` for Multi‑line Input Without a Space
 

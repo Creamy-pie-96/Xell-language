@@ -538,9 +538,13 @@ namespace xell
         {
             if (args.size() > 1)
                 throw ArityError("journalctl", 0, (int)args.size(), line);
-            int n = 50;
-            if (args.size() == 1 && args[0].isInt())
-                n = (int)args[0].asInt();
+            int64_t n = 50;
+            if (args.size() == 1)
+            {
+                if (!args[0].isInt())
+                    throw TypeError("journalctl() expects an integer line count", line);
+                n = args[0].asInt();
+            }
 #ifdef _WIN32
             return XObject::makeString("journalctl not available on Windows");
 #else
@@ -661,10 +665,18 @@ namespace xell
             {
                 // Use cal command for specific month/year
                 std::string cmd = "cal";
-                if (args.size() == 1 && args[0].isInt())
+                if (args.size() == 1)
+                {
+                    if (!args[0].isInt())
+                        throw TypeError("cal() argument must be an integer year", line);
                     cmd += " " + std::to_string(args[0].asInt());
-                else if (args.size() == 2 && args[0].isInt() && args[1].isInt())
+                }
+                else if (args.size() == 2)
+                {
+                    if (!args[0].isInt() || !args[1].isInt())
+                        throw TypeError("cal() arguments must be integers (month, year)", line);
                     cmd += " " + std::to_string(args[0].asInt()) + " " + std::to_string(args[1].asInt());
+                }
 #ifdef _WIN32
                 // No cal on Windows, use our own for current month
                 return XObject::makeString("cal not available with arguments on Windows");
@@ -699,9 +711,47 @@ namespace xell
             localtime_r(&t, &tmBuf);
 #endif
             struct tm *tm = &tmBuf;
-            char buf[256];
-            strftime(buf, sizeof(buf), fmt.c_str(), tm);
-            return XObject::makeString(std::string(buf));
+            if (fmt.empty())
+                return XObject::makeString("");
+            size_t bufSize = 256;
+            while (bufSize <= 65536)
+            {
+                std::string buf(bufSize, '\0');
+                size_t len = strftime(&buf[0], buf.size(), fmt.c_str(), tm);
+                if (len > 0)
+                {
+                    buf.resize(len);
+                    return XObject::makeString(std::move(buf));
+                }
+                bufSize *= 2;
+            }
+            throw RuntimeError("date_str() failed to format date", line);
+        };
+
+        // =================================================================
+        // loadavg() — system 1m, 5m, 15m load averages as list of 3 floats
+        // =================================================================
+        t["loadavg"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (!args.empty())
+                throw ArityError("loadavg", 0, (int)args.size(), line);
+            double a = 0.0, b = 0.0, c = 0.0;
+#ifndef _WIN32
+            double loads[3] = {0.0, 0.0, 0.0};
+            if (::getloadavg(loads, 3) == 3)
+            {
+                a = loads[0];
+                b = loads[1];
+                c = loads[2];
+            }
+            else
+            {
+                std::ifstream ifs("/proc/loadavg");
+                if (ifs)
+                    ifs >> a >> b >> c;
+            }
+#endif
+            return XObject::makeList({XObject::makeFloat(a), XObject::makeFloat(b), XObject::makeFloat(c)});
         };
     }
 

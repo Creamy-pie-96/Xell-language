@@ -23,7 +23,7 @@ Think of magic methods as **protocols** – they are Xell's way of saying "if yo
 | `__iter__(self)` | Iteration protocol (returns iterator) | `fn __iter__(self): give self ;` |
 | `__next__(self)` | Iterator protocol (returns next value) | `fn __next__(self): give next(self->items) ;` |
 | `__call__(self, ...)` | Makes instance callable | `fn __call__(self, x): give x * 2 ;` |
-| `__hash__(self)` | Hashing protocol | `fn __hash__(self): give hashme(self->id) ;` |
+| `__hash__(self)` | Hashing protocol | `fn __hash__(self): give hash(self->id) ;` |
 | `__enter__(self)` | Context manager entry | `fn __enter__(self): give self->handle ;` |
 | `__exit__(self)` | Context manager exit | `fn __exit__(self): close(self->handle) ;` |
 | `__add__(self, other)` | Addition (`+`) | `fn __add__(self, other): give Vector(self->x + other->x) ;` |
@@ -66,7 +66,7 @@ class Person :
     ;
 ;
 
-let p = Person("Alice", 30)
+p = Person("Alice", 30)
 ```
 
 ---
@@ -87,7 +87,7 @@ class Person :
     ;
 ;
 
-let p = Person("Alice", 30)
+p = Person("Alice", 30)
 print(str(p))   # Person(Alice, 30)
 print(p)        # Person(Alice, 30)
 ```
@@ -105,7 +105,7 @@ class Logger :
     ;
 ;
 
-let l = Logger({ name: "app" })
+l = Logger(name: "app")
 print(l)   # [LOGGER] app
 ```
 
@@ -126,7 +126,7 @@ class Collection :
     ;
 ;
 
-let c = Collection()
+c = Collection()
 print(len(c))   # 0
 push(c->items, 1)
 print(len(c))   # 1
@@ -145,7 +145,7 @@ class Bag :
     ;
 ;
 
-let b = Bag({ items: [1, 2, 3] })
+b = Bag(items: [1, 2, 3])
 print(2 in b)   # true
 print(5 in b)   # false
 ```
@@ -160,7 +160,7 @@ Returns an iterator object – usually `self` if the object itself is its own it
 
 ### `__next__`
 
-Called by `for` loops and `next()` to get the next value. Should throw `"StopIteration"` (string) when exhausted.
+Called by `for` loops to get the next value. Should throw `IterationError` when exhausted.
 
 ```xell
 class Range :
@@ -175,14 +175,15 @@ class Range :
 
     fn __next__(self):
         if self->current >= self->end :
-            throw "StopIteration"   # signals exhaustion
-        let val = self->current
+            throw IterationError("StopIteration")   # signals exhaustion
+        ;
+        val = self->current
         self->current += 1
         give val
     ;
 ;
 
-let r = Range({ start: 0, end: 5 })
+r = Range(start: 0, end: 5)
 for val in r:
     print(val)   # 0, 1, 2, 3, 4
 ;
@@ -212,7 +213,7 @@ class Multiplier :
     ;
 ;
 
-let double = Multiplier({ factor: 2 })
+double = Multiplier(factor: 2)
 print(double(5))   # 10
 print(double(10))  # 20
 ```
@@ -230,12 +231,12 @@ class Point :
     y = 0
 
     fn __hash__(self):
-        give hashme(self->x) ^ hashme(self->y)
+        give hash(self->x) ^ hash(self->y)
     ;
 ;
 
-let p = ~Point(10, 20)
-let s = set([p])   # works because p is frozen and has __hash__
+p = ~Point(10, 20)
+s = {p}   # works because p is frozen and has __hash__
 print(contains(s, p))   # true
 ```
 
@@ -258,11 +259,12 @@ class File :
     fn __exit__(self):
         if self->handle :
             close(self->handle)
+        ;
     ;
 ;
 
-let f be file = File({ path: "data.txt" }) :
-    let content = file->read()
+let File(path: "data.txt") be file :
+    content = file->read()
     print(content)
 ;
 # file is automatically closed
@@ -286,9 +288,9 @@ class Vector :
     ;
 ;
 
-let v1 = Vector(1, 2)
-let v2 = Vector(3, 4)
-let v3 = v1 + v2   # Vector(4, 6)
+v1 = Vector(1, 2)
+v2 = Vector(3, 4)
+v3 = v1 + v2   # Vector(4, 6)
 print(v3->x)       # 4
 print(v3->y)       # 6
 ```
@@ -305,10 +307,11 @@ fn __sub__(self, other):
 
 ```xell
 fn __mul__(self, other):
-    if other is int or other is float :
+    if type(other) == "int" or type(other) == "float" :
         give Vector(self->x * other, self->y * other)
     else :
         throw TypeError("Vector * requires scalar")
+    ;
 ;
 ```
 
@@ -318,6 +321,7 @@ fn __mul__(self, other):
 fn __div__(self, other):
     if other == 0 :
         throw DivisionByZeroError(0)
+    ;
     give Vector(self->x / other, self->y / other)
 ;
 ```
@@ -409,10 +413,10 @@ class Command :
     ;
 ;
 
-let cmd1 = Command({ value: "ls" })
-let cmd2 = Command({ value: "grep xel" })
-let cmd3 = cmd1 |> cmd2
-print(cmd3->value)   # "ls | grep xel"
+cmd1 = Command(value: "ls")
+cmd2 = Command(value: "grep xel")
+cmd3 = cmd1 |> cmd2
+print(cmd3->value)   # ls | grep xel
 ```
 
 ---
@@ -427,14 +431,15 @@ class Vector :
     y = 0.0
 
     fn __eq__(self, other):
-        if not other is Vector :
+        if other is not Vector :
             give false
+        ;
         give self->x == other->x and self->y == other->y
     ;
 ;
 
-let v1 = Vector(1, 2)
-let v2 = Vector(1, 2)
+v1 = Vector(1, 2)
+v2 = Vector(1, 2)
 print(v1 == v2)   # true
 ```
 
@@ -495,8 +500,8 @@ class Vector :
     ;
 ;
 
-let v = Vector(1, 2)
-let neg = -v
+v = Vector(1, 2)
+neg = -v
 print(neg->x)   # -1
 print(neg->y)   # -2
 ```
@@ -524,10 +529,11 @@ class Dictionary :
             give self->data[key]
         else :
             throw KeyError("Key not found: " + str(key))
+        ;
     ;
 ;
 
-let d = Dictionary({ data: { "a": 1 } })
+d = Dictionary(data: { "a": 1 })
 print(d["a"])   # 1
 # print(d["b"]) # ❌ throws KeyError
 ```
@@ -562,26 +568,30 @@ class Vector :
     ;
 
     fn __add__(self, other):
-        if not other is Vector :
+        if other is not Vector :
             throw TypeError("Vector + requires Vector")
+        ;
         give Vector(self->x + other->x, self->y + other->y)
     ;
 
     fn __sub__(self, other):
-        if not other is Vector :
+        if other is not Vector :
             throw TypeError("Vector - requires Vector")
+        ;
         give Vector(self->x - other->x, self->y - other->y)
     ;
 
     fn __mul__(self, scalar):
-        if not (scalar is int or scalar is float) :
+        if not (type(scalar) == "int" or type(scalar) == "float") :
             throw TypeError("Vector * requires scalar")
+        ;
         give Vector(self->x * scalar, self->y * scalar)
     ;
 
     fn __eq__(self, other):
-        if not other is Vector :
+        if other is not Vector :
             give false
+        ;
         give self->x == other->x and self->y == other->y
     ;
 
@@ -594,15 +604,15 @@ class Vector :
     ;
 ;
 
-let v1 = Vector(1, 2)
-let v2 = Vector(3, 4)
+v1 = Vector(1, 2)
+v2 = Vector(3, 4)
 
 print(v1 + v2)   # Vector(4, 6)
 print(v2 - v1)   # Vector(2, 2)
 print(v1 * 3)    # Vector(3, 6)
 print(v1 == Vector(1, 2))   # true
 print(-v1)       # Vector(-1, -2)
-print(v1->magnitude)   # 2.236...
+print(v1->magnitude)   # 2.23607
 ```
 
 **Expected output:**
@@ -612,7 +622,7 @@ Vector(2, 2)
 Vector(3, 6)
 true
 Vector(-1, -2)
-2.23606797749979
+2.23607
 ```
 
 ---
@@ -630,8 +640,8 @@ class Point :
     fn __eq__(self, other): give self->x == other->x and self->y == other->y ;
 ;
 
-let p1 = Point(1, 2)
-let p2 = Point(1, 3)
+p1 = Point(1, 2)
+p2 = Point(1, 3)
 print(p1 != p2)   # true (derived from __eq__)
 ```
 
@@ -655,8 +665,9 @@ class Counter :
 
     fn __next__(self):
         if self->value >= self->max :
-            throw "StopIteration"
-        let v = self->value
+            throw IterationError("StopIteration")
+        ;
+        v = self->value
         self->value += 1
         give v
     ;
@@ -672,11 +683,11 @@ class Resource :
     fn __enter__(self):
         give "resource handle"
     ;
-    fn __exit__(self): pass ;
+    fn __exit__(self): ;
 ;
 
-let r be res = Resource() :
-    print(res)   # "resource handle"
+let Resource() be res :
+    print(res)   # resource handle
 ;
 ```
 
@@ -727,8 +738,9 @@ fn __add__(x, y):   # ❌ missing self – should be (self, other)
 ```xell
 class Bad :
     fn __hash__(self): give 42 ;
+;
 
-let s = set([Bad()])   # ❌ error – __hash__ requires frozen instance
+s = {Bad()}   # ❌ error – __hash__ requires frozen instance
 ```
 
 ### 5. Creating Infinite Recursion in Magic Methods
@@ -757,12 +769,13 @@ class Bad :
 
 **Fix:** Implement `__iter__` as well.
 
-### 7. Throwing Anything Other Than `"StopIteration"` for Exhaustion
+### 7. Throwing Anything Other Than `IterationError` for Exhaustion
 
 ```xell
 fn __next__(self):
     if exhausted :
-        throw 42   # ❌ should throw "StopIteration"
+        throw 42   # ❌ should throw IterationError("StopIteration")
+    ;
 ;
 ```
 

@@ -34,11 +34,14 @@
 #include "../terminal/types.hpp"
 #include "../editor/editor_view.hpp"
 #include "../editor/editor_widget.hpp"
+#include "../theme/theme.hpp"
 #include "../theme/theme_loader.hpp"
+#include "../renderer/ui_renderer.hpp"
 #include "panel.hpp"
 #include "file_tree.hpp"
 #include "repl_panel.hpp"
 #include "git_panel.hpp"
+#include "git_diff_engine.hpp"
 #include "visual_effects.hpp"
 #include "config_manager.hpp"
 #include "autocomplete.hpp"
@@ -58,14 +61,51 @@ namespace xterm
         Dashboard,
     };
 
+    enum class SidebarView
+    {
+        Explorer,
+        Git,
+    };
+
+    enum class DropZone
+    {
+        NONE,
+        CENTER,
+        LEFT,
+        RIGHT,
+        TOP,
+        BOTTOM,
+        TAB_BAR,
+    };
+
+    struct DragState
+    {
+        bool active = false;
+        bool dragging = false;
+        bool fromFileTree = false;
+        int sourcePane = -1;
+        int sourceTab = -1;
+        std::string filePath;
+        std::string label;
+        int startRow = 0;
+        int startCol = 0;
+        int targetPane = -1;
+        DropZone dropZone = DropZone::NONE;
+    };
+
     // ─── Layout Manager ──────────────────────────────────────────────────
 
     class LayoutManager
     {
     public:
+        struct EditorPane
+        {
+            std::unique_ptr<EditorWidget> widget;
+            Rect rect = {0, 0, 0, 0};
+        };
+
         LayoutManager(const ThemeData &theme)
             : theme_(theme),
-              editor_(theme),
               fileTree_(theme),
               replPanel_(theme),
               dashboardPanel_(theme),
@@ -74,35 +114,45 @@ namespace xterm
         {
             loadColors();
 
+            panes_.push_back(EditorPane{std::make_unique<EditorWidget>(theme), {0, 0, 0, 0}});
+            splitGrid_ = {{0}};
+            activePane_ = 0;
+            panes_[0].widget->setFocusedPane(true);
+
             // Wire file tree to open files in editor
             fileTree_.setOnOpenFile([this](const std::string &path)
-                                    { editor_.openFile(path);
-                                     setFocus(FocusRegion::Editor); });
+                                    { activeEditor().openFile(path);
+                                      setFocus(FocusRegion::Editor);
+                                      syncActivePaneContext(); });
 
             // Wire git engine to git panel
             gitPanel_.setEngine(&gitEngine_);
+            gitPanel_.setOnOpenDiff([this](const std::string &relPath)
+                                    { openSideBySideGitDiff(relPath); });
 
             // Wire dashboard panel to jump to line in editor
             dashboardPanel_.setOnJumpToLine([this](int line)
-                                            { editor_.goToLine(line - 1); // symbols are 1-based, goToLine is 0-based
+                                            { activeEditor().goToLine(line - 1); // symbols are 1-based, goToLine is 0-based
                                               setFocus(FocusRegion::Editor); });
 
             // Wire dashboard panel to open imported file at a specific line
             dashboardPanel_.setOnOpenFileAtLine([this](const std::string &filePath, int line)
-                                                { editor_.openFile(filePath);
-                                                  editor_.goToLine(line > 0 ? line - 1 : 0);
-                                                  setFocus(FocusRegion::Editor); });
+                                                { activeEditor().openFile(filePath);
+                                                  activeEditor().goToLine(line > 0 ? line - 1 : 0);
+                                                  setFocus(FocusRegion::Editor);
+                                                  syncActivePaneContext(); });
 
             // Wire variables tab click to jump to variable definition
             replPanel_.setOnJumpToLine([this](int line)
-                                       { editor_.goToLine(line - 1); // lines from symbols are 1-based
+                                       { activeEditor().goToLine(line - 1); // lines from symbols are 1-based
                                          setFocus(FocusRegion::Editor); });
 
             // Wire variables/objects tab to open cross-file symbols
             replPanel_.setOnOpenFileAtLine([this](const std::string &filePath, int line)
-                                           { editor_.openFile(filePath);
-                                             editor_.goToLine(line > 0 ? line - 1 : 0);
-                                             setFocus(FocusRegion::Editor); });
+                                           { activeEditor().openFile(filePath);
+                                             activeEditor().goToLine(line > 0 ? line - 1 : 0);
+                                             setFocus(FocusRegion::Editor);
+                                             syncActivePaneContext(); });
 
             // Wire lifecycle provider: lazy lookup from trace cache
             replPanel_.setLifecycleProvider([this](const std::string &varName)
@@ -134,6 +184,8 @@ namespace xterm
             }
         }
 
+        ~LayoutManager() { endDebugSession(); }
+
         // ── Initialization ──────────────────────────────────────────
 
         void setProjectRoot(const std::string &path)
@@ -160,6 +212,27 @@ namespace xterm
             cellH_ = h;
         }
 
+        void setWorkspaceOrigin(int x, int y)
+        {
+            workspaceOriginX_ = x;
+            workspaceOriginY_ = y;
+        }
+
+        void shutdownCursors()
+        {
+            if (ibeamCursor_)
+            {
+                SDL_FreeCursor(ibeamCursor_);
+                ibeamCursor_ = nullptr;
+            }
+            if (arrowCursor_)
+            {
+                SDL_FreeCursor(arrowCursor_);
+                arrowCursor_ = nullptr;
+            }
+            usingIBeam_ = false;
+        }
+
         int cellW() const { return cellW_; }
         int cellH() const { return cellH_; }
 
@@ -174,6 +247,74 @@ namespace xterm
                 changed = true;
 
             auto now = Clock::now();
+            float dt = 0.016f;
+            if (hasAnimTime_)
+            {
+                dt = std::chrono::duration<float>(now - lastAnimTime_).count();
+                dt = std::clamp(dt, 0.001f, 0.05f);
+            }
+            lastAnimTime_ = now;
+            hasAnimTime_ = true;
+
+            for (auto &pane : panes_)
+            {
+                if (pane.widget && pane.widget->tickAnimations(dt))
+                    changed = true;
+            }
+            if (replPanel_.tickSmoothScroll(dt))
+                changed = true;
+            if (fileTree_.tickSmoothScroll(dt))
+                changed = true;
+            if (gitPanel_.tickSmoothScroll(dt))
+                changed = true;
+            if (dashboardPanel_.tickSmoothScroll(dt))
+                changed = true;
+
+            // Live synchronized side-by-side Git diff
+            if (diffSessionActive_)
+            {
+                if (diffLeftPane_ >= 0 && diffLeftPane_ < (int)panes_.size() &&
+                    diffRightPane_ >= 0 && diffRightPane_ < (int)panes_.size() &&
+                    panes_[diffLeftPane_].widget && panes_[diffRightPane_].widget)
+                {
+                    auto *lView = panes_[diffLeftPane_].widget->currentView();
+                    auto *rView = panes_[diffRightPane_].widget->currentView();
+                    auto *rBuf = panes_[diffRightPane_].widget->activeBuffer();
+                    if (lView && rView && rBuf)
+                    {
+                        int lScr = lView->scrollTopLine();
+                        int rScr = rView->scrollTopLine();
+                        if (rScr != diffLastRightScroll_)
+                        {
+                            lView->setScrollTopLine(rScr);
+                            diffLastRightScroll_ = rScr;
+                            diffLastLeftScroll_ = lView->scrollTopLine();
+                            changed = true;
+                        }
+                        else if (lScr != diffLastLeftScroll_)
+                        {
+                            rView->setScrollTopLine(lScr);
+                            diffLastLeftScroll_ = lScr;
+                            diffLastRightScroll_ = rView->scrollTopLine();
+                            changed = true;
+                        }
+
+                        if (rBuf->version() != diffLastBufferVer_)
+                        {
+                            diffLastBufferVer_ = rBuf->version();
+                            auto res = computeLiveDiff(diffHeadLines_, rBuf->lines());
+                            lView->setDiffMarkers(std::move(res.oldMarkers));
+                            rView->setDiffMarkers(std::move(res.newMarkers));
+                            changed = true;
+                        }
+                    }
+                }
+                else
+                {
+                    diffSessionActive_ = false;
+                }
+            }
+
             auto msSinceEdit = std::chrono::duration_cast<std::chrono::milliseconds>(
                                    now - lastEditTime_)
                                    .count();
@@ -189,13 +330,14 @@ namespace xterm
             if (autoSavePending_ && msSinceEdit >= AUTOSAVE_DELAY_MS && !hasErrors_)
             {
                 autoSavePending_ = false;
-                if (editor_.activeTabIndex() >= 0 && editor_.hasUnsavedChanges())
+                if (activeEditor().activeTabIndex() >= 0 && activeEditor().hasUnsavedChanges())
                 {
-                    std::string path = editor_.getCurrentFilePath();
+                    std::string path = activeEditor().getCurrentFilePath();
                     if (!path.empty())
                     {
-                        editor_.save();
-                        editor_.setStatusMessage("Auto-saved ✓");
+                        activeEditor().save();
+                        activeEditor().setStatusMessage("Auto-saved ✓");
+                        gitPanel_.refresh();
                         changed = true;
                     }
                 }
@@ -227,10 +369,10 @@ namespace xterm
                 changed = true;
 
             // Check if editor had a gutter breakpoint toggle
-            int toggledBP = editor_.consumeBreakpointToggle();
+            int toggledBP = activeEditor().consumeBreakpointToggle();
             if (toggledBP >= 0 && debugState_.active)
             {
-                auto bps = editor_.breakpoints();
+                auto bps = activeEditor().breakpoints();
                 if (bps && bps->count(toggledBP))
                     debugClient_.sendAddBreakpoint(toggledBP + 1); // 1-based for interpreter
                 else
@@ -250,6 +392,19 @@ namespace xterm
             if (lintInFlight_ || (debugState_.active && !debugState_.paused) || replPanel_.isExecuting())
             {
                 return 16; // poll active background tasks at ~60Hz
+            }
+
+            for (const auto &pane : panes_)
+            {
+                if (pane.widget && pane.widget->hasActiveAnimation())
+                    return 16;
+            }
+            if (replPanel_.hasActiveAnimation() ||
+                fileTree_.hasActiveAnimation() ||
+                gitPanel_.hasActiveAnimation() ||
+                dashboardPanel_.hasActiveAnimation())
+            {
+                return 16;
             }
 
             auto msSinceEdit = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -331,7 +486,7 @@ namespace xterm
                 else
                 {
                     // Too short — dismiss ghost
-                    editor_.clearGhostText();
+                    activeEditor().clearGhostText();
                 }
             }
         }
@@ -405,6 +560,95 @@ namespace xterm
         bool bottomPanelVisible() const { return showBottomPanel_; }
         bool dashboardVisible() const { return showDashboard_; }
 
+        void setSidebarView(SidebarView v)
+        {
+            if (!showSidebar_)
+                showSidebar_ = true;
+            sidebarView_ = v;
+            if (v == SidebarView::Git)
+                gitPanel_.refresh();
+            recalcLayout();
+        }
+        SidebarView sidebarView() const { return sidebarView_; }
+
+        void openFindBar()
+        {
+            findReplaceActive_ = true;
+            findReplaceMode_ = false;
+            findReplaceEditingReplace_ = false;
+            needsFullClear_ = true;
+        }
+
+        void applyUITheme(const UITheme &t)
+        {
+            currentUITheme_ = t;
+            hasUITheme_ = true;
+            bgColor_ = t.surfaces.editorBg.withAlpha(255);
+            fgColor_ = t.text.primary;
+            borderColor_ = t.surfaces.borderSubtle;
+            fileTree_.applyUITheme(t);
+            gitPanel_.applyUITheme(t);
+            dashboardPanel_.applyUITheme(t);
+            replPanel_.applyUITheme(t);
+            acPopup_.applyUITheme(t);
+            for (auto &pane : panes_)
+            {
+                if (pane.widget)
+                    pane.widget->applyUITheme(t);
+            }
+            needsFullClear_ = true;
+        }
+
+        void clearHoverState()
+        {
+            setIBeamCursor(false);
+            fileTree_.handlePixelMotion(-1, -1);
+            gitPanel_.handlePixelMotion(-1, -1);
+            dashboardPanel_.handlePixelMotion(-1, -1);
+            replPanel_.setHoverCol(-1);
+            replPanel_.setHoverRow(-1);
+            replPanel_.handlePixelTabMotion(-1, -1);
+            for (auto &pane : panes_)
+            {
+                if (pane.widget)
+                {
+                    pane.widget->setHoverCol(-1);
+                    pane.widget->handlePixelTabMotion(-1, -1);
+                }
+            }
+        }
+
+        struct ShellStatusInfo
+        {
+            std::string title;
+            std::string gitBranch;
+            int errors = 0;
+            int warnings = 0;
+            int line = 1;
+            int col = 1;
+            int tabSize = 4;
+            std::string language = "Xell";
+        };
+
+        ShellStatusInfo getShellStatusInfo() const
+        {
+            ShellStatusInfo info;
+            info.gitBranch = gitPanel_.branchForStatusBar();
+            info.errors = errorCount_;
+            info.warnings = warningCount_;
+            info.tabSize = configManager_.config().editor.tabSize;
+            if (activePane_ >= 0 && activePane_ < (int)panes_.size() && panes_[activePane_].widget)
+            {
+                auto st = panes_[activePane_].widget->getStatusInfo();
+                info.title = st.filename;
+                info.line = std::max(1, st.cursorRow);
+                info.col = std::max(1, st.cursorCol);
+                if (!st.language.empty())
+                    info.language = st.language;
+            }
+            return info;
+        }
+
         // ── Event routing ───────────────────────────────────────────
 
         enum class LayoutAction
@@ -451,7 +695,7 @@ namespace xterm
                             try
                             {
                                 int line = std::stoi(gotoLineInput_) - 1; // 0-based
-                                editor_.goToLine(line);
+                                activeEditor().goToLine(line);
                             }
                             catch (...)
                             {
@@ -631,7 +875,7 @@ namespace xterm
                     bool shift = (key.mod & KMOD_SHIFT) != 0;
 
                     // Tab accepts ghost text when visible
-                    if (key.sym == SDLK_TAB && !shift && editor_.hasGhostText())
+                    if (key.sym == SDLK_TAB && !shift && activeEditor().hasGhostText())
                     {
                         acceptGhostText();
                         return LayoutAction::HANDLED;
@@ -653,7 +897,7 @@ namespace xterm
                     {
                         // Continue execution
                         debugClient_.sendContinue();
-                        editor_.setStatusMessage("▶ Continue");
+                        activeEditor().setStatusMessage("▶ Continue");
                     }
                     else if (!debugState_.active)
                     {
@@ -665,20 +909,20 @@ namespace xterm
                 case SDLK_F9:
                 {
                     // Toggle breakpoint on current line
-                    int row = editor_.cursorRow();
+                    int row = activeEditor().cursorRow();
                     if (row >= 0)
                     {
-                        editor_.toggleBreakpoint(row);
+                        activeEditor().toggleBreakpoint(row);
                         // If debug session is active, sync to interpreter
                         if (debugState_.active)
                         {
-                            auto bps = editor_.breakpoints();
+                            auto bps = activeEditor().breakpoints();
                             if (bps && bps->count(row))
                                 debugClient_.sendAddBreakpoint(row + 1); // 1-based for interpreter
                             else
                                 debugClient_.sendRemoveBreakpoint(row + 1);
                         }
-                        editor_.setStatusMessage("Breakpoint toggled at line " + std::to_string(row + 1));
+                        activeEditor().setStatusMessage("Breakpoint toggled at line " + std::to_string(row + 1));
                     }
                     return LayoutAction::HANDLED;
                 }
@@ -687,7 +931,7 @@ namespace xterm
                     if (debugState_.active && debugState_.paused)
                     {
                         debugClient_.sendStepOver();
-                        editor_.setStatusMessage("⤳ Step Over");
+                        activeEditor().setStatusMessage("⤳ Step Over");
                     }
                     return LayoutAction::HANDLED;
 
@@ -697,12 +941,12 @@ namespace xterm
                         if (shift)
                         {
                             debugClient_.sendStepOut();
-                            editor_.setStatusMessage("⤴ Step Out");
+                            activeEditor().setStatusMessage("⤴ Step Out");
                         }
                         else
                         {
                             debugClient_.sendStepInto();
-                            editor_.setStatusMessage("⤵ Step Into");
+                            activeEditor().setStatusMessage("⤵ Step Into");
                         }
                     }
                     return LayoutAction::HANDLED;
@@ -713,7 +957,7 @@ namespace xterm
                         // Stop debug session
                         debugClient_.sendStop();
                         endDebugSession();
-                        editor_.setStatusMessage("⏹ Debug Stopped");
+                        activeEditor().setStatusMessage("⏹ Debug Stopped");
                     }
                     return LayoutAction::HANDLED;
 
@@ -727,7 +971,7 @@ namespace xterm
                     switch (key.sym)
                     {
                     case SDLK_SPACE:
-                        if (!shift)
+                        if (!shift && focus_ == FocusRegion::Editor)
                         {
                             // Ctrl+Space — Force autocomplete
                             acManualTrigger_ = true;
@@ -736,6 +980,16 @@ namespace xterm
                             return LayoutAction::HANDLED;
                         }
                         break;
+                    case SDLK_PAGEDOWN:
+                        if (!showBottomPanel_)
+                            toggleBottomPanel();
+                        replPanel_.cycleTab();
+                        return LayoutAction::HANDLED;
+                    case SDLK_PAGEUP:
+                        if (!showBottomPanel_)
+                            toggleBottomPanel();
+                        replPanel_.cycleTabPrev();
+                        return LayoutAction::HANDLED;
                     case SDLK_b:
                         if (!shift)
                         {
@@ -748,9 +1002,10 @@ namespace xterm
                         return LayoutAction::TOGGLE_BOTTOM;
                     case SDLK_TAB:
                         if (shift)
-                            editor_.prevTab();
+                            activeEditor().prevTab();
                         else
-                            editor_.nextTab();
+                            activeEditor().nextTab();
+                        syncActivePaneContext();
                         return LayoutAction::HANDLED;
                     case SDLK_RETURN:
                         // Ctrl+Enter — Run selection in REPL
@@ -765,16 +1020,32 @@ namespace xterm
                         }
                         break;
                     case SDLK_d:
-                        if (!shift)
-                        {
-                            // Ctrl+D — Debug Run (selection/cursor with full lifecycle+debug)
-                            handleDebugRun();
-                            return LayoutAction::RUN_SELECTION;
-                        }
-                        else
+                        if (shift)
                         {
                             // Ctrl+Shift+D — Toggle dashboard panel
                             toggleDashboard();
+                            return LayoutAction::HANDLED;
+                        }
+                        break;
+                    case SDLK_g:
+                        if (shift)
+                        {
+                            // Ctrl+Shift+G — Toggle left sidebar between Explorer and Git
+                            if (!showSidebar_)
+                            {
+                                showSidebar_ = true;
+                                recalcLayout();
+                                sidebarView_ = SidebarView::Git;
+                            }
+                            else
+                            {
+                                sidebarView_ = (sidebarView_ == SidebarView::Explorer)
+                                                   ? SidebarView::Git
+                                                   : SidebarView::Explorer;
+                            }
+                            if (sidebarView_ == SidebarView::Git)
+                                gitPanel_.refresh();
+                            setFocus(FocusRegion::Sidebar);
                             return LayoutAction::HANDLED;
                         }
                         break;
@@ -787,7 +1058,13 @@ namespace xterm
                         }
                         break;
                     case SDLK_r:
-                        if (!shift)
+                        if (shift)
+                        {
+                            // Ctrl+Shift+R — Debug Run
+                            handleDebugRun();
+                            return LayoutAction::RUN_SELECTION;
+                        }
+                        else
                         {
                             // Ctrl+R — Run current file
                             handleRunFile();
@@ -807,12 +1084,12 @@ namespace xterm
                             // Ctrl+Shift+K — Emergency stop running program
                             if (killRunningProcess())
                             {
-                                editor_.setStatusMessage("⚠ Terminated with emergency key");
+                                activeEditor().setStatusMessage("⚠ Terminated with emergency key");
                                 replPanel_.appendOutputLine("⚠ Terminated with emergency key (Ctrl+Shift+K)", REPLLine::ERROR);
                             }
                             else
                             {
-                                editor_.setStatusMessage("No running process to stop");
+                                activeEditor().setStatusMessage("No running process to stop");
                             }
                             return LayoutAction::HANDLED;
                         }
@@ -823,16 +1100,20 @@ namespace xterm
                             // Ctrl+Shift+Q — Alternative emergency stop
                             if (killRunningProcess())
                             {
-                                editor_.setStatusMessage("⚠ Terminated with emergency key");
+                                activeEditor().setStatusMessage("⚠ Terminated with emergency key");
                                 replPanel_.appendOutputLine("⚠ Terminated with emergency key (Ctrl+Shift+Q)", REPLLine::ERROR);
                             }
                             else
                             {
-                                editor_.setStatusMessage("No running process to stop");
+                                activeEditor().setStatusMessage("No running process to stop");
                             }
                             return LayoutAction::HANDLED;
                         }
-                        break;
+                        else
+                        {
+                            // Ctrl+Q — Quit Xell
+                            return LayoutAction::QUIT;
+                        }
                     default:
                         break;
                     }
@@ -868,15 +1149,15 @@ namespace xterm
                         if (clickRow == findDialogRow_)
                         {
                             // Clicked on find row — check buttons
-                            if (findCloseBtnCol_ >= 0 && std::abs(clickCol - findCloseBtnCol_) <= 1)
+                            if (findCloseBtnCol_ >= 0 && clickCol == findCloseBtnCol_)
                             {
                                 findReplaceActive_ = false;
                             }
-                            else if (findPrevBtnCol_ >= 0 && std::abs(clickCol - findPrevBtnCol_) <= 1)
+                            else if (findPrevBtnCol_ >= 0 && clickCol == findPrevBtnCol_)
                             {
                                 findPrev();
                             }
-                            else if (findNextBtnCol_ >= 0 && std::abs(clickCol - findNextBtnCol_) <= 1)
+                            else if (findNextBtnCol_ >= 0 && clickCol == findNextBtnCol_)
                             {
                                 findNext();
                             }
@@ -894,7 +1175,7 @@ namespace xterm
                             {
                                 doReplace(); // Single replace
                             }
-                            else if (replaceAllBtnCol_ >= 0 && clickCol >= replaceAllBtnCol_ && clickCol < replaceAllBtnCol_ + 4)
+                            else if (replaceAllBtnCol_ >= 0 && clickCol >= replaceAllBtnCol_ && clickCol < replaceAllBtnCol_ + 3)
                             {
                                 doReplaceAll(); // Replace all
                             }
@@ -953,8 +1234,9 @@ namespace xterm
                         return LayoutAction::HANDLED;
                     }
 
-                    // Check bottom panel resize border (just the border row)
-                    if (showBottomPanel_ && clickRow == bottomRect_.y - 1)
+                    // Check bottom panel resize border (just the border row within bottomRect_ columns)
+                    if (showBottomPanel_ && clickRow == bottomRect_.y - 1 &&
+                        clickCol >= bottomRect_.x && clickCol < bottomRect_.x + bottomRect_.w)
                     {
                         if (event.button.clicks >= 2)
                         {
@@ -972,7 +1254,55 @@ namespace xterm
                         setFocus(FocusRegion::Sidebar);
                         int localRow = clickRow - sidebarRect_.y;
                         int localCol = clickCol - sidebarRect_.x;
-                        fileTree_.handleMouseClick(localRow, localCol, false);
+                        if (sidebarView_ == SidebarView::Git)
+                        {
+                            if (gitPanel_.supportsPixelRender())
+                                gitPanel_.handlePixelClick(event.button.x, event.button.y, false);
+                            else
+                                gitPanel_.handleMouseClick(localRow, localCol, false);
+                        }
+                        else if (fileTree_.supportsPixelRender())
+                        {
+                            if (fileTree_.selectPixelAt(event.button.y) && !fileTree_.selectedIsDir())
+                            {
+                                std::string fp = fileTree_.selectedFilePath();
+                                if (!fp.empty())
+                                {
+                                    drag_ = DragState{};
+                                    drag_.active = true;
+                                    drag_.fromFileTree = true;
+                                    drag_.filePath = fp;
+                                    drag_.label = std::filesystem::path(fp).filename().string();
+                                    drag_.startRow = clickRow;
+                                    drag_.startCol = clickCol;
+                                }
+                            }
+                            else
+                            {
+                                fileTree_.handlePixelClick(event.button.x, event.button.y, false);
+                            }
+                        }
+                        else
+                        {
+                            if (fileTree_.selectAt(localRow) && !fileTree_.selectedIsDir())
+                            {
+                                std::string fp = fileTree_.selectedFilePath();
+                                if (!fp.empty())
+                                {
+                                    drag_ = DragState{};
+                                    drag_.active = true;
+                                    drag_.fromFileTree = true;
+                                    drag_.filePath = fp;
+                                    drag_.label = std::filesystem::path(fp).filename().string();
+                                    drag_.startRow = clickRow;
+                                    drag_.startCol = clickCol;
+                                }
+                            }
+                            else
+                            {
+                                fileTree_.handleMouseClick(localRow, localCol, false);
+                            }
+                        }
                         return LayoutAction::HANDLED;
                     }
 
@@ -988,7 +1318,14 @@ namespace xterm
                         // Tab bar click (row 0 of bottom panel)
                         if (localRow == 0)
                         {
-                            handleBottomTabClick(localCol);
+                            if (!replPanel_.handlePixelTabClick(event.button.x - bottomRect_.x * cellW_, event.button.y - bottomRect_.y * cellH_))
+                                handleBottomTabClick(localCol);
+                        }
+                        else if (replPanel_.usesPixelContent())
+                        {
+                            replPanel_.handlePixelContentClick(
+                                event.button.x - bottomRect_.x * cellW_,
+                                event.button.y - (bottomRect_.y + 1) * cellH_);
                         }
                         else
                         {
@@ -998,7 +1335,7 @@ namespace xterm
                     }
 
                     // Check dashboard resize border (the border column left of dashboard)
-                    if (showDashboard_ && clickCol == dashboardRect_.x - 1)
+                    if (showDashboard_ && std::abs(clickCol - (dashboardRect_.x - 1)) <= 1)
                     {
                         if (event.button.clicks >= 2)
                         {
@@ -1011,29 +1348,138 @@ namespace xterm
                     }
 
                     // Route to dashboard panel (right side)
-                    if (showDashboard_ && clickCol >= dashboardRect_.x && clickRow < dashboardRect_.y + dashboardRect_.h)
+                    if (showDashboard_ && clickCol >= dashboardRect_.x &&
+                        clickCol < dashboardRect_.x + dashboardRect_.w &&
+                        clickRow >= dashboardRect_.y && clickRow < dashboardRect_.y + dashboardRect_.h)
                     {
                         setFocus(FocusRegion::Dashboard);
-                        int localRow = clickRow - dashboardRect_.y;
-                        int localCol = clickCol - dashboardRect_.x;
-                        dashboardPanel_.handleMouseClick(localRow, localCol, false);
+                        if (dashboardPanel_.supportsPixelRender())
+                        {
+                            dashboardPanel_.handlePixelClick(event.button.x - dashboardRect_.x * cellW_, event.button.y, false);
+                        }
+                        else
+                        {
+                            int localRow = clickRow - dashboardRect_.y;
+                            int localCol = clickCol - dashboardRect_.x;
+                            dashboardPanel_.handleMouseClick(localRow, localCol, false);
+                        }
                         return LayoutAction::HANDLED;
                     }
 
-                    // Route to editor region
-                    if (clickCol >= editorRect_.x && clickRow >= editorRect_.y &&
-                        clickRow < editorRect_.y + editorRect_.h)
+                    // Route to editor region (split dividers + panes)
+                    if (clickCol >= editorRect_.x && clickCol < editorRect_.x + editorRect_.w &&
+                        clickRow >= editorRect_.y && clickRow < editorRect_.y + editorRect_.h)
                     {
-                        setFocus(FocusRegion::Editor);
-                        // Dismiss autocomplete on mouse click
-                        if (acPopup_.isVisible())
-                            dismissAutocomplete();
-                        if (activeSnippet_.active)
-                            commitSnippet();
-                        // Convert to editor-local cell coords
-                        int editorRow = clickRow - editorRect_.y;
-                        int editorCol = clickCol - editorRect_.x;
-                        editor_.handleLocalClick(editorRow, editorCol, (SDL_GetModState() & KMOD_SHIFT) != 0);
+                        // Check split dividers first
+                        bool hitSplitV = false;
+                        bool hitSplitH = false;
+                        if (splitGrid_.size() == 2 && !splitGrid_[0].empty())
+                        {
+                            int hDivRow = panes_[splitGrid_[0][0]].rect.y + panes_[splitGrid_[0][0]].rect.h;
+                            if (clickRow == hDivRow)
+                                hitSplitH = true;
+                        }
+                        for (size_t r = 0; r < splitGrid_.size(); r++)
+                        {
+                            if (splitGrid_[r].size() == 2)
+                            {
+                                const Rect &leftR = panes_[splitGrid_[r][0]].rect;
+                                int vDivCol = leftR.x + leftR.w;
+                                if (clickCol == vDivCol &&
+                                    (hitSplitH || (clickRow >= leftR.y && clickRow < leftR.y + leftR.h)))
+                                {
+                                    hitSplitV = true;
+                                }
+                            }
+                        }
+                        if (hitSplitV || hitSplitH)
+                        {
+                            resizingSplitV_ = hitSplitV;
+                            resizingSplitH_ = hitSplitH;
+                            return LayoutAction::HANDLED;
+                        }
+
+                        // Hit-test editor panes
+                        for (int paneIdx = 0; paneIdx < (int)panes_.size(); paneIdx++)
+                        {
+                            const Rect &r = panes_[paneIdx].rect;
+                            if (clickCol >= r.x && clickCol < r.x + r.w &&
+                                clickRow >= r.y && clickRow < r.y + r.h)
+                            {
+                                activePane_ = paneIdx;
+                                setFocus(FocusRegion::Editor);
+                                syncActivePaneContext();
+
+                                if (acPopup_.isVisible())
+                                    dismissAutocomplete();
+                                if (activeSnippet_.active)
+                                    commitSnippet();
+
+                                int localRow = clickRow - r.y;
+                                int localCol = clickCol - r.x;
+
+                                if (localRow == 0)
+                                {
+                                    if (panes_[paneIdx].widget->pixelTabBarEnabled())
+                                    {
+                                        bool isClose = false;
+                                        int tabIdx = panes_[paneIdx].widget->pixelTabIndexAt(
+                                            event.button.x - r.x * cellW_,
+                                            event.button.y - r.y * cellH_,
+                                            &isClose);
+                                        if (isClose && tabIdx >= 0)
+                                        {
+                                            panes_[paneIdx].widget->closeTabByIndex(tabIdx);
+                                            if (panes_[paneIdx].widget->tabCount() == 0 && panes_.size() > 1)
+                                                collapseEmptyPane(paneIdx);
+                                            else
+                                                syncActivePaneContext();
+                                        }
+                                        else if (tabIdx >= 0)
+                                        {
+                                            panes_[paneIdx].widget->switchTab(tabIdx);
+                                            syncActivePaneContext();
+                                            drag_ = DragState{};
+                                            drag_.active = true;
+                                            drag_.fromFileTree = false;
+                                            drag_.sourcePane = paneIdx;
+                                            drag_.sourceTab = tabIdx;
+                                            drag_.label = panes_[paneIdx].widget->tabLabelAt(tabIdx);
+                                            drag_.startRow = clickRow;
+                                            drag_.startCol = clickCol;
+                                        }
+                                        return LayoutAction::HANDLED;
+                                    }
+                                    bool isClose = false, isLeft = false, isRight = false;
+                                    int tabIdx = panes_[paneIdx].widget->tabIndexAtCol(localCol, &isClose, &isLeft, &isRight);
+                                    if (isClose || isLeft || isRight)
+                                    {
+                                        panes_[paneIdx].widget->handleTabBarClick(localCol);
+                                        if (panes_[paneIdx].widget->tabCount() == 0 && panes_.size() > 1)
+                                            collapseEmptyPane(paneIdx);
+                                        else
+                                            syncActivePaneContext();
+                                    }
+                                    else if (tabIdx >= 0)
+                                    {
+                                        panes_[paneIdx].widget->switchTab(tabIdx);
+                                        syncActivePaneContext();
+                                        drag_ = DragState{};
+                                        drag_.active = true;
+                                        drag_.fromFileTree = false;
+                                        drag_.sourcePane = paneIdx;
+                                        drag_.sourceTab = tabIdx;
+                                        drag_.label = panes_[paneIdx].widget->tabLabelAt(tabIdx);
+                                        drag_.startRow = clickRow;
+                                        drag_.startCol = clickCol;
+                                    }
+                                    return LayoutAction::HANDLED;
+                                }
+
+                                panes_[paneIdx].widget->handleLocalClick(localRow, localCol, (SDL_GetModState() & KMOD_SHIFT) != 0);
+                                return LayoutAction::HANDLED;
+                            }
+                        }
                         return LayoutAction::HANDLED;
                     }
                 }
@@ -1043,7 +1489,9 @@ namespace xterm
                     if (showSidebar_ && clickCol < sidebarWidth_)
                     {
                         int localRow = clickRow - sidebarRect_.y;
-                        bool hit = fileTree_.selectAt(localRow);
+                        bool hit = fileTree_.supportsPixelRender()
+                                       ? fileTree_.selectPixelAt(event.button.y)
+                                       : fileTree_.selectAt(localRow);
                         showFileContextMenu_ = true;
                         contextMenuRow_ = clickRow;
                         contextMenuCol_ = clickCol;
@@ -1129,14 +1577,134 @@ namespace xterm
                     fileTree_.setHoverRow(-1);
                 }
 
-                // Update editor tab hover
-                if (motionRow == editorRect_.y && motionCol >= editorRect_.x)
+                // Drag-and-drop (tabs or explorer files)
+                if (drag_.active)
                 {
-                    editor_.setHoverCol(motionCol - editorRect_.x);
+                    if (std::abs(motionRow - drag_.startRow) + std::abs(motionCol - drag_.startCol) >= 1)
+                        drag_.dragging = true;
+
+                    drag_.targetPane = -1;
+                    drag_.dropZone = DropZone::NONE;
+                    if (drag_.dragging)
+                    {
+                        for (int i = 0; i < (int)panes_.size(); i++)
+                        {
+                            const Rect &r = panes_[i].rect;
+                            if (motionCol >= r.x && motionCol < r.x + r.w &&
+                                motionRow >= r.y && motionRow < r.y + r.h)
+                            {
+                                drag_.targetPane = i;
+                                int localRow = motionRow - r.y;
+                                int localCol = motionCol - r.x;
+                                if (localRow == 0)
+                                    drag_.dropZone = DropZone::TAB_BAR;
+                                else if (localCol < r.w / 4)
+                                    drag_.dropZone = DropZone::LEFT;
+                                else if (localCol >= (r.w * 3) / 4)
+                                    drag_.dropZone = DropZone::RIGHT;
+                                else if (r.h >= 4 && localRow < std::max(2, r.h / 4))
+                                    drag_.dropZone = DropZone::TOP;
+                                else if (localRow >= (r.h * 3) / 4)
+                                    drag_.dropZone = DropZone::BOTTOM;
+                                else
+                                    drag_.dropZone = DropZone::CENTER;
+
+                                if ((drag_.dropZone == DropZone::LEFT || drag_.dropZone == DropZone::RIGHT ||
+                                     drag_.dropZone == DropZone::TOP || drag_.dropZone == DropZone::BOTTOM) &&
+                                    !canSplitZone(i, drag_.dropZone))
+                                {
+                                    drag_.dropZone = DropZone::CENTER;
+                                }
+                                break;
+                            }
+                        }
+                    }
+
+                    if (drag_.dragging && drag_.targetPane >= 0 &&
+                        drag_.targetPane < (int)panes_.size() &&
+                        drag_.dropZone == DropZone::TAB_BAR)
+                    {
+                        int localCol = motionCol - panes_[drag_.targetPane].rect.x;
+                        int insertIdx = panes_[drag_.targetPane].widget->insertIndexAtCol(localCol);
+                        int sourceIdxInTarget = (!drag_.fromFileTree && drag_.sourcePane == drag_.targetPane)
+                                                    ? drag_.sourceTab
+                                                    : -1;
+                        for (int i = 0; i < (int)panes_.size(); i++)
+                        {
+                            if (i == drag_.targetPane)
+                                panes_[i].widget->setTabDragPreview(sourceIdxInTarget, insertIdx, drag_.label);
+                            else
+                                panes_[i].widget->clearTabDragPreview();
+                        }
+                    }
+                    else
+                    {
+                        for (auto &pane : panes_)
+                            pane.widget->clearTabDragPreview();
+                    }
+
+                    return LayoutAction::HANDLED;
                 }
-                else
+
+                // Update editor tab hover & proximity scrollbar visibility on all panes
+                for (int i = 0; i < (int)panes_.size(); i++)
                 {
-                    editor_.setHoverCol(-1);
+                    const Rect &r = panes_[i].rect;
+                    bool inside = (motionCol >= r.x && motionCol < r.x + r.w &&
+                                   motionRow >= r.y && motionRow < r.y + r.h);
+                    int localCol = motionCol - r.x;
+                    int localRow = motionRow - r.y;
+                    if (motionRow == r.y && inside)
+                    {
+                        panes_[i].widget->setHoverCol(localCol);
+                        if (panes_[i].widget->pixelTabBarEnabled())
+                            panes_[i].widget->handlePixelTabMotion(event.motion.x - r.x * cellW_, event.motion.y - r.y * cellH_);
+                    }
+                    else
+                    {
+                        panes_[i].widget->setHoverCol(-1);
+                        if (panes_[i].widget->pixelTabBarEnabled())
+                            panes_[i].widget->handlePixelTabMotion(-1, -1);
+                    }
+
+                    bool vNear = inside && localCol >= r.w - 3;
+                    bool hNear = inside && localRow >= r.h - 3;
+                    panes_[i].widget->setScrollbarProximity(vNear, hNear);
+                }
+
+                // Update I-beam text cursor when hovering editor code, stdin box, or git commit box
+                {
+                    bool wantIBeam = false;
+                    if (showSidebar_ && sidebarView_ == SidebarView::Git &&
+                        motionCol >= 0 && motionCol < sidebarWidth_ &&
+                        gitPanel_.isPointInCommitBox(event.motion.x, event.motion.y))
+                    {
+                        wantIBeam = true;
+                    }
+                    else if (showBottomPanel_ && replPanel_.usesPixelContent() &&
+                             motionRow > bottomRect_.y && motionRow < bottomRect_.y + bottomRect_.h &&
+                             motionCol >= bottomRect_.x && motionCol < bottomRect_.x + bottomRect_.w &&
+                             replPanel_.isPointInStdinBox(event.motion.x - bottomRect_.x * cellW_,
+                                                          event.motion.y - (bottomRect_.y + 1) * cellH_))
+                    {
+                        wantIBeam = true;
+                    }
+                    else
+                    {
+                        for (const auto &p : panes_)
+                        {
+                            const Rect &r = p.rect;
+                            if (motionCol >= r.x && motionCol < r.x + r.w &&
+                                motionRow > r.y && motionRow < r.y + r.h)
+                            {
+                                int gutterW = (p.widget && p.widget->currentView()) ? p.widget->currentView()->gutterWidth() : 0;
+                                if (motionCol - r.x >= gutterW)
+                                    wantIBeam = true;
+                                break;
+                            }
+                        }
+                    }
+                    setIBeamCursor(wantIBeam);
                 }
 
                 // Update bottom panel hover (tab bar + content area)
@@ -1149,28 +1717,74 @@ namespace xterm
                     int localCol = motionCol - bottomRect_.x;
                     replPanel_.setHoverCol(localCol);
                     replPanel_.setHoverRow(localRow);
+                    if (localRow == 0)
+                    {
+                        replPanel_.handlePixelTabMotion(event.motion.x - bottomRect_.x * cellW_, event.motion.y - bottomRect_.y * cellH_);
+                        replPanel_.handlePixelContentMotion(-1, -1);
+                    }
+                    else
+                    {
+                        replPanel_.handlePixelTabMotion(-1, -1);
+                        if (replPanel_.usesPixelContent())
+                            replPanel_.handlePixelContentMotion(
+                                event.motion.x - bottomRect_.x * cellW_,
+                                event.motion.y - (bottomRect_.y + 1) * cellH_);
+                    }
                 }
                 else
                 {
                     replPanel_.setHoverCol(-1);
                     replPanel_.setHoverRow(-1);
+                    replPanel_.handlePixelTabMotion(-1, -1);
+                    replPanel_.handlePixelContentMotion(-1, -1);
+                }
+
+                // Update sidebar hover
+                if (showSidebar_ && motionCol >= 0 && motionCol < sidebarWidth_)
+                {
+                    if (sidebarView_ == SidebarView::Explorer && fileTree_.supportsPixelRender())
+                    {
+                        fileTree_.handlePixelMotion(event.motion.x, event.motion.y);
+                        gitPanel_.handlePixelMotion(-1, -1);
+                    }
+                    else if (sidebarView_ == SidebarView::Git && gitPanel_.supportsPixelRender())
+                    {
+                        gitPanel_.handlePixelMotion(event.motion.x, event.motion.y);
+                        fileTree_.handlePixelMotion(-1, -1);
+                    }
+                }
+                else
+                {
+                    fileTree_.handlePixelMotion(-1, -1);
+                    gitPanel_.handlePixelMotion(-1, -1);
                 }
 
                 // Update dashboard hover
-                if (showDashboard_ && motionCol >= dashboardRect_.x && motionRow >= dashboardRect_.y &&
-                    motionRow < dashboardRect_.y + dashboardRect_.h)
+                if (showDashboard_ && motionCol >= dashboardRect_.x &&
+                    motionCol < dashboardRect_.x + dashboardRect_.w &&
+                    motionRow >= dashboardRect_.y && motionRow < dashboardRect_.y + dashboardRect_.h)
                 {
-                    int localRow = motionRow - dashboardRect_.y;
-                    dashboardPanel_.setHoverRow(localRow);
+                    if (dashboardPanel_.supportsPixelRender())
+                        dashboardPanel_.handlePixelMotion(event.motion.x - dashboardRect_.x * cellW_, event.motion.y);
+                    else
+                        dashboardPanel_.setHoverRow(motionRow - dashboardRect_.y);
                 }
                 else
+                {
+                    if (dashboardPanel_.supportsPixelRender())
+                        dashboardPanel_.handlePixelMotion(-1, -1);
+                    else
+                        dashboardPanel_.setHoverRow(-1);
+                }
                 {
                     dashboardPanel_.setHoverRow(-1);
                 }
 
                 if (resizingSidebar_)
                 {
-                    sidebarWidth_ = std::clamp(motionCol, 12, totalCols_ / 2);
+                    int lo = 12;
+                    int hi = std::max(lo, totalCols_ / 2);
+                    sidebarWidth_ = std::clamp(motionCol, lo, hi);
                     recalcLayout();
                     return LayoutAction::HANDLED;
                 }
@@ -1178,7 +1792,9 @@ namespace xterm
                 if (resizingBottom_)
                 {
                     int newBottomHeight = totalRows_ - motionRow - 1;
-                    bottomPanelHeight_ = std::clamp(newBottomHeight, 4, totalRows_ * 2 / 3);
+                    int lo = 4;
+                    int hi = std::max(lo, totalRows_ * 2 / 3);
+                    bottomPanelHeight_ = std::clamp(newBottomHeight, lo, hi);
                     recalcLayout();
                     return LayoutAction::HANDLED;
                 }
@@ -1186,17 +1802,36 @@ namespace xterm
                 if (resizingDashboard_)
                 {
                     int newWidth = totalCols_ - motionCol;
-                    dashboardWidth_ = std::clamp(newWidth, 16, totalCols_ / 2);
+                    int lo = 16;
+                    int hi = std::max(lo, totalCols_ / 2);
+                    dashboardWidth_ = std::clamp(newWidth, lo, hi);
                     recalcLayout();
                     return LayoutAction::HANDLED;
                 }
 
-                // Drag selection in editor
-                if ((event.motion.state & SDL_BUTTON_LMASK) && focus_ == FocusRegion::Editor)
+                if (resizingSplitV_ || resizingSplitH_)
                 {
-                    int editorRow = motionRow - editorRect_.y;
-                    int editorCol = motionCol - editorRect_.x;
-                    editor_.handleLocalDrag(editorRow, editorCol);
+                    if (resizingSplitV_ && editorRect_.w > 2)
+                    {
+                        float ratio = (float)(motionCol - editorRect_.x) / (float)(editorRect_.w - 1);
+                        splitColRatio_ = std::clamp(ratio, 0.15f, 0.85f);
+                    }
+                    if (resizingSplitH_ && editorRect_.h > 2)
+                    {
+                        float ratio = (float)(motionRow - editorRect_.y) / (float)(editorRect_.h - 1);
+                        splitRowRatio_ = std::clamp(ratio, 0.15f, 0.85f);
+                    }
+                    recalcSplitRects();
+                    return LayoutAction::HANDLED;
+                }
+
+                // Drag selection in editor
+                if ((event.motion.state & SDL_BUTTON_LMASK) && focus_ == FocusRegion::Editor && !drag_.active)
+                {
+                    const Rect &ar = activeEditorRect();
+                    int editorRow = motionRow - ar.y;
+                    int editorCol = motionCol - ar.x;
+                    activeEditor().handleLocalDrag(editorRow, editorCol);
                     return LayoutAction::HANDLED;
                 }
 
@@ -1204,6 +1839,13 @@ namespace xterm
                 if ((event.motion.state & SDL_BUTTON_LMASK) && focus_ == FocusRegion::BottomPanel &&
                     showBottomPanel_ && motionRow >= bottomRect_.y)
                 {
+                    if (replPanel_.usesPixelContent() &&
+                        replPanel_.handlePixelContentDrag(
+                            event.motion.x - bottomRect_.x * cellW_,
+                            event.motion.y - (bottomRect_.y + 1) * cellH_))
+                    {
+                        return LayoutAction::HANDLED;
+                    }
                     int localRow = motionRow - bottomRect_.y;
                     int localCol = motionCol - bottomRect_.x;
                     // Vertical scrollbar drag (rightmost column)
@@ -1221,12 +1863,50 @@ namespace xterm
                 }
             }
 
-            // --- Mouse button up: end resize drags ---
+            // --- Mouse button up: end resize drags & execute drop ---
             if (event.type == SDL_MOUSEBUTTONUP)
             {
+                for (auto &pane : panes_)
+                {
+                    if (pane.widget)
+                        pane.widget->clearScrollbarDrag();
+                }
                 resizingSidebar_ = false;
                 resizingBottom_ = false;
                 resizingDashboard_ = false;
+                resizingSplitV_ = false;
+                resizingSplitH_ = false;
+                replPanel_.handlePixelContentRelease();
+
+                if (drag_.active)
+                {
+                    if (drag_.dragging)
+                    {
+                        executeDrop();
+                    }
+                    else if (drag_.fromFileTree && !drag_.filePath.empty())
+                    {
+                        activeEditor().openFile(drag_.filePath);
+                        setFocus(FocusRegion::Editor);
+                        syncActivePaneContext();
+                    }
+                    for (auto &pane : panes_)
+                    {
+                        if (pane.widget)
+                            pane.widget->clearTabDragPreview();
+                    }
+                    drag_ = DragState{};
+                    return LayoutAction::HANDLED;
+                }
+            }
+
+            if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_LEAVE)
+            {
+                for (auto &pane : panes_)
+                {
+                    if (pane.widget)
+                        pane.widget->setScrollbarProximity(false, false);
+                }
             }
 
             // --- Mouse wheel: route based on mouse position, not focus ---
@@ -1234,6 +1914,8 @@ namespace xterm
             {
                 int mx, my;
                 SDL_GetMouseState(&mx, &my);
+                mx -= workspaceOriginX_;
+                my -= workspaceOriginY_;
                 int mouseCol = mx / cellW_;
                 int mouseRow = my / cellH_;
 
@@ -1255,16 +1937,19 @@ namespace xterm
                             tabDelta = -event.wheel.y; // vertical wheel fallback on tab bar
 
                         if (tabDelta != 0)
+                        {
                             replPanel_.scrollTabBar(tabDelta * 3);
+                            replPanel_.scrollPixelTabBar(tabDelta * 28);
+                        }
 
                         return LayoutAction::HANDLED;
                     }
 
                     // Content body keeps existing vertical/horizontal scroll behavior.
-                    if (event.wheel.y != 0)
+                    bool shiftHeld = (SDL_GetModState() & KMOD_SHIFT) != 0;
+                    if (!shiftHeld && event.wheel.y != 0)
                         replPanel_.handleMouseWheel(event.wheel.y);
 
-                    bool shiftHeld = (SDL_GetModState() & KMOD_SHIFT) != 0;
                     int hDelta = event.wheel.x;
                     if (hDelta == 0 && shiftHeld && event.wheel.y != 0)
                         hDelta = event.wheel.y;
@@ -1273,28 +1958,59 @@ namespace xterm
 
                     return LayoutAction::HANDLED;
                 }
-                else if (showDashboard_ && mouseCol >= dashboardRect_.x)
+                else if (showDashboard_ && mouseCol >= dashboardRect_.x &&
+                         mouseRow >= dashboardRect_.y && mouseRow < dashboardRect_.y + dashboardRect_.h &&
+                         mouseCol < dashboardRect_.x + dashboardRect_.w)
                 {
-                    dashboardPanel_.handleMouseWheel(event.wheel.y);
+                    if (dashboardPanel_.supportsPixelRender())
+                        dashboardPanel_.handlePixelWheel(event.wheel.y, 0, 0);
+                    else
+                        dashboardPanel_.handleMouseWheel(event.wheel.y);
                     return LayoutAction::HANDLED;
                 }
-                else if (showSidebar_ && mouseCol < sidebarWidth_)
+                else if (showSidebar_ && mouseCol < sidebarRect_.w &&
+                         mouseRow >= sidebarRect_.y && mouseRow < sidebarRect_.y + sidebarRect_.h)
                 {
-                    fileTree_.handleMouseWheel(event.wheel.y);
+                    if (sidebarView_ == SidebarView::Git)
+                    {
+                        if (gitPanel_.supportsPixelRender())
+                            gitPanel_.handlePixelWheel(event.wheel.y, 0, 0);
+                        else
+                            gitPanel_.handleMouseWheel(event.wheel.y);
+                    }
+                    else if (fileTree_.supportsPixelRender())
+                        fileTree_.handlePixelWheel(event.wheel.y, 0, 0);
+                    else
+                        fileTree_.handleMouseWheel(event.wheel.y);
                     return LayoutAction::HANDLED;
                 }
                 else
                 {
-                    // Vertical scroll
-                    if (event.wheel.y != 0)
-                        editor_.handleLocalWheel(event.wheel.y);
-                    // Horizontal scroll (2-finger swipe or Shift+scroll)
                     bool shiftHeld = (SDL_GetModState() & KMOD_SHIFT) != 0;
-                    int hDelta = event.wheel.x;
-                    if (hDelta == 0 && shiftHeld && event.wheel.y != 0)
-                        hDelta = event.wheel.y; // Shift+vertical wheel → horizontal scroll
-                    if (hDelta != 0)
-                        editor_.handleLocalHScroll(hDelta * 3);
+                    for (auto &pane : panes_)
+                    {
+                        const Rect &r = pane.rect;
+                        if (mouseCol >= r.x && mouseCol < r.x + r.w &&
+                            mouseRow >= r.y && mouseRow < r.y + r.h)
+                        {
+                            if (mouseRow == r.y)
+                            {
+                                int hDelta = event.wheel.x != 0 ? event.wheel.x : (shiftHeld ? event.wheel.y : 0);
+                                int delta = (hDelta != 0) ? (hDelta * 4) : (-event.wheel.y * 4);
+                                if (delta != 0)
+                                    pane.widget->scrollTabBar(delta);
+                            }
+                            else
+                            {
+                                if (!shiftHeld && event.wheel.y != 0)
+                                    pane.widget->handleLocalWheel(event.wheel.y);
+                                int hDelta = event.wheel.x != 0 ? event.wheel.x : (shiftHeld ? event.wheel.y : 0);
+                                if (hDelta != 0)
+                                    pane.widget->handleLocalHScroll(hDelta * 3);
+                            }
+                            return LayoutAction::HANDLED;
+                        }
+                    }
                     return LayoutAction::HANDLED;
                 }
             }
@@ -1323,6 +2039,24 @@ namespace xterm
             switch (focus_)
             {
             case FocusRegion::Sidebar:
+                if (sidebarView_ == SidebarView::Git)
+                {
+                    if (event.type == SDL_KEYDOWN)
+                    {
+                        if (gitPanel_.handleKeyDown(event))
+                            return LayoutAction::HANDLED;
+                    }
+                    if (event.type == SDL_TEXTINPUT)
+                    {
+                        if (gitPanel_.isEditingCommit())
+                        {
+                            for (char ch : std::string(event.text.text))
+                                gitPanel_.handleChar(ch);
+                        }
+                        return LayoutAction::HANDLED;
+                    }
+                    break;
+                }
                 if (event.type == SDL_KEYDOWN)
                 {
                     // If file tree is in inline edit mode, route keys there first
@@ -1339,13 +2073,17 @@ namespace xterm
                                 if (mode == FileTreePanel::EditMode::RENAME)
                                 {
                                     // If the renamed file was open, close old tab and reopen
-                                    editor_.closeTabByPath(oldPath);
+                                    activeEditor().closeTabByPath(oldPath);
                                     if (!std::filesystem::is_directory(result))
-                                        editor_.openFile(result);
+                                    {
+                                        activeEditor().openFile(result);
+                                        syncActivePaneContext();
+                                    }
                                 }
                                 else if (mode == FileTreePanel::EditMode::NEW_FILE)
                                 {
-                                    editor_.openFile(result);
+                                    activeEditor().openFile(result);
+                                    syncActivePaneContext();
                                 }
                                 // NEW_FOLDER: just refresh, no tab to open
                             }
@@ -1370,17 +2108,20 @@ namespace xterm
 
             case FocusRegion::Editor:
             {
-                auto action = editor_.handleEvent(event);
+                uint64_t verBefore = activeEditor().activeBufferVersion();
+                auto action = activeEditor().handleEvent(event);
                 // Handle close tab internally
                 if (action == EditorAction::CLOSE_TAB)
                 {
-                    editor_.closeTab();
+                    activeEditor().closeTab();
+                    if (activeEditor().tabCount() == 0 && panes_.size() > 1)
+                        collapseEmptyPane(activePane_);
+                    else
+                        syncActivePaneContext();
                     return LayoutAction::HANDLED;
                 }
-                // Notify that the buffer may have changed (for live linting + autosave)
-                if (action == EditorAction::HANDLED && event.type == SDL_KEYDOWN)
-                    notifyBufferChanged();
-                if (event.type == SDL_TEXTINPUT)
+                // Notify only when the buffer version actually changed (for live linting + autosave)
+                if (activeEditor().activeBufferVersion() != verBefore)
                     notifyBufferChanged();
                 return mapEditorAction(action);
             }
@@ -1448,7 +2189,7 @@ namespace xterm
             clearCell.underline = false;
             clearCell.dirty = true;
 
-            bool overlayActive = showFileContextMenu_ || showGotoLine_ || findReplaceActive_ || acPopup_.isVisible();
+            bool overlayActive = showFileContextMenu_ || showGotoLine_ || findReplaceActive_ || acPopup_.isVisible() || drag_.dragging;
             if (sizeChanged || needsFullClear_ || (wasOverlayActive_ && !overlayActive))
             {
                 for (auto &row : out.cells)
@@ -1463,16 +2204,33 @@ namespace xterm
             // ── Sidebar ──────────────────────────────────────────────
             if (showSidebar_)
             {
-                auto sidebarCells = fileTree_.render();
-                blitPanel(out.cells, sidebarCells, sidebarRect_);
+                const bool usePixelSidebar = (sidebarView_ == SidebarView::Explorer && fileTree_.supportsPixelRender()) ||
+                                             (sidebarView_ == SidebarView::Git && gitPanel_.supportsPixelRender());
+                if (!usePixelSidebar)
+                {
+                    auto sidebarCells = (sidebarView_ == SidebarView::Git)
+                                            ? gitPanel_.render()
+                                            : fileTree_.render();
+                    blitPanel(out.cells, sidebarCells, sidebarRect_);
+                }
+                else
+                {
+                    for (int r = sidebarRect_.y; r < sidebarRect_.y + sidebarRect_.h && r < totalRows_; ++r)
+                    {
+                        for (int c = sidebarRect_.x; c < sidebarRect_.x + sidebarRect_.w && c < totalCols_; ++c)
+                        {
+                            out.cells[r][c] = clearCell;
+                        }
+                    }
+                }
 
-                // Draw vertical border
+                // Clear 1-cell border column (drawn as 1px pixel hairline in renderPixelChrome)
                 for (int r = 0; r < totalRows_; r++)
                 {
                     int borderCol = sidebarWidth_;
                     if (borderCol < totalCols_)
                     {
-                        out.cells[r][borderCol].ch = U'│';
+                        out.cells[r][borderCol].ch = U' ';
                         out.cells[r][borderCol].fg = borderColor_;
                         out.cells[r][borderCol].bg = bgColor_;
                         out.cells[r][borderCol].dirty = true;
@@ -1480,27 +2238,77 @@ namespace xterm
                 }
             }
 
-            // ── Editor ───────────────────────────────────────────────
-            int edCurRow = -1;
-            int edCurCol = -1;
-            editor_.renderInto(out.cells, editorRect_.x, editorRect_.y, edCurRow, edCurCol);
-
-            if (edCurRow >= 0 && focus_ == FocusRegion::Editor)
+            // ── Editor panes & split dividers ────────────────────────
+            for (int i = 0; i < (int)panes_.size(); i++)
             {
-                out.cursorRow = editorRect_.y + edCurRow;
-                out.cursorCol = editorRect_.x + edCurCol;
+                const Rect &r = panes_[i].rect;
+                if (r.w <= 0 || r.h <= 0)
+                    continue;
+                int edCurRow = -1;
+                int edCurCol = -1;
+                panes_[i].widget->renderInto(out.cells, r.x, r.y, edCurRow, edCurCol);
+                if (i == activePane_ && edCurRow >= 0 && focus_ == FocusRegion::Editor)
+                {
+                    out.cursorRow = r.y + edCurRow;
+                    out.cursorCol = r.x + edCurCol;
+                }
+            }
+
+            // Clear 1-cell split dividers (drawn as 1px pixel hairlines in renderPixelChrome)
+            if (splitGrid_.size() == 2 && !splitGrid_[0].empty())
+            {
+                int hDivRow = panes_[splitGrid_[0][0]].rect.y + panes_[splitGrid_[0][0]].rect.h;
+                if (hDivRow >= 0 && hDivRow < totalRows_)
+                {
+                    for (int c = editorRect_.x; c < editorRect_.x + editorRect_.w && c < totalCols_; c++)
+                    {
+                        out.cells[hDivRow][c].ch = U' ';
+                        out.cells[hDivRow][c].fg = borderColor_;
+                        out.cells[hDivRow][c].bg = bgColor_;
+                        out.cells[hDivRow][c].dirty = true;
+                    }
+                }
+            }
+            for (size_t r = 0; r < splitGrid_.size(); r++)
+            {
+                if (splitGrid_[r].size() == 2)
+                {
+                    const Rect &leftR = panes_[splitGrid_[r][0]].rect;
+                    int vDivCol = leftR.x + leftR.w;
+                    if (vDivCol >= 0 && vDivCol < totalCols_)
+                    {
+                        for (int row = leftR.y; row < leftR.y + leftR.h && row < totalRows_; row++)
+                        {
+                            out.cells[row][vDivCol].ch = U' ';
+                            out.cells[row][vDivCol].fg = borderColor_;
+                            out.cells[row][vDivCol].bg = bgColor_;
+                            out.cells[row][vDivCol].dirty = true;
+                        }
+                        if (splitGrid_.size() == 2 && !splitGrid_[0].empty())
+                        {
+                            int hDivRow = panes_[splitGrid_[0][0]].rect.y + panes_[splitGrid_[0][0]].rect.h;
+                            if (hDivRow >= 0 && hDivRow < totalRows_)
+                            {
+                                out.cells[hDivRow][vDivCol].ch = U' ';
+                                out.cells[hDivRow][vDivCol].fg = borderColor_;
+                                out.cells[hDivRow][vDivCol].bg = bgColor_;
+                                out.cells[hDivRow][vDivCol].dirty = true;
+                            }
+                        }
+                    }
+                }
             }
 
             // ── Bottom panel ─────────────────────────────────────────
             if (showBottomPanel_)
             {
-                // Draw horizontal border
+                // Clear 1-cell horizontal border (drawn as 1px hairline in renderPixelChrome)
                 int borderRow = bottomRect_.y - 1;
                 if (borderRow >= 0 && borderRow < totalRows_)
                 {
-                    for (int c = (showSidebar_ ? sidebarWidth_ + 1 : 0); c < totalCols_; c++)
+                    for (int c = bottomRect_.x; c < bottomRect_.x + bottomRect_.w && c < totalCols_; c++)
                     {
-                        out.cells[borderRow][c].ch = U'─';
+                        out.cells[borderRow][c].ch = U' ';
                         out.cells[borderRow][c].fg = borderColor_;
                         out.cells[borderRow][c].bg = bgColor_;
                         out.cells[borderRow][c].dirty = true;
@@ -1516,13 +2324,13 @@ namespace xterm
             // ── Dashboard panel (right side) ─────────────────────────
             if (showDashboard_)
             {
-                // Draw vertical border on the left edge of dashboard
+                // Clear 1-cell vertical border (drawn as 1px hairline in renderPixelChrome)
                 int borderCol = dashboardRect_.x - 1;
                 if (borderCol >= 0 && borderCol < totalCols_)
                 {
                     for (int r = 0; r < totalRows_; r++)
                     {
-                        out.cells[r][borderCol].ch = U'│';
+                        out.cells[r][borderCol].ch = U' ';
                         out.cells[r][borderCol].fg = borderColor_;
                         out.cells[r][borderCol].bg = bgColor_;
                         out.cells[r][borderCol].dirty = true;
@@ -1530,8 +2338,21 @@ namespace xterm
                 }
 
                 dashboardPanel_.setRect(dashboardRect_);
-                auto dbCells = dashboardPanel_.render();
-                blitPanel(out.cells, dbCells, dashboardRect_);
+                if (!dashboardPanel_.supportsPixelRender())
+                {
+                    auto dbCells = dashboardPanel_.render();
+                    blitPanel(out.cells, dbCells, dashboardRect_);
+                }
+                else
+                {
+                    for (int r = dashboardRect_.y; r < dashboardRect_.y + dashboardRect_.h && r < totalRows_; ++r)
+                    {
+                        for (int c = dashboardRect_.x; c < dashboardRect_.x + dashboardRect_.w && c < totalCols_; ++c)
+                        {
+                            out.cells[r][c] = clearCell;
+                        }
+                    }
+                }
             }
 
             // ── File context menu overlay ────────────────────────────
@@ -1558,13 +2379,14 @@ namespace xterm
                 auto popup = acPopup_.render();
                 if (popup.h > 0 && popup.w > 0)
                 {
-                    // Adjust popup position relative to editor rect
-                    int popX = editorRect_.x + popup.x;
-                    int popY = editorRect_.y + popup.y;
+                    Rect ar = activeEditorRect();
+                    // Adjust popup position relative to active editor rect
+                    int popX = ar.x + popup.x;
+                    int popY = ar.y + popup.y;
 
                     // Ensure popup doesn't go off screen
                     if (popY + popup.h > totalRows_)
-                        popY = editorRect_.y + popup.y - popup.h - 1; // above cursor
+                        popY = ar.y + popup.y - popup.h - 1; // above cursor
                     if (popX + popup.w > totalCols_)
                         popX = totalCols_ - popup.w;
                     popX = std::max(0, popX);
@@ -1581,12 +2403,272 @@ namespace xterm
                 }
             }
 
+            // (Drag-and-drop split preview is rendered in pixel space in renderPixelChrome)
+            if (false && drag_.dragging && drag_.targetPane >= 0 &&
+                drag_.targetPane < (int)panes_.size() &&
+                drag_.dropZone != DropZone::NONE &&
+                drag_.dropZone != DropZone::TAB_BAR)
+            {
+                const Rect &tr = panes_[drag_.targetPane].rect;
+                Rect pr = tr;
+                switch (drag_.dropZone)
+                {
+                case DropZone::LEFT:
+                    pr = {tr.x, tr.y, std::max(1, tr.w / 2), tr.h};
+                    break;
+                case DropZone::RIGHT:
+                    pr = {tr.x + tr.w / 2, tr.y, std::max(1, tr.w - tr.w / 2), tr.h};
+                    break;
+                case DropZone::TOP:
+                    pr = {tr.x, tr.y, tr.w, std::max(1, tr.h / 2)};
+                    break;
+                case DropZone::BOTTOM:
+                    pr = {tr.x, tr.y + tr.h / 2, tr.w, std::max(1, tr.h - tr.h / 2)};
+                    break;
+                case DropZone::CENTER:
+                    pr = tr;
+                    break;
+                default:
+                    break;
+                }
+
+                Color tintBg = {38, 78, 148};
+                Color borderFg = {110, 180, 255};
+
+                for (int r = pr.y; r < pr.y + pr.h && r < totalRows_; r++)
+                {
+                    if (r < 0) continue;
+                    for (int c = pr.x; c < pr.x + pr.w && c < totalCols_; c++)
+                    {
+                        if (c < 0) continue;
+                        auto &cell = out.cells[r][c];
+                        cell.bg.r = (uint8_t)((cell.bg.r + tintBg.r) / 2);
+                        cell.bg.g = (uint8_t)((cell.bg.g + tintBg.g) / 2);
+                        cell.bg.b = (uint8_t)((cell.bg.b + tintBg.b) / 2);
+                        cell.dirty = true;
+                    }
+                }
+
+                if (pr.h >= 2 && pr.w >= 2)
+                {
+                    int x0 = pr.x, y0 = pr.y, x1 = pr.x + pr.w - 1, y1 = pr.y + pr.h - 1;
+                    for (int c = x0; c <= x1 && c < totalCols_; c++)
+                    {
+                        if (c < 0) continue;
+                        if (y0 >= 0 && y0 < totalRows_)
+                        {
+                            out.cells[y0][c].ch = (c == x0) ? U'┌' : (c == x1 ? U'┐' : U'─');
+                            out.cells[y0][c].fg = borderFg;
+                            out.cells[y0][c].dirty = true;
+                        }
+                        if (y1 >= 0 && y1 < totalRows_)
+                        {
+                            out.cells[y1][c].ch = (c == x0) ? U'└' : (c == x1 ? U'┘' : U'─');
+                            out.cells[y1][c].fg = borderFg;
+                            out.cells[y1][c].dirty = true;
+                        }
+                    }
+                    for (int r = y0 + 1; r < y1 && r < totalRows_; r++)
+                    {
+                        if (r < 0) continue;
+                        if (x0 >= 0 && x0 < totalCols_)
+                        {
+                            out.cells[r][x0].ch = U'│';
+                            out.cells[r][x0].fg = borderFg;
+                            out.cells[r][x0].dirty = true;
+                        }
+                        if (x1 >= 0 && x1 < totalCols_)
+                        {
+                            out.cells[r][x1].ch = U'│';
+                            out.cells[r][x1].fg = borderFg;
+                            out.cells[r][x1].dirty = true;
+                        }
+                    }
+                }
+            }
+
             return out;
+        }
+
+        void renderPixelChrome(UIRenderer &ui, const PixelRect &ws, const UITheme &theme) const
+        {
+            if (ws.empty() || cellW_ <= 0 || cellH_ <= 0)
+                return;
+
+            ui.pushClip(ws);
+            const Color lineCol = theme.surfaces.borderSubtle;
+
+            // 1. Sidebar pixel panel / header + right hairline
+            if (showSidebar_ && sidebarRect_.w > 0)
+            {
+                const int sbPxW = sidebarRect_.w * cellW_;
+                const int divX = ws.x + sbPxW + cellW_ / 2;
+
+                if (sidebarView_ == SidebarView::Explorer && fileTree_.supportsPixelRender())
+                {
+                    fileTree_.renderPixel(ui, {ws.x, ws.y, sbPxW, ws.h}, theme);
+                }
+                else if (sidebarView_ == SidebarView::Git && gitPanel_.supportsPixelRender())
+                {
+                    gitPanel_.renderPixel(ui, {ws.x, ws.y, sbPxW, ws.h}, theme);
+                }
+                else
+                {
+                    const int hdrH = std::max(cellH_, 32);
+                    PixelRect hdr{ws.x, ws.y, sbPxW, hdrH};
+                    ui.fillRect(hdr, theme.surfaces.sidebarBg.withAlpha(255));
+                    int ty = hdr.y + (hdrH - ui.lineHeight(UIFontRole::UISmall)) / 2;
+                    ui.drawText(hdr.x + 12, ty, "SOURCE CONTROL", UIFontRole::UISmall, theme.text.secondary, hdr.w - 20);
+                    ui.drawHairlineH(hdr.x, hdr.y + hdrH - 1, hdr.w, lineCol);
+                }
+                ui.drawHairlineV(divX, ws.y, ws.h, lineCol);
+            }
+
+            // 2. Native pixel editor tab bars & split pane hairlines
+            for (const auto &pane : panes_)
+            {
+                if (pane.rect.w <= 0 || pane.rect.h <= 0)
+                    continue;
+                int px = ws.x + pane.rect.x * cellW_;
+                int py = ws.y + pane.rect.y * cellH_;
+                int pw = pane.rect.w * cellW_;
+                if (pane.widget && pane.widget->pixelTabBarEnabled())
+                    pane.widget->renderPixelTabBar(ui, {px, py, pw, cellH_}, theme);
+                else
+                    ui.drawHairlineH(px, py + cellH_ - 1, pw, lineCol);
+            }
+
+            if (splitGrid_.size() == 2 && !splitGrid_[0].empty())
+            {
+                int hDivRow = panes_[splitGrid_[0][0]].rect.y + panes_[splitGrid_[0][0]].rect.h;
+                int divY = ws.y + hDivRow * cellH_ + cellH_ / 2;
+                ui.drawHairlineH(ws.x + editorRect_.x * cellW_, divY, editorRect_.w * cellW_, lineCol);
+            }
+            for (size_t r = 0; r < splitGrid_.size(); r++)
+            {
+                if (splitGrid_[r].size() == 2)
+                {
+                    const Rect &leftR = panes_[splitGrid_[r][0]].rect;
+                    int divX = ws.x + (leftR.x + leftR.w) * cellW_ + cellW_ / 2;
+                    ui.drawHairlineV(divX, ws.y + leftR.y * cellH_, leftR.h * cellH_, lineCol);
+                }
+            }
+
+            // 3. Bottom Panel hairline + native pixel tab strip + pixel sub-tab content
+            if (showBottomPanel_ && bottomRect_.w > 0 && bottomRect_.h > 0)
+            {
+                int bx = ws.x + bottomRect_.x * cellW_;
+                int by = ws.y + bottomRect_.y * cellH_;
+                int bw = bottomRect_.w * cellW_;
+                int bh = bottomRect_.h * cellH_;
+                int divY = ws.y + (bottomRect_.y - 1) * cellH_ + cellH_ / 2;
+                ui.drawHairlineH(bx, divY, bw, lineCol);
+                replPanel_.renderPixelTabBar(ui, {bx, by, bw, cellH_}, theme);
+                if (replPanel_.usesPixelContent())
+                    replPanel_.renderPixelContent(ui, {bx, by + cellH_, bw, std::max(0, bh - cellH_)}, theme);
+            }
+
+            // 4. Dashboard / Inspector left hairline + native pixel panel
+            if (showDashboard_ && dashboardRect_.w > 0)
+            {
+                int dbPxX = ws.x + dashboardRect_.x * cellW_;
+                int dbPxW = std::max(0, ws.w - dashboardRect_.x * cellW_);
+                int divX = dbPxX - cellW_ / 2;
+
+                if (dashboardPanel_.supportsPixelRender())
+                {
+                    dashboardPanel_.renderPixel(ui, {dbPxX, ws.y, dbPxW, ws.h}, theme);
+                }
+                else
+                {
+                    const int hdrH = std::max(cellH_, 32);
+                    PixelRect hdr{dbPxX, ws.y, dbPxW, hdrH};
+                    ui.fillRect(hdr, theme.surfaces.inspectorBg.withAlpha(255));
+                    int ty = hdr.y + (hdrH - ui.lineHeight(UIFontRole::UISmall)) / 2;
+                    ui.drawText(hdr.x + 12, ty, "INSPECTOR", UIFontRole::UISmall, theme.text.secondary, hdr.w - 20);
+                    ui.drawHairlineH(hdr.x, hdr.y + hdrH - 1, hdr.w, lineCol);
+                }
+                ui.drawHairlineV(divX, ws.y, ws.h, lineCol);
+            }
+
+            // 5. Find/Replace overlay border polish
+            if (findReplaceActive_ && findDialogStartCol_ >= 0 && findDialogWidth_ > 0 && findDialogRow_ >= 0)
+            {
+                int fx = ws.x + findDialogStartCol_ * cellW_ - 2;
+                int fy = ws.y + findDialogRow_ * cellH_ - 2;
+                int fw = findDialogWidth_ * cellW_ + 4;
+                int fh = (findReplaceMode_ ? 2 : 1) * cellH_ + 4;
+                ui.strokeRoundedRect({fx, fy, fw, fh}, 5.0f, theme.surfaces.borderStrong, 1.0f);
+            }
+
+            // 6. Drag-and-drop split docking preview (pixel rounded overlay)
+            if (drag_.dragging && drag_.targetPane >= 0 &&
+                drag_.targetPane < (int)panes_.size() &&
+                drag_.dropZone != DropZone::NONE &&
+                drag_.dropZone != DropZone::TAB_BAR)
+            {
+                const Rect &tr = panes_[drag_.targetPane].rect;
+                Rect pr = tr;
+                switch (drag_.dropZone)
+                {
+                case DropZone::LEFT:   pr = {tr.x, tr.y, std::max(1, tr.w / 2), tr.h}; break;
+                case DropZone::RIGHT:  pr = {tr.x + tr.w / 2, tr.y, std::max(1, tr.w - tr.w / 2), tr.h}; break;
+                case DropZone::TOP:    pr = {tr.x, tr.y, tr.w, std::max(1, tr.h / 2)}; break;
+                case DropZone::BOTTOM: pr = {tr.x, tr.y + tr.h / 2, tr.w, std::max(1, tr.h - tr.h / 2)}; break;
+                case DropZone::CENTER: pr = tr; break;
+                default: break;
+                }
+                PixelRect dropPx{ws.x + pr.x * cellW_ + 3, ws.y + pr.y * cellH_ + 3,
+                                 std::max(12, pr.w * cellW_ - 6), std::max(12, pr.h * cellH_ - 6)};
+                ui.fillRoundedRect(dropPx, 8.0f, theme.text.accent.withAlpha(38));
+                ui.strokeRoundedRect(dropPx, 8.0f, theme.text.accent.withAlpha(180), 1.5f);
+            }
+
+            ui.popClip();
         }
 
         // ── Accessors ───────────────────────────────────────────────
 
-        EditorWidget &editor() { return editor_; }
+        EditorWidget &activeEditor()
+        {
+            if (activePane_ < 0 || activePane_ >= (int)panes_.size())
+                activePane_ = 0;
+            return *panes_[activePane_].widget;
+        }
+        const EditorWidget &activeEditor() const
+        {
+            int idx = (activePane_ >= 0 && activePane_ < (int)panes_.size()) ? activePane_ : 0;
+            return *panes_[idx].widget;
+        }
+        Rect activeEditorRect() const
+        {
+            if (activePane_ >= 0 && activePane_ < (int)panes_.size())
+                return panes_[activePane_].rect;
+            return editorRect_;
+        }
+        EditorWidget &editor() { return activeEditor(); }
+        const EditorWidget &editor() const { return activeEditor(); }
+        void openFile(const std::string &path)
+        {
+            activeEditor().openFile(path);
+            syncActivePaneContext();
+        }
+        int paneCount() const { return (int)panes_.size(); }
+        int activePaneIndex() const { return activePane_; }
+        const std::vector<std::vector<int>> &splitGrid() const { return splitGrid_; }
+        Rect paneRect(int idx) const
+        {
+            if (idx >= 0 && idx < (int)panes_.size())
+                return panes_[idx].rect;
+            return {0, 0, 0, 0};
+        }
+
+        int splitPane(int targetPane, DropZone zone)
+        {
+            int dest = splitOrAttachPane(targetPane, zone);
+            recalcLayout();
+            return dest;
+        }
         FileTreePanel &fileTree() { return fileTree_; }
         REPLPanel &replPanel() { return replPanel_; }
         GitPanel &gitPanel() { return gitPanel_; }
@@ -1597,9 +2679,9 @@ namespace xterm
 
         // ── Clipboard interface (called by main loop) ───────────────
 
-        std::string getClipboardText() const { return editor_.getClipboardText(); }
-        void pasteText(const std::string &text) { editor_.pasteText(text); }
-        void cut() { editor_.cut(); }
+        std::string getClipboardText() const { return activeEditor().getClipboardText(); }
+        void pasteText(const std::string &text) { activeEditor().pasteText(text); }
+        void cut() { activeEditor().cut(); }
 
         // ── Bottom tab bar click handler ────────────────────────────
 
@@ -1612,23 +2694,35 @@ namespace xterm
 
         void runLintOnBuffer()
         {
-            if (editor_.activeTabIndex() < 0)
+            if (activeEditor().activeTabIndex() < 0)
+            {
+                replPanel_.setDiagnosticLines({});
+                dashboardPanel_.loadSymbols("", "");
                 return;
+            }
 
             // Only lint Xell files
-            std::string filePath = editor_.getCurrentFilePath();
+            std::string filePath = activeEditor().getCurrentFilePath();
             if (!filePath.empty())
             {
                 std::string ext = std::filesystem::path(filePath).extension().string();
                 if (ext != ".xel" && ext != ".xell" && ext != ".nxel" &&
                     ext != ".xesy" && ext != ".xell_meta")
+                {
+                    replPanel_.setDiagnosticLines({});
+                    dashboardPanel_.loadSymbols("", "");
                     return;
+                }
             }
 
             // Get full buffer content from editor (unsaved, in-memory)
-            std::string fullContent = editor_.getFullBufferText();
+            std::string fullContent = activeEditor().getFullBufferText();
             if (fullContent.empty())
+            {
+                replPanel_.setDiagnosticLines({});
+                dashboardPanel_.loadSymbols("", "");
                 return;
+            }
 
             // Skip if content hasn't changed since the last completed lint
             if (fullContent == lastLintedContent_)
@@ -1656,7 +2750,7 @@ namespace xterm
                 int exitCode = 0;
                 std::string symbolsJson;
                 std::string diagnosticOutput;
-                std::string cmd = xellBin + " --check-symbols";
+                std::string cmd = "\"" + xellBin + "\" --check-symbols";
                 if (!filePath.empty())
                 {
                     auto dir = std::filesystem::path(filePath).parent_path().string();
@@ -1738,10 +2832,22 @@ namespace xterm
             {
                 lines.push_back("No errors found ✓");
                 hasErrors_ = false;
+                errorCount_ = 0;
+                warningCount_ = 0;
             }
             else
             {
                 hasErrors_ = !lines.empty();
+                int errs = 0, warns = 0;
+                for (const auto &dl : lines)
+                {
+                    if (dl.find("warning") != std::string::npos || dl.find("Warning") != std::string::npos)
+                        warns++;
+                    else
+                        errs++;
+                }
+                errorCount_ = errs;
+                warningCount_ = warns;
             }
 
             replPanel_.setDiagnosticLines(lines);
@@ -1802,25 +2908,25 @@ namespace xterm
             }
 
             if (!diagMap.empty())
-                editor_.setEditorDiagnostics(diagMap);
+                activeEditor().setEditorDiagnostics(diagMap);
             else
-                editor_.clearEditorDiagnostics();
+                activeEditor().clearEditorDiagnostics();
         }
 
         // ── Dynamic linting (on save) ────────────────────────────────
 
         void runLintOnCurrentFile()
         {
-            if (editor_.activeTabIndex() < 0)
+            if (activeEditor().activeTabIndex() < 0)
                 return;
 
-            auto info = editor_.getStatusInfo();
+            auto info = activeEditor().getStatusInfo();
             std::string filePath;
             // Get the active file path from editor tabs
-            if (editor_.activeTabIndex() >= 0 && editor_.activeTabIndex() < editor_.tabCount())
+            if (activeEditor().activeTabIndex() >= 0 && activeEditor().activeTabIndex() < activeEditor().tabCount())
             {
                 // We need access to the file path — let's use getCurrentFilePath
-                filePath = editor_.getCurrentFilePath();
+                filePath = activeEditor().getCurrentFilePath();
             }
 
             if (filePath.empty() || !std::filesystem::exists(filePath))
@@ -1931,9 +3037,9 @@ namespace xterm
             }
 
             if (!diagMap.empty())
-                editor_.setEditorDiagnostics(diagMap);
+                activeEditor().setEditorDiagnostics(diagMap);
             else
-                editor_.clearEditorDiagnostics();
+                activeEditor().clearEditorDiagnostics();
 
             // Auto-show DIAGNOSTICS tab if there are errors
             if (exitCode != 0 && !lines.empty())
@@ -1941,17 +3047,24 @@ namespace xterm
                 replPanel_.setActiveTab(BottomTab::DIAGNOSTICS);
                 if (!showBottomPanel_)
                     toggleBottomPanel();
-                editor_.setStatusMessage("⚠ " + std::to_string(lines.size()) + " diagnostic(s)");
+                activeEditor().setStatusMessage("⚠ " + std::to_string(lines.size()) + " diagnostic(s)");
             }
             else
             {
-                editor_.setStatusMessage("✓ No lint errors");
+                activeEditor().setStatusMessage("✓ No lint errors");
             }
         }
 
     private:
         const ThemeData &theme_;
-        EditorWidget editor_;
+        std::vector<std::vector<int>> splitGrid_; // max 2 rows, max 2 cols per row (<= 4 panes)
+        std::vector<EditorPane> panes_;
+        int activePane_ = 0;
+        float splitRowRatio_ = 0.5f;
+        float splitColRatio_ = 0.5f;
+        bool resizingSplitV_ = false;
+        bool resizingSplitH_ = false;
+        DragState drag_;
         FileTreePanel fileTree_;
         REPLPanel replPanel_;
         DashboardPanel dashboardPanel_;
@@ -1964,8 +3077,26 @@ namespace xterm
         int totalRows_ = 24;
         int cellW_ = 8;  // pixel width of one cell
         int cellH_ = 16; // pixel height of one cell
+        int workspaceOriginX_ = 0;
+        int workspaceOriginY_ = 0;
+        SDL_Cursor *ibeamCursor_ = nullptr;
+        SDL_Cursor *arrowCursor_ = nullptr;
+        bool usingIBeam_ = false;
+
+        void setIBeamCursor(bool want)
+        {
+            if (want == usingIBeam_)
+                return;
+            if (!ibeamCursor_)
+                ibeamCursor_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_IBEAM);
+            if (!arrowCursor_)
+                arrowCursor_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_ARROW);
+            SDL_SetCursor(want ? ibeamCursor_ : arrowCursor_);
+            usingIBeam_ = want;
+        }
 
         FocusRegion focus_ = FocusRegion::Editor;
+        SidebarView sidebarView_ = SidebarView::Explorer;
 
         bool showSidebar_ = true;
         bool showBottomPanel_ = true;
@@ -2022,6 +3153,8 @@ namespace xterm
         using Clock = std::chrono::steady_clock;
         Clock::time_point lastEditTime_ = Clock::now();
         Clock::time_point lastAutoSaveTime_ = Clock::now();
+        Clock::time_point lastAnimTime_ = Clock::now();
+        bool hasAnimTime_ = false;
         bool lintDirty_ = false;
         bool hasErrors_ = false;
         bool autoSavePending_ = false;
@@ -2079,10 +3212,69 @@ namespace xterm
         static constexpr int AC_DEBOUNCE_MS = 200; // auto-show delay
         static constexpr int AC_MIN_PREFIX = 1;    // min chars for auto-show
 
+        // Side-by-side live Git diff state
+        bool diffSessionActive_ = false;
+        int diffLeftPane_ = -1;
+        int diffRightPane_ = -1;
+        std::vector<std::string> diffHeadLines_;
+        int diffLastLeftScroll_ = -1;
+        int diffLastRightScroll_ = -1;
+        uint64_t diffLastBufferVer_ = 0;
+
+        void openSideBySideGitDiff(const std::string &relPath)
+        {
+            if (relPath.empty() || panes_.empty())
+                return;
+            std::string fullPath = gitEngine_.workDir().empty()
+                                       ? relPath
+                                       : (gitEngine_.workDir() + "/" + relPath);
+
+            // Ensure a 2-column horizontal split in row 0
+            if (splitGrid_[0].size() < 2)
+                splitOrAttachPane(0, DropZone::RIGHT);
+
+            if (splitGrid_[0].size() < 2)
+                return;
+
+            diffLeftPane_ = splitGrid_[0][0];
+            diffRightPane_ = splitGrid_[0][1];
+
+            std::string headContent = gitEngine_.getHeadFileContent(fullPath);
+            diffHeadLines_ = splitLinesForDiff(headContent);
+
+            std::string fname = std::filesystem::path(fullPath).filename().string();
+            panes_[diffLeftPane_].widget->openInMemoryReadOnlyTab("HEAD: " + fname, fullPath, headContent);
+            panes_[diffRightPane_].widget->openFile(fullPath);
+
+            activePane_ = diffRightPane_;
+            setFocus(FocusRegion::Editor);
+            syncActivePaneContext();
+
+            auto *lView = panes_[diffLeftPane_].widget->currentView();
+            auto *rView = panes_[diffRightPane_].widget->currentView();
+            auto *rBuf = panes_[diffRightPane_].widget->activeBuffer();
+            if (lView && rView && rBuf)
+            {
+                auto res = computeLiveDiff(diffHeadLines_, rBuf->lines());
+                lView->setDiffMarkers(std::move(res.oldMarkers));
+                rView->setDiffMarkers(std::move(res.newMarkers));
+                lView->setScrollTopLine(0);
+                rView->setScrollTopLine(0);
+                diffLastLeftScroll_ = 0;
+                diffLastRightScroll_ = 0;
+                diffLastBufferVer_ = rBuf->version();
+                diffSessionActive_ = true;
+            }
+        }
+
         // Theme colors
         Color bgColor_ = {18, 18, 18};
         Color fgColor_ = {204, 204, 204};
         Color borderColor_ = {51, 51, 51};
+        int errorCount_ = 0;
+        int warningCount_ = 0;
+        UITheme currentUITheme_{};
+        bool hasUITheme_ = false;
 
         // Retained full-frame buffer to avoid per-frame reallocations.
         ScreenOutput frameCache_;
@@ -2291,8 +3483,9 @@ namespace xterm
             {
                 if (!path.empty() && !fs::is_directory(path))
                 {
-                    editor_.openFile(path);
+                    activeEditor().openFile(path);
                     setFocus(FocusRegion::Editor);
+                    syncActivePaneContext();
                 }
             }
             else if (action == "New File")
@@ -2310,7 +3503,7 @@ namespace xterm
                 try
                 {
                     // Close any open tab for this file before deleting
-                    editor_.closeTabByPath(path);
+                    activeEditor().closeTabByPath(path);
                     fs::remove_all(path);
                     fileTree_.refresh();
                 }
@@ -2326,7 +3519,7 @@ namespace xterm
             else if (action == "Copy Path")
             {
                 SDL_SetClipboardText(path.c_str());
-                editor_.setStatusMessage("Copied: " + path);
+                activeEditor().setStatusMessage("Copied: " + path);
             }
             else if (action == "Copy Relative Path")
             {
@@ -2335,17 +3528,17 @@ namespace xterm
                 if (path.size() > root.size() && path.substr(0, root.size()) == root)
                     rel = path.substr(root.size() + 1);
                 SDL_SetClipboardText(rel.c_str());
-                editor_.setStatusMessage("Copied: " + rel);
+                activeEditor().setStatusMessage("Copied: " + rel);
             }
             else if (action == "Show Hidden Files")
             {
                 fileTree_.setShowHiddenFiles(true);
-                editor_.setStatusMessage("Explorer: showing hidden files");
+                activeEditor().setStatusMessage("Explorer: showing hidden files");
             }
             else if (action == "Hide Hidden Files")
             {
                 fileTree_.setShowHiddenFiles(false);
-                editor_.setStatusMessage("Explorer: hiding hidden files");
+                activeEditor().setStatusMessage("Explorer: hiding hidden files");
             }
         }
 
@@ -2353,35 +3546,336 @@ namespace xterm
         {
             needsFullClear_ = true;
             int contentStartCol = 0;
-            int contentWidth = totalCols_;
+            int contentWidth = std::max(1, totalCols_);
 
             if (showSidebar_)
             {
-                sidebarRect_ = {0, 0, sidebarWidth_, totalRows_};
+                int sbW = std::max(0, std::min(sidebarWidth_, totalCols_ - 2));
+                sidebarRect_ = {0, 0, sbW, std::max(0, totalRows_)};
                 fileTree_.setRect(sidebarRect_);
-                contentStartCol = sidebarWidth_ + 1; // +1 for border
-                contentWidth = totalCols_ - contentStartCol;
+                gitPanel_.setRect(sidebarRect_);
+                contentStartCol = sbW + 1; // +1 for border
+                contentWidth = std::max(1, totalCols_ - contentStartCol);
             }
 
             // Right-side dashboard panel
             if (showDashboard_)
             {
-                int dbW = std::min(dashboardWidth_, contentWidth / 3);
-                dashboardRect_ = {contentStartCol + contentWidth - dbW, 0, dbW, totalRows_};
+                int dbW = std::max(0, std::min(dashboardWidth_, std::max(14, contentWidth - 18)));
+                dashboardRect_ = {contentStartCol + contentWidth - dbW, 0, dbW, std::max(0, totalRows_)};
                 dashboardPanel_.setRect(dashboardRect_);
-                contentWidth -= (dbW + 1); // +1 for border
+                contentWidth = std::max(1, contentWidth - (dbW + 1)); // +1 for border
             }
 
-            int editorHeight = totalRows_;
+            int editorHeight = std::max(1, totalRows_);
             if (showBottomPanel_)
             {
-                int bpHeight = std::min(bottomPanelHeight_, totalRows_ / 2);
-                editorHeight = totalRows_ - bpHeight - 1; // -1 for border
+                int bpHeight = std::max(0, std::min(bottomPanelHeight_, totalRows_ / 2));
+                editorHeight = std::max(1, totalRows_ - bpHeight - 1); // -1 for border
                 bottomRect_ = {contentStartCol, editorHeight + 1, contentWidth, bpHeight};
             }
 
             editorRect_ = {contentStartCol, 0, contentWidth, editorHeight};
-            editor_.resize(contentWidth, editorHeight);
+            recalcSplitRects();
+        }
+
+        void recalcSplitRects()
+        {
+            if (panes_.empty() || splitGrid_.empty())
+                return;
+
+            int numRows = (int)splitGrid_.size();
+            int rowY[2] = {editorRect_.y, editorRect_.y};
+            int rowH[2] = {std::max(1, editorRect_.h), 0};
+
+            if (numRows == 2)
+            {
+                int availH = std::max(2, editorRect_.h - 1);
+                int minH = std::min(3, availH / 2);
+                int topH = std::clamp((int)(availH * splitRowRatio_), minH, std::max(minH, availH - minH));
+                int botH = std::max(1, editorRect_.h - 1 - topH);
+                rowY[0] = editorRect_.y;
+                rowH[0] = topH;
+                rowY[1] = editorRect_.y + topH + 1;
+                rowH[1] = botH;
+            }
+
+            for (int r = 0; r < numRows && r < 2; r++)
+            {
+                int numCols = (int)splitGrid_[r].size();
+                if (numCols == 1)
+                {
+                    int id = splitGrid_[r][0];
+                    if (id >= 0 && id < (int)panes_.size())
+                    {
+                        panes_[id].rect = {editorRect_.x, rowY[r], std::max(1, editorRect_.w), rowH[r]};
+                        panes_[id].widget->resize(panes_[id].rect.w, panes_[id].rect.h);
+                    }
+                }
+                else if (numCols == 2)
+                {
+                    int availW = std::max(2, editorRect_.w - 1);
+                    int minW = std::min(6, availW / 2);
+                    int leftW = std::clamp((int)(availW * splitColRatio_), minW, std::max(minW, availW - minW));
+                    int rightW = std::max(1, editorRect_.w - 1 - leftW);
+                    int id0 = splitGrid_[r][0];
+                    int id1 = splitGrid_[r][1];
+                    if (id0 >= 0 && id0 < (int)panes_.size())
+                    {
+                        panes_[id0].rect = {editorRect_.x, rowY[r], leftW, rowH[r]};
+                        panes_[id0].widget->resize(leftW, rowH[r]);
+                    }
+                    if (id1 >= 0 && id1 < (int)panes_.size())
+                    {
+                        panes_[id1].rect = {editorRect_.x + leftW + 1, rowY[r], rightW, rowH[r]};
+                        panes_[id1].widget->resize(rightW, rowH[r]);
+                    }
+                }
+            }
+        }
+
+        void syncActivePaneContext()
+        {
+            for (int i = 0; i < (int)panes_.size(); i++)
+            {
+                if (panes_[i].widget)
+                    panes_[i].widget->setFocusedPane(i == activePane_);
+            }
+            lastLintedContent_.clear();
+            if (activeEditor().activeTabIndex() >= 0)
+            {
+                lintDirty_ = true;
+                lastEditTime_ = Clock::now() - std::chrono::milliseconds(LINT_DELAY_MS);
+            }
+            else
+            {
+                replPanel_.setDiagnosticLines({});
+                dashboardPanel_.loadSymbols("", "");
+            }
+        }
+
+        void collapseEmptyPane(int paneIdx)
+        {
+            if (paneIdx < 0 || paneIdx >= (int)panes_.size() || panes_.size() <= 1)
+                return;
+
+            for (size_t r = 0; r < splitGrid_.size(); r++)
+            {
+                auto &row = splitGrid_[r];
+                for (auto it = row.begin(); it != row.end(); ++it)
+                {
+                    if (*it == paneIdx)
+                    {
+                        row.erase(it);
+                        break;
+                    }
+                }
+                if (row.empty())
+                {
+                    splitGrid_.erase(splitGrid_.begin() + (ptrdiff_t)r);
+                    break;
+                }
+            }
+
+            panes_.erase(panes_.begin() + paneIdx);
+            for (auto &row : splitGrid_)
+            {
+                for (int &id : row)
+                {
+                    if (id > paneIdx)
+                        id--;
+                }
+            }
+
+            if (activePane_ == paneIdx)
+                activePane_ = std::min(paneIdx, (int)panes_.size() - 1);
+            else if (activePane_ > paneIdx)
+                activePane_--;
+
+            recalcLayout();
+            syncActivePaneContext();
+        }
+
+        bool canSplitZone(int targetPane, DropZone zone) const
+        {
+            if (targetPane < 0 || targetPane >= (int)panes_.size())
+                return false;
+            if (!drag_.fromFileTree && drag_.sourcePane == targetPane &&
+                panes_[targetPane].widget->tabCount() <= 1)
+                return false;
+            if (panes_.size() >= 4)
+                return false;
+
+            int tr = -1;
+            for (int r = 0; r < (int)splitGrid_.size(); r++)
+            {
+                for (int c = 0; c < (int)splitGrid_[r].size(); c++)
+                {
+                    if (splitGrid_[r][c] == targetPane)
+                    {
+                        tr = r;
+                        break;
+                    }
+                }
+                if (tr >= 0)
+                    break;
+            }
+            if (tr < 0)
+                return false;
+
+            if (zone == DropZone::LEFT || zone == DropZone::RIGHT)
+                return splitGrid_[tr].size() < 2;
+            if (zone == DropZone::TOP || zone == DropZone::BOTTOM)
+                return splitGrid_.size() < 2;
+            return false;
+        }
+
+        int splitOrAttachPane(int targetPane, DropZone zone)
+        {
+            if (targetPane < 0 || targetPane >= (int)panes_.size())
+                return activePane_;
+
+            int tr = -1, tc = -1;
+            for (int r = 0; r < (int)splitGrid_.size(); r++)
+            {
+                for (int c = 0; c < (int)splitGrid_[r].size(); c++)
+                {
+                    if (splitGrid_[r][c] == targetPane)
+                    {
+                        tr = r;
+                        tc = c;
+                        break;
+                    }
+                }
+                if (tr >= 0)
+                    break;
+            }
+            if (tr < 0)
+                return targetPane;
+
+            if (zone == DropZone::LEFT || zone == DropZone::RIGHT)
+            {
+                if (splitGrid_[tr].size() < 2 && panes_.size() < 4)
+                {
+                    int newId = (int)panes_.size();
+                    panes_.push_back(EditorPane{std::make_unique<EditorWidget>(theme_), {0, 0, 0, 0}});
+                    int insertCol = (zone == DropZone::LEFT) ? tc : (tc + 1);
+                    splitGrid_[tr].insert(splitGrid_[tr].begin() + insertCol, newId);
+                    return newId;
+                }
+                return targetPane;
+            }
+
+            if (zone == DropZone::TOP || zone == DropZone::BOTTOM)
+            {
+                if (splitGrid_.size() < 2 && panes_.size() < 4)
+                {
+                    int newId = (int)panes_.size();
+                    panes_.push_back(EditorPane{std::make_unique<EditorWidget>(theme_), {0, 0, 0, 0}});
+                    int insertRow = (zone == DropZone::TOP) ? tr : (tr + 1);
+                    splitGrid_.insert(splitGrid_.begin() + insertRow, std::vector<int>{newId});
+                    return newId;
+                }
+                return targetPane;
+            }
+
+            return targetPane;
+        }
+
+        void executeDrop()
+        {
+            if (!drag_.active || !drag_.dragging ||
+                drag_.targetPane < 0 || drag_.targetPane >= (int)panes_.size() ||
+                drag_.dropZone == DropZone::NONE)
+                return;
+
+            if (!drag_.fromFileTree)
+            {
+                if (drag_.sourcePane < 0 || drag_.sourcePane >= (int)panes_.size())
+                    return;
+
+                if (drag_.sourcePane == drag_.targetPane)
+                {
+                    if (drag_.dropZone == DropZone::TAB_BAR)
+                    {
+                        int localCol = hoverCol_ - panes_[drag_.targetPane].rect.x;
+                        int insertIdx = panes_[drag_.targetPane].widget->insertIndexAtCol(localCol);
+                        int targetTab = (drag_.sourceTab < insertIdx) ? (insertIdx - 1) : insertIdx;
+                        targetTab = std::clamp(targetTab, 0, std::max(0, panes_[drag_.targetPane].widget->tabCount() - 1));
+                        if (targetTab != drag_.sourceTab)
+                            panes_[drag_.sourcePane].widget->moveTab(drag_.sourceTab, targetTab);
+                        activePane_ = drag_.sourcePane;
+                        syncActivePaneContext();
+                        return;
+                    }
+                    if (drag_.dropZone == DropZone::CENTER)
+                    {
+                        activePane_ = drag_.sourcePane;
+                        syncActivePaneContext();
+                        return;
+                    }
+                    if (panes_[drag_.sourcePane].widget->tabCount() <= 1)
+                        return;
+                }
+
+                int crossPaneInsertIdx = -1;
+                if (drag_.dropZone == DropZone::TAB_BAR)
+                {
+                    int localCol = hoverCol_ - panes_[drag_.targetPane].rect.x;
+                    crossPaneInsertIdx = panes_[drag_.targetPane].widget->insertIndexAtCol(localCol);
+                }
+
+                EditorTab movedTab = panes_[drag_.sourcePane].widget->detachTab(drag_.sourceTab);
+                if (!movedTab.buffer)
+                    return;
+
+                int destPane = drag_.targetPane;
+                if (drag_.dropZone == DropZone::LEFT || drag_.dropZone == DropZone::RIGHT ||
+                    drag_.dropZone == DropZone::TOP || drag_.dropZone == DropZone::BOTTOM)
+                {
+                    destPane = splitOrAttachPane(drag_.targetPane, drag_.dropZone);
+                }
+
+                panes_[destPane].widget->attachTab(std::move(movedTab));
+                if (crossPaneInsertIdx >= 0)
+                {
+                    int newIdx = panes_[destPane].widget->tabCount() - 1;
+                    int targetIdx = std::clamp(crossPaneInsertIdx, 0, newIdx);
+                    if (targetIdx != newIdx)
+                        panes_[destPane].widget->moveTab(newIdx, targetIdx);
+                }
+                activePane_ = destPane;
+                setFocus(FocusRegion::Editor);
+
+                if (panes_[drag_.sourcePane].widget->tabCount() == 0 && panes_.size() > 1)
+                    collapseEmptyPane(drag_.sourcePane);
+                else
+                {
+                    recalcLayout();
+                    syncActivePaneContext();
+                }
+            }
+            else if (!drag_.filePath.empty())
+            {
+                int destPane = drag_.targetPane;
+                if (drag_.dropZone == DropZone::LEFT || drag_.dropZone == DropZone::RIGHT ||
+                    drag_.dropZone == DropZone::TOP || drag_.dropZone == DropZone::BOTTOM)
+                {
+                    destPane = splitOrAttachPane(drag_.targetPane, drag_.dropZone);
+                }
+                panes_[destPane].widget->openFile(drag_.filePath);
+                if (panes_[destPane].widget->tabCount() == 0 && panes_.size() > 1)
+                {
+                    collapseEmptyPane(destPane);
+                }
+                else
+                {
+                    activePane_ = destPane;
+                    setFocus(FocusRegion::Editor);
+                    recalcLayout();
+                    syncActivePaneContext();
+                }
+            }
         }
 
         // ── Autocomplete helper methods ─────────────────────────────
@@ -2389,14 +3883,14 @@ namespace xterm
         // Extract the word being typed at the cursor position
         void updateAcPrefix()
         {
-            const auto *buf = editor_.activeBuffer();
+            const auto *buf = activeEditor().activeBuffer();
             if (!buf)
             {
                 acPrefix_.clear();
                 return;
             }
 
-            auto info = editor_.getStatusInfo();
+            auto info = activeEditor().getStatusInfo();
             int row = info.cursorRow - 1; // getStatusInfo returns 1-based
             int col = info.cursorCol - 1;
             if (row < 0 || row >= buf->lineCount())
@@ -2411,7 +3905,7 @@ namespace xterm
 
             // Walk backwards to find start of identifier
             int start = col;
-            while (start > 0 && (std::isalnum(line[start - 1]) || line[start - 1] == '_'))
+            while (start > 0 && (std::isalnum(static_cast<unsigned char>(line[start - 1])) || line[start - 1] == '_'))
                 start--;
 
             // Include leading @ for decorator completions (@debug, @breakpoint, etc.)
@@ -2466,11 +3960,11 @@ namespace xterm
                     // Function call result: fn()->  → unknown type, use fallback
                     acModuleName_ = "__any__";
                 }
-                else if (p >= 0 && (std::isalnum(line[p]) || line[p] == '_'))
+                else if (p >= 0 && (std::isalnum(static_cast<unsigned char>(line[p])) || line[p] == '_'))
                 {
                     // Identifier: module-> or variable->
                     int mStart = p;
-                    while (mStart > 0 && (std::isalnum(line[mStart - 1]) || line[mStart - 1] == '_'))
+                    while (mStart > 0 && (std::isalnum(static_cast<unsigned char>(line[mStart - 1])) || line[mStart - 1] == '_'))
                         mStart--;
                     std::string name = line.substr(mStart, p - mStart + 1);
 
@@ -2495,21 +3989,24 @@ namespace xterm
 
             // AST symbols are loaded during lint (--check-symbols).
             // As fallback, regex-scan the buffer if no AST symbols available yet.
-            if (const auto *buf = editor_.activeBuffer())
+            if (const auto *buf = activeEditor().activeBuffer())
             {
                 acDB_.applyDialect(buf->lines(), buf->filePath());
                 if (acDB_.userSymbolCount() == 0)
                     acDB_.scanBuffer(buf->lines());
             }
 
-            // Get cursor screen position from editor info
-            auto info = editor_.getStatusInfo();
-            // These are 1-based — convert to 0-based screen coords
-            // The editor widget has a tab bar (row 0), so cursor screen row
-            // needs to account for scroll offset. Use getStatusInfo row - scrollTopLine.
-            // Simpler: just use the row/col from getStatusInfo as approximate popup position
-            int screenRow = info.cursorRow; // roughly maps to screen (tab bar offset handled by overlay)
-            int screenCol = info.cursorCol;
+            // Get cursor screen position from editor
+            int curRow = 0, curCol = 0;
+            if (!activeEditor().cursorScreenPos(curRow, curCol))
+            {
+                acPopup_.hide();
+                acManualTrigger_ = false;
+                return;
+            }
+            Rect ar = activeEditorRect();
+            int screenRow = ar.y + curRow;
+            int screenCol = ar.x + curCol;
 
             // Show with current prefix (or empty for manual trigger)
             std::string prefix = acManualTrigger_ && acPrefix_.empty() ? "" : acPrefix_;
@@ -2544,7 +4041,7 @@ namespace xterm
             acModuleName_.clear();
             acPendingShow_ = false;
             acManualTrigger_ = false;
-            editor_.clearGhostText();
+            activeEditor().clearGhostText();
         }
 
         void acceptCompletion()
@@ -2562,15 +4059,15 @@ namespace xterm
             CompletionKind kind = item->kind;
 
             acPopup_.hide();
-            editor_.clearGhostText();
+            activeEditor().clearGhostText();
 
             // Delete the prefix we've already typed, then insert the completion
             if (!acPrefix_.empty())
             {
-                auto *buf = editor_.activeBufferMut();
+                auto *buf = activeEditor().activeBufferMut();
                 if (buf)
                 {
-                    auto info = editor_.getStatusInfo();
+                    auto info = activeEditor().getStatusInfo();
                     int row = info.cursorRow - 1;
                     int col = info.cursorCol - 1;
                     int prefixLen = (int)acPrefix_.size();
@@ -2578,7 +4075,7 @@ namespace xterm
                     BufferPos from = {row, col - prefixLen};
                     BufferPos to = {row, col};
                     buf->deleteRange(from, to);
-                    editor_.setCursorPosition(row, col - prefixLen);
+                    activeEditor().setCursorPosition(row, col - prefixLen);
                 }
             }
 
@@ -2607,13 +4104,13 @@ namespace xterm
             }
 
             // Regular completion — insert insertText if available, else label
-            editor_.insertTextAtCursor(insertText.empty() ? label : insertText);
+            activeEditor().insertTextAtCursor(insertText.empty() ? label : insertText);
             acPrefix_.clear();
         }
 
         void expandSnippet(const SnippetDef &def)
         {
-            auto info = editor_.getStatusInfo();
+            auto info = activeEditor().getStatusInfo();
             int row = info.cursorRow - 1;
             int col = info.cursorCol - 1;
 
@@ -2621,7 +4118,7 @@ namespace xterm
 
             // Insert the full snippet text
             std::string text = SnippetEngine::buildInsertText(activeSnippet_);
-            editor_.insertTextAtCursor(text);
+            activeEditor().insertTextAtCursor(text);
 
             // Navigate to first tab stop
             if (!activeSnippet_.tabStops.empty())
@@ -2629,13 +4126,13 @@ namespace xterm
                 const TabStop &ts = activeSnippet_.tabStops[0];
                 int absRow = row + ts.line;
                 int absCol = ts.col;
-                editor_.setCursorPosition(absRow, absCol);
-                editor_.setActiveTabStop(absRow, absCol, ts.length);
+                activeEditor().setCursorPosition(absRow, absCol);
+                activeEditor().setActiveTabStop(absRow, absCol, ts.length);
 
                 // Select the placeholder text
                 if (ts.length > 0)
                 {
-                    editor_.setSelection(absRow, absCol, absRow, absCol + ts.length);
+                    activeEditor().setSelection(absRow, absCol, absRow, absCol + ts.length);
                 }
             }
         }
@@ -2656,10 +4153,10 @@ namespace xterm
             {
                 int absRow = activeSnippet_.startLine + ts->line;
                 int absCol = ts->col;
-                editor_.setCursorPosition(absRow, absCol);
-                editor_.setActiveTabStop(absRow, absCol, ts->length);
+                activeEditor().setCursorPosition(absRow, absCol);
+                activeEditor().setActiveTabStop(absRow, absCol, ts->length);
                 if (ts->length > 0)
-                    editor_.setSelection(absRow, absCol, absRow, absCol + ts->length);
+                    activeEditor().setSelection(absRow, absCol, absRow, absCol + ts->length);
             }
         }
 
@@ -2676,18 +4173,18 @@ namespace xterm
             {
                 int absRow = activeSnippet_.startLine + ts->line;
                 int absCol = ts->col;
-                editor_.setCursorPosition(absRow, absCol);
-                editor_.setActiveTabStop(absRow, absCol, ts->length);
+                activeEditor().setCursorPosition(absRow, absCol);
+                activeEditor().setActiveTabStop(absRow, absCol, ts->length);
                 if (ts->length > 0)
-                    editor_.setSelection(absRow, absCol, absRow, absCol + ts->length);
+                    activeEditor().setSelection(absRow, absCol, absRow, absCol + ts->length);
             }
         }
 
         void commitSnippet()
         {
             activeSnippet_.active = false;
-            editor_.clearActiveTabStop();
-            editor_.clearSelection();
+            activeEditor().clearActiveTabStop();
+            activeEditor().clearSelection();
         }
 
         void updateGhostText()
@@ -2695,7 +4192,7 @@ namespace xterm
             const CompletionItem *item = acPopup_.accept();
             if (!item || acPrefix_.empty())
             {
-                editor_.clearGhostText();
+                activeEditor().clearGhostText();
                 return;
             }
 
@@ -2705,26 +4202,26 @@ namespace xterm
                 label.substr(0, acPrefix_.size()) == acPrefix_)
             {
                 std::string ghost = label.substr(acPrefix_.size());
-                auto info = editor_.getStatusInfo();
+                auto info = activeEditor().getStatusInfo();
                 int row = info.cursorRow - 1;
                 int col = info.cursorCol - 1;
-                editor_.setGhostText(ghost, row, col);
+                activeEditor().setGhostText(ghost, row, col);
             }
             else
             {
-                editor_.clearGhostText();
+                activeEditor().clearGhostText();
             }
         }
 
         void acceptGhostText()
         {
             // Insert the ghost text at cursor position
-            if (!editor_.hasGhostText())
+            if (!activeEditor().hasGhostText())
                 return;
 
-            std::string ghost = editor_.getGhostText();
-            editor_.clearGhostText();
-            editor_.insertTextAtCursor(ghost);
+            std::string ghost = activeEditor().getGhostText();
+            activeEditor().clearGhostText();
+            activeEditor().insertTextAtCursor(ghost);
             acPrefix_.clear();
         }
 
@@ -2737,8 +4234,9 @@ namespace xterm
             case EditorAction::SAVE:
             {
                 // Run save then lint
-                editor_.save();
+                activeEditor().save();
                 runLintOnCurrentFile();
+                gitPanel_.refresh();
                 return LayoutAction::HANDLED; // save is handled internally now
             }
             case EditorAction::SAVE_AS:
@@ -2807,18 +4305,18 @@ namespace xterm
 
         void handleRunSelection()
         {
-            if (editor_.activeTabIndex() < 0)
+            if (activeEditor().activeTabIndex() < 0)
                 return;
 
             // If there's a selection, run selected text; otherwise run from top to cursor line
             std::string code;
-            if (editor_.hasSelection())
+            if (activeEditor().hasSelection())
             {
-                code = editor_.getSelectedText();
+                code = activeEditor().getSelectedText();
             }
             else
             {
-                code = editor_.getTextToCursorLine();
+                code = activeEditor().getTextToCursorLine();
             }
 
             if (code.empty())
@@ -2835,7 +4333,7 @@ namespace xterm
             replPanel_.setActiveTab(BottomTab::OUTPUT);
             // Pass the editor file's directory so module imports resolve correctly
             std::string sourceDir;
-            std::string filePath = editor_.getCurrentFilePath();
+            std::string filePath = activeEditor().getCurrentFilePath();
             if (!filePath.empty())
                 sourceDir = std::filesystem::path(filePath).parent_path().string();
             replPanel_.runCode(code, sourceDir);
@@ -2844,18 +4342,18 @@ namespace xterm
         // ── Debug Run (Ctrl+Shift+D) — run selection/cursor with full lifecycle + debug ──
         void handleDebugRun()
         {
-            if (editor_.activeTabIndex() < 0)
+            if (activeEditor().activeTabIndex() < 0)
                 return;
 
             // Same logic as Ctrl+Enter: selection → run selected, else line 1 to cursor
             std::string code;
-            if (editor_.hasSelection())
+            if (activeEditor().hasSelection())
             {
-                code = editor_.getSelectedText();
+                code = activeEditor().getSelectedText();
             }
             else
             {
-                code = editor_.getTextToCursorLine();
+                code = activeEditor().getTextToCursorLine();
             }
 
             if (code.empty())
@@ -2873,7 +4371,7 @@ namespace xterm
 
             // Get the editor file's directory so module imports resolve correctly
             std::string sourceDir;
-            std::string filePath = editor_.getCurrentFilePath();
+            std::string filePath = activeEditor().getCurrentFilePath();
             if (!filePath.empty())
                 sourceDir = std::filesystem::path(filePath).parent_path().string();
 
@@ -2900,13 +4398,13 @@ namespace xterm
 
         void handleRunFile()
         {
-            if (editor_.activeTabIndex() < 0)
+            if (activeEditor().activeTabIndex() < 0)
                 return;
 
-            std::string fullPath = editor_.getCurrentFilePath();
+            std::string fullPath = activeEditor().getCurrentFilePath();
             if (fullPath.empty())
             {
-                editor_.setStatusMessage("Save file first to run");
+                activeEditor().setStatusMessage("Save file first to run");
                 return;
             }
 
@@ -3035,14 +4533,14 @@ namespace xterm
         {
             if (debugState_.active)
             {
-                editor_.setStatusMessage("Debug session already active. F12 to stop.");
+                activeEditor().setStatusMessage("Debug session already active. F12 to stop.");
                 return;
             }
 
-            std::string filePath = editor_.getCurrentFilePath();
+            std::string filePath = activeEditor().getCurrentFilePath();
             if (filePath.empty())
             {
-                editor_.setStatusMessage("Save file first to debug");
+                activeEditor().setStatusMessage("Save file first to debug");
                 return;
             }
 
@@ -3056,7 +4554,7 @@ namespace xterm
             // Clear previous state
             replPanel_.clearTimeline();
             replPanel_.clearCallStack();
-            editor_.clearDebugLine();
+            activeEditor().clearDebugLine();
 
             std::string xellBin = findXellBinary();
             std::string sourceDir = std::filesystem::path(filePath).parent_path().string();
@@ -3066,7 +4564,7 @@ namespace xterm
             int stderrPipe[2];
             if (pipe(stderrPipe) != 0)
             {
-                editor_.setStatusMessage("❌ Failed to create pipe for debug launch");
+                activeEditor().setStatusMessage("❌ Failed to create pipe for debug launch");
                 return;
             }
 
@@ -3075,7 +4573,7 @@ namespace xterm
             {
                 close(stderrPipe[0]);
                 close(stderrPipe[1]);
-                editor_.setStatusMessage("❌ Failed to fork for debug launch");
+                activeEditor().setStatusMessage("❌ Failed to fork for debug launch");
                 return;
             }
 
@@ -3163,12 +4661,12 @@ namespace xterm
 
             if (debugSocketPath_.empty())
             {
-                editor_.setStatusMessage("❌ Failed to start debug session (no socket path)");
+                activeEditor().setStatusMessage("❌ Failed to start debug session (no socket path)");
                 // Kill the child if it's still running
                 if (debugChildPid_ > 0)
                 {
-                    kill(debugChildPid_, SIGTERM);
-                    waitpid(debugChildPid_, nullptr, WNOHANG);
+                    kill(debugChildPid_, SIGKILL);
+                    waitpid(debugChildPid_, nullptr, 0);
                     debugChildPid_ = 0;
                 }
                 return;
@@ -3177,12 +4675,12 @@ namespace xterm
             // Connect to the debug socket
             if (!debugClient_.connect(debugSocketPath_, 5000))
             {
-                editor_.setStatusMessage("❌ Failed to connect to debug socket");
+                activeEditor().setStatusMessage("❌ Failed to connect to debug socket");
                 debugSocketPath_.clear();
                 if (debugChildPid_ > 0)
                 {
-                    kill(debugChildPid_, SIGTERM);
-                    waitpid(debugChildPid_, nullptr, WNOHANG);
+                    kill(debugChildPid_, SIGKILL);
+                    waitpid(debugChildPid_, nullptr, 0);
                     debugChildPid_ = 0;
                 }
                 return;
@@ -3192,7 +4690,7 @@ namespace xterm
             debugState_.paused = true; // starts paused on first statement
 
             // Send any existing breakpoints to the interpreter
-            auto bps = editor_.breakpoints();
+            auto bps = activeEditor().breakpoints();
             if (bps)
             {
                 for (auto &[line, type] : *bps)
@@ -3202,7 +4700,7 @@ namespace xterm
             // Switch to TIMELINE tab
             replPanel_.setActiveTab(BottomTab::TIMELINE);
             replPanel_.appendTimelineEvent("[session] Debug started: " + filePath);
-            editor_.setStatusMessage("🐛 Debug session started — F5:Continue F10:StepOver F11:StepIn/Out F12:Stop");
+            activeEditor().setStatusMessage("🐛 Debug session started — F5:Continue F10:StepOver F11:StepIn/Out F12:Stop");
         }
 
         void endDebugSession()
@@ -3216,12 +4714,12 @@ namespace xterm
                 usleep(50000); // 50ms grace
                 kill(-debugChildPid_, SIGKILL);
                 kill(debugChildPid_, SIGKILL);
-                waitpid(debugChildPid_, nullptr, WNOHANG); // reap zombie
+                waitpid(debugChildPid_, nullptr, 0); // reap zombie
             }
             debugState_ = DebugState{};
             debugSocketPath_.clear();
             debugChildPid_ = 0;
-            editor_.clearDebugLine();
+            activeEditor().clearDebugLine();
         }
 
         bool pollDebugSession()
@@ -3243,7 +4741,7 @@ namespace xterm
                     // Session finished
                     replPanel_.appendTimelineEvent("[session] Debug session ended");
                     endDebugSession();
-                    editor_.setStatusMessage("✓ Debug session finished");
+                    activeEditor().setStatusMessage("✓ Debug session finished");
                     return true;
                 }
 
@@ -3251,8 +4749,8 @@ namespace xterm
                 {
                     debugState_ = newState;
                     int line0 = newState.currentLine - 1; // 0-based for editor
-                    editor_.setDebugLine(line0);
-                    editor_.goToLine(line0);
+                    activeEditor().setDebugLine(line0);
+                    activeEditor().goToLine(line0);
 
                     // Update timeline
                     std::string event = "[line " + std::to_string(newState.currentLine) +
@@ -3263,12 +4761,12 @@ namespace xterm
                     // Update call stack from JSON
                     updateCallStackFromJSON(newState.stackJSON);
 
-                    editor_.setStatusMessage("⏸ Paused at line " + std::to_string(newState.currentLine));
+                    activeEditor().setStatusMessage("⏸ Paused at line " + std::to_string(newState.currentLine));
                 }
                 else
                 {
                     debugState_ = newState;
-                    editor_.clearDebugLine();
+                    activeEditor().clearDebugLine();
                 }
 
                 msg = debugClient_.tryRecv();
@@ -3287,13 +4785,13 @@ namespace xterm
                         // Child exited — program finished (socket closed before we read "finished")
                         replPanel_.appendTimelineEvent("[session] Debug session ended (process exited)");
                         endDebugSession();
-                        editor_.setStatusMessage("✓ Debug session finished");
+                        activeEditor().setStatusMessage("✓ Debug session finished");
                         return true;
                     }
                 }
                 replPanel_.appendTimelineEvent("[session] Connection lost");
                 endDebugSession();
-                editor_.setStatusMessage("⚠ Debug connection lost");
+                activeEditor().setStatusMessage("⚠ Debug connection lost");
                 return true;
             }
 
@@ -3329,10 +4827,10 @@ namespace xterm
 
         void handleInlineEval()
         {
-            if (editor_.activeTabIndex() < 0)
+            if (activeEditor().activeTabIndex() < 0)
                 return;
 
-            std::string code = editor_.getClipboardText();
+            std::string code = activeEditor().getClipboardText();
             if (code.empty())
                 return;
 
@@ -3343,9 +4841,12 @@ namespace xterm
             std::string result = replPanel_.evalInline(code);
             if (!result.empty())
             {
-                auto cursor = editor_.getStatusInfo();
-                replPanel_.setGhostText(cursor.cursorRow - 1, "  # → " + result);
-                editor_.setStatusMessage("= " + result);
+                auto cursor = activeEditor().getStatusInfo();
+                int row = cursor.cursorRow - 1;
+                const auto *buf = activeEditor().activeBuffer();
+                int col = (buf && row >= 0 && row < buf->lineCount()) ? (int)buf->getLine(row).size() : (cursor.cursorCol - 1);
+                activeEditor().setGhostText("  # → " + result, row, col);
+                activeEditor().setStatusMessage("= " + result);
             }
         }
 
@@ -3364,9 +4865,9 @@ namespace xterm
             currentMatch_ = -1;
 
             // Pre-fill with selected text if any
-            if (editor_.hasSelection())
+            if (activeEditor().hasSelection())
             {
-                findInput_ = editor_.getSelectedText();
+                findInput_ = activeEditor().getSelectedText();
                 findCursor_ = (int)findInput_.size();
                 updateFindMatches();
             }
@@ -3379,7 +4880,7 @@ namespace xterm
             if (findInput_.empty())
                 return;
 
-            const auto *buf = editor_.activeBuffer();
+            const auto *buf = activeEditor().activeBuffer();
             if (!buf)
                 return;
 
@@ -3400,7 +4901,7 @@ namespace xterm
             catch (const std::regex_error &)
             {
                 // Invalid regex — treat as literal search
-                const auto *buf2 = editor_.activeBuffer();
+                const auto *buf2 = activeEditor().activeBuffer();
                 if (!buf2)
                     return;
                 for (int row = 0; row < buf2->lineCount(); row++)
@@ -3421,7 +4922,7 @@ namespace xterm
                 navigateToCurrentMatch();
             }
 
-            editor_.setStatusMessage(std::to_string(findMatches_.size()) + " match(es)");
+            activeEditor().setStatusMessage(std::to_string(findMatches_.size()) + " match(es)");
         }
 
         void navigateToCurrentMatch()
@@ -3429,7 +4930,7 @@ namespace xterm
             if (currentMatch_ < 0 || currentMatch_ >= (int)findMatches_.size())
                 return;
             auto [row, col] = findMatches_[currentMatch_];
-            editor_.setCursorPosition(row, col);
+            activeEditor().setCursorPosition(row, col);
         }
 
         void findNext()
@@ -3438,7 +4939,7 @@ namespace xterm
                 return;
             currentMatch_ = (currentMatch_ + 1) % (int)findMatches_.size();
             navigateToCurrentMatch();
-            editor_.setStatusMessage("Match " + std::to_string(currentMatch_ + 1) +
+            activeEditor().setStatusMessage("Match " + std::to_string(currentMatch_ + 1) +
                                      "/" + std::to_string(findMatches_.size()));
         }
 
@@ -3448,7 +4949,7 @@ namespace xterm
                 return;
             currentMatch_ = (currentMatch_ - 1 + (int)findMatches_.size()) % (int)findMatches_.size();
             navigateToCurrentMatch();
-            editor_.setStatusMessage("Match " + std::to_string(currentMatch_ + 1) +
+            activeEditor().setStatusMessage("Match " + std::to_string(currentMatch_ + 1) +
                                      "/" + std::to_string(findMatches_.size()));
         }
 
@@ -3457,7 +4958,7 @@ namespace xterm
             if (findMatches_.empty() || currentMatch_ < 0 || currentMatch_ >= (int)findMatches_.size())
                 return;
 
-            auto *buf = editor_.activeBufferMut();
+            auto *buf = activeEditor().activeBufferMut();
             if (!buf)
                 return;
 
@@ -3490,6 +4991,7 @@ namespace xterm
 
             // Refresh matches
             updateFindMatches();
+            notifyBufferChanged();
         }
 
         void doReplaceAll()
@@ -3497,7 +4999,7 @@ namespace xterm
             if (findMatches_.empty())
                 return;
 
-            auto *buf = editor_.activeBufferMut();
+            auto *buf = activeEditor().activeBufferMut();
             if (!buf)
                 return;
 
@@ -3532,8 +5034,9 @@ namespace xterm
                 replaced++;
             }
 
-            editor_.setStatusMessage("Replaced " + std::to_string(replaced) + " occurrences");
+            activeEditor().setStatusMessage("Replaced " + std::to_string(replaced) + " occurrences");
             updateFindMatches();
+            notifyBufferChanged();
         }
 
         // ── Overlay dialog rendering ─────────────────────────────────

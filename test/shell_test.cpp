@@ -1301,7 +1301,7 @@ void testShellBlockTimeout()
     )");
     XASSERT_EQ(out.size(), 1u);
     XASSERT_EQ(out[0], "ProcessError");
-    int ret = std::system("pgrep -a sleep > /dev/null 2>&1");
+    int ret = std::system("ps -eo stat=,args= | awk '$1 !~ /^Z/ && $2 == \"sleep\" && $3 == \"1000\" {found=1} END {exit !found}'");
     XASSERT(ret != 0);
 }
 

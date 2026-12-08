@@ -200,7 +200,7 @@ After analyzing the entire codebase, here is the complete inventory of every lan
 | `async.md` | Asynchronous programming | `async fn`, `await expr`, awaiting generators, concurrency | `generators.md`, `functions.md` |
 | `shell.md` | Shell integration | `$cmd` (command execution), `\|>` (pipe), `&&` (AND), `\|\|` (OR), `set_e()` (exit-on-error mode), PATH-based external command fallback | `operators.md`, `control-flow.md` |
 | `decorators.md` | Function/class decorators | `@decorator` syntax, multiple decorators, built-in decorators (`@debug`, `@breakpoint`, `@watch`, `@track`, `@profile`, `@log`, `@checkpoint`, `@safe_loop`, `@eager`, `@dataclass`, `@immutable`, `@singleton`), user-defined decorators | `functions.md`, `oop-classes.md`, `debugging.md` |
-| `builtins.md` | Core built-in functions | `print`, `input`, `exit`, `len`, `type`, `str`, `num`, `typeof`, `to_int`, `to_float`, `to_str`, `contains`, `range`, `assert`, `hashme` | `data-types.md`, `functions.md` |
+| `builtins.md` | Core built-in functions | `print`, `input`, `exit`, `len`, `type`, `str`, `num`, `typeof`, `to_int`, `to_float`, `to_str`, `contains`, `range`, `assert`, `hash` | `data-types.md`, `functions.md` |
 
 ---
 

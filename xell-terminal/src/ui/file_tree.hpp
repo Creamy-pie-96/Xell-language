@@ -11,10 +11,12 @@
 #include <vector>
 #include <filesystem>
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <fstream>
 #include "panel.hpp"
 #include "../theme/theme_loader.hpp"
+#include "../renderer/ui_renderer.hpp"
 
 namespace xterm
 {
@@ -305,6 +307,17 @@ namespace xterm
         PanelType type() const override { return PanelType::FileExplorer; }
         std::string title() const override { return "Explorer"; }
 
+        void applyUITheme(const UITheme &t)
+        {
+            bgColor_ = t.surfaces.sidebarBg.withAlpha(255);
+            titleBg_ = t.surfaces.sidebarBg.withAlpha(255);
+            titleFg_ = t.text.secondary;
+            selectedBg_ = t.controls.itemSelected.withAlpha(255);
+            hoverBg_ = t.controls.itemHover.withAlpha(255);
+            dirFg_ = t.text.primary;
+            fileFg_ = t.text.secondary;
+        }
+
         // ── Set the root directory to display ────────────────────────
 
         void setRoot(const std::string &path)
@@ -315,6 +328,7 @@ namespace xterm
             flattenTree();
             selectedIdx_ = 0;
             scrollTop_ = 0;
+            smoothScroll_ = scrollTarget_ = 0.0f;
         }
 
         // ── Refresh the tree ─────────────────────────────────────────
@@ -329,6 +343,18 @@ namespace xterm
                 root_.expanded = true;
                 restoreExpanded(root_, expanded);
                 flattenTree();
+                if (flatList_.empty())
+                {
+                    selectedIdx_ = 0;
+                    scrollTop_ = 0;
+                }
+                else
+                {
+                    selectedIdx_ = std::clamp(selectedIdx_, 0, (int)flatList_.size() - 1);
+                    int maxScroll = std::max(0, (int)flatList_.size() - std::max(1, rect_.h - 1));
+                    scrollTop_ = std::clamp(scrollTop_, 0, maxScroll);
+                }
+                smoothScroll_ = scrollTarget_ = (float)scrollTop_;
             }
         }
 
@@ -541,6 +567,242 @@ namespace xterm
             return false;
         }
 
+        bool supportsPixelRender() const override { return true; }
+
+        void renderPixel(UIRenderer &ui, const PixelRect &r, const UITheme &theme) const override
+        {
+            if (r.empty())
+                return;
+            lastPixelHeight_ = r.h;
+            ui.pushClip(r);
+
+            ui.fillRect(r, theme.surfaces.sidebarBg.withAlpha(255));
+
+            const int hdrH = theme.metrics.panelHeaderHeight; // 32
+            const int rowH = theme.metrics.treeRowHeight;     // 24
+            const int indentPx = theme.metrics.treeIndent;    // 16
+            const bool showFooters = (r.h > 180);
+            const int footerH = showFooters ? 48 : 0;
+
+            // Header
+            int hty = r.y + (hdrH - ui.lineHeight(UIFontRole::UISmall)) / 2;
+            ui.drawText(r.x + 12, hty, "EXPLORER", UIFontRole::UISmall, theme.text.secondary, r.w - 20);
+            ui.drawHairlineH(r.x, r.y + hdrH - 1, r.w, theme.surfaces.borderSubtle);
+
+            PixelRect treeArea{r.x, r.y + hdrH, r.w, std::max(0, r.h - hdrH - footerH)};
+            ui.pushClip(treeArea);
+
+            int visibleRows = std::max(1, treeArea.h / rowH + 1);
+            int maxScroll = std::max(0, (int)flatList_.size() - std::max(1, treeArea.h / rowH));
+            int topIdx = std::clamp(scrollTop_, 0, maxScroll);
+            const int textH = ui.lineHeight(UIFontRole::UIRegular);
+
+            for (int row = 0; row < visibleRows; ++row)
+            {
+                int idx = topIdx + row;
+                if (idx >= (int)flatList_.size())
+                    break;
+
+                const auto &node = flatList_[idx];
+                int ry = treeArea.y + row * rowH;
+                if (ry >= treeArea.y + treeArea.h)
+                    break;
+
+                const bool isSelected = (idx == selectedIdx_);
+                const bool isHovered = (idx == hoverIdx_);
+
+                if (isSelected)
+                {
+                    Color topG = Color::lerp(theme.controls.itemSelected, theme.text.accent, 0.22f);
+                    ui.fillRoundedRectGradient({treeArea.x + 6, ry + 1, treeArea.w - 12, rowH - 2}, 6.0f, topG, theme.controls.itemSelected);
+                }
+                else if (isHovered)
+                    ui.fillRoundedRect({treeArea.x + 6, ry + 1, treeArea.w - 12, rowH - 2}, 6.0f, theme.controls.itemHover);
+
+                // Vertical indent guide hairlines
+                for (int d = 0; d < node.depth; ++d)
+                {
+                    int gx = treeArea.x + 14 + d * indentPx;
+                    ui.drawHairlineV(gx, ry, rowH, theme.surfaces.borderSubtle);
+                }
+
+                int x = treeArea.x + 12 + node.depth * indentPx;
+                float cy = static_cast<float>(ry) + static_cast<float>(rowH) * 0.5f;
+
+                if (node.isDir)
+                {
+                    // Vector chevron (> or v)
+                    float cx = static_cast<float>(x + 4);
+                    if (node.expanded)
+                    {
+                        ui.drawLineThick(cx - 3.2f, cy - 1.8f, cx, cy + 2.0f, 1.3f, theme.text.secondary);
+                        ui.drawLineThick(cx, cy + 2.0f, cx + 3.2f, cy - 1.8f, 1.3f, theme.text.secondary);
+                    }
+                    else
+                    {
+                        ui.drawLineThick(cx - 1.8f, cy - 3.2f, cx + 2.0f, cy, 1.3f, theme.text.muted);
+                        ui.drawLineThick(cx + 2.0f, cy, cx - 1.8f, cy + 3.2f, 1.3f, theme.text.muted);
+                    }
+                    x += 13;
+
+                    // Vector folder icon
+                    Color folderCol = theme.text.accent.withAlpha(210);
+                    int fy = static_cast<int>(cy) - 5;
+                    ui.fillRoundedRect({x, fy, 6, 3}, 1.0f, folderCol);
+                    ui.fillRoundedRect({x, fy + 2, 13, 9}, 2.0f, folderCol);
+                    x += 18;
+                }
+                else
+                {
+                    x += 13;
+                    // Vector document icon with extension-colored accent dot
+                    Color fileCol = fileIconColor(node.name, false);
+                    int fy = static_cast<int>(cy) - 6;
+                    ui.strokeRoundedRect({x + 1, fy, 10, 12}, 2.0f, theme.text.muted, 1.1f);
+                    ui.fillCircle(static_cast<float>(x + 6), cy + 1.0f, 2.2f, fileCol);
+                    x += 18;
+                }
+
+                if (isSelected && editMode_ == EditMode::RENAME)
+                {
+                    PixelRect inp{x - 2, ry + 2, std::max(40, treeArea.x + treeArea.w - x - 10), rowH - 4};
+                    ui.fillRoundedRect(inp, 4.0f, theme.controls.inputBg);
+                    ui.strokeRoundedRect(inp, 4.0f, theme.controls.inputFocusBorder, 1.0f);
+                    ui.drawText(inp.x + 4, ry + (rowH - textH) / 2, editText_, UIFontRole::UIRegular, theme.text.primary, inp.w - 8);
+                }
+                else
+                {
+                    Color labelCol = (isSelected || node.isDir) ? theme.text.primary : theme.text.secondary;
+                    ui.drawText(x, ry + (rowH - textH) / 2, node.name, UIFontRole::UIRegular,
+                                labelCol, std::max(20, treeArea.x + treeArea.w - x - 10));
+                }
+            }
+
+            if ((editMode_ == EditMode::NEW_FILE || editMode_ == EditMode::NEW_FOLDER) && treeArea.h >= rowH)
+            {
+                int rowY = treeArea.y + std::min((int)flatList_.size(), std::max(0, selectedIdx_ - topIdx + 1)) * rowH;
+                if (rowY + rowH <= treeArea.y + treeArea.h)
+                {
+                    PixelRect inp{treeArea.x + 16, rowY + 2, treeArea.w - 24, rowH - 4};
+                    ui.fillRoundedRect(inp, 4.0f, theme.controls.inputBg);
+                    ui.strokeRoundedRect(inp, 4.0f, theme.controls.inputFocusBorder, 1.0f);
+                    ui.drawText(inp.x + 6, rowY + (rowH - textH) / 2, editText_, UIFontRole::UIRegular, theme.text.primary, inp.w - 12);
+                }
+            }
+
+            int visCap = std::max(1, treeArea.h / rowH);
+            if ((int)flatList_.size() > visCap)
+            {
+                float visRatio = static_cast<float>(visCap) / static_cast<float>(flatList_.size());
+                float scrRatio = (maxScroll > 0) ? static_cast<float>(topIdx) / static_cast<float>(maxScroll) : 0.0f;
+                ui.drawScrollbar({treeArea.x + treeArea.w - 8, treeArea.y, 8, treeArea.h}, visRatio, scrRatio, theme);
+            }
+
+            ui.popClip();
+
+            // Collapsible OUTLINE & TIMELINE footer bars
+            if (showFooters)
+            {
+                const int footRowH = 24;
+                auto drawFooter = [&](int y, const char *label, bool expanded)
+                {
+                    PixelRect fr{r.x, y, r.w, footRowH};
+                    ui.fillRect(fr, theme.surfaces.sidebarBg.withAlpha(255));
+                    ui.drawHairlineH(fr.x, fr.y, fr.w, theme.surfaces.borderSubtle);
+                    float cy = static_cast<float>(fr.y) + footRowH * 0.5f;
+                    float cx = static_cast<float>(fr.x + 12);
+                    if (expanded)
+                    {
+                        ui.drawLineThick(cx - 3.2f, cy - 1.8f, cx, cy + 2.0f, 1.3f, theme.text.secondary);
+                        ui.drawLineThick(cx, cy + 2.0f, cx + 3.2f, cy - 1.8f, 1.3f, theme.text.secondary);
+                    }
+                    else
+                    {
+                        ui.drawLineThick(cx - 1.8f, cy - 3.2f, cx + 2.0f, cy, 1.3f, theme.text.muted);
+                        ui.drawLineThick(cx + 2.0f, cy, cx - 1.8f, cy + 3.2f, 1.3f, theme.text.muted);
+                    }
+                    int lly = fr.y + (footRowH - ui.lineHeight(UIFontRole::UISmall)) / 2;
+                    ui.drawText(fr.x + 24, lly, label, UIFontRole::UISmall, theme.text.secondary, fr.w - 30);
+                };
+                drawFooter(r.y + r.h - 48, "OUTLINE", outlineExpanded_);
+                drawFooter(r.y + r.h - 24, "TIMELINE", timelineExpanded_);
+            }
+
+            ui.popClip();
+        }
+
+        bool selectPixelAt(int py)
+        {
+            const int hdrH = 32;
+            const int rowH = 24;
+            const int footerH = (lastPixelHeight_ > 180) ? 48 : 0;
+            if (py < hdrH || py >= lastPixelHeight_ - footerH)
+                return false;
+            int idx = scrollTop_ + (py - hdrH) / rowH;
+            if (idx >= 0 && idx < (int)flatList_.size())
+            {
+                selectedIdx_ = idx;
+                return true;
+            }
+            return false;
+        }
+
+        bool handlePixelClick(int /*px*/, int py, bool /*shift*/) override
+        {
+            const int hdrH = 32;
+            const int rowH = 24;
+            if (lastPixelHeight_ > 180)
+            {
+                if (py >= lastPixelHeight_ - 48 && py < lastPixelHeight_ - 24)
+                {
+                    outlineExpanded_ = !outlineExpanded_;
+                    return true;
+                }
+                if (py >= lastPixelHeight_ - 24 && py < lastPixelHeight_)
+                {
+                    timelineExpanded_ = !timelineExpanded_;
+                    return true;
+                }
+            }
+            if (py < hdrH)
+                return false;
+
+            if (isEditing())
+                cancelEdit();
+
+            int idx = scrollTop_ + (py - hdrH) / rowH;
+            if (idx >= 0 && idx < (int)flatList_.size())
+            {
+                selectedIdx_ = idx;
+                activateSelected();
+                return true;
+            }
+            return false;
+        }
+
+        void handlePixelMotion(int /*px*/, int py)
+        {
+            const int hdrH = 32;
+            const int rowH = 24;
+            const int footerH = (lastPixelHeight_ > 180) ? 48 : 0;
+            if (py < hdrH || py >= lastPixelHeight_ - footerH)
+            {
+                hoverIdx_ = -1;
+                return;
+            }
+            hoverIdx_ = scrollTop_ + (py - hdrH) / rowH;
+        }
+
+        bool handlePixelWheel(int delta, int /*px*/, int /*py*/) override
+        {
+            const int footerH = (lastPixelHeight_ > 180) ? 48 : 0;
+            int visRows = std::max(1, (lastPixelHeight_ - 32 - footerH) / 24);
+            int maxScroll = std::max(0, (int)flatList_.size() - visRows);
+            scrollTarget_ = std::clamp(scrollTarget_ - delta * 2.0f, 0.0f, (float)maxScroll);
+            scrollTop_ = std::clamp((int)std::round(scrollTarget_), 0, maxScroll);
+            return true;
+        }
+
         bool handleMouseClick(int row, int /*col*/, bool /*shift*/) override
         {
             int idx = scrollTop_ + row - 1; // -1 for title bar
@@ -574,9 +836,28 @@ namespace xterm
 
         bool handleMouseWheel(int delta) override
         {
-            scrollTop_ -= delta * 3;
-            scrollTop_ = std::clamp(scrollTop_, 0, std::max(0, (int)flatList_.size() - (rect_.h - 1)));
+            int maxScroll = std::max(0, (int)flatList_.size() - std::max(1, rect_.h - 1));
+            scrollTarget_ = std::clamp(scrollTarget_ - delta * 2.0f, 0.0f, (float)maxScroll);
             return true;
+        }
+
+        bool tickSmoothScroll(float dt)
+        {
+            float diff = scrollTarget_ - smoothScroll_;
+            if (diff == 0.0f)
+                return false;
+            if (std::abs(diff) < 0.05f)
+                smoothScroll_ = scrollTarget_;
+            else
+                smoothScroll_ += diff * std::min(1.0f, dt * 18.0f);
+            int maxScroll = std::max(0, (int)flatList_.size() - std::max(1, rect_.h - 1));
+            scrollTop_ = std::clamp((int)std::round(smoothScroll_), 0, maxScroll);
+            return true;
+        }
+
+        bool hasActiveAnimation() const
+        {
+            return std::abs(scrollTarget_ - smoothScroll_) >= 0.05f;
         }
 
         // ── Accessors ──────────────────────────────────────────────
@@ -825,7 +1106,12 @@ namespace xterm
         std::vector<FileNode> flatList_; // flattened visible entries
         int selectedIdx_ = 0;
         int scrollTop_ = 0;
+        float smoothScroll_ = 0.0f;
+        float scrollTarget_ = 0.0f;
         int hoverIdx_ = -1;
+        mutable int lastPixelHeight_ = 400;
+        bool outlineExpanded_ = false;
+        bool timelineExpanded_ = false;
         bool showHiddenFiles_ = false;
 
         // Inline editing state
@@ -857,12 +1143,13 @@ namespace xterm
             FileNode node;
             node.fullPath = path;
             node.name = fs::path(path).filename().string();
-            node.isDir = fs::is_directory(path);
+            node.isDir = false;
             node.depth = depth;
 
-            if (node.isDir && depth < maxDepth_)
+            try
             {
-                try
+                node.isDir = fs::is_directory(path);
+                if (node.isDir && depth < maxDepth_)
                 {
                     std::vector<FileNode> dirs, files;
                     for (auto &entry : fs::directory_iterator(path))
@@ -900,10 +1187,10 @@ namespace xterm
                     for (auto &f : files)
                         node.children.push_back(std::move(f));
                 }
-                catch (...)
-                {
-                    // Permission denied, etc.
-                }
+            }
+            catch (...)
+            {
+                // Permission denied, etc.
             }
             return node;
         }
@@ -998,6 +1285,7 @@ namespace xterm
             if (selectedIdx_ >= scrollTop_ + rect_.h - 1)
                 scrollTop_ = selectedIdx_ - rect_.h + 2;
             scrollTop_ = std::max(0, scrollTop_);
+            smoothScroll_ = scrollTarget_ = (float)scrollTop_;
         }
 
         // ── Expansion state ─────────────────────────────────────────

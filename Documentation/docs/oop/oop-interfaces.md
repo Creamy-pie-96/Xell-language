@@ -19,10 +19,9 @@ Think of interfaces as **blueprints for behavior** – they tell you what method
 | `fn method(params) ;` | Method signature (no body) in an interface | `fn area(self) ;` |
 | `implements Interface1, Interface2` | Class implements one or more interfaces | `class Circle implements Drawable` |
 | Interface validation | Ensures all interface methods are implemented | Automatic at class definition time |
-| `obj is Interface` | Checks if `obj` implements an interface | `c is Drawable` → `true` |
-| `belong Interface` in `incase` | **Exact** type name match (not interface‑aware) | `belong Drawable` → `false` for a `Circle` |
+| `obj is ClassName` | Checks if `obj` is an instance of `ClassName` (or subclass) | `c is Circle` → `true` |
+| `belong ClassName` in `incase` | **Exact** type name match | `belong Drawable` → `false` for a `Circle` |
 | Multiple interfaces | A class can implement many interfaces | `class Shape implements Drawable, Serializable` |
-| Interface inheritance | Interfaces can inherit from other interfaces | `interface Shape extends Drawable` |
 
 ---
 
@@ -42,7 +41,7 @@ interface Serializable :
 ;
 ```
 
-- Method signatures include the method name, parameters, and optional return type annotation.
+- Method signatures include the method name and parameter names.
 - Bodies are **not** allowed – interfaces are pure contracts.
 - The block ends with `;`.
 
@@ -50,15 +49,14 @@ interface Serializable :
 
 ```xell
 interface Calculator :
-    fn add(self, a: int, b: int) -> int ;      # with type annotations
-    fn subtract(self, a, b) ;                  # without annotations
-    fn multiply(self, a, b) -> int ;           # with return type only
+    fn add(self, a, b) ;
+    fn subtract(self, a, b) ;
+    fn multiply(self, a, b) ;
 ;
 ```
 
-- Parameter names are required (they document the contract).
-- Type annotations are optional but recommended for clarity.
-- Return type annotations (using `-> Type`) are optional.
+- Parameter names are required (they document the contract and set the expected arity).
+- Type annotations and `-> ReturnType` syntax are not supported in interface method signatures.
 
 ---
 
@@ -92,7 +90,7 @@ class Circle implements Drawable :
     ;
 ;
 
-let c = Circle(5, 10, 10)
+c = Circle(5, 10, 10)
 c->draw()
 print(c->get_bounds())
 ```
@@ -140,7 +138,7 @@ class Shape implements Drawable, Resizable, Serializable :
     ;
 ;
 
-let s = Shape({ width: 10, height: 20 })
+s = Shape(width: 10, height: 20)
 s->draw()             # Drawing shape 10x20
 s->resize(2)
 print(s->to_json())   # { "width": 20, "height": 40 }
@@ -160,8 +158,6 @@ When a class `implements` an interface, Xell verifies that **all** interface met
 
 - The method must exist in the class (or its parents/mixins).
 - The method must have the **same number of parameters** as the interface signature.
-- Parameter types are **not** validated (the annotations are for documentation only).
-- Return types are **not** validated.
 
 ```xell
 interface Drawable :
@@ -215,7 +211,7 @@ class Dog inherits Animal implements Pet :
     fn play(self): print("Playing fetch!") ;
 ;
 
-let d = Dog({ name: "Rex" })
+d = Dog(name: "Rex")
 d->speak()   # Woof! (overrides Animal)
 d->play()    # Playing fetch!
 ```
@@ -252,7 +248,7 @@ class App with ConsoleLogger implements Loggable :
     ;
 ;
 
-let app = App()
+app = App()
 app->run()   # [LOG] App started
 ```
 
@@ -262,20 +258,20 @@ The class implements `Loggable` by inheriting the `log` method from the `Console
 
 ## Interfaces and `is`
 
-The `is` operator works with interfaces – an instance of a class that implements an interface is considered an instance of that interface type.
-
-> **Note:** Internally, `XStructDef::isOrInherits()` only checks the class name and its `parents` inheritance chain, not `implements` interfaces. Interface checks are handled separately from `isOrInherits`.
+The `is` operator checks class inheritance (`parents`), **not** `implements` interfaces. So `c is Drawable` returns `false` even when `Circle` implements `Drawable`.
 
 ```xell
-interface Drawable ;
-class Circle implements Drawable ;
+interface Drawable : ;
+class Circle implements Drawable : ;
 
-let c = Circle()
-print(c is Drawable)   # true
+c = Circle()
 print(c is Circle)     # true
+print(c is Drawable)   # false (is checks class inheritance, not interfaces)
 ```
 
-### Polymorphic Dispatch with Interfaces
+### Polymorphic Dispatch
+
+Because Xell is dynamically typed, any object that implements the required methods works polymorphically:
 
 ```xell
 interface Renderable :
@@ -292,14 +288,11 @@ class Square implements Renderable :
 
 fn render_all(objects):
     for obj in objects:
-        if obj is Renderable :
-            obj->render()
-        else :
-            print("Warning: object is not renderable")
+        obj->render()
     ;
 ;
 
-let shapes = [Circle(), Square()]
+shapes = [Circle(), Square()]
 render_all(shapes)
 ```
 
@@ -311,45 +304,12 @@ Rendering square
 
 ---
 
-## Interface Inheritance
-
-Interfaces can inherit from other interfaces using `inherits` (just like classes).
-
-```xell
-interface Drawable :
-    fn draw(self) ;
-;
-
-interface AnimatedDrawable inherits Drawable :
-    fn animate(self, time) ;
-;
-
-class Sprite implements AnimatedDrawable :
-    fn draw(self):
-        print("Drawing sprite")
-    ;
-
-    fn animate(self, time):
-        print("Animating at time " + str(time))
-    ;
-;
-
-let s = Sprite()
-s->draw()      # Drawing sprite
-s->animate(42) # Animating at time 42
-```
-
-- An interface that inherits from another interface **adds** methods to the contract.
-- A class that implements the child interface must implement **all** methods from **both** interfaces.
-
----
-
 ## Interface as a Type
 
-You can use interfaces as types in type annotations (though annotations are not enforced at runtime).
+You can use interfaces as types in parameter annotations (though annotations are not enforced at runtime).
 
 ```xell
-interface Drawable ;
+interface Drawable : ;
 
 fn process(obj: Drawable):   # annotates that obj should implement Drawable
     obj->draw()
@@ -465,28 +425,29 @@ class Rectangle inherits Shape implements Drawable, Resizable, Clickable :
             print("Rectangle clicked!")
         else :
             print("Missed rectangle")
+        ;
     ;
 ;
 
-let shapes = [
+shapes = [
     Circle(5, 10, 10),
     Rectangle(20, 10, 50, 50)
 ]
 
 for shape in shapes:
     shape->draw()
-    if shape is Resizable :
-        shape->resize(2)
-        print("New area: " + str(shape->get_area()))
-    if shape is Clickable :
+    shape->resize(2)
+    print("New area: " + str(shape->get_area()))
+    if shape is Rectangle :
         shape->on_click(55, 55)
+    ;
 ;
 ```
 
 **Expected output:**
 ```
 Drawing circle at (10, 10) radius 5 color black
-New area: 314.1592653589793
+New area: 314.159
 Drawing rectangle at (50, 50) 20x10 color black
 New area: 800
 Rectangle clicked!
@@ -522,34 +483,30 @@ interface Bad :
 ### 3. Interfaces Cannot Be Instantiated
 
 ```xell
-interface Drawable ;
-let d = Drawable()   # ❌ TypeError – cannot instantiate interface
+interface Drawable : ;
+d = Drawable()   # ❌ TypeError – cannot instantiate interface
 ```
 
 **Why:** Interfaces are not constructible – they only define contracts. Use a class that implements the interface.
 
-### 4. `belong` in `incase` Does NOT Match Interfaces
+### 4. `belong` and `is` Do NOT Match Interfaces
 
 ```xell
-interface Drawable ;
-class Circle implements Drawable ;
+interface Drawable : ;
+class Circle implements Drawable : ;
 
-let c = Circle()
+c = Circle()
 incase c :
-    belong Drawable : print("drawable")   # ❌ does NOT match
-    belong Circle : print("circle")       # ✅ matches
+    belong Drawable : print("drawable") ;   # ❌ does NOT match
+    belong Circle : print("circle") ;       # ✅ matches
 ;
 ```
 
-**Why:** `belong` uses exact type name matching, not interface implementation checks. Use `is` for interface checks:
+**Why:** `belong` uses exact type name matching, and `is` only checks class inheritance (`inherits`), not `implements`. Use `c is Circle` to check the concrete class.
 
-```xell
-if c is Drawable : print("drawable")   # ✅ works
-```
+### 5. Implementing Multiple Interfaces
 
-### 5. Interfaces and Multiple Inheritance
-
-An interface can inherit from multiple interfaces (same syntax as classes).
+A class can implement multiple interfaces at once:
 
 ```xell
 interface A :
@@ -560,20 +517,14 @@ interface B :
     fn method_b(self) ;
 ;
 
-interface C inherits A, B :
-    fn method_c(self) ;
-;
-
-class Impl implements C :
+class Impl implements A, B :
     fn method_a(self): print("A") ;
     fn method_b(self): print("B") ;
-    fn method_c(self): print("C") ;
 ;
 
-let i = Impl()
+i = Impl()
 i->method_a()   # A
 i->method_b()   # B
-i->method_c()   # C
 ```
 
 ### 6. Interface Validation Happens at Class Definition Time
@@ -607,7 +558,7 @@ class App with ConsoleLogger implements Loggable :
     # log() comes from the mixin – validation passes
 ;
 
-let a = App()
+a = App()
 a->log("test")   # test
 ```
 
@@ -626,7 +577,7 @@ class Child inherits Parent implements Drawable :
     # draw() inherited from Parent – validation passes
 ;
 
-let c = Child()
+c = Child()
 c->draw()   # draw
 ```
 
@@ -662,32 +613,27 @@ class Partial implements Full :
     fn method1(self): print("one") ;
     # ❌ missing method2() – TypeError
 ;
-;
 ```
 
 ### 3. Using `belong` for Interface Checks
 
 ```xell
-interface Drawable ;
-class Circle implements Drawable ;
+interface Drawable : ;
+class Circle implements Drawable : ;
 
-let c = Circle()
+c = Circle()
 incase c :
-    belong Drawable : print("drawable")   # ❌ false – use is instead
-    else : print("other")
+    belong Drawable : print("drawable") ;   # ❌ does NOT match
+    else : print("other") ;
 ;
 ```
 
-**Why it fails:** `belong` matches the exact type name, not interface implementation. Use the `is` operator:
-
-```xell
-if c is Drawable : print("drawable")
-```
+**Why it fails:** `belong` matches the exact class name, not implemented interfaces.
 
 ### 4. Implementing an Interface in a Struct
 
 ```xell
-interface Drawable ;
+interface Drawable : ;
 struct Point implements Drawable :   # ❌ error – structs cannot implement interfaces
     x = 0
     y = 0
@@ -695,13 +641,13 @@ struct Point implements Drawable :   # ❌ error – structs cannot implement in
 ;
 ```
 
-**Why it fails:** Interfaces are an OOP feature for classes. Structs are value types and cannot implement interfaces.
+**Why it fails:** Interfaces are an OOP feature for classes. Structs cannot implement interfaces.
 
 ### 5. Trying to Instantiate an Interface
 
 ```xell
-interface Drawable ;
-let d = Drawable()   # ❌ TypeError
+interface Drawable : ;
+d = Drawable()   # ❌ TypeError
 ```
 
 ### 6. Adding Implementation Code in an Interface
@@ -716,36 +662,18 @@ interface Drawable :
 
 **Why it fails:** The parser expects `;` after the method signature, not a body.
 
-### 7. Expecting Interface Inheritance to Inherit Implementations
+### 7. Assuming Interface Methods Are Automatically Added to the Class
 
 ```xell
-interface A :
-    fn method(self) ;
-;
-
-interface B inherits A :
-    # Does NOT inherit A's methods – just adds to the contract
-;
-
-class C implements B :
-    fn method(self): print("ok") ;   # Must implement method() here
-;
-```
-
-**Why:** Interface inheritance is about **contract composition**, not implementation reuse. Each interface method must still be implemented by the class.
-
-### 8. Assuming Interface Methods Are Automatically Added to the Class
-
-```xell
-interface Drawable ;
+interface Drawable : ;
 class Circle implements Drawable :
-    # ❌ error – draw() is not automatically added
+    # ❌ error if Drawable had methods – draw() is not automatically added
 ;
 ```
 
 **Why it fails:** Interfaces only declare requirements – they don't add methods to the class. You must implement every method explicitly.
 
-### 9. Implementing an Interface Without a Full `__init__`
+### 8. Implementing an Interface Without a Full `__init__`
 
 Interfaces don't require constructors, but if your class uses `__init__` logic, ensure it's complete:
 
@@ -764,9 +692,9 @@ class App implements Configurable :
     # __init__ is optional – interface doesn't require it
 ;
 
-let a = App()
+a = App()
 a->set_config({ "mode": "debug" })
-print(a->config)   # {"mode": "debug"}
+print(a->config)   # {mode: "debug"}
 ```
 
 ---

@@ -254,7 +254,7 @@ fn is_positive(n): give n > 0 ;
 
 ```xell
 fn factorial(n):
-    if n <= 1 : give 1
+    if n <= 1 : give 1 ;
     give n * factorial(n - 1)
 ;
 ```

@@ -1,6 +1,6 @@
 # Regular Expressions (`regex`)
 
-The `regex` module provides regular expression matching, searching, replacement, splitting, and capture group extraction. It is a **Tier 2** module — import it with `bring * from "regex"` before calling its functions.
+The `regex` module provides regular expression matching, searching, replacement, splitting, and capture group extraction. It is a **Tier 2** module — import it with `bring * of regex` before calling its functions.
 
 ## Quick Reference
 
@@ -13,12 +13,13 @@ The `regex` module provides regular expression matching, searching, replacement,
 | `regex_replace` | `regex_replace(str, pattern, replacement)` | Replaces the first occurrence of `pattern` |
 | `regex_replace_all` | `regex_replace_all(str, pattern, replacement)` | Replaces all occurrences of `pattern` |
 | `regex_split` | `regex_split(str, pattern)` | Splits `str` by `pattern` into a list of strings |
-| `regex_groups` | `regex_groups(str, pattern)` | Returns a list of capture group strings from the first match |
+| `regex_groups` | `regex_groups(str, pattern)` | Returns a list of capture group strings (`none` for unmatched optional groups) |
+| `regex_escape` | `regex_escape(str)` | Escapes regex metacharacters in `str` for literal matching |
 
 ## Examples
 
 ```xell
-bring * from "regex"
+bring * of regex
 
 print(regex_match("hello 123", "[0-9]+"))          # true
 print(regex_match_full("123", "[0-9]+"))           # true

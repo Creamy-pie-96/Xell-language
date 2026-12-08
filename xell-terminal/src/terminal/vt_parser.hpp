@@ -48,7 +48,9 @@ namespace xterm
             CSI_Param,        // Inside CSI parameter digits
             CSI_Intermediate, // CSI intermediate bytes
             OSC_String,       // OSC string (e.g., window title)
+            OSC_Escape,       // Got ESC inside OSC, expecting '\' for ST
             DCS_Entry,        // Device Control String (ignored but consumed)
+            DCS_Escape,       // Got ESC inside DCS, expecting '\' for ST
         };
 
         State state_ = State::Ground;

@@ -56,8 +56,8 @@ If either method is missing, a `TypeError` is raised at runtime.
 ### File handling
 
 ```xell
-let f be file = File("data.txt") :
-    content = f->read()
+let File("data.txt") be file :
+    content = file->read()
     print(content)
 ;
 # file is automatically closed here
@@ -68,13 +68,13 @@ The `file` variable is bound to the value returned by `__enter__` (the open file
 ### Multiple resources
 
 ```xell
-let src be source = File("input.txt"),
-    dst be dest = File("output.txt", "w") :
+let File("input.txt") be source,
+    File("output.txt", "w") be dest :
     data = source->read()
     dest->write(data)
 ;
-# source->__exit__() called first (reverse order),
-# then dest->__exit__()
+# dest->__exit__() called first (reverse order),
+# then source->__exit__()
 ```
 
 Resources are released in reverse order: `dest` then `source`. This ensures that if `dest` depends on `source`, `source` stays alive until `dest` is done.
@@ -86,7 +86,7 @@ Resources are released in reverse order: `dest` then `source`. This ensures that
 If you only need the resource for its side effects (e.g., a lock that manages concurrency) and don't need the value returned by `__enter__`, use `_` as the binding name:
 
 ```xell
-let lock be _ = Mutex() :
+let Mutex() be _ :
     # critical section
 ;
 # Mutex is released via __exit__
@@ -101,7 +101,7 @@ This is useful for `__enter__` methods that return nothing or return an object y
 The bound names are **local to the `let … be` body**. They are not visible outside.
 
 ```xell
-let f be file = File("data.txt") :
+let File("data.txt") be file :
     print(file)      # OK
 ;
 print(file)   # error – file is not defined
@@ -114,7 +114,7 @@ print(file)   # error – file is not defined
 If an exception is thrown inside the body, `__exit__` is **still called** on all acquired resources before the exception propagates.
 
 ```xell
-let f be file = File("data.txt") :
+let File("data.txt") be file :
     throw "read error"   # file->__exit__() still runs
 ;
 ```
@@ -129,9 +129,10 @@ You can combine `let … be` with explicit error handling:
 
 ```xell
 try :
-    let f be file = File("data.txt") :
+    let File("data.txt") be file :
         # process file
     ;
+;
 catch e :
     print("Error: " + e->message)
 ;
@@ -146,8 +147,8 @@ The `__exit__` runs before the `catch` block, so resources are always cleaned up
 ### 1. File I/O
 
 ```xell
-let f be file = File("example.txt", "r") :
-    content = f->read()
+let File("example.txt", "r") be file :
+    content = file->read()
     print(content)
 ;
 ```
@@ -157,7 +158,7 @@ let f be file = File("example.txt", "r") :
 ```xell
 m = Mutex()
 # in a thread:
-let _ be lock = m :
+let m be _ :
     # protected section
 ;
 # lock is released after the body
@@ -166,7 +167,7 @@ let _ be lock = m :
 ### 3. Database transactions
 
 ```xell
-let conn be db = Database.connect("mydb") :
+let Database->connect("mydb") be db :
     db->begin()
     db->execute("INSERT INTO users(name) VALUES('Alice')")
     db->commit()
@@ -177,7 +178,7 @@ let conn be db = Database.connect("mydb") :
 ### 4. Temporary directories
 
 ```xell
-let dir be temp = TempDir() :
+let TempDir() be temp :
     # work with temp directory
 ;
 # temp directory is deleted when __exit__ runs
@@ -206,7 +207,7 @@ Xell does **not** inspect the return value of `__exit__`. It is called purely fo
 ### 1. Forgetting to bind a name
 
 ```xell
-let _ be resource = acquire() :
+let acquire() be _ :
     # OK
 ;
 ```
@@ -216,14 +217,14 @@ If you omit the `be` part, that is a syntax error.
 ### 2. Using a resource without `__exit__`
 
 ```xell
-let x be bad = SomeObject() : ... ;   # TypeError if SomeObject lacks __exit__
+let SomeObject() be bad : ... ;   # TypeError if SomeObject lacks __exit__
 ```
 
 ### 3. Modifying the bound variable
 
 ```xell
-let f be file = File("data.txt") :
-    file = None   # ✅ allowed – but doesn't affect cleanup
+let File("data.txt") be file :
+    file = none   # ✅ allowed – but doesn't affect cleanup
 ;
 # file is still closed via __exit__
 ```
@@ -233,8 +234,8 @@ Changing the variable does **not** prevent `__exit__` from being called.
 ### 4. Nested `let … be` with same name
 
 ```xell
-let f be file = File("a.txt") :
-    let f be file = File("b.txt") :
+let File("a.txt") be file :
+    let File("b.txt") be file :
         print(file)   # prints b.txt's handle
     ;
     print(file)       # prints a.txt's handle

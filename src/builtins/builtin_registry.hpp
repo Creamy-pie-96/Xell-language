@@ -31,4 +31,104 @@ namespace xell
     /// The table the interpreter owns; modules insert into it.
     using BuiltinTable = std::unordered_map<std::string, BuiltinFn>;
 
+    // ---- Shared UTF-8 codepoint helpers -------------------------------------
+
+    inline size_t utf8CpLenAt(const std::string &s, size_t i)
+    {
+        unsigned char c = static_cast<unsigned char>(s[i]);
+        size_t len = 1;
+        if ((c & 0x80) == 0)
+            len = 1;
+        else if ((c & 0xE0) == 0xC0)
+            len = 2;
+        else if ((c & 0xF0) == 0xE0)
+            len = 3;
+        else if ((c & 0xF8) == 0xF0)
+            len = 4;
+        if (i + len > s.size())
+            len = 1;
+        return len;
+    }
+
+    inline int64_t utf8Length(const std::string &s)
+    {
+        int64_t count = 0;
+        for (size_t i = 0; i < s.size();)
+        {
+            i += utf8CpLenAt(s, i);
+            count++;
+        }
+        return count;
+    }
+
+    inline std::vector<std::string> utf8Split(const std::string &s)
+    {
+        std::vector<std::string> cps;
+        for (size_t i = 0; i < s.size();)
+        {
+            size_t len = utf8CpLenAt(s, i);
+            cps.push_back(s.substr(i, len));
+            i += len;
+        }
+        return cps;
+    }
+
+    inline std::string utf8RepeatFill(const std::string &fill, int64_t targetCps)
+    {
+        if (targetCps <= 0 || fill.empty())
+            return "";
+        auto fcps = utf8Split(fill);
+        if (fcps.empty())
+            return "";
+        std::string out;
+        out.reserve(static_cast<size_t>(targetCps) * fill.size() / fcps.size() + 4);
+        for (int64_t i = 0; i < targetCps; ++i)
+            out += fcps[static_cast<size_t>(i) % fcps.size()];
+        return out;
+    }
+
+    inline uint32_t utf8DecodeCp(const std::string &cp)
+    {
+        if (cp.empty())
+            return 0;
+        unsigned char b0 = static_cast<unsigned char>(cp[0]);
+        if (cp.size() == 1)
+            return b0;
+        if (cp.size() == 2)
+            return ((b0 & 0x1Fu) << 6) | (static_cast<unsigned char>(cp[1]) & 0x3Fu);
+        if (cp.size() == 3)
+            return ((b0 & 0x0Fu) << 12) | ((static_cast<unsigned char>(cp[1]) & 0x3Fu) << 6) | (static_cast<unsigned char>(cp[2]) & 0x3Fu);
+        if (cp.size() >= 4)
+            return ((b0 & 0x07u) << 18) | ((static_cast<unsigned char>(cp[1]) & 0x3Fu) << 12) | ((static_cast<unsigned char>(cp[2]) & 0x3Fu) << 6) | (static_cast<unsigned char>(cp[3]) & 0x3Fu);
+        return b0;
+    }
+
+    inline std::string utf8EncodeCp(int64_t cp)
+    {
+        std::string out;
+        if (cp < 0x80)
+        {
+            out.push_back(static_cast<char>(cp));
+        }
+        else if (cp < 0x800)
+        {
+            out.push_back(static_cast<char>(0xC0 | (cp >> 6)));
+            out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+        }
+        else if (cp < 0x10000)
+        {
+            out.push_back(static_cast<char>(0xE0 | (cp >> 12)));
+            out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+            out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+        }
+        else
+        {
+            out.push_back(static_cast<char>(0xF0 | (cp >> 18)));
+            out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
+            out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+            out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+        }
+        return out;
+    }
+
 } // namespace xell

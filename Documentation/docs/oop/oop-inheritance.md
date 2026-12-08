@@ -14,7 +14,7 @@ Inheritance is a fundamental pillar of object‑oriented programming in Xell. Cl
 | Keyword/Syntax | What it does | Minimal example |
 |----------------|--------------|-----------------|
 | `class Child inherits Parent1, Parent2` | Declares inheritance from one or more parents | `class Dog inherits Animal, Pet` |
-| `parent->method(args)` | Calls the parent's version of a method | `parent->__init__(self, name)` |
+| `parent->method(args)` | Calls the parent's version of a method | `parent->__init__(name)` |
 | `obj is ClassName` | Checks if `obj` is an instance of `ClassName` (including subclasses) | `d is Animal` → `true` |
 | `belong ClassName` in `incase` | **Exact** type name match (not subtype‑aware) | `belong Animal` → `false` for a `Dog` instance |
 | `fn method(self) ;` | Abstract method (no body) in parent | `fn area(self) ;` |
@@ -45,7 +45,7 @@ class Dog inherits Animal :
     ;
 ;
 
-let d = Dog("Rex")
+d = Dog("Rex")
 d->speak()   # Woof!
 ```
 
@@ -78,7 +78,7 @@ class Duck inherits Flyer, Swimmer :
     ;
 ;
 
-let d = Duck()
+d = Duck()
 d->fly()    # Flying!
 d->swim()   # Swimming!
 d->speak()  # Quack!
@@ -111,7 +111,7 @@ class C inherits A, B :
     # No own hello() method
 ;
 
-let c = C()
+c = C()
 c->hello()   # A (first parent)
 ```
 
@@ -135,7 +135,7 @@ class Animal :
 
 class Dog inherits Animal :
     fn __init__(self, name, breed):
-        parent->__init__(self, name)   # calls Animal::__init__
+        parent->__init__(name)   # calls Animal::__init__
         self->breed = breed
     ;
 ;
@@ -157,18 +157,18 @@ class Grandparent :
 class Parent inherits Grandparent :
     fn greet(self):
         print("Parent")
-        parent->greet(self)   # calls Grandparent::greet()
+        parent->greet()   # calls Grandparent::greet()
     ;
 ;
 
 class Child inherits Parent :
     fn greet(self):
         print("Child")
-        parent->greet(self)   # calls Parent::greet()
+        parent->greet()   # calls Parent::greet()
     ;
 ;
 
-let c = Child()
+c = Child()
 c->greet()
 ```
 
@@ -191,18 +191,18 @@ class A :
 class B inherits A :
     fn hello(self):
         print("B")
-        parent->hello(self)   # always calls A::hello()
+        parent->hello()   # always calls A::hello()
     ;
 ;
 
 class C inherits B :
     fn hello(self):
         print("C")
-        parent->hello(self)   # always calls B::hello()
+        parent->hello()   # always calls B::hello()
     ;
 ;
 
-let c = C()
+c = C()
 c->hello()
 ```
 
@@ -246,7 +246,7 @@ class Circle inherits Shape :
     ;
 ;
 
-let c = Circle(5)
+c = Circle(5)
 print(c->area())   # 78.5398...
 ```
 
@@ -268,8 +268,8 @@ class C inherits B :
     fn method(self): print("implemented") ;   # now concrete
 ;
 
-let c = C()
-c->method()   # "implemented"
+c = C()
+c->method()   # implemented
 ```
 
 ---
@@ -279,11 +279,11 @@ c->method()   # "implemented"
 The `is` operator checks if an object is an instance of a class **or any of its subclasses**.
 
 ```xell
-class Animal ;
-class Dog inherits Animal ;
-class Cat inherits Animal ;
+class Animal : ;
+class Dog inherits Animal : ;
+class Cat inherits Animal : ;
 
-let d = Dog()
+d = Dog()
 print(d is Animal)   # true
 print(d is Dog)      # true
 print(d is Cat)      # false
@@ -306,11 +306,11 @@ print(d is not Cat)   # true
 
 ```xell
 incase d :
-    belong Animal : print("Animal")   # ❌ does NOT match a Dog instance
-    belong Dog : print("Dog")         # ✅ matches
+    belong Animal : print("Animal") ;   # ❌ does NOT match a Dog instance
+    belong Dog : print("Dog") ;         # ✅ matches
 ;
 
-if d is Animal : print("Animal")      # ✅ matches (subtype‑aware)
+if d is Animal : print("Animal") ;      # ✅ matches (subtype‑aware)
 ```
 
 **Use `is` for polymorphic type checks; use `belong` for exact type matching.**
@@ -331,10 +331,10 @@ class Dog inherits Animal :
     breed = ""
 ;
 
-let d = Dog({ name: "Rex", age: 3, breed: "Labrador" })
-print(d->name)   # "Rex"
+d = Dog(name: "Rex", age: 3, breed: "Labrador")
+print(d->name)   # Rex
 print(d->age)    # 3
-print(d->breed)  # "Labrador"
+print(d->breed)  # Labrador
 ```
 
 ### Field Overriding
@@ -350,7 +350,7 @@ class Human inherits Animal :
     legs = 2   # overrides the default
 ;
 
-let h = Human()
+h = Human()
 print(h->legs)   # 2
 ```
 
@@ -358,13 +358,13 @@ However, the parent's field definition remains unchanged – only the child's in
 
 ### Field Access in `__init__`
 
-When overriding fields, be mindful of the order of initialization:
+When overriding fields, child field defaults are applied to the instance before `__init__` runs:
 
 ```xell
 class Parent :
     value = 10
     fn __init__(self):
-        print(self->value)   # prints 10
+        print(self->value)   # prints 20
     ;
 ;
 
@@ -372,10 +372,8 @@ class Child inherits Parent :
     value = 20
 ;
 
-let c = Child()   # prints 10 (Parent's __init__ runs before Child's defaults are applied)
+c = Child()   # prints 20 (Child's overridden default is already set on self)
 ```
-
-**Why?** The parent's `__init__` runs before the child's fields are fully initialized. Use `parent->__init__()` calls carefully to avoid surprises.
 
 ---
 
@@ -411,7 +409,7 @@ class Rectangle inherits Shape :
 
 class Square inherits Rectangle :
     fn __init__(self, side):
-        parent->__init__(self, side, side)
+        parent->__init__(side, side)
     ;
 
     fn is_square(self):
@@ -435,7 +433,7 @@ class Circle inherits Shape :
     ;
 ;
 
-let shapes = [
+shapes = [
     Rectangle(4, 5),
     Square(3),
     Circle(2)
@@ -450,6 +448,7 @@ for shape in shapes:
         print("  -> Rectangle special behavior")
     else :
         print("  -> Other shape")
+    ;
 ;
 ```
 
@@ -482,7 +481,7 @@ class A :
 class B inherits A :
     fn greet(self):
         print("B")
-        parent->greet(self)   # always calls A
+        parent->greet()   # always calls A
     ;
 ;
 
@@ -490,7 +489,7 @@ class C inherits B :
     # No own greet()
 ;
 
-let c = C()
+c = C()
 c->greet()   # B, A
 ```
 
@@ -515,7 +514,7 @@ class Bottom inherits Left, Right :
     # No own hello()
 ;
 
-let b = Bottom()
+b = Bottom()
 b->hello()   # Left (first parent wins)
 ```
 
@@ -530,16 +529,19 @@ class Dog inherits Animal :
     fn speak(self): print("Woof") ;
 ;
 
-let d = Dog()
-d belong Animal   # ❌ false – belong does NOT check inheritance
+d = Dog()
+incase d :
+    belong Animal : print("Animal") ;   # ❌ does NOT match (belong is exact match)
+    belong Dog : print("Dog") ;         # ✅ matches
+;
 d is Animal       # ✅ true  – is checks inheritance
 ```
 
-This is a common source of confusion. Use `is` for polymorphic type checks.
+This is a common source of confusion. Use `is` for polymorphic type checks (`belong` is only valid inside `incase` and performs exact type-name matching).
 
-### 4. Fields Are Not Polymorphic
+### 4. `parent` Is for Methods, Not Instance Fields
 
-Field access is **not** polymorphic – it always accesses the field in the class where it was defined.
+`parent->member` looks up methods (or static members) on the parent class; accessing an instance field via `parent->field` is an error:
 
 ```xell
 class Parent :
@@ -549,18 +551,17 @@ class Parent :
 class Child inherits Parent :
     value = 20
     fn get_parent_value(self):
-        give parent->value   # 10
+        give parent->value   # ❌ error: 'Parent' class has no member 'value'
     ;
 ;
 
-let c = Child()
-print(c->value)              # 20 (own field)
-print(c->get_parent_value()) # 10 (parent's field)
+c = Child()
+print(c->value)   # 20 (own field)
 ```
 
 ### 5. Constructors and Inheritance
 
-`__init__` is **not** automatically called on parents. You must explicitly call `parent->__init__(self, ...)`.
+`__init__` is **not** automatically called on parents. You must explicitly call `parent->__init__(...)`.
 
 ```xell
 class Parent :
@@ -573,13 +574,13 @@ class Parent :
 class Child inherits Parent :
     age = 0
     fn __init__(self, name, age):
-        parent->__init__(self, name)   # MUST call parent constructor
+        parent->__init__(name)   # MUST call parent constructor
         self->age = age
     ;
 ;
 
-let c = Child("Alice", 30)
-print(c->name)   # "Alice" (thanks to parent->__init__)
+c = Child("Alice", 30)
+print(c->name)   # Alice (thanks to parent->__init__)
 ```
 
 If you omit the `parent->__init__` call, the parent's fields remain at their default values.
@@ -591,12 +592,13 @@ If you omit the `parent->__init__` call, the parent's fields remain at their def
 ### 1. Using `belong` for Polymorphic Type Checks
 
 ```xell
-class Animal ; class Dog inherits Animal ;
+class Animal : ;
+class Dog inherits Animal : ;
 
-let d = Dog()
+d = Dog()
 incase d :
-    belong Animal : print("animal")   # ❌ does NOT match
-    belong Dog : print("dog")         # ✅ matches
+    belong Animal : print("animal") ;   # ❌ does NOT match
+    belong Dog : print("dog") ;         # ✅ matches
 ;
 ```
 
@@ -643,7 +645,7 @@ class Child inherits Parent :
     ;
 ;
 
-let c = Child("Alice", 30)
+c = Child("Alice", 30)
 print(c->name)   # "" (name never set)
 ```
 
@@ -657,22 +659,13 @@ class Parent :
 ;
 
 class Child inherits Parent :
-    fn process(self): give 10 ;   # ❌ different arity – overloading, not overriding
+    fn process(self): give 10 ;   # ❌ different arity – shadowing, not overriding
 ;
 ```
 
-**Why it's a problem:** This is legal but creates a new method that shadows the parent's method. The parent's method is still accessible via `parent->process(self, x)`.
+**Why it's a problem:** This is legal but creates a new method that shadows the parent's method. The parent's method is still accessible via `parent->process(x)`.
 
-### 6. Expecting `is` to Work with Structs
-
-```xell
-struct Point ; let p = Point()
-p is Point   # ❌ TypeError – is only works with classes, not structs
-```
-
-**Why it fails:** Structs are value types without an inheritance hierarchy. Use `type(p) == "Point"` or `belong Point` for structs.
-
-### 7. Using Abstract Classes Without Implementing All Abstract Methods
+### 6. Using Abstract Classes Without Implementing All Abstract Methods
 
 ```xell
 abstract Shape :
@@ -682,10 +675,10 @@ abstract Shape :
 
 class Circle inherits Shape :
     radius = 0
-    fn area(self): give PI * radius ** 2 ;   # missing perimeter()
+    fn area(self): give PI * self->radius ** 2 ;   # missing perimeter()
 ;
 
-let c = Circle(5)   # ❌ TypeError – cannot instantiate abstract class
+c = Circle(5)   # ❌ TypeError – cannot instantiate abstract class
 ```
 
 **Why it fails:** `Circle` is still abstract because it doesn't implement `perimeter()`. Fix by implementing it.

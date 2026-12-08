@@ -23,6 +23,8 @@
 #include <filesystem>
 #include <functional>
 #include <unordered_map>
+#include <cstdint>
+#include <limits>
 
 namespace xterm
 {
@@ -110,8 +112,41 @@ namespace xterm
             modified_ = false;
             undoStack_.clear();
             redoStack_.clear();
+            savedUndoSize_ = 0;
             notifyChange(0, oldTotal, (int)lines_.size());
             return true;
+        }
+
+        void loadFromString(const std::string &content, const std::string &virtualPath)
+        {
+            int oldTotal = (int)lines_.size();
+            lines_.clear();
+            size_t start = 0;
+            while (start <= content.size())
+            {
+                size_t nl = content.find('\n', start);
+                if (nl == std::string::npos)
+                {
+                    if (start < content.size())
+                        lines_.push_back(content.substr(start));
+                    break;
+                }
+                size_t len = nl - start;
+                if (len > 0 && content[start + len - 1] == '\r')
+                    len--;
+                lines_.push_back(content.substr(start, len));
+                start = nl + 1;
+                if (start == content.size())
+                    break;
+            }
+            if (lines_.empty())
+                lines_.push_back("");
+            filePath_ = virtualPath;
+            modified_ = false;
+            undoStack_.clear();
+            redoStack_.clear();
+            savedUndoSize_ = 0;
+            notifyChange(0, oldTotal, (int)lines_.size());
         }
 
         bool saveToFile(const std::string &path = "") const
@@ -196,6 +231,7 @@ namespace xterm
         // Delete a single character at position (backspace-like: deletes char before pos)
         void deleteCharBefore(BufferPos pos)
         {
+            clampPos(pos);
             if (pos.col > 0)
             {
                 BufferPos from = {pos.row, pos.col - 1};
@@ -509,6 +545,7 @@ namespace xterm
         // ── Properties ──────────────────────────────────────────────────
 
         bool isModified() const { return modified_; }
+        uint64_t version() const { return version_; }
         const std::string &filePath() const { return filePath_; }
         void setFilePath(const std::string &path) { filePath_ = path; }
         int tabSize() const { return tabSize_; }
@@ -530,12 +567,14 @@ namespace xterm
         std::vector<EditCommand> undoStack_;
         std::vector<EditCommand> redoStack_;
         size_t savedUndoSize_ = 0;
+        uint64_t version_ = 0;
 
         int nextListenerId_ = 1;
         std::unordered_map<int, BufferChangeListener> changeListeners_;
 
         void notifyChange(int startRow, int oldLineCount, int newLineCount)
         {
+            version_++;
             auto listenersCopy = changeListeners_;
             for (const auto &[id, fn] : listenersCopy)
             {
@@ -670,6 +709,8 @@ namespace xterm
 
         void pushUndo(const EditCommand &cmd)
         {
+            if (undoStack_.size() < savedUndoSize_)
+                savedUndoSize_ = std::numeric_limits<size_t>::max();
             undoStack_.push_back(cmd);
             redoStack_.clear(); // any new edit invalidates redo
         }

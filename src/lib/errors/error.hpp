@@ -399,4 +399,10 @@ namespace xell
                         line) {}
     };
 
+    /// Control-flow signal thrown by exit(code) to unwind RAII and threads cleanly.
+    struct ExitSignal
+    {
+        int code = 0;
+    };
+
 } // namespace xell

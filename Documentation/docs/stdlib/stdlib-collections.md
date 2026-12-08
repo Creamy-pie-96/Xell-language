@@ -14,15 +14,18 @@ Xell provides a rich set of built‑in functions for working with collections �
 | Function | What it does | Example |
 |----------|--------------|---------|
 | `len(x)` | Returns length of collection | `len([1,2,3])` → `3` |
-| `push(list, item)` | Appends to end | `push([1,2], 3)` → `[1,2,3]` |
+| `push(list, item)` | Appends to end (mutates in‑place, returns `none`) | `push(xs, 3)` |
 | `pop(list)` | Removes and returns last element | `pop([1,2])` → `2` |
 | `shift(list)` | Removes and returns first element | `shift([1,2])` → `1` |
-| `unshift(list, item)` | Inserts at front | `unshift([1,2], 0)` → `[0,1,2]` |
-| `insert(list, index, item)` | Inserts at position | `insert([1,3], 1, 2)` → `[1,2,3]` |
+| `unshift(list, item)` | Inserts at front (mutates in‑place, returns `none`) | `unshift(xs, 0)` |
+| `insert(list, index, item)` | Inserts at position (mutates in‑place, returns `none`) | `insert(xs, 1, 2)` |
+| `extend(list1, list2)` | Appends all items of `list2` into `list1` (returns `none`) | `extend(xs, [3,4])` |
+| `wipe(collection)` | Empties a `list`/`set`/`map` in‑place (returns `none`) | `wipe(xs)` |
 | `remove_val(list, val)` | Removes first occurrence | `remove_val([1,2,3], 2)` → `true` |
-| `sort(list)` | Sorts ascending (in‑place) | `sort([3,1,2])` → `[1,2,3]` |
-| `sort_desc(list)` | Sorts descending (in‑place) | `sort_desc([1,3,2])` → `[3,2,1]` |
-| `reverse(str_or_list)` | Reverses in‑place | `reverse([1,2,3])` → `[3,2,1]` |
+| `sort(list)` | Sorts ascending (in‑place, returns `list`) | `sort(xs)` |
+| `sort_desc(list)` | Sorts descending (in‑place, returns `list`) | `sort_desc(xs)` |
+| `sorted(list_or_tuple)` | Returns a new sorted ascending list | `sorted([3,1,2])` → `[1,2,3]` |
+| `reverse(str_or_list)` | Returns a new reversed string or list | `reverse([1,2,3])` → `[3,2,1]` |
 | `slice(list, start[, end])` | Returns a sub‑list | `slice([0,1,2,3], 1, 3)` → `[1,2]` |
 | `flatten(list)` | Flattens one level | `flatten([1,[2,3],4])` → `[1,2,3,4]` |
 | `unique(list)` | Removes duplicates (preserves order) | `unique([1,2,2,3])` → `[1,2,3]` |
@@ -49,17 +52,25 @@ Xell provides a rich set of built‑in functions for working with collections �
 | `from_entries(list)` | Builds map from pairs | `from_entries([["a",1]])` → `{"a":1}` |
 | `get(map, key[, default])` | Gets value or default | `get({"a":1}, "b", 0)` → `0` |
 | `merge(map1, map2)` | Merges two maps | `merge({"a":1}, {"b":2})` → `{"a":1,"b":2}` |
+| `update(map1, map2)` | Updates `map1` in‑place from `map2` (returns `none`) | `update(m, {"b":2})` |
+| `set_default(map, key[, val])` | Returns `map[key]` or inserts `val` (`none`) if absent | `set_default(m, "c", 3)` → `3` |
 | `delete_key(map, key)` | Removes a key, returns value | `delete_key({"a":1}, "a")` → `1` |
-| `set(list_or_map, index_or_key, value)` | Sets by index (list) or key (map) | `set([1,2], 1, 99)` → `[1,99]` |
+| `set(list_or_map, index_or_key, value)` | Sets by index (list) or key (map) (returns `none`) | `set(xs, 1, 99)` |
 | `has(map_or_set, key)` | Checks if key exists | `has({"a":1}, "a")` → `true` |
-| `add(set, elem)` | Adds element to set | `add({1,2}, 3)` → `{1,2,3}` |
+| `add(set, elem)` | Adds element to set (returns `none`) | `add(s, 3)` |
+| `discard(set, elem)` | Removes `elem` if present (no error if absent) | `discard(s, 99)` |
 | `remove(list_or_set_or_map, index_or_key)` | Removes from list, set, or map | `remove({1,2,3}, 2)` → `true` |
+| `clone(val)` | Deep copy of list, map, or set | `clone([1,2])` → `[1,2]` |
 | `to_set(list_or_tuple_or_frozen)` | Converts to set | `to_set([1,2,2])` → `{1,2}` |
 | `to_tuple(list_or_set_or_frozen)` | Converts to tuple | `to_tuple([1,2])` → `(1,2)` |
 | `to_list(tuple_or_set_or_frozen)` | Converts to list | `to_list((1,2))` → `[1,2]` |
 | `union_set(s1, s2)` | Set union | `union_set({1,2}, {2,3})` → `{1,2,3}` |
 | `intersect(s1, s2)` | Set intersection | `intersect({1,2}, {2,3})` → `{2}` |
 | `diff(s1, s2)` | Set difference | `diff({1,2}, {2,3})` → `{1}` |
+| `sym_diff(s1, s2)` | Symmetric difference | `sym_diff({1,2}, {2,3})` → `{1,3}` |
+| `is_subset(s1, s2)` | True if all elements of `s1` are in `s2` | `is_subset({1}, {1,2})` → `true` |
+| `is_superset(s1, s2)` | True if `s1` contains all elements of `s2` | `is_superset({1,2}, {1})` → `true` |
+| `is_disjoint(s1, s2)` | True if `s1` and `s2` share no elements | `is_disjoint({1}, {2})` → `true` |
 
 ---
 
@@ -232,22 +243,26 @@ print(numbers)   # [5, 4, 3, 1, 1]
 
 ### `reverse(str_or_list)`
 
-Reverses the order of a list or string **in‑place**. Returns the list or string.
+Returns a **new** reversed list or string (does not mutate the original).
 
 ```xell
 numbers = [1, 2, 3, 4]
-reverse(numbers)
-print(numbers)   # [4, 3, 2, 1]
+rev_nums = reverse(numbers)
+print(rev_nums)   # [4, 3, 2, 1]
+print(numbers)    # [1, 2, 3, 4]
 
 text = "hello"
-reverse(text)
-print(text)      # "olleh"
+rev_text = reverse(text)
+print(rev_text)   # "olleh"
+print(text)       # "hello"
 ```
 
 **Output:**
 ```
 [4, 3, 2, 1]
+[1, 2, 3, 4]
 olleh
+hello
 ```
 
 ### `slice(list, start[, end])`
@@ -922,7 +937,7 @@ Scores: [85, 92, 78, 90]
 Sorted: [78, 85, 90, 92]
 Average: 86.25
 Unique names: ["Alice", "Bob", "Charlie"]
-Lookup: {"Alice": 90, "Bob": 92, "Charlie": 78}
+Lookup: {Alice: 92, Bob: 85, Charlie: 90}
 ```
 
 ---
@@ -942,18 +957,19 @@ pop(empty)   # ❌ IndexError – pop from empty list
 
 ```xell
 mixed = [1, "two", 3]
-sort(mixed)   # ❌ TypeError – cannot compare int and string
+sort(mixed)
+print(mixed)   # [1, 3, "two"] (numbers sorted first, then other types by string representation)
 ```
 
-**Why it fails:** `sort` compares elements; mixed types cannot be compared. Ensure lists are homogeneous for sorting.
+`sort` does not throw on mixed types, but ordering across different types falls back to string comparison. Keep lists homogeneous if you need predictable ordering.
 
 ### 3. Adding a Non‑Hashable Element to a Set
 
 ```xell
-add({}, [1, 2])   # ❌ HashError – list is mutable and not hashable
+add({1}, [1, 2])   # ❌ HashError – list is mutable and not hashable
 ```
 
-**Why it fails:** Sets require hashable (immutable) elements. Use a tuple or frozen set instead.
+**Why it fails:** Sets require hashable (immutable) elements. Use a tuple or frozen set instead. (Note: `{}` is an empty **map**, not a set; `add({}, ...)` throws `TypeError`.)
 
 ### 4. Modifying a Frozen Set
 
@@ -980,15 +996,17 @@ zip(a, b)   # Returns [[1, "a"]] – 2 is dropped
 merge([1, 2], { "a": 1 })   # ❌ TypeError – merge expects two maps
 ```
 
-### 7. Forgetting that `reverse` Modifies In‑Place
+### 7. Expecting `reverse` to Modify a List or String In‑Place
 
 ```xell
 numbers = [1, 2, 3]
-reversed = reverse(numbers)   # reversed is the same list, not a copy
-print(reversed is numbers)   # true
+rev = reverse(numbers)       # returns a new reversed list
+print(rev)                   # [3, 2, 1]
+print(numbers)               # [1, 2, 3] (unchanged)
+print(rev is numbers)        # false
 ```
 
-**Why it matters:** `reverse` modifies the original list. Use `slice` to create a reversed copy.
+**Why it matters:** Unlike `sort()`, `reverse()` does **not** mutate in-place — assign its return value if you want the reversed list or string.
 
 ### 8. Using `remove` with an Out‑of‑Range Index on a List
 
@@ -1011,7 +1029,7 @@ Negative indices are adjusted by `+= len(list)`, so `insert(list, -1, x)` insert
 
 ### 12. Calling `to_set(existing_set)`
 
-`to_set()` accepts a `list` or `tuple`; passing an already-constructed `set` throws `TypeError`.
+`to_set()` accepts a `list`, `tuple`, or `frozen_set`; passing an already-constructed `set` throws `TypeError`.
 
 ---
 

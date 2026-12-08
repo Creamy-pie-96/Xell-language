@@ -181,10 +181,10 @@ static void testModuleRegistryMetadata()
         Interpreter interp;
         auto &reg = interp.moduleRegistry();
         // Just check a few modules have non-empty function lists
-        XASSERT(reg.moduleFunctions("json").size() == 10);
-        XASSERT(reg.moduleFunctions("archive").size() == 10);
-        XASSERT(reg.moduleFunctions("regex").size() == 8);
-        XASSERT(reg.moduleFunctions("datetime").size() == 8);
+        XASSERT(reg.moduleFunctions("json").size() == 17);
+        XASSERT(reg.moduleFunctions("archive").size() == 12);
+        XASSERT(reg.moduleFunctions("regex").size() == 9);
+        XASSERT(reg.moduleFunctions("datetime").size() == 13);
         XASSERT(reg.moduleFunctions("threading").size() >= 4);
         XASSERT(reg.moduleFunctions("io").size() > 0);
         XASSERT(reg.moduleFunctions("math").size() > 0); });

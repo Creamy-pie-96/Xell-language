@@ -15,12 +15,10 @@ Think of mixins as **bundles of functionality** that you can attach to any class
 
 | Keyword/Syntax | What it does | Minimal example |
 |----------------|--------------|-----------------|
-| `mixin Name : ... ;` | Defines a mixin | `mixin Loggable : fn log(self, msg): print(msg) ;` |
+| `mixin Name : ... ;` | Defines a mixin | `mixin Loggable : fn log(self, msg): print(msg) ; ;` |
 | `with Mixin1, Mixin2` | Composes mixins into a class | `class User with Loggable, Serializable` |
 | Mixin methods | Used like regular methods on the composed class | `u->log("Hello")` |
 | Mixin fields | Available as fields on the composed class | `self->log_level` |
-| Mixin inheritance | Mixins can inherit from other mixins | `mixin TimestampedLoggable inherits Loggable` |
-| `is` on mixins | Mixins are structs; `is` works with them | `u is Loggable` → `true` |
 
 ---
 
@@ -37,7 +35,7 @@ mixin Loggable :
     ;
 
     fn error(self, msg):
-        let old = self->log_level
+        old = self->log_level
         self->log_level = "error"
         self->log(msg)
         self->log_level = old
@@ -78,7 +76,7 @@ class User with Loggable :
     ;
 ;
 
-let u = User("Alice", 30)
+u = User("Alice", 30)
 u->log("User created")   # [info] User created
 u->greet()               # [info] Greeting from Alice
                          # Hello, I'm Alice
@@ -95,13 +93,11 @@ u->greet()               # [info] Greeting from Alice
 You can compose a class from multiple mixins.
 
 ```xell
+bring * of datetime
+
 mixin Serializable :
     fn to_json(self):
-        let fields = {}
-        for [key, val] in self:
-            fields[key] = val
-        ;
-        give str(fields)
+        give str({ "title": self->title, "content": self->content, "created_at": self->created_at })
     ;
 ;
 
@@ -124,13 +120,8 @@ class Document with Serializable, Timestamped :
     ;
 ;
 
-let doc = Document("Hello", "World!")
-print(doc->to_json())   # {"title": "Hello", "content": "World!", "created_at": 1234567890}
-```
-
-**Expected output:**
-```
-{"title": "Hello", "content": "World!", "created_at": 1234567890}
+doc = Document("Hello", "World!")
+print(doc->to_json())
 ```
 
 ---
@@ -160,10 +151,10 @@ class D with B, A :
     # Mixins in reverse order
 ;
 
-let c = C()
+c = C()
 c->hello()   # A (first mixin wins)
 
-let d = D()
+d = D()
 d->hello()   # B (first mixin wins)
 ```
 
@@ -184,7 +175,7 @@ class Child inherits Parent with Mixin :
     # No own hello()
 ;
 
-let c = Child()
+c = Child()
 c->hello()   # Parent (parents have higher priority than mixins)
 ```
 
@@ -220,7 +211,7 @@ class Widget with Counter :
     ;
 ;
 
-let w = Widget("button")
+w = Widget("button")
 w->increment()
 w->increment()
 print(w->count)   # 2
@@ -245,7 +236,7 @@ class C with A, B :
     # No own value
 ;
 
-let c = C()
+c = C()
 print(c->value)   # 20 (B wins)
 ```
 
@@ -255,7 +246,7 @@ class D with A, B :
     value = 30
 ;
 
-let d = D()
+d = D()
 print(d->value)   # 30 (class's own field wins)
 ```
 
@@ -296,63 +287,17 @@ class App with Logger :
 
 ---
 
-## Mixin Inheritance
-
-Mixins can inherit from other mixins (or even classes), though this is less common.
-
-```xell
-mixin BaseLogger :
-    fn log(self, msg):
-        print("[LOG] " + msg)
-    ;
-;
-
-mixin TimestampedLogger inherits BaseLogger :
-    fn log(self, msg):
-        let ts = now()
-        parent->log(self, "[" + str(ts) + "] " + msg)
-    ;
-;
-
-class App with TimestampedLogger :
-    fn run(self):
-        self->log("App started")
-    ;
-;
-
-let app = App()
-app->run()   # [LOG] [1234567890] App started
-```
-
-- Mixin inheritance follows the same rules as class inheritance.
-- `parent` works inside mixin methods, referring to the parent mixin.
-- Mixins that inherit from classes are allowed but unusual – the inherited class's methods become available as well.
-
----
-
 ## Mixins and `is`
 
-The `is` operator works with mixins as well – an instance of a class that uses a mixin is considered an instance of that mixin type.
+The `is` operator checks class inheritance (`inherits`), **not** `with` mixins.
 
 ```xell
-mixin Loggable ;
-class User with Loggable ;
+mixin Loggable : ;
+class User with Loggable : ;
 
-let u = User()
-print(u is Loggable)   # true
+u = User()
 print(u is User)       # true
-```
-
-This is useful for polymorphic checks:
-
-```xell
-fn process(obj):
-    if obj is Loggable :
-        obj->log("Processing")
-    else :
-        print("Not loggable")
-    ;
-;
+print(u is Loggable)   # false (is checks class inheritance, not mixins)
 ```
 
 ---
@@ -360,24 +305,28 @@ fn process(obj):
 ## Complete Example: User Management with Mixins
 
 ```xell
+bring * of datetime
+
 mixin Validatable :
     fn validate(self):
-        for [key, val] in self:
-            if val == "" :
-                throw ValueError(key + " cannot be empty")
+        if self->name == "" :
+            throw ValueError("name cannot be empty")
+        ;
+        if self->email == "" :
+            throw ValueError("email cannot be empty")
         ;
         give true
     ;
 ;
 
 mixin Persistable :
-    fn save(self):
-        print("Saving " + self->__type__)
+    fn save_to_store(self):
+        print("Saving " + type(self))
         # simulated database save
     ;
 
     fn load(self, id):
-        print("Loading " + self->__type__ + " with id " + str(id))
+        print("Loading " + type(self) + " with id " + str(id))
         # simulated database load
     ;
 ;
@@ -386,7 +335,7 @@ mixin Auditable :
     changes = []
 
     fn track_change(self, field, old_val, new_val):
-        self->changes.append({
+        push(self->changes, {
             "field": field,
             "old": old_val,
             "new": new_val,
@@ -413,18 +362,18 @@ class User with Validatable, Persistable, Auditable :
     ;
 
     fn update_email(self, new_email):
-        let old = self->email
+        old = self->email
         self->email = new_email
         self->track_change("email", old, new_email)
     ;
 
     fn save(self):
         self->validate()
-        parent->save(self)   # calls Persistable::save
+        self->save_to_store()   # calls Persistable::save_to_store
     ;
 ;
 
-let u = User(1, "Alice", "alice@example.com")
+u = User(1, "Alice", "alice@example.com")
 u->update_email("alice@new.com")
 u->save()
 
@@ -485,11 +434,11 @@ mixin Counter :
     count = 0           # same for all uses
 ;
 
-class A with Counter ;
-class B with Counter ;
+class A with Counter : ;
+class B with Counter : ;
 
-let a = A()
-let b = B()
+a = A()
+b = B()
 a->count = 10
 print(b->count)   # 0 (independent)
 ```
@@ -509,24 +458,24 @@ class CustomLogger with Logger :
     fn log(self, msg): print("CUSTOM: " + msg) ;
 ;
 
-let c = CustomLogger()
+c = CustomLogger()
 c->log("test")   # CUSTOM: test
 ```
 
 ### 3. Mixin Methods Can Call Other Mixin Methods
 
-Mixins can call methods from other mixins that are composed together.
+Mixins can call methods from other mixins that are composed together on the same class.
 
 ```xell
 mixin Base :
     fn base_msg(self): give "base" ;
 ;
 
-mixin Extended inherits Base :
+mixin Extended :
     fn extended_msg(self): give self->base_msg() + " extended" ;
 ;
 
-class C with Extended ;
+class C with Base, Extended : ;
 ```
 
 This works because all mixin methods are available on the composed class.
@@ -546,29 +495,8 @@ class User with Formatter :
     name = ""
 ;
 
-let u = User({ name: "Alice" })
+u = User(name: "Alice")
 print(u->format())   # User: Alice
-```
-
-### 5. Mixins and `parent`
-
-If a mixin inherits from another mixin, `parent` works inside mixin methods.
-
-```xell
-mixin A :
-    fn foo(self): print("A") ;
-;
-
-mixin B inherits A :
-    fn foo(self):
-        parent->foo(self)   # calls A::foo
-        print("B")
-    ;
-;
-
-class C with B ;
-let c = C()
-c->foo()   # A, B
 ```
 
 ---
@@ -578,8 +506,8 @@ c->foo()   # A, B
 ### 1. Instantiating a Mixin
 
 ```xell
-mixin Logger : fn log(self): print("log") ;
-let l = Logger()   # ❌ TypeError – cannot instantiate mixin
+mixin Logger : fn log(self): print("log") ; ;
+l = Logger()   # ❌ TypeError – cannot instantiate mixin
 ```
 
 **Why it fails:** The interpreter checks `def.isMixin` in `evalCall` and throws an error. Mixins are not constructible.
@@ -596,7 +524,7 @@ mixin Bad :
 
 **Why it fails:** The parser explicitly checks for `__init__` in mixin bodies and rejects it.
 
-### 3. Expecting Mixins to Work Like Inheritance
+### 3. Expecting `is` or `belong` to Match Mixins
 
 ```xell
 mixin Logger :
@@ -607,12 +535,11 @@ class User with Logger :
     # No own log() method
 ;
 
-let u = User()
-print(u is Logger)   # true
-print(u->log)        # method exists
+u = User()
+print(u is Logger)   # false
 ```
 
-This works correctly, but you cannot use `Logger` as a type in `belong` in `incase` for subtype‑aware matching.
+`is` only checks `inherits` parent classes, and `belong` only checks the exact class name.
 
 ### 4. Using `with` Without a Class
 
@@ -628,14 +555,14 @@ with Loggable   # ❌ syntax error – `with` must follow a class definition
 mixin Bad :
     fn process(self):
         give self->missing_field   # ❌ class may not have this field
-;
+    ;
 ;
 
 class User with Bad :
     name = ""
 ;
 
-let u = User()
+u = User()
 u->process()   # ❌ runtime error – missing_field not found
 ```
 
@@ -661,17 +588,17 @@ print(C()->compute())   # 10 (first mixin wins)
 
 If you change the order to `with B, A`, the result changes to `20`. This can be surprising. For complex overrides, define the method explicitly in the class.
 
-### 7. Using `parent` in a Mixin That Doesn't Have a Parent
+### 7. Using `parent` in a Mixin
 
 ```xell
 mixin Logger :
     fn log(self):
-        parent->log(self)   # ❌ error – Logger has no parent
+        parent->log()   # ❌ error – mixins do not have parents
     ;
 ;
 ```
 
-**Why it fails:** `parent` is only valid inside methods of a class (or mixin) that actually has a parent. Ensure your mixin inherits from a parent mixin before using `parent`.
+**Why it fails:** Mixins cannot inherit from other mixins or classes, so `parent` is not defined inside mixin methods.
 
 ### 8. Expecting Mixin Fields to Be Isolated
 
@@ -680,10 +607,10 @@ mixin Counter :
     count = 0
 ;
 
-class A with Counter ;
-class B with Counter ;
+class A with Counter : ;
+class B with Counter : ;
 
-let a = A()
+a = A()
 a->count = 10
 print(B()->count)   # 0 (isolated – each class has its own copy)
 ```

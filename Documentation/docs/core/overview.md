@@ -80,7 +80,7 @@ data = b"\x48\x65\x6c\x6c\x6f" # byte string
 list = [1, 2, 3]
 tuple = (1, "two", 3.0)
 set = {1, 2, 3}                 # mutable set
-frozen = <1, 2, 3>              # immutable frozen_set
+frozen = ~{1, 2, 3}             # immutable frozen_set
 map = { "a": 1, "b": 2 }
 ```
 
@@ -102,7 +102,7 @@ while count > 0 : count = count - 1 ;
 # Infinite loop
 loop :
     print("forever")
-    break ;
+    break
 ;
 
 # Expression‑mode loops return a value
@@ -141,12 +141,16 @@ Errors are exceptions with a rich hierarchy, structured error objects, and clean
 ```xell
 try :
     result = risky_operation()
+;
 catch e is TypeError :
     print("Type error: " + e->message)
+;
 catch e :
     print("Other error: " + e->message)
+;
 finally :
-    print("Cleanup") ;
+    print("Cleanup")
+;
 ```
 
 ### 5. Pattern Matching (`incase`)
@@ -155,10 +159,11 @@ finally :
 
 ```xell
 incase value :
-    is 0 : print("zero")
-    belong int : print("integer")
-    bind x if x > 10 : print("big: " + str(x))
+    is 0 : print("zero") ;
+    belong int : print("integer") ;
+    bind x if x > 10 : print("big: " + str(x)) ;
     else : print("unknown") ;
+;
 ```
 
 ### 6. Object‑Oriented Programming
@@ -169,9 +174,11 @@ Xell supports classes, structs, inheritance, mixins, interfaces, access control,
 class Animal :
     name = ""
     fn speak(self): print("?") ;
+;
 
 class Dog inherits Animal :
     fn speak(self): print("Woof!") ;
+;
 
 d = Dog({ name: "Rex" })
 d->speak()   # Woof!
@@ -208,7 +215,7 @@ Decorators add metadata and behaviour to functions, classes, and loops. Built‑
 ```xell
 @debug
 fn factorial(n):
-    if n <= 1: give 1
+    if n <= 1: give 1 ;
     give n * factorial(n - 1) ;
 
 @profile

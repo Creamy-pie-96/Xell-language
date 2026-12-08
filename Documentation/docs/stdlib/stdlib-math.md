@@ -16,13 +16,20 @@ Xell provides a comprehensive set of mathematical functions for common operation
 | `PI` | π ≈ 3.141592653589793 | `PI` → `3.141592653589793` |
 | `E` | Euler's number ≈ 2.718281828459045 | `E` → `2.718281828459045` |
 | `INF` | Positive infinity | `INF` |
+| `NAN` | IEEE 754 Not-a-Number | `NAN` |
 | `floor(x)` | Rounds down | `floor(3.9)` → `3` |
 | `ceil(x)` | Rounds up | `ceil(3.1)` → `4` |
-| `round(x[, n])` | Rounds to nearest integer or n decimals | `round(3.5)` → `4` |
+| `round(x[, n])` | Rounds half away from zero to nearest int or `n` decimals | `round(3.5)` → `4` |
+| `trunc(x)` | Truncates toward zero (returns int) | `trunc(-3.9)` → `-3` |
+| `sign(x)` | Sign (`-1`, `0`, or `1`) | `sign(-5)` → `-1` |
 | `abs(x)` | Absolute value | `abs(-5)` → `5` |
 | `mod(a, b)` | Modulo (a % b) | `mod(10, 3)` → `1` |
 | `sqrt(x)` | Square root (complex for negative) | `sqrt(16)` → `4` |
 | `pow(x, y)` | Exponentiation (x ** y) | `pow(2, 8)` → `256` |
+| `exp(x)` | Natural exponential ($e^x$) | `exp(0)` → `1.0` |
+| `hypot(x, y)` | Euclidean distance $\sqrt{x^2 + y^2}$ | `hypot(3, 4)` → `5.0` |
+| `radians(deg)` | Converts degrees to radians | `radians(180)` → `PI` |
+| `degrees(rad)` | Converts radians to degrees | `degrees(PI)` → `180.0` |
 | `sin(x)`, `cos(x)`, `tan(x)` | Trigonometric (radians) | `sin(PI/2)` → `1` |
 | `cot(x)`, `sec(x)`, `csc(x)` | Reciprocal trig | `cot(1)` |
 | `asin(x)`, `acos(x)`, `atan(x)`, `atan2(y,x)` | Inverse trig | `asin(1)` → `π/2` |
@@ -34,10 +41,12 @@ Xell provides a comprehensive set of mathematical functions for common operation
 | `log(x)` | Natural logarithm | `log(E)` → `1` |
 | `log10(x)` | Base‑10 logarithm | `log10(100)` → `2` |
 | `log2(x)` | Base‑2 logarithm | `log2(8)` → `3` |
-| `is_nan(x)` | Checks if NaN | `is_nan(0/0)` → `true` |
+| `is_nan(x)` | Checks if NaN | `is_nan(NAN)` → `true` |
 | `is_inf(x)` | Checks if infinite | `is_inf(INF)` → `true` |
-| `hex(n)` | Integer → hex string | `hex(255)` → `"ff"` |
-| `bin(n)` | Integer → binary string | `bin(10)` → `"1010"` |
+| `is_finite(x)` | Checks if finite (not NaN or Inf) | `is_finite(1.5)` → `true` |
+| `hex(n)` | Integer → hex string (no prefix) | `hex(255)` → `"ff"` |
+| `bin(n)` | Integer → binary string (no prefix) | `bin(10)` → `"1010"` |
+| `oct(n)` | Integer → octal string (no prefix) | `oct(255)` → `"377"` |
 | `factorial(n)` | n! (n ≤ 20) | `factorial(5)` → `120` |
 | `gcd(a, b)` | Greatest common divisor | `gcd(12, 18)` → `6` |
 | `lcm(a, b)` | Least common multiple | `lcm(12, 18)` → `36` |
@@ -45,6 +54,9 @@ Xell provides a comprehensive set of mathematical functions for common operation
 | `random()` | Random float in [0, 1) | `random()` → `0.374...` |
 | `random_int(a, b)` | Random integer in [a, b] | `random_int(1, 6)` → `4` |
 | `random_choice(list)` | Picks random element | `random_choice(["a","b","c"])` |
+| `random_seed(n)` | Seeds the math RNG | `random_seed(42)` |
+| `shuffle(list)` | Shuffles list in‑place (returns `none`) | `shuffle(xs)` |
+| `sample(list, k)` | Picks `k` unique random elements | `sample([1,2,3,4], 2)` |
 
 ---
 
@@ -115,18 +127,18 @@ print(ceil(42))     # 42
 
 ### `round(x[, n])`
 
-Rounds `x` to the nearest integer (ties to even). If `n` is provided, rounds to `n` decimal places.
+Rounds `x` to the nearest integer (half away from zero). If `n` is provided, rounds to `n` decimal places.
 
 ```xell
 print(round(3.5))     # 4
-print(round(2.5))     # 2 (ties to even)
+print(round(2.5))     # 3 (half away from zero)
 print(round(3.14159, 2))   # 3.14
 ```
 
 **Output:**
 ```
 4
-2
+3
 3.14
 ```
 
@@ -157,7 +169,7 @@ print(mod(10.5, 3))   # 1.5
 print(mod(-10, 3))    # -1 (sign follows the dividend)
 ```
 
-**Throws:** `DivisionByZeroError` if `b == 0`.
+**Throws:** `DivisionByZero` if `b == 0`.
 
 ### `sqrt(x)`
 
@@ -273,7 +285,7 @@ print(tan(PI / 4))      # 1.0
 print(cot(1))           # 0.6420926159343306
 ```
 
-**Throws:** `DivisionByZeroError` for `tan(PI/2)`, `sec(PI/2)`, `csc(0)`, etc.
+**Throws:** `DivisionByZero` for `tan(PI/2)`, `sec(PI/2)`, `csc(0)`, etc.
 
 ### Inverse Trigonometry
 
@@ -341,7 +353,7 @@ print(log(E))           # 1.0
 print(log(1))           # 0.0
 ```
 
-**Throws:** `TypeError` if `x ≤ 0`.
+**Throws:** `ValueError` if `x ≤ 0`.
 
 ### `log10(x)`
 
@@ -370,7 +382,7 @@ print(log2(1024))       # 10.0
 Returns `true` if `x` is NaN (Not a Number). Works on `float` only.
 
 ```xell
-print(is_nan(0.0 / 0.0))   # true
+print(is_nan(NAN))         # true
 print(is_nan(42))          # false
 ```
 
@@ -407,6 +419,19 @@ print(bin(10))         # "1010"
 print(bin(255))        # "11111111"
 print(bin(-5))         # "-101"
 ```
+
+### `oct(n)`
+
+Converts an integer to an octal string (no prefix).
+
+```xell
+print(oct(255))        # "377"
+print(oct(64))         # "100"
+print(oct(-42))        # "-52"
+```
+
+> **Round-trip with `Int()`:** Since `hex()`, `bin()`, and `oct()` omit prefixes, prepend `"0x"`, `"0b"`, or `"0o"` to parse them back with `Int()`:
+> `Int("0x" + hex(255))` → `255`, `Int("0b" + bin(10))` → `10`, `Int("0o" + oct(64))` → `64`.
 
 ### `to_int(x)`
 
@@ -506,18 +531,18 @@ factorial(21)   # ❌ ValueError – overflow
 
 **Why it fails:** `21!` is larger than `2^63-1`; Xell uses 64‑bit integers.
 
-### 2. Using `round()` with Ties to Even (Banker's Rounding)
+### 2. Expecting `round()` to Use Banker's Rounding (Ties to Even)
 
 ```xell
-round(2.5)   # 2 (not 3)
+round(2.5)   # 3 (half away from zero, not 2)
 ```
 
-This is intentional (ties to even), following IEEE 754 semantics.
+Xell's `round()` rounds halves away from zero (not ties-to-even).
 
 ### 3. Using `log()` with Negative Numbers
 
 ```xell
-log(-1)   # ❌ TypeError – domain error
+log(-1)   # ❌ ValueError – domain error
 ```
 
 **Why it fails:** Logarithms are only defined for positive numbers.
@@ -541,7 +566,7 @@ This is valid but pointless.
 ### 6. Using `mod()` with `b == 0`
 
 ```xell
-mod(10, 0)   # ❌ DivisionByZeroError
+mod(10, 0)   # ❌ DivisionByZero
 ```
 
 ### 7. Using `hex()` or `bin()` with Non‑Integers
@@ -556,17 +581,17 @@ hex(3.14)   # ❌ TypeError
 random_choice([])   # ❌ IndexError
 ```
 
-### 9. Treating `to_int()` Like `int()`
+### 9. Passing Non‑Numeric Strings to `to_int()`
 
 ```xell
-to_int("42abc")   # 42  — silently truncates at first non-digit
-to_int("0xFF")    # 0   — stops at 'x'
+to_int("42abc")   # ❌ ConversionError
+to_int("0xFF")    # ❌ ConversionError
 int("42abc")      # ❌ ConversionError
 ```
 
-### 10. Catching Only `ValueError` for Logarithm Domain Errors
+### 10. Dividing by Zero to Create `NAN`
 
-`log` and `log10` throw `TypeError` for non-positive inputs, while `log2` throws `ValueError`. Catch both `TypeError` and `ValueError` if handling all logarithm domain errors.
+`0.0 / 0.0` throws `DivisionByZero` in Xell. Use the `NAN` constant instead (`is_nan(NAN)` → `true`).
 
 ### 11. Expecting `sqrt(-1)` to Throw
 
@@ -574,7 +599,7 @@ int("42abc")      # ❌ ConversionError
 
 ### 12. Relying on `sec(PI / 2)` to Throw
 
-Because `cos(PI / 2)` is ~`6.12e-17` in IEEE 754 (not exact `0.0`), `sec(PI / 2)` returns ~`1.633e16` instead of `DivisionByZeroError`.
+Because `cos(PI / 2)` is ~`6.12e-17` in IEEE 754 (not exact `0.0`), `sec(PI / 2)` returns ~`1.633e16` instead of `DivisionByZero`.
 
 ---
 

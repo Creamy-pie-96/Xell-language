@@ -42,7 +42,7 @@ New to Xell? Start here:
 | [Async](core/async.md) | Asynchronous programming | `async fn`, `await`, awaiting generators |
 | [Shell](core/shell.md) & [Shell Integration & OS Process](core/shell-os-process.md) | Shell integration | `$cmd`, `|>`, `&&`, `||`, `set_e()`, PATH fallback |
 | [Decorators](core/decorators.md) | Function/class decorators | `@debug`, `@breakpoint`, `@watch`, `@track`, `@profile`, `@log`, `@checkpoint`, `@safe_loop`, `@eager`, `@dataclass`, `@immutable`, `@singleton` |
-| [Built‑ins](core/builtins.md) | Core built‑in functions | `print`, `input`, `len`, `type`, `str`, `num`, `range`, `assert`, `hashme` |
+| [Built‑ins](core/builtins.md) | Core built‑in functions | `print`, `input`, `len`, `type`, `str`, `num`, `range`, `assert`, `hash` |
 
 ---
 

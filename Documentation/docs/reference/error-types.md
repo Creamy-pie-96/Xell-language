@@ -7,7 +7,7 @@
 
 This page lists every error type in Xell, organised by category. All errors inherit from `Error` in Xell (wrapping the C++ `XellError` base class), so `catch (e is Error)` will catch any Xell‑specific error.
 
-Only the core error types registered in `Interpreter::registerErrorClasses()` are available as **global classes** (usable with `is` or `belong` in `incase`); other C++ error categories (such as `UndefinedVariableError`, `BringError`, `ProcessError`, `EnvError`, `AssertionError`, etc.) are not registered as global classes and can be matched via `e->type`.
+Only the error types registered in `Interpreter::registerErrorClasses()` are available as **global classes** (usable with `is` or `belong` in `incase`); other C++ error categories (`UndefinedVariable`, `UndefinedFunction`, and the `ShellProcessError` / `ShellTimeoutError` / `ShellOutputLimitError` subclasses which report `e->type` as `"ProcessError"`) are not registered as global classes, though `catch e is UndefinedVariable :` and `e->type` both match their type string.
 
 ---
 
@@ -19,11 +19,11 @@ Only the core error types registered in `Interpreter::registerErrorClasses()` ar
 | **Parser** | `ParseError` |
 | **Type** | `TypeError`, `ConversionError`, `HashError`, `IterationError` |
 | **Value** | `ValueError`, `IndexError`, `KeyError` |
-| **Name** | `UndefinedVariableError`, `UndefinedFunctionError` |
+| **Name** | `UndefinedVariable`, `UndefinedFunction` |
 | **Arithmetic** | `DivisionByZero`, `OverflowError` |
 | **Access** | `AttributeError`, `AccessError`, `ImmutabilityError` |
 | **IO / Filesystem** | `IOError`, `FileNotFound` |
-| **Process** | `ProcessError`, `ShellProcessError`, `ShellTimeoutError`, `ShellOutputLimitError`, `CommandFailedError` |
+| **Process** | `ProcessError`, `ShellProcessError`, `ShellTimeoutError`, `ShellOutputLimitError`, `CommandFailed` |
 | **Environment** | `EnvError` |
 | **Module / Import** | `BringError`, `ModuleError`, `RequireError` |
 | **Recursion** | `RecursionError` |
@@ -42,7 +42,7 @@ The base class for all Xell errors. All registered error classes inherit from `E
 ```xell
 try :
     # code that might throw
-catch e :
+; catch e :
     print("Error: " + e->message)
     print("Type: " + e->type)
     print("Line: " + str(e->line))
@@ -69,10 +69,10 @@ Thrown when the lexer encounters invalid input – malformed numbers, unterminat
 
 ```xell
 # Unterminated string
-let s = "hello   # ❌ LexerError
+s = "hello   # ❌ LexerError
 
 # Invalid number
-let n = 0xG   # ❌ LexerError (invalid hex digit)
+n = 0xG   # ❌ LexerError (invalid hex digit)
 ```
 
 ---
@@ -85,7 +85,7 @@ Thrown when the parser encounters invalid syntax – missing delimiters, unexpec
 
 ```xell
 # Missing semicolon
-let x = 10   # ❌ ParseError – expected ';'
+if x > 0 : print("positive")   # ❌ ParseError – expected ';'
 
 # Missing colon in if
 if x > 0 print("positive") ;   # ❌ ParseError – expected ':'
@@ -103,7 +103,7 @@ fn foo() : print("hi")   # ❌ ParseError – expected ';' to close block
 Thrown when an operation is performed on a value of the wrong type.
 
 ```xell
-"hello" + 5          # ❌ TypeError – string + int
+"hello" - 5          # ❌ TypeError – unsupported operand types
 []()                 # ❌ TypeError – list is not callable
 len(42)              # ❌ TypeError – len() expects a collection
 ```
@@ -122,19 +122,20 @@ to_float("abc")      # ❌ ConversionError – cannot convert 'abc' to float
 Thrown when trying to hash a non‑hashable value.
 
 ```xell
-let s = set([1, 2])
+s = {1, 2}
 add(s, [3, 4])       # ❌ HashError – list is not hashable
 
-let m = {}
+m = {}
 set(m, [1, 2], "val") # ❌ HashError – list is not hashable
 ```
 
 ### `IterationError`
 
-Thrown when trying to iterate over a non‑iterable value.
+Thrown when trying to iterate over a class instance without `__iter__` (or calling `next()` on an iterator without `__next__`).
 
 ```xell
-for i in 42 :        # ❌ IterationError – int is not iterable
+class Box : x = 1 ;
+for i in Box() :     # ❌ IterationError – 'Box' is not iterable (no __iter__ method)
     print(i)
 ;
 ```
@@ -148,9 +149,8 @@ for i in 42 :        # ❌ IterationError – int is not iterable
 Thrown when a value is of the right type but inappropriate for the operation.
 
 ```xell
-mod(10, 0)           # ❌ DivisionByZero
-range(5, 1, 0)       # ❌ ValueError – step cannot be zero
-slice([1,2,3], 2, 1) # ❌ ValueError – start > end
+log(-1)              # ❌ ValueError – domain error: argument must be positive
+[1, 2, 3][0:3:0]     # ❌ ValueError – slice step cannot be zero
 ```
 
 ### `IndexError`
@@ -158,7 +158,7 @@ slice([1,2,3], 2, 1) # ❌ ValueError – start > end
 Thrown when accessing an index out of range (list, tuple, string).
 
 ```xell
-let l = [1, 2, 3]
+l = [1, 2, 3]
 l[10]                # ❌ IndexError – index out of range
 "abc"[5]             # ❌ IndexError – string index out of range
 ```
@@ -168,7 +168,7 @@ l[10]                # ❌ IndexError – index out of range
 Thrown when accessing a non‑existent key in a map.
 
 ```xell
-let m = { "a": 1 }
+m = { "a": 1 }
 m["b"]               # ❌ KeyError – 'b' not found
 ```
 
@@ -176,21 +176,21 @@ m["b"]               # ❌ KeyError – 'b' not found
 
 ## Name Errors
 
-### `UndefinedVariableError`
+### `UndefinedVariable` (C++ `UndefinedVariableError`)
 
 Thrown when a variable is referenced before being assigned.
 
 ```xell
-print(x)             # ❌ UndefinedVariableError – 'x' is not defined
-let y = z + 1        # ❌ UndefinedVariableError – 'z' is not defined
+print(x)             # ❌ UndefinedVariable – 'x' is not defined
+y = z + 1            # ❌ UndefinedVariable – 'z' is not defined
 ```
 
-### `UndefinedFunctionError`
+### `UndefinedFunction` (C++ `UndefinedFunctionError`)
 
 Thrown when calling an undefined function.
 
 ```xell
-foo(42)              # ❌ UndefinedFunctionError – 'foo' is not defined
+foo(42)              # ❌ UndefinedFunction – undefined function 'foo'
 ```
 
 ---
@@ -224,7 +224,7 @@ Thrown when accessing a non‑existent field or method on an instance.
 
 ```xell
 class Point : x = 0 y = 0 ;
-let p = Point()
+p = Point()
 p->z                 # ❌ AttributeError – 'Point' has no field 'z'
 ```
 
@@ -238,7 +238,7 @@ class Secret :
         password = "hunter2"
 ;
 
-let s = Secret()
+s = Secret()
 s->password          # ❌ AccessError – 'password' is private
 ```
 
@@ -251,11 +251,11 @@ immutable x = 10
 x = 20               # ❌ ImmutabilityError – cannot reassign immutable
 
 @immutable class Config : url = "" ;
-let c = Config()
+c = Config()
 c->url = "new"       # ❌ ImmutabilityError – instance is frozen
 
-let l = [1, 2, 3]
-let frozen = iSet(l) # frozen set
+l = [1, 2, 3]
+frozen = iSet(l)     # frozen set
 add(frozen, 4)       # ❌ ImmutabilityError – cannot modify frozen set
 ```
 
@@ -290,28 +290,28 @@ mkdir("/root/")       # ❌ IOError – permission denied
 Thrown when an external command cannot be executed.
 
 ```xell
-run("nonexistent_cmd")   # ❌ ProcessError – command not found
+run_argv(["/nonexistent_cmd"])   # ❌ ProcessError – failed to execute
 ```
 
 ### `ShellProcessError`
 
-Inherits from `ProcessError`. Thrown when an embedded `shell { ... }` command fails, carrying `stdoutStr`, `stderrStr`, `exitCode`, `signalNum`, and `shellLine`.
+Inherits from `ProcessError` (reports `e->type` as `"ProcessError"`). Thrown when an embedded `shell { ... }` command fails, carrying `stdoutStr`, `stderrStr`, `exitCode`, `signalNum`, and `shellLine`.
 
 ### `ShellTimeoutError`
 
-Inherits from `ShellProcessError`. Thrown when an embedded `shell { ... }` command exceeds its execution timeout (terminated with signal 15).
+Inherits from `ShellProcessError` (reports `e->type` as `"ProcessError"`). Thrown when an embedded `shell { ... }` command exceeds its execution timeout (terminated with signal 15).
 
 ### `ShellOutputLimitError`
 
-Inherits from `ShellProcessError`. Thrown when an embedded `shell { ... }` command exceeds its output size limit (terminated with signal 9).
+Inherits from `ShellProcessError` (reports `e->type` as `"ProcessError"`). Thrown when an embedded `shell { ... }` command exceeds its output size limit (terminated with signal 9).
 
-### `CommandFailedError`
+### `CommandFailed` (C++ `CommandFailedError`)
 
 Thrown when `set_e()` is enabled and an external command exits with a non‑zero code.
 
 ```xell
 set_e()
-run("false")   # ❌ CommandFailedError – command exited with code 1
+run("false")   # ❌ CommandFailed – command exited with code 1
 ```
 
 ---
@@ -320,11 +320,7 @@ run("false")   # ❌ CommandFailedError – command exited with code 1
 
 ### `EnvError`
 
-Thrown when accessing a non‑existent environment variable.
-
-```xell
-env_get("NONEXISTENT")   # ❌ EnvError – environment variable 'NONEXISTENT' not found
-```
+Registered in the error hierarchy for environment variable errors. (Note: `env_get("NONEXISTENT")` currently returns `""` rather than throwing `EnvError`.)
 
 ---
 
@@ -424,16 +420,16 @@ throw "Something went wrong"   # throws RuntimeError
 
 ```xell
 try :
-    let result = risky_operation()
-catch e is TypeError :
+    result = risky_operation()
+; catch e is TypeError :
     print("Type error: " + e->message)
-catch e is IndexError or KeyError :
+; catch e is IndexError or KeyError :
     print("Index/key error: " + e->message)
-catch e is DivisionByZero :
+; catch e is DivisionByZero :
     print("Division by zero at line " + str(e->line))
-catch e :
+; catch e :
     print("Other error: " + e->message)
-finally :
+; finally :
     print("Cleanup")
 ;
 ```

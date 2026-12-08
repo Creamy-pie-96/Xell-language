@@ -26,8 +26,12 @@
 
 #include "builtin_registry.hpp"
 #include "../lib/errors/error.hpp"
+#include "../os/os.hpp"
 #include "../shell/shell_runner.hpp"
+#include "../interpreter/shell_state.hpp"
+#include <filesystem>
 #include <iostream>
+#include <mutex>
 #include <string>
 #include <vector>
 #include <unordered_map>
@@ -63,18 +67,26 @@ namespace xell
         return result;
     }
 
-    inline void registerShellBuiltins(BuiltinTable &t, std::vector<std::string> &output)
+    inline void registerShellBuiltins(BuiltinTable &t, std::vector<std::string> &output, ShellState *shellState = nullptr)
     {
         // =================================================================
-        //  Alias table — shared mutable state for alias/unalias
+        //  Alias table & history buffer — backed by ShellState when provided
         // =================================================================
-        // Using a shared_ptr so lambdas all reference the same table.
-        auto aliasTable = std::make_shared<std::unordered_map<std::string, std::string>>();
-
-        // =================================================================
-        //  History buffer — records every expression evaluated
-        // =================================================================
-        auto historyBuffer = std::make_shared<std::vector<std::string>>();
+        auto localAliases = std::make_shared<std::unordered_map<std::string, std::string>>();
+        auto localHistory = std::make_shared<std::vector<std::string>>();
+        auto localMu = std::make_shared<std::mutex>();
+        auto getAliases = [shellState, localAliases]() -> std::unordered_map<std::string, std::string> &
+        {
+            return shellState ? shellState->aliases : *localAliases;
+        };
+        auto getHistory = [shellState, localHistory]() -> std::vector<std::string> &
+        {
+            return shellState ? shellState->history : *localHistory;
+        };
+        auto getMu = [shellState, localMu]() -> std::mutex &
+        {
+            return shellState ? shellState->mu : *localMu;
+        };
 
         // ---- error(msg...) — print to stderr --------------------------------
         t["error"] = [](std::vector<XObject> &args, int /*line*/) -> XObject
@@ -94,7 +106,7 @@ namespace xell
         t["clear"] = [](std::vector<XObject> &args, int line) -> XObject
         {
             if (!args.empty())
-                throw ArityError("clear", 0, (int)args.size(), line);
+                throw TypeError("clear() takes no arguments; to empty a collection use wipe(x)", line);
 #ifdef _WIN32
             std::system("cls");
 #else
@@ -123,18 +135,19 @@ namespace xell
         {
             if (!args.empty())
                 throw ArityError("logout", 0, (int)args.size(), line);
-            std::exit(0);
-            return XObject::makeNone(); // never reached
+            throw ExitSignal{0};
         };
 
         // ---- alias(name, cmd) — define a shell alias ------------------------
-        t["alias"] = [aliasTable](std::vector<XObject> &args, int line) -> XObject
+        t["alias"] = [getAliases, getMu](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() == 0)
             {
                 // List all aliases → return as map
+                std::lock_guard<std::mutex> lock(getMu());
+                auto &aliases = getAliases();
                 XMap map;
-                for (auto &[name, cmd] : *aliasTable)
+                for (auto &[name, cmd] : aliases)
                     map.set(name, XObject::makeString(cmd));
                 return XObject::makeMap(std::move(map));
             }
@@ -144,23 +157,26 @@ namespace xell
                     throw TypeError("alias() name must be a string", line);
                 if (!args[1].isString())
                     throw TypeError("alias() command must be a string", line);
-                (*aliasTable)[args[0].asString()] = args[1].asString();
+                std::lock_guard<std::mutex> lock(getMu());
+                getAliases()[args[0].asString()] = args[1].asString();
                 return XObject::makeNone();
             }
             throw ArityError("alias", 2, (int)args.size(), line);
         };
 
         // ---- unalias(name) — remove an alias --------------------------------
-        t["unalias"] = [aliasTable](std::vector<XObject> &args, int line) -> XObject
+        t["unalias"] = [getAliases, getMu](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() != 1)
                 throw ArityError("unalias", 1, (int)args.size(), line);
             if (!args[0].isString())
                 throw TypeError("unalias() expects a string name", line);
-            auto it = aliasTable->find(args[0].asString());
-            if (it == aliasTable->end())
+            std::lock_guard<std::mutex> lock(getMu());
+            auto &aliases = getAliases();
+            auto it = aliases.find(args[0].asString());
+            if (it == aliases.end())
                 throw RuntimeError("unalias: no such alias: " + args[0].asString(), line);
-            aliasTable->erase(it);
+            aliases.erase(it);
             return XObject::makeNone();
         };
 
@@ -173,11 +189,7 @@ namespace xell
                 throw TypeError("export_env() name must be a string", line);
             if (!args[1].isString())
                 throw TypeError("export_env() value must be a string", line);
-#ifdef _WIN32
-            _putenv_s(args[0].asString().c_str(), args[1].asString().c_str());
-#else
-            setenv(args[0].asString().c_str(), args[1].asString().c_str(), 1);
-#endif
+            os::env_set(args[0].asString(), args[1].asString());
             return XObject::makeNone();
         };
 
@@ -270,11 +282,7 @@ namespace xell
                 throw TypeError("set_env() name must be a string", line);
             if (!args[1].isString())
                 throw TypeError("set_env() value must be a string", line);
-#ifdef _WIN32
-            _putenv_s(args[0].asString().c_str(), args[1].asString().c_str());
-#else
-            setenv(args[0].asString().c_str(), args[1].asString().c_str(), 1);
-#endif
+            os::env_set(args[0].asString(), args[1].asString());
             return XObject::makeNone();
         };
 
@@ -295,7 +303,7 @@ namespace xell
             std::string result;
             try
             {
-                auto res = ShellRunner::run({"which", args[0].asString()}, popts, line);
+                auto res = ShellRunner::run({"which", "--", args[0].asString()}, popts, line);
                 if (res.exitCode == 0)
                 {
                     result = res.stdoutStr;
@@ -435,29 +443,33 @@ namespace xell
         };
 
         // ---- history() — return list of recorded commands -------------------
-        t["history"] = [historyBuffer](std::vector<XObject> &args, int line) -> XObject
+        t["history"] = [getHistory, getMu](std::vector<XObject> &args, int line) -> XObject
         {
             if (!args.empty())
                 throw ArityError("history", 0, (int)args.size(), line);
+            std::lock_guard<std::mutex> lock(getMu());
+            const auto &hist = getHistory();
             std::vector<XObject> result;
-            for (size_t i = 0; i < historyBuffer->size(); ++i)
+            result.reserve(hist.size());
+            for (size_t i = 0; i < hist.size(); ++i)
             {
                 XMap entry;
                 entry.set("index", XObject::makeInt((int64_t)(i + 1)));
-                entry.set("command", XObject::makeString((*historyBuffer)[i]));
+                entry.set("command", XObject::makeString(hist[i]));
                 result.push_back(XObject::makeMap(std::move(entry)));
             }
             return XObject::makeList(std::move(result));
         };
 
         // ---- history_add(cmd) — add entry to history (internal helper) ------
-        t["history_add"] = [historyBuffer](std::vector<XObject> &args, int line) -> XObject
+        t["history_add"] = [getHistory, getMu](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() != 1)
                 throw ArityError("history_add", 1, (int)args.size(), line);
             if (!args[0].isString())
                 throw TypeError("history_add() expects a string", line);
-            historyBuffer->push_back(args[0].asString());
+            std::lock_guard<std::mutex> lock(getMu());
+            getHistory().push_back(args[0].asString());
             return XObject::makeNone();
         };
 
@@ -517,6 +529,8 @@ namespace xell
                 throw ArityError("source_file", 1, (int)args.size(), line);
             if (!args[0].isString())
                 throw TypeError("source_file() expects a file path string", line);
+            if (std::filesystem::is_directory(args[0].asString()))
+                throw IOError("source_file(): path is a directory: " + args[0].asString(), line);
             std::ifstream file(args[0].asString());
             if (!file.is_open())
                 throw FileNotFoundError(args[0].asString(), line);

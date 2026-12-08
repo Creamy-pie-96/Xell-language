@@ -5,7 +5,7 @@
 
 ---
 
-Xell provides comprehensive process management capabilities, allowing you to run external commands, capture their output, manage child processes, and control process behaviour. Core functions are always available (Tier 1), while extended operations are available in the `process` module (Tier 2, requires `bring * from "process"`).
+Xell provides comprehensive process management capabilities, allowing you to run external commands, capture their output, manage child processes, and control process behaviour. Core functions are always available (Tier 1), while extended operations are available in the `process` module (Tier 2, requires `bring * of process`).
 
 ---
 
@@ -15,9 +15,11 @@ Xell provides comprehensive process management capabilities, allowing you to run
 |----------|--------|--------------|---------|
 | `run(command)` | Tier 1 | Runs a command, returns exit code | `run("ls -la")` → `0` |
 | `run_capture(command)` | Tier 1 | Runs a command, returns `{exit_code, stdout, stderr}` | `run_capture("ls")` |
+| `run_argv(argv)` | Tier 1 | Runs command without shell from `list` of strings | `run_argv(["echo", "hi"])` |
+| `run_in_dir(cmd, dir)` | Tier 1 | Runs shell command in `dir`, returns exit code | `run_in_dir("ls", "src")` |
 | `pid()` | Tier 1 | Returns current process ID | `pid()` → `12345` |
-| `sleep(ms)` | Tier 1 | Sleeps for N milliseconds | `sleep(100)` |
-| `sleep_sec(s)` | Tier 1 | Sleeps for N seconds | `sleep_sec(2)` |
+| `sleep(ms)` | Tier 2 (datetime) | Sleeps for N milliseconds | `sleep(100)` |
+| `sleep_sec(s)` | Tier 2 (datetime) | Sleeps for N seconds | `sleep_sec(2)` |
 | `exit([code])` | Tier 1 | Exits the process | `exit(0)` |
 | `set_e()` | Tier 1 | Enables exit‑on‑error mode | `set_e()` |
 | `unset_e()` | Tier 1 | Disables exit‑on‑error mode | `unset_e()` |
@@ -52,6 +54,8 @@ Xell provides comprehensive process management capabilities, allowing you to run
 | `sys_info()` | Tier 2 (process) | OS and hardware info map | `sys_info()` |
 | `os_name()` | Tier 2 (process) | `"linux"`, `"windows"`, or `"macos"` | `os_name()` → `"linux"` |
 | `arch()` | Tier 2 (process) | `"x86_64"`, `"arm64"`, etc. | `arch()` → `"x86_64"` |
+| `exec_proc(cmd)` | Tier 2 (process) | Replaces current process (or runs on Windows) | `exec_proc("ls")` |
+| `loadavg()` | Tier 2 (sysmon) | System load averages `[1m, 5m, 15m]` (Linux/macOS; `[0,0,0]` on Windows) | `loadavg()` |
 
 ---
 
@@ -78,7 +82,7 @@ total 42
 Command succeeded
 ```
 
-**Throws:** `ProcessError` if the command cannot be executed; `CommandFailedError` if `set_e()` is enabled and the command returns a non‑zero exit code.
+**Throws:** `ProcessError` if the command cannot be executed; `CommandFailed` if `set_e()` is enabled and the command returns a non‑zero exit code.
 
 ### `run_capture(command)`
 
@@ -107,21 +111,25 @@ Returns the current process ID (integer).
 print("My PID: " + str(pid()))
 ```
 
-### `sleep(ms)`
+### `sleep(ms)` *(Tier 2 — `datetime`)*
 
-Pauses execution for `ms` milliseconds.
+Pauses execution for `ms` milliseconds. Requires `bring * of datetime`.
 
 ```xell
+bring * of datetime
+
 print("Starting...")
 sleep(500)   # pause for 500ms
 print("...done")
 ```
 
-### `sleep_sec(s)`
+### `sleep_sec(s)` *(Tier 2 — `datetime`)*
 
-Pauses execution for `s` seconds.
+Pauses execution for `s` seconds. Requires `bring * of datetime`.
 
 ```xell
+bring * of datetime
+
 print("Counting down...")
 sleep_sec(1)
 print("1")
@@ -134,13 +142,14 @@ print("0")
 Terminates the process with the given exit code (default `0`).
 
 ```xell
-if not file_exists("config.xel"):
+if not exists("config.xel"):
     exit(1)
+;
 ```
 
 ### `set_e()` / `unset_e()`
 
-`set_e()` enables "exit‑on‑error" mode. When enabled, any command (run via `run`, `run_capture`, `$cmd`, or PATH fallback) that exits with a non‑zero code will throw a `CommandFailedError` immediately.
+`set_e()` enables "exit‑on‑error" mode. When enabled, any command (run via `run`, `run_capture`, `$cmd`, or PATH fallback) that exits with a non‑zero code will throw a `CommandFailed` immediately.
 
 ```xell
 # Without set_e():
@@ -149,7 +158,7 @@ print("This still runs")
 
 # With set_e():
 set_e()
-run("ls /nonexistent")   # ❌ throws CommandFailedError
+run("ls /nonexistent")   # ❌ throws CommandFailed
 print("This does NOT run")
 ```
 
@@ -159,6 +168,7 @@ print("This does NOT run")
 set_e()
 try:
     run("ls /nonexistent")
+;
 catch e:
     print("Command failed: " + e->message)
 ;
@@ -179,7 +189,7 @@ print("Last exit code: " + str(exit_code()))   # non‑zero
 
 ---
 
-## Tier 2 – Extended Process Utilities (`bring * from "process"`)
+## Tier 2 – Extended Process Utilities (`bring * of process`)
 
 ### Process Listing and Information
 
@@ -195,7 +205,7 @@ Returns a list of all running processes, each as a map with:
 | `mem` | int | Memory usage in bytes |
 
 ```xell
-bring * from "process"
+bring * of process
 
 processes = ps()
 for p in processes:
@@ -208,7 +218,7 @@ for p in processes:
 Returns the parent process ID.
 
 ```xell
-bring * from "process"
+bring * of process
 
 print("Parent PID: " + str(ppid()))
 ```
@@ -218,7 +228,7 @@ print("Parent PID: " + str(ppid()))
 Returns a process tree as a string. Shows the hierarchy of processes. If `pid` is provided, shows the tree rooted at that process; otherwise shows the tree from the current process.
 
 ```xell
-bring * from "process"
+bring * of process
 
 tree = pstree()
 print(tree)
@@ -237,7 +247,7 @@ Returns a map with OS and hardware information:
 | `cpu_count` | int | Number of logical CPU cores |
 
 ```xell
-bring * from "process"
+bring * of process
 
 info = sys_info()
 print("OS: " + info["os"])
@@ -250,7 +260,7 @@ print("CPU cores: " + str(info["cpu_count"]))
 Returns a string: `"linux"`, `"windows"`, or `"macos"`.
 
 ```xell
-bring * from "process"
+bring * of process
 
 if os_name() == "linux":
     print("Running on Linux")
@@ -266,7 +276,7 @@ else:
 Returns the architecture: `"x86_64"`, `"arm64"`, `"x86"`, or `"unknown"`.
 
 ```xell
-bring * from "process"
+bring * of process
 
 print("Architecture: " + arch())
 ```
@@ -276,7 +286,7 @@ print("Architecture: " + arch())
 Returns the machine's hostname.
 
 ```xell
-bring * from "process"
+bring * of process
 
 print("Hostname: " + hostname())
 ```
@@ -286,7 +296,7 @@ print("Hostname: " + hostname())
 Returns the system uptime in seconds.
 
 ```xell
-bring * from "process"
+bring * of process
 
 up = uptime()
 print("Uptime: " + str(up / 3600) + " hours")
@@ -299,7 +309,7 @@ print("Uptime: " + str(up / 3600) + " hours")
 Sends a signal to a process. Default signal is `15` (SIGTERM). Returns `true` on success, `false` on failure. On Windows, signal is not supported – it always terminates the process.
 
 ```xell
-bring * from "process"
+bring * of process
 
 kill(12345)          # sends SIGTERM (15)
 kill(12345, 9)       # sends SIGKILL (9)
@@ -310,7 +320,7 @@ kill(12345, 9)       # sends SIGKILL (9)
 Kills all processes with the given name (using `taskkill` on Windows, `killall` on Unix). Returns the exit code of the underlying command.
 
 ```xell
-bring * from "process"
+bring * of process
 
 kill_name("firefox")   # kills all Firefox processes
 ```
@@ -320,7 +330,7 @@ kill_name("firefox")   # kills all Firefox processes
 Kills processes whose names match a pattern (on Unix, using `pkill`; on Windows, uses process listing). Returns the exit code of the underlying command.
 
 ```xell
-bring * from "process"
+bring * of process
 
 pkill("python")   # kills all Python processes
 ```
@@ -330,7 +340,7 @@ pkill("python")   # kills all Python processes
 Sends a numeric OS signal to `pid` (`::kill(pid, signal)` on Unix). Returns `true` on success, `false` on failure (always `false` on Windows).
 
 ```xell
-bring * from "process"
+bring * of process
 
 signal_send(12345, 15)   # sends SIGTERM
 ```
@@ -340,7 +350,7 @@ signal_send(12345, 15)   # sends SIGTERM
 Replaces the current process image with `path` (and optional `args` list) via `execvp` on Unix. Not available on Windows (throws `RuntimeError`).
 
 ```xell
-bring * from "process"
+bring * of process
 
 exec_proc("/bin/echo", ["hello"])
 ```
@@ -352,7 +362,7 @@ exec_proc("/bin/echo", ["hello"])
 Returns a list of PIDs for processes whose names match a pattern.
 
 ```xell
-bring * from "process"
+bring * of process
 
 pids = pgrep("python")
 for p in pids:
@@ -365,7 +375,7 @@ for p in pids:
 Returns a list of PIDs for processes with the exact given name.
 
 ```xell
-bring * from "process"
+bring * of process
 
 pids = pidof("bash")
 print("Bash PIDs: " + str(pids))
@@ -378,7 +388,7 @@ print("Bash PIDs: " + str(pids))
 Returns a string listing background jobs (shell integration). On systems without job control, returns an empty string.
 
 ```xell
-bring * from "process"
+bring * of process
 
 job_list = jobs()
 print(job_list)
@@ -389,7 +399,7 @@ print(job_list)
 Resumes a stopped process in the background (sends SIGCONT). Returns `true` on success.
 
 ```xell
-bring * from "process"
+bring * of process
 
 bg(12345)
 ```
@@ -399,7 +409,7 @@ bg(12345)
 Resumes a stopped process in the foreground (sends SIGCONT). Returns `true` on success.
 
 ```xell
-bring * from "process"
+bring * of process
 
 fg(12345)
 ```
@@ -409,7 +419,7 @@ fg(12345)
 Runs a command immune to hangup signals (SIGHUP). Returns a map with `{command, pid}`.
 
 ```xell
-bring * from "process"
+bring * of process
 
 result = nohup("sleep 30 &")
 print("PID: " + str(result["pid"]))
@@ -420,7 +430,7 @@ print("PID: " + str(result["pid"]))
 Runs a command with adjusted priority. The default nice level is `10`. Returns the command's exit code.
 
 ```xell
-bring * from "process"
+bring * of process
 
 nice("make", 10)   # runs make with low priority
 ```
@@ -432,7 +442,7 @@ nice("make", 10)   # runs make with low priority
 Waits for a process to finish and returns its exit code. If the process is not a child, it polls `kill(pid, 0)` until the process no longer exists.
 
 ```xell
-bring * from "process"
+bring * of process
 
 code = wait_pid(12345)
 print("Process exited with code: " + str(code))
@@ -445,7 +455,7 @@ print("Process exited with code: " + str(code))
 Spawns a new subprocess in the background and returns its PID immediately (does not wait). The child process is detached from the parent.
 
 ```xell
-bring * from "process"
+bring * of process
 
 child_pid = spawn("long_running_task")
 print("Spawned PID: " + str(child_pid))
@@ -461,7 +471,7 @@ Runs a command with a timeout. Returns a map with:
 | `timed_out` | bool | `true` if the command was killed due to timeout |
 
 ```xell
-bring * from "process"
+bring * of process
 
 result = run_timeout("sleep 5", 2000)
 if result["timed_out"]:
@@ -478,7 +488,7 @@ else:
 Returns the current username.
 
 ```xell
-bring * from "process"
+bring * of process
 
 print("You are: " + whoami())
 ```
@@ -488,7 +498,7 @@ print("You are: " + whoami())
 Returns the numeric user ID (Unix only). On Windows, returns `0`.
 
 ```xell
-bring * from "process"
+bring * of process
 
 print("UID: " + str(getuid()))
 ```
@@ -498,7 +508,7 @@ print("UID: " + str(getuid()))
 Returns `true` if the current process is running as root (Unix) or administrator (Windows).
 
 ```xell
-bring * from "process"
+bring * of process
 
 if is_root():
     print("Running with administrator privileges")
@@ -519,7 +529,7 @@ Returns a map with user information:
 | `groups` | list | List of group names (Unix) |
 
 ```xell
-bring * from "process"
+bring * of process
 
 user_info = id()
 print("User: " + user_info["user"])
@@ -541,7 +551,7 @@ Returns a map with OS and kernel information:
 | `machine` | string | Hardware architecture |
 
 ```xell
-bring * from "process"
+bring * of process
 
 info = uname()
 print("OS: " + info["sysname"])
@@ -560,7 +570,7 @@ Measures the execution time of a command. Returns a map with:
 | `exit_code` | int | Command's exit code |
 
 ```xell
-bring * from "process"
+bring * of process
 
 result = time_cmd("ls -la")
 print("Time: " + str(result["elapsed_ms"]) + " ms")
@@ -571,7 +581,7 @@ print("Time: " + str(result["elapsed_ms"]) + " ms")
 Repeats a command multiple times with a fixed interval. Returns a list of outputs (strings). Default: `interval_secs = 2`, `count = 1`.
 
 ```xell
-bring * from "process"
+bring * of process
 
 outputs = watch("date", 1, 3)
 for out in outputs:
@@ -593,7 +603,7 @@ Mon Jan 1 10:00:02 UTC 2026
 Traces system calls of a command (Unix only). Returns the strace output as a string. On Windows, throws an error.
 
 ```xell
-bring * from "process"
+bring * of process
 
 trace = strace("ls")
 print(trace)
@@ -604,7 +614,7 @@ print(trace)
 Lists open files for the current process. Returns a string.
 
 ```xell
-bring * from "process"
+bring * of process
 
 files = lsof()
 print(files)
@@ -616,7 +626,7 @@ print(files)
 
 ```xell
 # process_monitor.xel
-bring * from "process"
+bring * of process
 
 # Get system info
 info = sys_info()
@@ -692,7 +702,7 @@ run("rm -rf /tmp/data")   # ❌ command could fail silently
 ps()   # ❌ error – ps is not defined
 ```
 
-**Fix:** `bring * from "process"` first.
+**Fix:** `bring * of process` first.
 
 ### 4. Using `kill()` Without Checking if the Process Exists
 
@@ -711,7 +721,8 @@ strace("ls")   # ❌ throws RuntimeError on Windows
 ### 6. Using `sleep()` or `sleep_sec()` with Negative Values
 
 ```xell
-sleep(-1)   # ❌ does nothing (sleeps for 0ms)
+bring * of datetime
+sleep(-1)   # ❌ throws ValueError (duration must be non-negative)
 ```
 
 ### 7. Assuming `set_e()` Affects All Future Commands in All Threads
@@ -732,7 +743,7 @@ sleep(-1)   # ❌ does nothing (sleeps for 0ms)
 
 - [Shell Integration](../core/shell.md) – `$cmd`, `|>`, `&&`, `||`, `set_e()`
 - [File System Operations](stdlib-fs.md) – `run` vs file operations
-- [Error Handling](../core/error-handling.md) – `CommandFailedError`
+- [Error Handling](../core/error-handling.md) – `CommandFailed`
 
 ---
 

@@ -170,7 +170,7 @@ Captures a **snapshot** of all visible variables at that point. The snapshot is 
 ```xell
 fn process(data):
     @breakpoint("before_transform")
-    let transformed = transform(data)
+    transformed = transform(data)
     @breakpoint("after_transform")
 ;
 ```
@@ -215,7 +215,7 @@ Similar to a breakpoint, but also saves the **full state** for time‑travel deb
 Evaluates `expr` after every statement. When the expression becomes `true` (i.e., transitions from `false` to `true`), a `WATCH_TRIGGERED` event is emitted.
 
 ```xell
-let counter = 0
+counter = 0
 @watch("counter > 100")
 for i in range(200):
     counter += 1
@@ -254,7 +254,7 @@ expensive_call()   # profiles only this call
 Prints the message with `{variable}` interpolation.
 
 ```xell
-let name = "Alice"
+name = "Alice"
 @log "Processing item {name}"
 # prints: [LOG] Processing item Alice
 ```
@@ -264,7 +264,7 @@ let name = "Alice"
 Conditional logging – only prints if `EXPR` evaluates to truthy.
 
 ```xell
-let debug_mode = true
+debug_mode = true
 @log when debug_mode "Debug: {x} > {y}"
 ```
 
@@ -330,7 +330,8 @@ fn factorial(n):
     if n <= 1:
         @log "Base case: {n}"
         give 1
-    let result = n * factorial(n - 1)
+    ;
+    result = n * factorial(n - 1)
     @log "n={n}, result={result}"
     give result
 ;

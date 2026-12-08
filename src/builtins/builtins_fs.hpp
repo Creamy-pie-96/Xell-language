@@ -60,14 +60,6 @@ namespace xell
             return XObject::makeList(std::move(result));
         };
 
-        // pwd() — alias for cwd() (print working directory)
-        t["pwd"] = [](std::vector<XObject> &args, int line) -> XObject
-        {
-            if (!args.empty())
-                throw ArityError("pwd", 0, (int)args.size(), line);
-            return XObject::makeString(fs::current_path().string());
-        };
-
         // touch(path) — create empty file or update timestamp
         t["touch"] = [](std::vector<XObject> &args, int line) -> XObject
         {
@@ -101,6 +93,8 @@ namespace xell
             fs::path p(args[0].asString());
             if (!fs::exists(p))
                 throw FileNotFoundError(args[0].asString(), line);
+            if (fs::is_directory(p))
+                throw IOError("cat(): path is a directory: " + args[0].asString(), line);
             std::ifstream ifs(p);
             if (!ifs)
                 throw IOError("cat() cannot read: " + args[0].asString(), line);
@@ -119,6 +113,8 @@ namespace xell
             fs::path p(args[0].asString());
             if (!fs::exists(p))
                 throw FileNotFoundError(args[0].asString(), line);
+            if (fs::is_directory(p))
+                throw IOError("read_lines(): path is a directory: " + args[0].asString(), line);
             std::ifstream ifs(p);
             if (!ifs)
                 throw IOError("read_lines() cannot read: " + args[0].asString(), line);
@@ -270,10 +266,13 @@ namespace xell
                 throw ArityError("chmod", 2, (int)args.size(), line);
             if (!args[0].isString())
                 throw TypeError("chmod() expects a string path", line);
-            if (!args[1].isNumber())
-                throw TypeError("chmod() expects a numeric mode", line);
+            if (!args[1].isInt())
+                throw TypeError("chmod() expects an integer mode", line);
 
-            int mode = (int)args[1].asNumber();
+            int64_t mode64 = args[1].asInt();
+            if (mode64 < 0 || mode64 > 7777)
+                throw ValueError("chmod() mode out of range: " + std::to_string(mode64), line);
+            int mode = static_cast<int>(mode64);
 #ifdef _WIN32
             // Windows: limited support, just set read-only or not
             try
@@ -286,13 +285,16 @@ namespace xell
                 throw IOError(std::string("chmod() failed: ") + e.what(), line);
             }
 #else
-            // Convert octal-like integer: 755 → 0755
+            // Convert octal-like integer: 755 → 0755 (reject digits >= 8)
             int octal = 0;
             int mult = 1;
             int tmp = mode;
             while (tmp > 0)
             {
-                octal += (tmp % 10) * mult;
+                int d = tmp % 10;
+                if (d >= 8)
+                    throw ValueError("chmod() invalid octal digit in mode: " + std::to_string(mode), line);
+                octal += d * mult;
                 mult *= 8;
                 tmp /= 10;
             }
@@ -355,51 +357,62 @@ namespace xell
             if (!args[0].isString())
                 throw TypeError("stat() expects a string path", line);
             fs::path p(args[0].asString());
-            if (!fs::exists(p))
+            std::error_code ec;
+            auto lstat = fs::symlink_status(p, ec);
+            if (!fs::exists(lstat))
                 throw FileNotFoundError(args[0].asString(), line);
 
-            auto status = fs::status(p);
+            bool isSymlink = fs::is_symlink(lstat);
+            auto status = fs::status(p, ec);
+            bool targetExists = !ec && fs::exists(status);
             XMap result;
             result.set("path", XObject::makeString(fs::absolute(p).string()));
-            result.set("is_file", XObject::makeBool(fs::is_regular_file(p)));
-            result.set("is_dir", XObject::makeBool(fs::is_directory(p)));
-            result.set("is_symlink", XObject::makeBool(fs::is_symlink(p)));
+            result.set("is_file", XObject::makeBool(targetExists && fs::is_regular_file(status)));
+            result.set("is_dir", XObject::makeBool(targetExists && fs::is_directory(status)));
+            result.set("is_symlink", XObject::makeBool(isSymlink));
 
-            if (fs::is_regular_file(p))
-                result.set("size", XObject::makeInt(static_cast<int64_t>(fs::file_size(p))));
+            if (targetExists && fs::is_regular_file(status))
+                result.set("size", XObject::makeInt(static_cast<int64_t>(fs::file_size(p, ec))));
             else
                 result.set("size", XObject::makeInt(0));
 
-            // Last write time → Unix timestamp (convert file_clock to system_clock)
-            auto ftime = fs::last_write_time(p);
-            // C++17 workaround: compute offset between file_clock and system_clock
-            auto sysNow = std::chrono::system_clock::now();
-            auto fileNow = fs::file_time_type::clock::now();
-            auto systemTime = sysNow + (ftime - fileNow);
-            auto epoch = systemTime.time_since_epoch();
-            auto secs = std::chrono::duration_cast<std::chrono::seconds>(epoch).count();
-            result.set("modified_time", XObject::makeInt(static_cast<int64_t>(secs)));
+            // Last write time → Unix timestamp
+            int64_t modSecs = 0;
+            if (targetExists)
+            {
+                auto ftime = fs::last_write_time(p, ec);
+                if (!ec)
+                {
+                    auto sysNow = std::chrono::system_clock::now();
+                    auto fileNow = fs::file_time_type::clock::now();
+                    auto systemTime = sysNow + (ftime - fileNow);
+                    modSecs = static_cast<int64_t>(std::chrono::duration_cast<std::chrono::seconds>(
+                                                       systemTime.time_since_epoch())
+                                                       .count());
+                }
+            }
+            result.set("modified_time", XObject::makeInt(modSecs));
 
             // Permissions as integer
-            auto perms = status.permissions();
+            auto perms = targetExists ? status.permissions() : lstat.permissions();
             int permInt = static_cast<int>(perms) & 0777;
             result.set("permissions", XObject::makeInt(permInt));
 
-            // Type string
+            // Type string (check symlink first!)
             std::string typeStr = "unknown";
-            if (fs::is_regular_file(p))
-                typeStr = "file";
-            else if (fs::is_directory(p))
-                typeStr = "directory";
-            else if (fs::is_symlink(p))
+            if (isSymlink)
                 typeStr = "symlink";
-            else if (fs::is_block_file(p))
+            else if (fs::is_regular_file(status))
+                typeStr = "file";
+            else if (fs::is_directory(status))
+                typeStr = "directory";
+            else if (fs::is_block_file(status))
                 typeStr = "block";
-            else if (fs::is_character_file(p))
+            else if (fs::is_character_file(status))
                 typeStr = "character";
-            else if (fs::is_fifo(p))
+            else if (fs::is_fifo(status))
                 typeStr = "fifo";
-            else if (fs::is_socket(p))
+            else if (fs::is_socket(status))
                 typeStr = "socket";
             result.set("type", XObject::makeString(typeStr));
 
@@ -527,8 +540,12 @@ namespace xell
             {
                 std::regex re(args[1].asString());
                 std::vector<XObject> results;
-                for (auto &entry : fs::recursive_directory_iterator(dir))
+                std::error_code ec;
+                for (auto &entry : fs::recursive_directory_iterator(
+                         dir, fs::directory_options::skip_permission_denied, ec))
                 {
+                    if (ec)
+                        continue;
                     std::string name = entry.path().filename().string();
                     if (std::regex_search(name, re))
                         results.push_back(XObject::makeString(entry.path().string()));
@@ -550,17 +567,14 @@ namespace xell
                 throw TypeError("locate() expects a string name", line);
             std::string target = args[0].asString();
             std::vector<XObject> results;
-            try
+            std::error_code ec;
+            for (auto &entry : fs::recursive_directory_iterator(
+                     fs::current_path(), fs::directory_options::skip_permission_denied, ec))
             {
-                for (auto &entry : fs::recursive_directory_iterator(fs::current_path()))
-                {
-                    if (entry.path().filename().string() == target)
-                        results.push_back(XObject::makeString(entry.path().string()));
-                }
-            }
-            catch (...)
-            {
-                // Permission errors during traversal — ignore
+                if (ec)
+                    continue;
+                if (entry.path().filename().string() == target)
+                    results.push_back(XObject::makeString(entry.path().string()));
             }
             return XObject::makeList(std::move(results));
         };
@@ -676,7 +690,10 @@ namespace xell
                 maxDepth = (int)args[1].asNumber();
             }
 
-            fs::path root(args[0].asString());
+            std::string rawRoot = args[0].asString();
+            while (rawRoot.size() > 1 && (rawRoot.back() == '/' || rawRoot.back() == '\\'))
+                rawRoot.pop_back();
+            fs::path root(rawRoot);
             if (!fs::exists(root))
                 throw FileNotFoundError(args[0].asString(), line);
 
@@ -684,18 +701,16 @@ namespace xell
             std::function<void(const fs::path &, const std::string &, int)> walk;
             walk = [&](const fs::path &p, const std::string &prefix, int depth)
             {
-                if (maxDepth >= 0 && depth > maxDepth)
+                if (maxDepth >= 0 && depth >= maxDepth)
                     return;
 
                 std::vector<fs::directory_entry> entries;
-                try
+                std::error_code ec;
+                for (auto &e : fs::directory_iterator(
+                         p, fs::directory_options::skip_permission_denied, ec))
                 {
-                    for (auto &e : fs::directory_iterator(p))
+                    if (!ec)
                         entries.push_back(e);
-                }
-                catch (...)
-                {
-                    return;
                 }
                 std::sort(entries.begin(), entries.end(),
                           [](const fs::directory_entry &a, const fs::directory_entry &b)
@@ -706,7 +721,7 @@ namespace xell
                     bool last = (i == entries.size() - 1);
                     std::string connector = last ? "└── " : "├── ";
                     out << prefix << connector << entries[i].path().filename().string() << "\n";
-                    if (fs::is_directory(entries[i].path()))
+                    if (fs::is_directory(entries[i].path(), ec) && !ec)
                     {
                         std::string childPrefix = prefix + (last ? "    " : "│   ");
                         walk(entries[i].path(), childPrefix, depth + 1);
@@ -714,7 +729,10 @@ namespace xell
                 }
             };
 
-            out << root.filename().string() << "\n";
+            std::string rootName = root.filename().string();
+            if (rootName.empty())
+                rootName = root.string();
+            out << rootName << "\n";
             walk(root, "", 0);
             return XObject::makeString(out.str());
         };
@@ -849,16 +867,25 @@ namespace xell
                 throw FileNotFoundError(args[0].asString(), line);
 
             uint64_t total = 0;
-            if (fs::is_regular_file(p))
+            std::error_code ec;
+            if (fs::is_regular_file(p, ec))
             {
-                total = fs::file_size(p);
+                total = fs::file_size(p, ec);
             }
-            else if (fs::is_directory(p))
+            else if (fs::is_directory(p, ec))
             {
-                for (auto &entry : fs::recursive_directory_iterator(p))
+                for (auto &entry : fs::recursive_directory_iterator(
+                         p, fs::directory_options::skip_permission_denied, ec))
                 {
-                    if (fs::is_regular_file(entry.path()))
-                        total += fs::file_size(entry.path());
+                    if (ec)
+                        continue;
+                    std::error_code fec;
+                    if (fs::is_regular_file(entry.path(), fec) && !fec)
+                    {
+                        auto sz = fs::file_size(entry.path(), fec);
+                        if (!fec)
+                            total += sz;
+                    }
                 }
             }
             return XObject::makeInt(static_cast<int64_t>(total));
@@ -964,6 +991,42 @@ namespace xell
                 results.push_back(XObject::makeString(current));
 
             return XObject::makeList(std::move(results));
+        };
+
+        // expand_user(path) — expand leading ~ to home directory
+        t["expand_user"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 1)
+                throw ArityError("expand_user", 1, (int)args.size(), line);
+            if (!args[0].isString())
+                throw TypeError("expand_user() expects a string path", line);
+            const std::string &p = args[0].asString();
+            if (p.empty() || p[0] != '~')
+                return args[0];
+            if (p.size() > 1 && p[1] != '/' && p[1] != '\\')
+                return args[0];
+            const char *home = std::getenv("HOME");
+#ifdef _WIN32
+            if (!home)
+                home = std::getenv("USERPROFILE");
+#endif
+            if (!home)
+                return args[0];
+            return XObject::makeString(std::string(home) + p.substr(1));
+        };
+
+        // same_file(path1, path2) — true if both paths refer to the same file
+        t["same_file"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 2)
+                throw ArityError("same_file", 2, (int)args.size(), line);
+            if (!args[0].isString() || !args[1].isString())
+                throw TypeError("same_file() expects two string paths", line);
+            std::error_code ec;
+            bool eq = fs::equivalent(args[0].asString(), args[1].asString(), ec);
+            if (ec)
+                throw IOError("same_file() failed: " + ec.message(), line);
+            return XObject::makeBool(eq);
         };
     }
 

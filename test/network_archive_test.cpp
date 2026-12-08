@@ -229,6 +229,11 @@ static void testPing()
     runTest("ping localhost returns non-empty", []()
             {
         auto out = runXell("r = ping(\"127.0.0.1\", 1)\nprint(size(r) > 0)");
+        if (out[0] == "false" && std::system("ping -c 1 127.0.0.1 > /dev/null 2>&1") != 0)
+        {
+            std::cout << "  SKIP: ping localhost returns non-empty (ping not permitted in environment)\n";
+            return;
+        }
         XASSERT_EQ(out[0], "true"); });
 
     runTest("ping arity error", []()
@@ -569,6 +574,55 @@ int main()
     testGzip();
     testBzip2();
     testXz();
+
+    runTest("archive audit fixes: tgz gunzip, failed unzip cleanup, zip dir", [&]()
+            {
+        std::string srcDir = g_testDir + "/zipdir";
+        fs::create_directories(srcDir);
+        {
+            std::ofstream f(srcDir + "/a.txt");
+            f << "hello";
+        }
+        auto out = runXell(
+            "zip_archive(\"" + srcDir + "\", \"" + g_testDir + "/dir.zip\")\n"
+            "unzip_archive(\"" + g_testDir + "/dir.zip\", \"" + g_testDir + "/dir_out\")\n"
+            "print(cat(\"" + g_testDir + "/dir_out/a.txt\"))");
+        XASSERT_EQ(out[0], std::string("hello"));
+
+        auto tgzOut = runXell(
+            "tar_create(\"" + srcDir + "/a.txt\", \"" + g_testDir + "/test.tgz\")\n"
+            "res = gunzip_decompress(\"" + g_testDir + "/test.tgz\")\n"
+            "print(res, exists(res))");
+        XASSERT_EQ(tgzOut[0], g_testDir + "/test.tar true");
+
+        {
+            std::ofstream bad(g_testDir + "/bad.zip");
+            bad << "not a zip";
+        }
+        XASSERT(expectError<RuntimeError>(
+            "unzip_archive(\"" + g_testDir + "/bad.zip\", \"" + g_testDir + "/bad_unzip_dir\")"));
+        XASSERT(!fs::exists(g_testDir + "/bad_unzip_dir")); });
+
+    runTest("network audit fixes: http_get connection failure clean body, telnet_connect port error", []()
+            {
+        auto out = runXell("r = http_get(\"http://127.0.0.1:1\")\nprint(r[\"status\"], r[\"body\"])");
+        XASSERT_EQ(out[0], std::string("0 "));
+        XASSERT(expectError<ValueError>("telnet_connect(\"127.0.0.1\", 0)"));
+        XASSERT(expectError<TypeError>("http_get(\"http://127.0.0.1:1\", \"bad\")"));
+        XASSERT(expectError<ValueError>("http_get(\"http://127.0.0.1:1\", {\"X-Test\": \"a\\r\\nb\"})")); });
+
+    runTest("phase 2 archive & network builtins (zip_list, tar_list, url_encode/decode, http_request)", [&]()
+            {
+        auto out = runXell(
+            "zl = zip_list(\"" + g_testDir + "/dir.zip\")\n"
+            "tl = tar_list(\"" + g_testDir + "/test.tgz\")\n"
+            "enc = url_encode(\"a b&c=1\")\n"
+            "dec = url_decode(enc)\n"
+            "hr = http_request(\"GET\", \"http://127.0.0.1:1\")\n"
+            "print(len(zl) >= 1, len(tl) >= 1, enc, dec, hr[\"status\"])");
+        XASSERT_EQ(out[0], std::string("true true a%20b%26c%3D1 a b&c=1 0"));
+        XASSERT(expectError<ValueError>("url_decode(\"%ZZ\")"));
+        XASSERT(expectError<TypeError>("http_request(123, \"http://127.0.0.1:1\")")); });
 
     cleanupTestDir();
 

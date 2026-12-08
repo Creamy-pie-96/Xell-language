@@ -20,7 +20,7 @@ Think of properties as **smart fields** – you access them with `obj->property`
 | `obj->property` | Accesses the property (calls getter or setter) | `r->area` |
 | `obj->property = value` | Assigns to the property (calls setter) | `r->area = 100` |
 | Read‑only property | Has `get` but no `set` | `get pi(self): give 3.14159 ;` |
-| Write‑only property | Has `set` but no `get` (rare) | `set password(self, val): self->hash = hashme(val) ;` |
+| Write‑only property | Has `set` but no `get` (rare) | `set password(self, val): self->hash = hash(val) ;` |
 | Property access control | Properties follow `public`/`protected`/`private` rules | `private: get secret(self): ... ;` |
 
 ---
@@ -56,7 +56,7 @@ class Rectangle :
 Properties are accessed exactly like fields – with `->`.
 
 ```xell
-let r = Rectangle({ width: 10, height: 5 })
+r = Rectangle(width: 10, height: 5)
 print(r->area)        # 50 (computed)
 print(r->perimeter)   # 30 (computed)
 
@@ -92,10 +92,11 @@ class Rectangle :
             self->width = val / self->height
         else :
             self->width = val
+        ;
     ;
 ;
 
-let r = Rectangle({ width: 10, height: 5 })
+r = Rectangle(width: 10, height: 5)
 print(r->area)   # 50
 r->area = 100
 print(r->width)  # 20 (100 / 5)
@@ -129,7 +130,7 @@ class Circle :
     ;
 ;
 
-let c = Circle({ radius: 5 })
+c = Circle(radius: 5)
 print(c->diameter)      # 10
 print(c->circumference) # 31.4159...
 print(c->area)          # 78.5398...
@@ -140,8 +141,8 @@ print(c->area)          # 78.5398...
 **Expected output:**
 ```
 10
-31.41592653589793
-78.53981633974483
+31.4159
+78.5398
 ```
 
 ---
@@ -153,20 +154,20 @@ Properties can be write‑only (have a setter but no getter) – this is uncommo
 ```xell
 class SecureStorage :
     private:
-        hash = ""
+        _hash = ""
 
     public:
         set password(self, val):
-            self->hash = hashme(val)
+            self->_hash = hash(val)
             print("Password updated")
         ;
 
         fn verify(self, val):
-            give hashme(val) == self->hash
-    ;
+            give hash(val) == self->_hash
+        ;
 ;
 
-let s = SecureStorage()
+s = SecureStorage()
 s->password = "secret"   # calls setter, prints "Password updated"
 
 # print(s->password)     # ❌ error – write‑only property (no getter)
@@ -182,36 +183,37 @@ Properties follow the same access rules as fields and methods – they can be `p
 ```xell
 class Account :
     private:
-        balance = 0.0
+        _balance = 0.0
 
     protected:
-        get _balance(self):   # protected getter
-            give self->balance
+        get internal_balance(self):   # protected getter
+            give self->_balance
         ;
 
     public:
-        get balance(self):    # public getter
-            give self->balance
+        get balance(self):            # public getter
+            give self->_balance
         ;
 
         set balance(self, val):
             if val < 0 :
                 throw ValueError("Balance cannot be negative")
-            self->balance = val
+            ;
+            self->_balance = val
         ;
 ;
 
 class SavingsAccount inherits Account :
     fn check(self):
-        give self->_balance   # ✅ protected – accessible in subclass
+        give self->internal_balance   # ✅ protected – accessible in subclass
     ;
 ;
 
-let a = Account()
+a = Account()
 a->balance = 100
 print(a->balance)   # 100
 
-# a->_balance       # ❌ protected – not accessible from outside
+# a->internal_balance   # ❌ protected – not accessible from outside
 ```
 
 ---
@@ -223,22 +225,26 @@ Setters are ideal for input validation and maintaining invariants.
 ```xell
 class Person :
     name = ""
-    age = 0
+    private:
+        _age = 0
 
-    set age(self, val):
-        if val < 0 :
-            throw ValueError("Age cannot be negative")
-        if val > 150 :
-            throw ValueError("Age seems unrealistic")
-        self->age = val
-    ;
+    public:
+        set age(self, val):
+            if val < 0 :
+                throw ValueError("Age cannot be negative")
+            ;
+            if val > 150 :
+                throw ValueError("Age seems unrealistic")
+            ;
+            self->_age = val
+        ;
 
-    get age(self):
-        give self->age
-    ;
+        get age(self):
+            give self->_age
+        ;
 ;
 
-let p = Person()
+p = Person()
 p->age = 30         # ✅ valid
 # p->age = -5       # ❌ throws ValueError
 ```
@@ -268,24 +274,25 @@ class Temperature :
     set kelvin(self, val):
         if val < 0 :
             throw ValueError("Kelvin cannot be negative")
+        ;
         self->celsius = val - 273.15
     ;
 ;
 
-let t = Temperature()
+t = Temperature()
 t->celsius = 25
-print(t->fahrenheit)   # 77.0
+print(t->fahrenheit)   # 77
 print(t->kelvin)       # 298.15
 
 t->fahrenheit = 32
-print(t->celsius)      # 0.0
+print(t->celsius)      # 0
 ```
 
 **Expected output:**
 ```
-77.0
+77
 298.15
-0.0
+0
 ```
 
 ---
@@ -308,47 +315,49 @@ class Rectangle inherits Shape :
     ;
 ;
 
-let r = Rectangle({ width: 10, height: 5 })
+r = Rectangle(width: 10, height: 5)
 print(r->area)   # 50 (overridden)
 ```
 
 ### Overriding Getter/Setter
 
-You can override either the getter, the setter, or both.
+You can override either the getter, the setter, or both in a subclass (accessing a `protected` backing field directly).
 
 ```xell
 class Parent :
-    private:
+    protected:
         _value = 0
 
-    get value(self):
-        give self->_value
-    ;
+    public:
+        get value(self):
+            give self->_value
+        ;
 
-    set value(self, val):
-        self->_value = val
-    ;
+        set value(self, val):
+            self->_value = val
+        ;
 ;
 
 class Child inherits Parent :
     get value(self):
         # override getter – add logging
         print("Getting value")
-        give parent->value(self)
+        give self->_value
     ;
 
     set value(self, val):
         # override setter – add validation
         if val < 0 :
             throw ValueError("value must be non‑negative")
-        parent->value(self, val)
+        ;
+        self->_value = val
     ;
 ;
 
-let c = Child()
+c = Child()
 c->value = 10        # setter runs: validation passes
 print(c->value)      # getter runs: prints "Getting value", then 10
-c->value = -5        # ❌ throws ValueError
+# c->value = -5      # ❌ throws ValueError
 ```
 
 ---
@@ -388,13 +397,14 @@ class Config :
 
     public:
         get settings(self):
-            # Return a read‑only view (not modifiable)
-            give self->_settings.clone()
+            # Return a copy so internal state isn't mutated directly
+            give clone(self->_settings)
         ;
 
         set settings(self, val):
-            if not val is map :
+            if type(val) != "map" :
                 throw TypeError("settings must be a map")
+            ;
             self->_settings = val
         ;
 
@@ -414,70 +424,86 @@ class Config :
 class CartItem :
     name = ""
     price = 0.0
-    quantity = 1
+    private:
+        _quantity = 1
 
-    get total(self):
-        give self->price * self->quantity
-    ;
+    public:
+        fn __init__(self, name = "", price = 0.0, quantity = 1):
+            self->name = name
+            self->price = price
+            self->quantity = quantity
+        ;
 
-    set quantity(self, val):
-        if val < 0 :
-            throw ValueError("Quantity cannot be negative")
-        if val > 100 :
-            throw ValueError("Quantity cannot exceed 100")
-        self->quantity = val
-    ;
+        get quantity(self):
+            give self->_quantity
+        ;
+
+        set quantity(self, val):
+            if val < 0 :
+                throw ValueError("Quantity cannot be negative")
+            ;
+            if val > 100 :
+                throw ValueError("Quantity cannot exceed 100")
+            ;
+            self->_quantity = val
+        ;
+
+        get total(self):
+            give self->price * self->_quantity
+        ;
 ;
 
 class ShoppingCart :
     private:
         items = []
 
-    get total(self):
-        let sum = 0.0
-        for item in self->items:
-            sum += item->total
+    public:
+        get total(self):
+            sum = 0.0
+            for item in self->items:
+                sum += item->total
+            ;
+            give sum
         ;
-        give sum
-    ;
 
-    get count(self):
-        give len(self->items)
-    ;
-
-    get item_count(self):
-        let count = 0
-        for item in self->items:
-            count += item->quantity
+        get count(self):
+            give len(self->items)
         ;
-        give count
-    ;
 
-    fn add_item(self, name, price, quantity = 1):
-        push(self->items, CartItem({ name: name, price: price, quantity: quantity }))
-    ;
+        get item_count(self):
+            count = 0
+            for item in self->items:
+                count += item->quantity
+            ;
+            give count
+        ;
 
-    fn remove_item(self, index):
-        if index >= 0 and index < len(self->items) :
-            remove_val(self->items, self->items[index])
-    ;
+        fn add_item(self, name, price, quantity = 1):
+            push(self->items, CartItem(name, price, quantity))
+        ;
+
+        fn remove_item(self, index):
+            if index >= 0 and index < len(self->items) :
+                remove_val(self->items, self->items[index])
+            ;
+        ;
 ;
 
-let cart = ShoppingCart()
+cart = ShoppingCart()
 cart->add_item("Apple", 0.50, 3)
 cart->add_item("Banana", 0.30, 2)
 cart->add_item("Orange", 0.75, 1)
 
 print("Items: " + str(cart->count))          # 3
 print("Total units: " + str(cart->item_count))  # 6
-print("Total price: $" + str(cart->total))   # $3.15 (3*0.50 + 2*0.30 + 1*0.75)
+print("Total price: $" + str(cart->total))   # $2.85 (3*0.50 + 2*0.30 + 1*0.75)
 ```
 
 **Expected output:**
 ```
 Items: 3
 Total units: 6
-Total price: $3.15
+Total price: $2.85
 ```
 
 ---
@@ -490,18 +516,23 @@ Properties work inside `__init__` – they use getters/setters normally.
 
 ```xell
 class Person :
-    age = 0
-    set age(self, val):
-        if val < 0 : throw ValueError("bad age")
-        self->age = val
-    ;
-    fn __init__(self, age):
-        self->age = age   # calls setter with validation
-    ;
+    private:
+        _age = 0
+    public:
+        get age(self):
+            give self->_age
+        ;
+        set age(self, val):
+            if val < 0 : throw ValueError("bad age") ;
+            self->_age = val
+        ;
+        fn __init__(self, age):
+            self->age = age   # calls setter with validation
+        ;
 ;
 
-let p = Person(30)   # ✅ works
-# Person(-5)         # ❌ throws
+p = Person(30)   # ✅ works
+# Person(-5)     # ❌ throws
 ```
 
 ### 2. Recursive Property Access
@@ -520,14 +551,14 @@ class Bad :
 
 **Fix:** Use the backing field (e.g., `_value`) inside the getter.
 
-### 3. Properties Are Not Polymorphic in Static Context
+### 3. Properties Are Not Accessible via `self` in Static Methods
 
-Static methods cannot access instance properties (they need a `self` instance).
+Static methods cannot access `self` or instance properties without an instance.
 
 ```xell
 class Example :
     get value(self): give 42 ;
-    static fn get_value(): give Example()->value ;   # ❌ can't call instance method from static
+    static fn get_value(): give self->value ;   # ❌ error – no `self` in static method
 ;
 ```
 
@@ -539,13 +570,14 @@ When you clone an object, the cloned instance has the same property definitions,
 class WithProp :
     private:
         _data = 10
-    get data(self): give self->_data ;
-    set data(self, val): self->_data = val ;
+    public:
+        get data(self): give self->_data ;
+        set data(self, val): self->_data = val ;
 ;
 
-let a = WithProp()
+a = WithProp()
 a->data = 20
-let b = a.clone()
+b = clone(a)
 b->data = 30
 print(a->data)   # 20 (unchanged)
 ```
@@ -560,9 +592,10 @@ class Config :
     url = ""
     get full_url(self):
         give self->url + "/api"
+    ;
 ;
 
-let c = ~Config({ url: "https://api.example.com" })
+c = ~Config(url: "https://api.example.com")
 print(c->full_url)   # ✅ getter works (read‑only)
 c->url = "new"       # ❌ ImmutabilityError – field modified
 ```

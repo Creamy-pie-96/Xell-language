@@ -18,7 +18,7 @@ Xell provides a rich command‑line interface for running scripts, linting, debu
 | `-e "<code>"` | Executes code string | `$ xell -e "print(42)"` |
 | `--check [file]` | Lints a file (or stdin) | `$ xell --check script.xel` |
 | `--lint [file]` | Alias for `--check` | `$ xell --lint script.xel` |
-| `--check-string "<code>"` | Lints raw source string | `$ xell --check-string "let x = 10"` |
+| `--check-string "<code>"` | Lints raw source string | `$ xell --check-string "x = 10"` |
 | `--check-symbols [file]` | Lints + outputs symbol map JSON | `$ xell --check-symbols script.xel` |
 | `--trace-vars <file>` | Runs with variable lifecycle tracing | `$ xell --trace-vars script.xel` |
 | `--debug <file>` | Runs with debug IPC server | `$ xell --debug script.xel` |
@@ -78,7 +78,8 @@ Executes a Xell source string directly, without creating a file.
 $ xell -e "print(2 + 2)"
 4
 
-$ xell -e "let x = 10; print(x * 2)"
+$ xell -e "x = 10
+print(x * 2)"
 20
 ```
 
@@ -114,7 +115,8 @@ $ cat script.xel | xell --check
 Lints a raw source string without reading from a file. Ideal for IDE integrations.
 
 ```bash
-$ xell --check-string "let x = 10; print(x +)"
+$ xell --check-string "x = 10
+print(x +)"
 [XELL ERROR] Line 1 — ParseError: Unexpected token: EOF
 ```
 
@@ -340,15 +342,15 @@ When `--debug` is used, the socket path is printed to stderr. The IDE reads this
 
 `--check` operates on the file as it exists on disk. For unsaved buffer linting, use `--check-string` (which accepts raw source).
 
-### 2. Forgetting the Semicolon in `-e` Code
+### 2. Forgetting `;` to Close a Block in `-e` Code
 
 ```bash
-$ xell -e "let x = 10"   # ❌ prints "10" (expression mode)
+$ xell -e "if true : print(10)"   # ❌ ParseError – block not closed with ;
 ```
 
-**Fix:** Add a semicolon for statement mode:
+**Fix:** Close blocks with `;` (simple statements like `x = 10` do not use `;`):
 ```bash
-$ xell -e "let x = 10 ;"
+$ xell -e "if true : print(10) ;"
 ```
 
 ### 3. Running `--convert` Without a Backup

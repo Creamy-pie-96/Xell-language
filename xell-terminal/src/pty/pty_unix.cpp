@@ -34,6 +34,9 @@ namespace xterm
     bool PTY::spawn(const std::string &shell_path, int rows, int cols,
                     const std::vector<std::string> &args)
     {
+        if (master_fd_ >= 0 || child_pid_ > 0)
+            kill();
+
         // Set up the initial window size
         struct winsize ws;
         std::memset(&ws, 0, sizeof(ws));
@@ -98,15 +101,30 @@ namespace xterm
 
         // Write all bytes (handle partial writes)
         size_t written = 0;
+        int eagain_retries = 0;
         while (written < data.size())
         {
             ssize_t n = ::write(master_fd_, data.data() + written, data.size() - written);
             if (n < 0)
             {
-                if (errno == EAGAIN || errno == EINTR)
+                if (errno == EINTR)
                     continue;
+                if (errno == EAGAIN || errno == EWOULDBLOCK)
+                {
+                    if (++eagain_retries > 40)
+                        break;
+                    struct pollfd pfd;
+                    pfd.fd = master_fd_;
+                    pfd.events = POLLOUT;
+                    pfd.revents = 0;
+                    int pret = ::poll(&pfd, 1, 50);
+                    if (pret < 0 && errno != EINTR)
+                        break;
+                    continue;
+                }
                 break; // pipe broken or error
             }
+            eagain_retries = 0;
             written += static_cast<size_t>(n);
         }
     }
@@ -191,6 +209,8 @@ namespace xterm
         pid_t result = waitpid(child_pid_, &status, WNOHANG);
         if (result == 0)
             return true; // still running
+        if (result == child_pid_ || (result == -1 && errno == ECHILD))
+            child_pid_ = -1;
         return false;    // exited or error
     }
 

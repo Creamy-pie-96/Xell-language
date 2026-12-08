@@ -173,7 +173,7 @@ This matches the behaviour of Python dictionaries (Python 3.7+) and ensures pred
 
 ```xell
 # Maps are OrderedHashTable under the hood
-let m = {}
+m = {}
 
 # Insertion order is preserved
 set(m, "first", 1)
@@ -182,7 +182,7 @@ set(m, "third", 3)
 set(m, "fourth", 4)
 
 # Iteration order matches insertion
-for [key, val] in entries(m):
+for key, val in entries(m):
     print(key + " = " + str(val))
 ;
 ```
@@ -200,7 +200,7 @@ fourth = 4
 remove(m, "second")
 set(m, "second", 22)   # re‑inserted at the end
 
-for [key, val] in entries(m):
+for key, val in entries(m):
     print(key + " = " + str(val))
 ;
 ```

@@ -15,9 +15,11 @@
 #include "builtin_registry.hpp"
 #include "../lib/errors/error.hpp"
 #include "../shell/shell_runner.hpp"
+#include "../interpreter/shell_state.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -32,6 +34,7 @@
 #include <tlhelp32.h>
 #include <process.h>
 #else
+#include <fcntl.h>
 #include <unistd.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -63,7 +66,7 @@ namespace xell
         return result;
     }
 
-    inline void registerProcessBuiltins(BuiltinTable &t)
+    inline void registerProcessBuiltins(BuiltinTable &t, ShellState *shellState = nullptr)
     {
         // =================================================================
         // ps() — list running processes → list of maps
@@ -262,19 +265,30 @@ namespace xell
             }
 #else
             // Parse /proc
-            for (auto &entry : std::filesystem::directory_iterator("/proc"))
+            std::error_code ec;
+            for (auto &entry : std::filesystem::directory_iterator(
+                     "/proc", std::filesystem::directory_options::skip_permission_denied, ec))
             {
+                if (ec)
+                    continue;
                 std::string name = entry.path().filename().string();
                 bool isPid = !name.empty() && std::all_of(name.begin(), name.end(), ::isdigit);
                 if (!isPid)
                     continue;
                 std::ifstream cfs("/proc/" + name + "/comm");
                 std::string comm;
-                if (cfs && std::getline(cfs, comm))
+                bool matched = false;
+                if (cfs && std::getline(cfs, comm) && comm.find(pattern) != std::string::npos)
+                    matched = true;
+                if (!matched)
                 {
-                    if (comm.find(pattern) != std::string::npos)
-                        pids.push_back(XObject::makeInt(std::stoll(name)));
+                    std::ifstream cmdfs("/proc/" + name + "/cmdline");
+                    std::string cmdline;
+                    if (cmdfs && std::getline(cmdfs, cmdline, '\0') && cmdline.find(pattern) != std::string::npos)
+                        matched = true;
                 }
+                if (matched)
+                    pids.push_back(XObject::makeInt(std::stoll(name)));
             }
 #endif
             return XObject::makeList(std::move(pids));
@@ -308,19 +322,34 @@ namespace xell
                 CloseHandle(snap);
             }
 #else
-            for (auto &entry : std::filesystem::directory_iterator("/proc"))
+            std::error_code ec;
+            for (auto &entry : std::filesystem::directory_iterator(
+                     "/proc", std::filesystem::directory_options::skip_permission_denied, ec))
             {
+                if (ec)
+                    continue;
                 std::string name = entry.path().filename().string();
                 bool isPid = !name.empty() && std::all_of(name.begin(), name.end(), ::isdigit);
                 if (!isPid)
                     continue;
                 std::ifstream cfs("/proc/" + name + "/comm");
                 std::string comm;
-                if (cfs && std::getline(cfs, comm))
+                bool matched = false;
+                if (cfs && std::getline(cfs, comm) && comm == target)
+                    matched = true;
+                if (!matched && target.size() > 15)
                 {
-                    if (comm == target)
-                        pids.push_back(XObject::makeInt(std::stoll(name)));
+                    std::ifstream cmdfs("/proc/" + name + "/cmdline");
+                    std::string cmdline;
+                    if (cmdfs && std::getline(cmdfs, cmdline, '\0'))
+                    {
+                        std::string base = std::filesystem::path(cmdline).filename().string();
+                        if (base == target || cmdline == target)
+                            matched = true;
+                    }
                 }
+                if (matched)
+                    pids.push_back(XObject::makeInt(std::stoll(name)));
             }
 #endif
             return XObject::makeList(std::move(pids));
@@ -337,8 +366,12 @@ namespace xell
             return XObject::makeString(captureCmd("tasklist /v"));
 #else
             std::vector<std::string> argv = {"pstree"};
-            if (args.size() == 1 && args[0].isInt())
+            if (args.size() == 1)
+            {
+                if (!args[0].isInt())
+                    throw TypeError("pstree() expects an integer PID", line);
                 argv.push_back(std::to_string(args[0].asInt()));
+            }
             ProcessOptions popts;
             popts.captureStdout = true;
             popts.captureStderr = false;
@@ -359,13 +392,37 @@ namespace xell
         };
 
         // =================================================================
-        // jobs() — list background jobs (shell integration)
+        // jobs() — list background jobs tracked in ShellState
         // =================================================================
-        t["jobs"] = [](std::vector<XObject> &args, int line) -> XObject
+        t["jobs"] = [shellState](std::vector<XObject> &args, int line) -> XObject
         {
             if (!args.empty())
                 throw ArityError("jobs", 0, (int)args.size(), line);
-            return XObject::makeString(captureCmd("jobs 2>/dev/null"));
+            if (!shellState)
+                return XObject::makeString("");
+            std::ostringstream oss;
+            std::lock_guard<std::mutex> lock(shellState->mu);
+            auto &jobs = shellState->bgJobs;
+            for (auto it = jobs.begin(); it != jobs.end();)
+            {
+#ifdef _WIN32
+                oss << "[" << it->first << "] running  " << it->second << "\n";
+                ++it;
+#else
+                int status = 0;
+                pid_t w = waitpid(static_cast<pid_t>(it->first), &status, WNOHANG);
+                if (w == 0)
+                {
+                    oss << "[" << it->first << "] running  " << it->second << "\n";
+                    ++it;
+                }
+                else
+                {
+                    it = jobs.erase(it);
+                }
+#endif
+            }
+            return XObject::makeString(oss.str());
         };
 
         // =================================================================
@@ -386,19 +443,35 @@ namespace xell
         };
 
         // =================================================================
-        // fg(pid) — send SIGCONT (bring to foreground conceptually)
+        // fg(pid) — send SIGCONT and wait for child completion
         // =================================================================
-        t["fg"] = [](std::vector<XObject> &args, int line) -> XObject
+        t["fg"] = [shellState](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() != 1)
                 throw ArityError("fg", 1, (int)args.size(), line);
             if (!args[0].isInt())
                 throw TypeError("fg() expects an integer PID", line);
+            int64_t pid64 = args[0].asInt();
+            if (pid64 <= 0)
+                throw ValueError("fg() PID must be positive", line);
 #ifdef _WIN32
             return XObject::makeBool(false);
 #else
-            int ret = ::kill((pid_t)args[0].asInt(), SIGCONT);
-            return XObject::makeBool(ret == 0);
+            pid_t p = static_cast<pid_t>(pid64);
+            if (::kill(p, SIGCONT) != 0)
+                return XObject::makeBool(false);
+            int status = 0;
+            waitpid(p, &status, 0);
+            if (shellState)
+            {
+                std::lock_guard<std::mutex> lock(shellState->mu);
+                auto &jobs = shellState->bgJobs;
+                jobs.erase(std::remove_if(jobs.begin(), jobs.end(),
+                                          [pid64](const std::pair<int64_t, std::string> &j)
+                                          { return j.first == pid64; }),
+                           jobs.end());
+            }
+            return XObject::makeBool(true);
 #endif
         };
 
@@ -504,12 +577,15 @@ namespace xell
             CloseHandle(hProc);
             return XObject::makeInt((int64_t)code);
 #else
+            int64_t pid64 = args[0].asInt();
+            if (pid64 <= 0)
+                throw ValueError("wait_pid() PID must be positive", line);
             int status = 0;
-            pid_t result = waitpid((pid_t)args[0].asInt(), &status, 0);
+            pid_t result = waitpid((pid_t)pid64, &status, 0);
             if (result == -1)
             {
                 // Process may not be a child — poll with kill(0)
-                while (::kill((pid_t)args[0].asInt(), 0) == 0)
+                while (::kill((pid_t)pid64, 0) == 0)
                     std::this_thread::sleep_for(std::chrono::milliseconds(50));
                 return XObject::makeInt(0);
             }
@@ -534,7 +610,7 @@ namespace xell
         // =================================================================
         // spawn(cmd) — spawn subprocess, return PID immediately
         // =================================================================
-        t["spawn"] = [](std::vector<XObject> &args, int line) -> XObject
+        t["spawn"] = [shellState](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() != 1)
                 throw ArityError("spawn", 1, (int)args.size(), line);
@@ -555,8 +631,30 @@ namespace xell
             int64_t pid = (int64_t)pi.dwProcessId;
             CloseHandle(pi.hProcess);
             CloseHandle(pi.hThread);
+            if (shellState)
+            {
+                std::lock_guard<std::mutex> lock(shellState->mu);
+                shellState->bgJobs.emplace_back(pid, args[0].asString());
+            }
             return XObject::makeInt(pid);
 #else
+            // Prune finished background jobs and reap any other finished children
+            if (shellState)
+            {
+                std::lock_guard<std::mutex> lock(shellState->mu);
+                auto &jobs = shellState->bgJobs;
+                for (auto it = jobs.begin(); it != jobs.end();)
+                {
+                    int st = 0;
+                    if (waitpid(static_cast<pid_t>(it->first), &st, WNOHANG) == 0)
+                        ++it;
+                    else
+                        it = jobs.erase(it);
+                }
+            }
+            while (waitpid(-1, nullptr, WNOHANG) > 0)
+            {
+            }
             pid_t child = fork();
             if (child < 0)
                 throw ProcessError("spawn(): fork failed", line);
@@ -566,6 +664,11 @@ namespace xell
                 setsid(); // detach from parent
                 execl("/bin/sh", "sh", "-c", args[0].asString().c_str(), nullptr);
                 _exit(127);
+            }
+            if (shellState)
+            {
+                std::lock_guard<std::mutex> lock(shellState->mu);
+                shellState->bgJobs.emplace_back(static_cast<int64_t>(child), args[0].asString());
             }
             return XObject::makeInt((int64_t)child);
 #endif
@@ -583,7 +686,9 @@ namespace xell
                 throw TypeError("run_timeout() expects a string command", line);
             if (!args[1].isInt())
                 throw TypeError("run_timeout() timeout must be integer (ms)", line);
-            int timeoutMs = (int)args[1].asInt();
+            int64_t timeoutMs = args[1].asInt();
+            if (timeoutMs < 0)
+                throw ValueError("run_timeout() timeout must be non-negative", line);
 
 #ifdef _WIN32
             STARTUPINFOA si;
@@ -596,7 +701,7 @@ namespace xell
             cmdBuf.push_back('\0');
             if (!CreateProcessA(NULL, cmdBuf.data(), NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi))
                 throw ProcessError("run_timeout(): failed to create process", line);
-            DWORD waitResult = WaitForSingleObject(pi.hProcess, timeoutMs);
+            DWORD waitResult = WaitForSingleObject(pi.hProcess, static_cast<DWORD>(timeoutMs));
             XMap m;
             if (waitResult == WAIT_TIMEOUT)
             {
@@ -611,43 +716,74 @@ namespace xell
                 m.set("timed_out", XObject::makeBool(false));
                 m.set("exit_code", XObject::makeInt((int64_t)code));
             }
+            m.set("stdout", XObject::makeString(""));
             CloseHandle(pi.hProcess);
             CloseHandle(pi.hThread);
             return XObject::makeMap(std::move(m));
 #else
+            int pipefd[2];
+            if (pipe(pipefd) != 0)
+                throw ProcessError("run_timeout(): pipe failed", line);
             pid_t child = fork();
             if (child < 0)
+            {
+                close(pipefd[0]);
+                close(pipefd[1]);
                 throw ProcessError("run_timeout(): fork failed", line);
+            }
             if (child == 0)
             {
+                setpgid(0, 0);
+                close(pipefd[0]);
+                dup2(pipefd[1], STDOUT_FILENO);
+                close(pipefd[1]);
                 execl("/bin/sh", "sh", "-c", args[0].asString().c_str(), nullptr);
                 _exit(127);
             }
-            // Parent: wait with timeout
+            close(pipefd[1]);
+            int flags = fcntl(pipefd[0], F_GETFL, 0);
+            if (flags != -1)
+                fcntl(pipefd[0], F_SETFL, flags | O_NONBLOCK);
+
             auto start = std::chrono::steady_clock::now();
             int status = 0;
             bool timedOut = false;
+            std::string capturedOut;
+            char buf[1024];
             while (true)
             {
+                ssize_t n = read(pipefd[0], buf, sizeof(buf));
+                while (n > 0)
+                {
+                    capturedOut.append(buf, static_cast<size_t>(n));
+                    n = read(pipefd[0], buf, sizeof(buf));
+                }
                 pid_t w = waitpid(child, &status, WNOHANG);
                 if (w > 0)
+                {
+                    while ((n = read(pipefd[0], buf, sizeof(buf))) > 0)
+                        capturedOut.append(buf, static_cast<size_t>(n));
                     break;
+                }
                 auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
                                    std::chrono::steady_clock::now() - start)
                                    .count();
                 if (elapsed >= timeoutMs)
                 {
-                    ::kill(child, SIGKILL);
+                    if (::kill(-child, SIGKILL) != 0)
+                        ::kill(child, SIGKILL);
                     waitpid(child, &status, 0);
                     timedOut = true;
                     break;
                 }
                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
             }
+            close(pipefd[0]);
             XMap m;
             m.set("timed_out", XObject::makeBool(timedOut));
             m.set("exit_code", XObject::makeInt(
                                    timedOut ? -1 : (int64_t)(WIFEXITED(status) ? WEXITSTATUS(status) : -1)));
+            m.set("stdout", XObject::makeString(std::move(capturedOut)));
             return XObject::makeMap(std::move(m));
 #endif
         };
@@ -862,15 +998,27 @@ namespace xell
                 throw ArityError("watch", 1, (int)args.size(), line);
             if (!args[0].isString())
                 throw TypeError("watch() expects a string command", line);
-            int intervalSecs = 2;
-            int count = 1;
-            if (args.size() >= 2 && args[1].isInt())
-                intervalSecs = (int)args[1].asInt();
-            if (args.size() >= 3 && args[2].isInt())
-                count = (int)args[2].asInt();
+            int64_t intervalSecs = 2;
+            int64_t count = 1;
+            if (args.size() >= 2)
+            {
+                if (!args[1].isInt())
+                    throw TypeError("watch() interval_secs must be an integer", line);
+                intervalSecs = args[1].asInt();
+                if (intervalSecs < 0)
+                    throw ValueError("watch() interval_secs must be non-negative", line);
+            }
+            if (args.size() >= 3)
+            {
+                if (!args[2].isInt())
+                    throw TypeError("watch() count must be an integer", line);
+                count = args[2].asInt();
+                if (count < 0)
+                    throw ValueError("watch() count must be non-negative", line);
+            }
 
             std::vector<XObject> results;
-            for (int i = 0; i < count; i++)
+            for (int64_t i = 0; i < count; i++)
             {
                 if (i > 0)
                     std::this_thread::sleep_for(std::chrono::seconds(intervalSecs));
@@ -1046,8 +1194,10 @@ namespace xell
             std::string path = args[0].asString();
             std::vector<std::string> argStrs;
             argStrs.push_back(path);
-            if (args.size() == 2 && args[1].isList())
+            if (args.size() == 2)
             {
+                if (!args[1].isList())
+                    throw TypeError("exec_proc() second argument must be a list of strings", line);
                 for (auto &a : args[1].asList())
                     argStrs.push_back(a.isString() ? a.asString() : a.toString());
             }

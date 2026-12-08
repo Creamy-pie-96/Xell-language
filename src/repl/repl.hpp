@@ -788,6 +788,12 @@ namespace xell
                     Terminal::write(line + "\r\n");
                 }
             }
+            catch (const ExitSignal &)
+            {
+                terminal_.disableRawMode();
+                history_.save(historyPath_);
+                throw;
+            }
             catch (const XellError &e)
             {
                 Terminal::write(std::string(color::RED) + e.what() + color::RESET + "\r\n");

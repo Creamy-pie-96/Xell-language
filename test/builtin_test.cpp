@@ -973,6 +973,512 @@ static void testContainsPolymorphic()
 }
 
 // ============================================================================
+// Section 9: Math & Hash Edge Cases (Audit Fixes)
+// ============================================================================
+
+static void testMathAndHashAuditFixes()
+{
+    std::cout << "\n===== Math & Hash Audit Fixes =====\n";
+
+    runTest("mod INT64_MIN and -1 returns 0", []()
+            {
+        auto out = runXell("print(mod(-9223372036854775807 - 1, -1))");
+        XASSERT_EQ(out[0], std::string("0")); });
+
+    runTest("mod float and zero", []()
+            {
+        auto out = runXell("print(mod(5.5, 2.0))");
+        XASSERT_EQ(out[0], std::string("1.5"));
+        XASSERT(expectError<DivisionByZeroError>("mod(5, 0)")); });
+
+    runTest("to_int strict parsing and INF rejection", []()
+            {
+        XASSERT(expectError<ConversionError>("to_int(INF)"));
+        XASSERT(expectError<ConversionError>("to_int(\"0x10\")"));
+        XASSERT(expectError<ConversionError>("to_int(\"42abc\")"));
+        XASSERT(expectError<ConversionError>("to_int(\" 42\")"));
+        auto out = runXell("print(to_int(\"-42\"))");
+        XASSERT_EQ(out[0], std::string("-42")); });
+
+    runTest("to_float strict parsing", []()
+            {
+        XASSERT(expectError<ConversionError>("to_float(\"0x10\")"));
+        XASSERT(expectError<ConversionError>("to_float(\"3.14abc\")"));
+        XASSERT(expectError<ConversionError>("to_float(\"inf\")"));
+        XASSERT(expectError<ConversionError>("to_float(\"nan\")"));
+        auto out = runXell("print(to_float(\"1e5\"))");
+        XASSERT_EQ(out[0], std::string("100000")); });
+
+    runTest("floor/ceil/round preserve 64-bit int", []()
+            {
+        auto out = runXell("print(floor(9223372036854775807), ceil(9223372036854775807), round(9223372036854775807))");
+        XASSERT_EQ(out[0], std::string("9223372036854775807 9223372036854775807 9223372036854775807")); });
+
+    runTest("round 2 args and precision validation", []()
+            {
+        auto out = runXell("print(round(2.5), round(3.14159, 2), round(3.14, 400))");
+        XASSERT_EQ(out[0], std::string("3 3.14 3.14"));
+        XASSERT(expectError<TypeError>("round(3.14, 1.5)")); });
+
+    runTest("random_int 64-bit bounds", []()
+            {
+        auto out = runXell("r = random_int(0, 9223372036854775807)\nprint(type(r), r >= 0 and r <= 9223372036854775807)");
+        XASSERT_EQ(out[0], std::string("int true")); });
+
+    runTest("random_choice", []()
+            {
+        auto out = runXell("r = random_choice([10, 20, 30])\nprint(r == 10 or r == 20 or r == 30)");
+        XASSERT_EQ(out[0], std::string("true"));
+        XASSERT(expectError<IndexError>("random_choice([])")); });
+
+    runTest("factorial, hex, bin require int", []()
+            {
+        auto out = runXell("print(factorial(5))");
+        XASSERT_EQ(out[0], std::string("120"));
+        XASSERT(expectError<TypeError>("factorial(3.9)"));
+        XASSERT(expectError<ValueError>("factorial(-1)"));
+        XASSERT(expectError<TypeError>("hex(3.14)"));
+        XASSERT(expectError<TypeError>("bin(3.14)")); });
+
+    runTest("gcd and lcm normal and overflow", []()
+            {
+        auto out = runXell("print(gcd(12, 18), lcm(4, 6))");
+        XASSERT_EQ(out[0], std::string("6 12"));
+        XASSERT(expectError<ValueError>("gcd(-9223372036854775807 - 1, 0)"));
+        XASSERT(expectError<ValueError>("lcm(10000000000, 10000000001)")); });
+
+    runTest("clamp int preservation and lo > hi", []()
+            {
+        auto out = runXell("print(clamp(9007199254740993, 9007199254740992, 9007199254740995))");
+        XASSERT_EQ(out[0], std::string("9007199254740993"));
+        XASSERT(expectError<ValueError>("clamp(5, 10, 0)")); });
+
+    runTest("pow complex", []()
+            {
+        auto out = runXell("print(pow(2 + 3i, 2))");
+        XASSERT_EQ(out[0], std::string("(-5+12i)")); });
+
+    runTest("log2 and math ValueError on NaN", []()
+            {
+        auto out = runXell("print(log2(8))");
+        XASSERT_EQ(out[0], std::string("3"));
+        XASSERT(expectError<ValueError>("log2(0)"));
+        XASSERT(expectError<ValueError>("log(INF - INF)"));
+        XASSERT(expectError<ValueError>("asin(INF - INF)"));
+        XASSERT(expectError<ValueError>("asin(2)")); });
+
+    runTest("is_nan and is_inf true cases", []()
+            {
+        auto out = runXell("print(is_inf(INF), is_inf(-INF), is_nan(INF - INF))");
+        XASSERT_EQ(out[0], std::string("true true true")); });
+
+    runTest("hash algorithms and hash_seed frozen instance & iSet", []()
+            {
+        auto out = runXell(
+            "class Point:\n"
+            "    x = 7\n"
+            "    fn __hash__(self):\n"
+            "        give self->x\n"
+            "    ;\n"
+            ";\n"
+            "p = ~Point()\n"
+            "print(type(hash(p, \"murmur3\")), type(hash(p, \"siphash\")))\n"
+            "print(type(hash_seed(p, 42)), type(hash_seed(p, 42, \"djb2\")))\n"
+            "print(hash_seed(iSet([]), 123) != hash_seed(iSet([]), 456))\n"
+            "print(hash_seed(iSet([42]), 123) != hash_seed(42, 123))");
+        XASSERT_EQ(out[0], std::string("int int"));
+        XASSERT_EQ(out[1], std::string("int int"));
+        XASSERT_EQ(out[2], std::string("true"));
+        XASSERT_EQ(out[3], std::string("true"));
+        XASSERT(expectError<ValueError>("hash(1, \"unknown\")"));
+        XASSERT(expectError<ValueError>("hash_seed(1, INF)")); });
+}
+
+// ============================================================================
+// Section 10: String & Bytes Audit Fixes
+// ============================================================================
+
+static void testStringAndBytesAuditFixes()
+{
+    std::cout << "\n===== String & Bytes Audit Fixes =====\n";
+
+    runTest("UTF-8 len, reverse, char_at, substr, split, to_chars", []()
+            {
+        auto out = runXell(
+            "s = \"héllo\"\n"
+            "print(len(s), size(s))\n"
+            "print(reverse(s))\n"
+            "print(char_at(s, 1))\n"
+            "print(substr(s, 1, 2))\n"
+            "print(split(\"éa\", \"\"), to_chars(\"éa\"))");
+        XASSERT_EQ(out[0], std::string("5 5"));
+        XASSERT_EQ(out[1], std::string("olléh"));
+        XASSERT_EQ(out[2], std::string("é"));
+        XASSERT_EQ(out[3], std::string("él"));
+        XASSERT_EQ(out[4], std::string("[\"é\", \"a\"] [\"é\", \"a\"]")); });
+
+    runTest("center/ljust/rjust/zfill/pad multi-char fill and 64-bit bounds", []()
+            {
+        auto out = runXell(
+            "print(center(\"a\", 5, \"xy\"), len(center(\"a\", 5, \"xy\")))\n"
+            "print(ljust(\"a\", 5, \"xy\"), len(ljust(\"a\", 5, \"xy\")))\n"
+            "print(rjust(\"a\", 5, \"xy\"), len(rjust(\"a\", 5, \"xy\")))\n"
+            "print(zfill(\"-42\", 5))\n"
+            "print(pad_start(\"a\", 4, \"xy\"), pad_end(\"a\", 4, \"xy\"))");
+        XASSERT_EQ(out[0], std::string("xyaxy 5"));
+        XASSERT_EQ(out[1], std::string("axyxy 5"));
+        XASSERT_EQ(out[2], std::string("xyxya 5"));
+        XASSERT_EQ(out[3], std::string("-0042"));
+        XASSERT_EQ(out[4], std::string("xyxa axyx"));
+        XASSERT_EQ(runXell("print(substr(\"hello\", 0, 4294967296))")[0], std::string("hello"));
+        XASSERT(expectError<IndexError>("char_at(\"hello\", 4294967296)"));
+        XASSERT(expectError<TypeError>("char_at(\"hello\", 1.5)")); });
+
+    runTest("replace_first, lines, is_numeric edge cases", []()
+            {
+        auto out = runXell(
+            "print(replace_first(\"hello\", \"\", \"x\"))\n"
+            "print(lines(\"\"), len(lines(\"\")))\n"
+            "print(is_numeric(\" 42\"), is_numeric(\"inf\"), is_numeric(\"0x10\"), is_numeric(\"-3.5\"))");
+        XASSERT_EQ(out[0], std::string("hello"));
+        XASSERT_EQ(out[1], std::string("[] 0"));
+        XASSERT_EQ(out[2], std::string("false false false true")); });
+
+    runTest("all 8 bytes builtins and validation", []()
+            {
+        auto out = runXell(
+            "b1 = bytes(\"hi\")\n"
+            "b2 = bytes([65, 66])\n"
+            "b3 = to_bytes(\"!\")\n"
+            "print(byte_len(b1), byte_at(b1, 0), byte_at(b1, -1))\n"
+            "print(decode(bytes_concat(b1, b3)))\n"
+            "print(decode(bytes_slice(encode(\"hello\", \"utf-8\"), 1, 4)))\n"
+            "print(decode(b2, \"UTF-8\"))");
+        XASSERT_EQ(out[0], std::string("2 104 105"));
+        XASSERT_EQ(out[1], std::string("hi!"));
+        XASSERT_EQ(out[2], std::string("ell"));
+        XASSERT_EQ(out[3], std::string("AB"));
+        XASSERT(expectError<ValueError>("bytes([256])"));
+        XASSERT(expectError<TypeError>("encode(\"hi\", 123)"));
+        XASSERT(expectError<ValueError>("decode(bytes(\"hi\"), \"latin1\")"));
+        XASSERT(expectError<TypeError>("byte_at(bytes(\"hi\"), 1.5)"));
+        XASSERT(expectError<IndexError>("byte_at(bytes(\"hi\"), -5)")); });
+}
+
+// ============================================================================
+// Section 11: Collections, Lists, Maps & HOFs Audit Fixes
+// ============================================================================
+
+static void testCollectionsAuditFixes()
+{
+    std::cout << "\n===== Collections & HOFs Audit Fixes =====\n";
+
+    runTest("len(bytes) matches size(bytes)", []()
+            {
+        auto out = runXell("b = bytes(\"abc\")\nprint(len(b), size(b))");
+        XASSERT_EQ(out[0], std::string("3 3")); });
+
+    runTest("HOFs accept builtins", []()
+            {
+        auto out = runXell(
+            "print(map([10, 20], str))\n"
+            "print(filter([\"\", \"a\", \"b\"], len))\n"
+            "print(any([\"\", \"x\"], len), all([\"a\", \"b\"], len))");
+        XASSERT_EQ(out[0], std::string("[\"10\", \"20\"]"));
+        XASSERT_EQ(out[1], std::string("[\"a\", \"b\"]"));
+        XASSERT_EQ(out[2], std::string("true true")); });
+
+    runTest("64-bit integer precision in range, sort, min, max", []()
+            {
+        auto out = runXell(
+            "print(range(9007199254740992, 9007199254740995))\n"
+            "xs = [9007199254740993, 9007199254740992]\n"
+            "sort(xs)\n"
+            "print(xs)\n"
+            "print(min([9007199254740993, 9007199254740992]), max([9007199254740992, 9007199254740993]))");
+        XASSERT_EQ(out[0], std::string("[9007199254740992, 9007199254740993, 9007199254740994]"));
+        XASSERT_EQ(out[1], std::string("[9007199254740992, 9007199254740993]"));
+        XASSERT_EQ(out[2], std::string("9007199254740992 9007199254740993")); });
+
+    runTest("float index rejection and slice bad 3rd arg", []()
+            {
+        XASSERT(expectError<TypeError>("set([1, 2, 3], 1.9, 88)"));
+        XASSERT(expectError<TypeError>("remove([1, 2, 3], 1.9)"));
+        XASSERT(expectError<TypeError>("insert([1, 2, 3], 1.9, 88)"));
+        XASSERT(expectError<TypeError>("slice([1, 2, 3], 0, \"abc\")"));
+        XASSERT(expectError<TypeError>("enumerate([1, 2], 1.5)")); });
+
+    runTest("clone, enumerate, zip_longest, from_entries tuples, unhashable line numbers", []()
+            {
+        auto out = runXell(
+            "a = [1, [2]]\n"
+            "b = clone(a)\n"
+            "push(b[1], 3)\n"
+            "print(a, b)\n"
+            "print(enumerate([\"x\", \"y\"], 1))\n"
+            "print(zip_longest([1], [10, 20], 0))\n"
+            "print(from_entries([(\"k\", 42)]))");
+        XASSERT_EQ(out[0], std::string("[1, [2]] [1, [2, 3]]"));
+        XASSERT_EQ(out[1], std::string("[[1, \"x\"], [2, \"y\"]]"));
+        XASSERT_EQ(out[2], std::string("[[1, 10], [0, 20]]"));
+        XASSERT_EQ(out[3], std::string("{k: 42}"));
+        XASSERT(expectError<HashError>("delete_key({a: 1}, [1, 2])"));
+        XASSERT(expectError<ImmutabilityError>("push((1, 2), 3)")); });
+}
+
+// ============================================================================
+// Section 12: Core, Type, Format & Generator Audit Fixes
+// ============================================================================
+
+static void testCoreUtilGenAuditFixes()
+{
+    std::cout << "\n===== Core, Type, Format & Generator Audit Fixes =====\n";
+
+    runTest("num, int, float strict parsing", []()
+            {
+        auto out = runXell("print(type(num(\"1e5\")), num(\"1e5\"))");
+        XASSERT_EQ(out[0], std::string("float 100000"));
+        XASSERT(expectError<ConversionError>("num(\"42abc\")"));
+        XASSERT(expectError<ConversionError>("float(\"0x10\")"));
+        XASSERT(expectError<ConversionError>("int(\" 42\")")); });
+
+    runTest("str and String honor __str__ and magnitude uses hypot", []()
+            {
+        auto out = runXell(
+            "class Box:\n"
+            "    fn __str__(self):\n"
+            "        give \"BoxItem\"\n"
+            "    ;\n"
+            ";\n"
+            "b = Box()\n"
+            "print(str(b), String(b))\n"
+            "print(is_inf(magnitude(complex(1e200, 1e200))))");
+        XASSERT_EQ(out[0], std::string("BoxItem BoxItem"));
+        XASSERT_EQ(out[1], std::string("false")); });
+
+    runTest("format index and :d validation", []()
+            {
+        XASSERT(expectError<ValueError>("format(r\"{-1}\", \"a\")"));
+        XASSERT(expectError<ValueError>("format(r\"{0foo}\", \"a\")"));
+        XASSERT(expectError<ValueError>("format(r\"{} {}\", 1)"));
+        XASSERT(expectError<ValueError>("format(r\"{:d}\", 1e30)")); });
+
+    runTest("generator is_exhausted, gen_collect, and print inside generator", []()
+            {
+        auto out = runXell(
+            "fn gen():\n"
+            "    print(\"inside\")\n"
+            "    yield 1\n"
+            "    yield 2\n"
+            ";\n"
+            "g = gen()\n"
+            "print(is_exhausted(g))\n"
+            "print(gen_collect(g))\n"
+            "print(is_exhausted(g))");
+        XASSERT_EQ(out[0], std::string("false"));
+        XASSERT_EQ(out[1], std::string("inside"));
+        XASSERT_EQ(out[2], std::string("[1, 2]"));
+        XASSERT_EQ(out[3], std::string("true"));
+        XASSERT(expectError<RuntimeError>(
+            "fn g1():\n    yield 1\n;\nx = g1()\nnext(x)\nnext(x)")); });
+}
+
+static void testPhase2MissingBuiltins()
+{
+    std::cout << "\n[Phase 2 Missing Builtins]\n";
+
+    runTest("string phase 2 builtins", []()
+            {
+        auto out = runXell(
+            "print(last_index_of(\"ababa\", \"ba\"))\n"
+            "print(last_index_of(\"ababa\", \"zz\"))\n"
+            "print(title(\"hello world_foo\"))\n"
+            "print(capitalize(\"hELLO\"))\n"
+            "print(is_digit(\"123\"), is_digit(\"12a\"), is_digit(\"\"))\n"
+            "print(is_alnum(\"abc123\"), is_alnum(\"abc!\"))\n"
+            "print(is_space(\" \\t\\n\"), is_space(\" a \"))\n"
+            "print(is_upper(\"ABC1\"), is_upper(\"123\"), is_lower(\"abc1\"), is_lower(\"123\"))\n"
+            "print(ord(\"A\"), chr(65), ord(\"€\"))\n"
+            "print(remove_prefix(\"foobar\", \"foo\"), remove_suffix(\"foobar\", \"bar\"))");
+        XASSERT_EQ(out[0], std::string("3"));
+        XASSERT_EQ(out[1], std::string("-1"));
+        XASSERT_EQ(out[2], std::string("Hello World_Foo"));
+        XASSERT_EQ(out[3], std::string("Hello"));
+        XASSERT_EQ(out[4], std::string("true false false"));
+        XASSERT_EQ(out[5], std::string("true false"));
+        XASSERT_EQ(out[6], std::string("true false"));
+        XASSERT_EQ(out[7], std::string("true false true false"));
+        XASSERT_EQ(out[8], std::string("65 A 8364"));
+        XASSERT_EQ(out[9], std::string("bar foo"));
+        XASSERT(expectError<ValueError>("ord(\"ab\")"));
+        XASSERT(expectError<ValueError>("chr(-1)"));
+        XASSERT(expectError<ValueError>("chr(0x110000)")); });
+
+    runTest("bytes phase 2 builtins", []()
+            {
+        auto out = runXell(
+            "b = bytes([0, 15, 255])\n"
+            "h = bytes_to_hex(b)\n"
+            "b2 = hex_to_bytes(\"000fff\")\n"
+            "print(h, b == b2)\n"
+            "print(bytes_to_list(b))\n"
+            "print(bytes_find(b, bytes([15, 255])), bytes_contains(b, bytes([255])), bytes_contains(b, bytes([42])))");
+        XASSERT_EQ(out[0], std::string("000fff true"));
+        XASSERT_EQ(out[1], std::string("[0, 15, 255]"));
+        XASSERT_EQ(out[2], std::string("1 true false"));
+        XASSERT(expectError<ValueError>("hex_to_bytes(\"abc\")"));
+        XASSERT(expectError<ValueError>("hex_to_bytes(\"zz\")")); });
+
+    runTest("collections, lists, maps, and HOF phase 2 builtins", []()
+            {
+        auto out = runXell(
+            "orig = [3, 1, 2]\n"
+            "s = sorted(orig)\n"
+            "print(orig, s)\n"
+            "extend(orig, [4, 5])\n"
+            "print(orig)\n"
+            "wipe(orig)\n"
+            "print(orig)\n"
+            "a = {1, 2, 3}\n"
+            "b = {2, 3, 4}\n"
+            "print(len(sym_diff(a, b)), is_subset({1, 2}, a), is_superset(a, {1}), is_disjoint({1}, {2}))\n"
+            "discard(a, 99)\n"
+            "discard(a, 2)\n"
+            "print(has(a, 2))\n"
+            "m = {\"a\": 1}\n"
+            "update(m, {\"b\": 2})\n"
+            "print(set_default(m, \"a\", 99), set_default(m, \"c\", 3), m[\"c\"])\n"
+            "print(map((1, 2, 3), x => x * 2))\n"
+            "print(filter(\"ab1c2\", c => is_digit(c)))\n"
+            "print(reduce([1, 2, 3, 4], (acc, x) => acc + x))\n"
+            "print(any({false, true}, x => x), all((2, 4), x => x % 2 == 0))");
+        XASSERT_EQ(out[0], std::string("[3, 1, 2] [1, 2, 3]"));
+        XASSERT_EQ(out[1], std::string("[3, 1, 2, 4, 5]"));
+        XASSERT_EQ(out[2], std::string("[]"));
+        XASSERT_EQ(out[3], std::string("2 true true true"));
+        XASSERT_EQ(out[4], std::string("false"));
+        XASSERT_EQ(out[5], std::string("1 3 3"));
+        XASSERT_EQ(out[6], std::string("[2, 4, 6]"));
+        XASSERT_EQ(out[7], std::string("[\"1\", \"2\"]"));
+        XASSERT_EQ(out[8], std::string("10"));
+        XASSERT_EQ(out[9], std::string("true true"));
+        XASSERT(expectError<TypeError>("wipe(1)"));
+        XASSERT(expectError<ImmutabilityError>("wipe((1, 2))"));
+        XASSERT(expectError<ImmutabilityError>("wipe(~{1, 2})"));
+        XASSERT(expectError<ArityError>("wipe()"));
+        XASSERT(expectError<TypeError>("clear(1)"));
+        XASSERT(expectError<TypeError>("clear([1, 2])"));
+        XASSERT(expectError<ValueError>("reduce([], (a, b) => a + b)")); });
+
+    runTest("math, hash, and util phase 2 builtins", []()
+            {
+        auto out = runXell(
+            "print(is_nan(NAN), is_finite(1.5), is_finite(INF), is_finite(NAN))\n"
+            "print(round(exp(0), 4), round(radians(180), 4), round(degrees(PI), 4))\n"
+            "print(sign(-5), sign(0), sign(3.5), trunc(-3.9), hypot(3, 4), oct(255), oct(-8))\n"
+            "random_seed(42)\n"
+            "xs = [1, 2, 3, 4]\n"
+            "shuffle(xs)\n"
+            "sp = sample(xs, 2)\n"
+            "print(len(xs), len(sp))\n"
+            "print(sha256(\"abc\"))\n"
+            "print(repr(\"hi\\n\"), repr(42))");
+        XASSERT_EQ(out[0], std::string("true true false false"));
+        XASSERT_EQ(out[1], std::string("1 3.1416 180"));
+        XASSERT_EQ(out[2], std::string("-1 0 1 -3 5 377 -10"));
+        XASSERT_EQ(out[3], std::string("4 2"));
+        XASSERT_EQ(out[4], std::string("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
+        XASSERT_EQ(out[5], std::string("\"hi\\n\" 42"));
+        XASSERT(expectError<ValueError>("sample([1, 2], 5)"));
+        XASSERT(expectError<TypeError>("oct(1.5)")); });
+}
+
+static void testStage1AuditFixes()
+{
+    std::cout << "\n===== Stage 1 Audit Fixes =====\n";
+
+    runTest("Stage 1 math/hash: round extreme, random_seed 64-bit, oct INT64_MIN, Int 0o round-trip", []()
+            {
+        auto out = runXell(
+            "print(round(INF, -500), is_nan(round(NAN, -500)), round(1e100, 250) == 1e100)\n"
+            "random_seed(pow(2, 40))\n"
+            "a = random_int(0, 1000000)\n"
+            "random_seed(0)\n"
+            "b = random_int(0, 1000000)\n"
+            "print(a != b)\n"
+            "print(oct(-9223372036854775807 - 1))\n"
+            "print(Int(\"0o\" + oct(255)))");
+        XASSERT_EQ(out[0], std::string("inf true true"));
+        XASSERT_EQ(out[1], std::string("true"));
+        XASSERT_EQ(out[2], std::string("-1000000000000000000000"));
+        XASSERT_EQ(out[3], std::string("255")); });
+
+    runTest("Stage 1 strings: UTF-8 index_of and title", []()
+            {
+        auto out = runXell(
+            "print(index_of(\"héllo\", \"l\"))\n"
+            "print(title(\"caféb\"))");
+        XASSERT_EQ(out[0], std::string("2"));
+        XASSERT_EQ(out[1], std::string("Caféb")); });
+
+    runTest("Stage 1 format, repr, wipe, and clear", []()
+            {
+        XASSERT(expectError<ValueError>("format(r\"{18446744073709551615}\", \"hi\")"));
+        auto out = runXell(
+            "print(repr(format(r\"{:<05d}\", 42)))\n"
+            "print(repr(\"a\" + chr(0) + \"b\"))\n"
+            "print(repr([\"a\\nb\"]))\n"
+            "xs = [1, 2]\n"
+            "st = {10, 20}\n"
+            "mp = {\"k\": 1}\n"
+            "r1 = wipe(xs)\n"
+            "r2 = wipe(st)\n"
+            "r3 = wipe(mp)\n"
+            "print(len(xs), len(st), len(mp), r1, r2, r3)\n"
+            "try :\n"
+            "    clear([1, 2])\n"
+            ";\n"
+            "catch e :\n"
+            "    print(e->type, contains(e->message, \"wipe(x)\"))\n"
+            ";\n"
+            "clear()\n"
+            "bring * of json\n"
+            "clear()");
+        XASSERT_EQ(out[0], std::string("\"42   \""));
+        XASSERT_EQ(out[1], std::string("\"a\\x00b\""));
+        XASSERT_EQ(out[2], std::string("[\"a\\nb\"]"));
+        XASSERT_EQ(out[3], std::string("0 0 0 none none none"));
+        XASSERT_EQ(out[4], std::string("TypeError true")); });
+
+    runTest("Stage 1 interpreter/XObject: NAN != NAN, map(gen), builtin eq, exit(42) REPL & finally", []()
+            {
+        auto out = runXell(
+            "print(NAN == NAN)\n"
+            "fn gen():\n"
+            "    yield 1\n"
+            "    yield 2\n"
+            ";\n"
+            "print(map(gen(), x => x * 10))\n"
+            "print(len == len)");
+        XASSERT_EQ(out[0], std::string("false"));
+        XASSERT_EQ(out[1], std::string("[10, 20]"));
+        XASSERT_EQ(out[2], std::string("true"));
+
+        std::string xellBin = std::filesystem::exists("./build/xell") ? "./build/xell" : "./xell";
+        if (std::filesystem::exists(xellBin))
+        {
+            int status = std::system(("echo 'exit(42)' | " + xellBin + " > /dev/null 2>&1").c_str());
+            XASSERT(WIFEXITED(status) && WEXITSTATUS(status) == 42);
+
+            auto sout = runXell(
+                "r = run_capture(\"printf 'try:\\n    exit(42)\\n;\\nfinally:\\n    print(\\\"FINALLY_OK\\\")\\n;\\n' > /tmp/xell_exit_test.xel && " +
+                xellBin + " /tmp/xell_exit_test.xel; rc=$?; rm -f /tmp/xell_exit_test.xel; exit $rc\")\n"
+                "print(r[\"exit_code\"], trim(r[\"stdout\"]))");
+            XASSERT_EQ(sout[0], std::string("42 FINALLY_OK"));
+        } });
+}
+
+// ============================================================================
 // Main
 // ============================================================================
 
@@ -990,6 +1496,12 @@ int main()
     testMathHyperbolic();
     testHOFBuiltins();
     testContainsPolymorphic();
+    testMathAndHashAuditFixes();
+    testStringAndBytesAuditFixes();
+    testCollectionsAuditFixes();
+    testCoreUtilGenAuditFixes();
+    testPhase2MissingBuiltins();
+    testStage1AuditFixes();
 
     std::cout << "\n=======================================\n";
     std::cout << "  Results: " << g_passed << " passed, " << g_failed << " failed\n";

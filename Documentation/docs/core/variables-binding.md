@@ -113,7 +113,7 @@ print(a)    # 1
 print(b)    # 2
 print(c)    # 3
 
-let (x, y) = (10, 20)
+[x, y] = (10, 20)
 ```
 
 **Nested destructuring:**
@@ -221,7 +221,7 @@ x = 20      # assignment (updates existing)
 y = 30      # creates `y` in current scope (if not exists)
 ```
 
-If you intend to create a new variable, use `let` for clarity.
+> **Note:** `let` is reserved for RAII resource binding (`let expr be name`), not general variable declaration.
 
 ### Reassigning Immutable Variables
 
@@ -230,15 +230,18 @@ immutable NAME = "Xell"
 NAME = "Other"   # error – cannot reassign immutable
 ```
 
-### Scope Shadowing
+### Scope Updates vs. Shadowing
+
+Assignment (`x = 20`) inside a function updates an enclosing `x` if it exists; function parameters, `for`-loop variables, and `catch` variables shadow outer names:
 
 ```xell
 x = 10
-fn shadow():
-    x = 20   # shadows outer x inside this function
+fn update_outer():
+    x = 20       # updates outer x
     print(x)     # 20
 ;
-print(x)         # 10 (outer x unchanged)
+update_outer()
+print(x)         # 20 (outer x was updated)
 ```
 
 ---

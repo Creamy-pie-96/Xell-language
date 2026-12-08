@@ -29,7 +29,7 @@ Decorators are a powerful metaprogramming feature that let you wrap or modify fu
 | `@log when COND "msg"` | Conditional logging | `@log when debug "state: {x}"` |
 | `@checkpoint("name")` | Saves full state for time‑travel | `@checkpoint("before_update")` |
 | `@safe_loop` | Ensures a loop contains a `break` | `@safe_loop loop : break ;` |
-| `@eager` | Forces eager loading of a module | `@eager bring * from "mod"` |
+| `@eager` | Forces eager loading of a module | `@eager bring * of mod` |
 | `@dataclass` | Marks a class as a data class | `@dataclass class Point : x = 0 y = 0 ;` |
 | `@immutable` | Makes all instances immutable | `@immutable class Config : ... ;` |
 | `@singleton` | Ensures only one instance exists | `@singleton class App : ... ;` |
@@ -44,7 +44,7 @@ Decorators are placed on the line immediately before the definition they modify:
 ```xell
 @debug
 fn factorial(n):
-    if n <= 1: give 1
+    if n <= 1: give 1 ;
     give n * factorial(n - 1)
 ;
 ```
@@ -75,7 +75,7 @@ Enables tracing for the decorated function or scope.
 ```xell
 @debug
 fn factorial(n):
-    if n <= 1: give 1
+    if n <= 1: give 1 ;
     give n * factorial(n - 1)
 ;
 
@@ -253,7 +253,7 @@ Ensures that a loop contains a `break` statement; if not, a runtime error is thr
 ```xell
 @safe_loop
 loop :
-    if condition : break
+    if condition : break ;
 ;
 
 @safe_loop(1000)
@@ -269,14 +269,12 @@ If the loop body does not contain a `break` (at the same nesting level), the int
 Forces a module to be loaded immediately rather than lazily (future optimisation). Applied to `bring` statements.
 
 ```xell
-@eager bring * from "heavy_module"
+@eager bring * of heavy_module
 ```
 
 ### `@dataclass` – Data Class Marker
 
 Automatically generates `__init__`, `__eq__`, and `__print__` methods for a class based on its declared fields:
-
-Marks a class as a data class. Currently a placeholder – it documents intent and may be used by future code generation.
 
 ```xell
 @dataclass class Point :
@@ -319,10 +317,10 @@ b = App()   # returns the same instance (no print)
 Any function can be used as a decorator. It receives the decorated object (function or class) and returns a new object (usually a wrapper).
 
 ```xell
-fn trace(fn):
-    fn wrapped(*args):
-        print("Calling " + fn->name)
-        result = fn(...args)
+fn trace(f):
+    fn wrapped(...args):
+        print("Calling")
+        result = f(...args)
         print("Returned " + str(result))
         give result
     ;
@@ -337,7 +335,7 @@ add(2, 3)
 
 **Expected output:**
 ```
-Calling add
+Calling
 Returned 5
 ```
 

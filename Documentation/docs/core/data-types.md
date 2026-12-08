@@ -118,7 +118,7 @@ data = b"\x48\x65\x6c\x6c\x6f"   # bytes "Hello"
 empty = b""
 ```
 
-**Operations:** indexing (`data[0]`), slicing, concatenation (`+`), repetition (`*`), membership, comparison.
+**Operations:** `len()`, equality comparison (`==`, `!=`), and `bytes_to_str()` / `str_to_bytes()` conversions.
 
 **Truthiness:** empty `b""` is `false`, non‑empty is `true`.
 
@@ -178,7 +178,7 @@ Mutable, unordered collection of unique, **hashable** values.
 
 **Truthiness:** empty set `{}` (but see note below) is `false`, non‑empty is `true`.
 
-> **Note:** `{}` in Xell creates an empty **map**, not an empty set. Use `set()` to create an empty set.
+> **Note:** `{}` in Xell creates an empty **map**, not an empty set. Use `to_set([])` to create an empty set.
 
 ---
 
@@ -186,11 +186,11 @@ Mutable, unordered collection of unique, **hashable** values.
 
 Immutable version of a set. Once created, elements cannot be added or removed.
 
-**Syntax:** `<1, 2, 3>` (angle brackets).
+**Syntax:** `~{1, 2, 3}` (or `~{}` for an empty frozen set; displayed as `<1, 2, 3>`).
 
 **Operations:** membership, iteration, size, and all set operations that return a new set.
 
-**Truthiness:** empty `< >` is `false`, non‑empty is `true`.
+**Truthiness:** empty `~{}` is `false`, non‑empty is `true`.
 
 ---
 
@@ -235,7 +235,7 @@ Comparing self-referential / cyclic containers with `==` tracks visited object p
 |------|-----------------------------|
 | `int` | decimal digits (e.g. `"42"`) |
 | `float` | decimal representation (e.g. `"3.14"`) |
-| `complex` | `a+bi` / `a-bi` |
+| `complex` | `(a+bi)` / `(a-bi)` |
 | `bool` | `"true"` / `"false"` |
 | `none` | `"none"` |
 | `string` | the string itself |

@@ -76,6 +76,76 @@ namespace xell
         return words;
     }
 
+    static inline void appendCurlHeaders(std::vector<std::string> &argv,
+                                         const XObject &headersObj,
+                                         const char *fnName,
+                                         int line,
+                                         bool *hasContentType = nullptr)
+    {
+        if (!headersObj.isMap())
+            throw TypeError(std::string(fnName) + "() headers must be a map", line);
+        auto lk = headersObj.lock();
+        for (auto it = headersObj.asMap().begin(); it.valid(); it.next())
+        {
+            if (!it.key().isString() || !it.value().isString())
+                throw TypeError(std::string(fnName) + "() header keys and values must be strings", line);
+            const std::string &k = it.key().asString();
+            const std::string &v = it.value().asString();
+            if (k.find_first_of("\r\n\0") != std::string::npos ||
+                v.find_first_of("\r\n\0") != std::string::npos)
+                throw ValueError(std::string(fnName) + "() header key/value must not contain CR/LF/NUL", line);
+            argv.push_back("-H");
+            argv.push_back(k + ": " + v);
+            if (hasContentType)
+            {
+                std::string lower = k;
+                std::transform(lower.begin(), lower.end(), lower.begin(), ::tolower);
+                if (lower == "content-type")
+                    *hasContentType = true;
+            }
+        }
+    }
+
+    static inline XMap parseHttpResponse(const std::string &raw, bool withHeaders)
+    {
+        XMap result;
+        int statusCode = 0;
+        std::string withoutCode = raw;
+        auto lastNl = raw.rfind('\n');
+        if (lastNl != std::string::npos)
+        {
+            try
+            {
+                statusCode = std::stoi(raw.substr(lastNl + 1));
+                withoutCode = raw.substr(0, lastNl);
+            }
+            catch (...)
+            {
+            }
+        }
+        if (withHeaders)
+        {
+            auto hdrEnd = withoutCode.rfind("\r\n\r\n");
+            size_t sepLen = 4;
+            if (hdrEnd == std::string::npos)
+            {
+                hdrEnd = withoutCode.rfind("\n\n");
+                sepLen = 2;
+            }
+            if (hdrEnd != std::string::npos)
+            {
+                result.set("status", XObject::makeInt(statusCode));
+                result.set("body", XObject::makeString(withoutCode.substr(hdrEnd + sepLen)));
+                result.set("headers", XObject::makeString(withoutCode.substr(0, hdrEnd)));
+                return result;
+            }
+            result.set("headers", XObject::makeString(""));
+        }
+        result.set("status", XObject::makeInt(statusCode));
+        result.set("body", XObject::makeString(withoutCode));
+        return result;
+    }
+
     // Helper: capture output of a shell command (Windows fallback)
     static inline std::string captureNetCmd(const std::string &cmd)
     {
@@ -142,7 +212,7 @@ namespace xell
             std::string cmd = "ping -n " + std::to_string(count) + " " + host + " 2>&1";
             return XObject::makeString(captureNetCmd(cmd));
 #else
-            return XObject::makeString(captureNetArgv({"ping", "-c", std::to_string(count), host}, line));
+            return XObject::makeString(captureNetArgv({"ping", "-c", std::to_string(count), "--", host}, line));
 #endif
         };
 
@@ -172,70 +242,15 @@ namespace xell
             cmd += " '" + url + "' 2>/dev/null";
             std::string raw = captureNetCmd(cmd);
 #else
-            std::vector<std::string> argv = {"curl", "-s", "-w", "\n%{http_code}", "-D", "-"};
-            if (args.size() == 2 && args[1].isMap())
-            {
-                auto lk = args[1].lock();
-                for (auto it = args[1].asMap().begin(); it.valid(); it.next())
-                {
-                    if (!it.key().isString() || !it.value().isString())
-                        throw TypeError("http_get() header keys and values must be strings", line);
-                    argv.push_back("-H");
-                    argv.push_back(it.key().asString() + ": " + it.value().asString());
-                }
-            }
+            std::vector<std::string> argv = {"curl", "-s", "--connect-timeout", "15", "--max-time", "60", "-w", "\n%{http_code}", "-D", "-"};
+            if (args.size() == 2)
+                appendCurlHeaders(argv, args[1], "http_get", line);
+            argv.push_back("--");
             argv.push_back(url);
             std::string raw = captureNetArgv(argv, line);
 #endif
 
-            // Parse response: headers\r\n\r\nbody\nstatus_code
-            XMap result;
-
-            // Find header/body boundary
-            auto hdrEnd = raw.find("\r\n\r\n");
-            if (hdrEnd == std::string::npos)
-                hdrEnd = raw.find("\n\n");
-
-            if (hdrEnd != std::string::npos)
-            {
-                std::string hdrs = raw.substr(0, hdrEnd);
-                std::string rest = raw.substr(hdrEnd + (raw[hdrEnd + 1] == '\n' ? 2 : 4));
-
-                // Last line of rest is the status code
-                auto lastNl = rest.rfind('\n');
-                std::string body, statusStr;
-                if (lastNl != std::string::npos)
-                {
-                    body = rest.substr(0, lastNl);
-                    statusStr = rest.substr(lastNl + 1);
-                }
-                else
-                {
-                    statusStr = rest;
-                }
-
-                int statusCode = 0;
-                try
-                {
-                    statusCode = std::stoi(statusStr);
-                }
-                catch (...)
-                {
-                    body = rest;
-                }
-
-                result.set("status", XObject::makeInt(statusCode));
-                result.set("body", XObject::makeString(body));
-                result.set("headers", XObject::makeString(hdrs));
-            }
-            else
-            {
-                result.set("status", XObject::makeInt(0));
-                result.set("body", XObject::makeString(raw));
-                result.set("headers", XObject::makeString(""));
-            }
-
-            return XObject::makeMap(std::move(result));
+            return XObject::makeMap(parseHttpResponse(raw, true));
         };
 
         // =================================================================
@@ -275,58 +290,23 @@ namespace xell
             cmd += " -d '" + body + "' '" + url + "' 2>/dev/null";
             std::string raw = captureNetCmd(cmd);
 #else
-            std::vector<std::string> argv = {"curl", "-s", "-w", "\n%{http_code}", "-X", "POST"};
+            std::vector<std::string> argv = {"curl", "-s", "--connect-timeout", "15", "--max-time", "60", "-w", "\n%{http_code}", "-X", "POST"};
             bool hasContentType = false;
-            if (args.size() == 3 && args[2].isMap())
-            {
-                auto lk = args[2].lock();
-                for (auto it = args[2].asMap().begin(); it.valid(); it.next())
-                {
-                    if (!it.key().isString() || !it.value().isString())
-                        throw TypeError("http_post() header keys and values must be strings", line);
-                    argv.push_back("-H");
-                    argv.push_back(it.key().asString() + ": " + it.value().asString());
-                    std::string lower = it.key().asString();
-                    std::transform(lower.begin(), lower.end(), lower.begin(), ::tolower);
-                    if (lower == "content-type")
-                        hasContentType = true;
-                }
-            }
+            if (args.size() == 3)
+                appendCurlHeaders(argv, args[2], "http_post", line, &hasContentType);
             if (!hasContentType)
             {
                 argv.push_back("-H");
                 argv.push_back("Content-Type: application/json");
             }
-            argv.push_back("-d");
+            argv.push_back("--data-raw");
             argv.push_back(body);
+            argv.push_back("--");
             argv.push_back(url);
             std::string raw = captureNetArgv(argv, line);
 #endif
 
-            // Parse: body\nstatus_code
-            XMap result;
-            auto lastNl = raw.rfind('\n');
-            if (lastNl != std::string::npos)
-            {
-                std::string respBody = raw.substr(0, lastNl);
-                std::string statusStr = raw.substr(lastNl + 1);
-                int statusCode = 0;
-                try
-                {
-                    statusCode = std::stoi(statusStr);
-                }
-                catch (...)
-                {
-                }
-                result.set("status", XObject::makeInt(statusCode));
-                result.set("body", XObject::makeString(respBody));
-            }
-            else
-            {
-                result.set("status", XObject::makeInt(0));
-                result.set("body", XObject::makeString(raw));
-            }
-            return XObject::makeMap(std::move(result));
+            return XObject::makeMap(parseHttpResponse(raw, false));
         };
 
         // =================================================================
@@ -358,43 +338,16 @@ namespace xell
             cmd += " -d '" + body + "' '" + url + "' 2>/dev/null";
             std::string raw = captureNetCmd(cmd);
 #else
-            std::vector<std::string> argv = {"curl", "-s", "-w", "\n%{http_code}", "-X", "PUT"};
-            if (args.size() == 3 && args[2].isMap())
-            {
-                auto lk = args[2].lock();
-                for (auto it = args[2].asMap().begin(); it.valid(); it.next())
-                {
-                    if (!it.key().isString() || !it.value().isString())
-                        throw TypeError("http_put() header keys and values must be strings", line);
-                    argv.push_back("-H");
-                    argv.push_back(it.key().asString() + ": " + it.value().asString());
-                }
-            }
-            argv.push_back("-d");
+            std::vector<std::string> argv = {"curl", "-s", "--connect-timeout", "15", "--max-time", "60", "-w", "\n%{http_code}", "-X", "PUT"};
+            if (args.size() == 3)
+                appendCurlHeaders(argv, args[2], "http_put", line);
+            argv.push_back("--data-raw");
             argv.push_back(body);
+            argv.push_back("--");
             argv.push_back(url);
             std::string raw = captureNetArgv(argv, line);
 #endif
-            XMap result;
-            auto lastNl = raw.rfind('\n');
-            if (lastNl != std::string::npos)
-            {
-                result.set("status", XObject::makeInt(0));
-                try
-                {
-                    result.set("status", XObject::makeInt(std::stoi(raw.substr(lastNl + 1))));
-                }
-                catch (...)
-                {
-                }
-                result.set("body", XObject::makeString(raw.substr(0, lastNl)));
-            }
-            else
-            {
-                result.set("status", XObject::makeInt(0));
-                result.set("body", XObject::makeString(raw));
-            }
-            return XObject::makeMap(std::move(result));
+            return XObject::makeMap(parseHttpResponse(raw, false));
         };
 
         // =================================================================
@@ -423,41 +376,14 @@ namespace xell
             cmd += " '" + url + "' 2>/dev/null";
             std::string raw = captureNetCmd(cmd);
 #else
-            std::vector<std::string> argv = {"curl", "-s", "-w", "\n%{http_code}", "-X", "DELETE"};
-            if (args.size() == 2 && args[1].isMap())
-            {
-                auto lk = args[1].lock();
-                for (auto it = args[1].asMap().begin(); it.valid(); it.next())
-                {
-                    if (!it.key().isString() || !it.value().isString())
-                        throw TypeError("http_delete() header keys and values must be strings", line);
-                    argv.push_back("-H");
-                    argv.push_back(it.key().asString() + ": " + it.value().asString());
-                }
-            }
+            std::vector<std::string> argv = {"curl", "-s", "--connect-timeout", "15", "--max-time", "60", "-w", "\n%{http_code}", "-X", "DELETE"};
+            if (args.size() == 2)
+                appendCurlHeaders(argv, args[1], "http_delete", line);
+            argv.push_back("--");
             argv.push_back(url);
             std::string raw = captureNetArgv(argv, line);
 #endif
-            XMap result;
-            auto lastNl = raw.rfind('\n');
-            if (lastNl != std::string::npos)
-            {
-                result.set("status", XObject::makeInt(0));
-                try
-                {
-                    result.set("status", XObject::makeInt(std::stoi(raw.substr(lastNl + 1))));
-                }
-                catch (...)
-                {
-                }
-                result.set("body", XObject::makeString(raw.substr(0, lastNl)));
-            }
-            else
-            {
-                result.set("status", XObject::makeInt(0));
-                result.set("body", XObject::makeString(raw));
-            }
-            return XObject::makeMap(std::move(result));
+            return XObject::makeMap(parseHttpResponse(raw, false));
         };
 
         // =================================================================
@@ -861,7 +787,7 @@ namespace xell
             std::string host = args[0].asString();
             int64_t port64 = args[1].asInt();
             if (port64 < 1 || port64 > 65535)
-                throw ValueError("nc() port must be in 1..65535", line);
+                throw ValueError("telnet_connect() port must be in 1..65535", line);
             int port = static_cast<int>(port64);
 
 #ifdef _WIN32
@@ -1008,6 +934,118 @@ namespace xell
             if (ip.empty())
                 throw RuntimeError("public_ip() could not determine public IP (requires internet + curl)", line);
             return XObject::makeString(ip);
+        };
+
+        // =================================================================
+        // url_encode(str) — percent-encode URL component
+        // =================================================================
+        t["url_encode"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 1)
+                throw ArityError("url_encode", 1, (int)args.size(), line);
+            if (!args[0].isString())
+                throw TypeError("url_encode() expects a string", line);
+            const std::string &s = args[0].asString();
+            static const char *hex = "0123456789ABCDEF";
+            std::string out;
+            out.reserve(s.size());
+            for (unsigned char c : s)
+            {
+                if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                    (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~')
+                {
+                    out += static_cast<char>(c);
+                }
+                else
+                {
+                    out += '%';
+                    out += hex[(c >> 4) & 0x0F];
+                    out += hex[c & 0x0F];
+                }
+            }
+            return XObject::makeString(std::move(out));
+        };
+
+        // =================================================================
+        // url_decode(str) — percent-decode URL component
+        // =================================================================
+        t["url_decode"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 1)
+                throw ArityError("url_decode", 1, (int)args.size(), line);
+            if (!args[0].isString())
+                throw TypeError("url_decode() expects a string", line);
+            const std::string &s = args[0].asString();
+            auto hexVal = [](char c) -> int
+            {
+                if (c >= '0' && c <= '9')
+                    return c - '0';
+                if (c >= 'A' && c <= 'F')
+                    return 10 + (c - 'A');
+                if (c >= 'a' && c <= 'f')
+                    return 10 + (c - 'a');
+                return -1;
+            };
+            std::string out;
+            out.reserve(s.size());
+            for (size_t i = 0; i < s.size(); ++i)
+            {
+                if (s[i] == '%')
+                {
+                    if (i + 2 >= s.size())
+                        throw ValueError("url_decode() incomplete percent-escape", line);
+                    int hi = hexVal(s[i + 1]);
+                    int lo = hexVal(s[i + 2]);
+                    if (hi < 0 || lo < 0)
+                        throw ValueError("url_decode() invalid percent-escape", line);
+                    out += static_cast<char>((hi << 4) | lo);
+                    i += 2;
+                }
+                else
+                {
+                    out += s[i];
+                }
+            }
+            return XObject::makeString(std::move(out));
+        };
+
+        // =================================================================
+        // http_request(method, url[, body, headers]) — generic HTTP request
+        // =================================================================
+        t["http_request"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() < 2 || args.size() > 4)
+                throw ArityError("http_request", args.size() > 4 ? 4 : 2, (int)args.size(), line);
+            if (!args[0].isString() || !args[1].isString())
+                throw TypeError("http_request() expects (method: string, url: string[, body, headers])", line);
+            std::string method = args[0].asString();
+            if (method.empty() || method.find_first_of(" \t\r\n\0") != std::string::npos)
+                throw ValueError("http_request() method must be a non-empty HTTP token", line);
+            std::string url = args[1].asString();
+            std::string body;
+            bool hasBody = false;
+            if (args.size() >= 3 && !args[2].isNone())
+            {
+                if (!args[2].isString())
+                    throw TypeError("http_request() body must be a string or none", line);
+                body = args[2].asString();
+                hasBody = true;
+            }
+            std::vector<std::string> argv = {
+                "curl", "-s", "--connect-timeout", "15", "--max-time", "60",
+                "-w", "\n%{http_code}", "-D", "-", "-X", method};
+            if (args.size() == 4)
+                appendCurlHeaders(argv, args[3], "http_request", line);
+            if (hasBody)
+            {
+                argv.push_back("--data-raw");
+                argv.push_back(body);
+            }
+            argv.push_back("--");
+            argv.push_back(url);
+            std::string raw = captureNetArgv(argv, line);
+
+            return XObject::makeMap(parseHttpResponse(raw, true));
         };
     }
 

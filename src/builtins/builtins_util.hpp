@@ -8,6 +8,7 @@
 #include <sstream>
 #include <iomanip>
 #include <cmath>
+#include <unordered_set>
 
 namespace xell
 {
@@ -39,7 +40,7 @@ namespace xell
         }
 
         bool zeroPad = false;
-        if (idx < fmtPart.size() && fmtPart[idx] == '0')
+        if (idx == 0 && idx < fmtPart.size() && fmtPart[idx] == '0')
         {
             zeroPad = true;
             fill = '0';
@@ -79,7 +80,17 @@ namespace xell
         {
             if (!val.isNumeric() || val.isComplex())
                 throw TypeError("integer format specifier requires an int or float", line);
-            rendered = std::to_string(val.isInt() ? val.asInt() : (int64_t)val.asNumber());
+            if (val.isInt())
+            {
+                rendered = std::to_string(val.asInt());
+            }
+            else
+            {
+                double d = val.asFloat();
+                if (!std::isfinite(d) || d < -9223372036854775808.0 || d >= 9223372036854775808.0)
+                    throw ValueError("format() float out of int64 range for :d/:i", line);
+                rendered = std::to_string(static_cast<int64_t>(d));
+            }
         }
         else if (type == 'f' || (type == '\0' && precision >= 0 && val.isNumeric()))
         {
@@ -195,21 +206,37 @@ namespace xell
                     }
                     else
                     {
+                        for (unsigned char c : indexPart)
+                        {
+                            if (!std::isdigit(c))
+                                throw ValueError("format() invalid placeholder index '" + indexPart + "'", line);
+                        }
                         try
                         {
-                            targetIdx = std::stoul(indexPart) + 1;
-                        } // 0-based to 1-based
+                            size_t pos = 0;
+                            unsigned long parsed = std::stoul(indexPart, &pos);
+                            if (pos != indexPart.size())
+                                throw ValueError("format() invalid placeholder index '" + indexPart + "'", line);
+                            if (parsed >= args.size() - 1)
+                                throw ValueError("format() missing argument for placeholder index " +
+                                                     indexPart,
+                                                 line);
+                            targetIdx = static_cast<size_t>(parsed) + 1; // 0-based to 1-based
+                        }
+                        catch (const ValueError &)
+                        {
+                            throw;
+                        }
                         catch (...)
                         {
-                            targetIdx = argIdx++;
+                            throw ValueError("format() invalid placeholder index '" + indexPart + "'", line);
                         }
                     }
 
                     if (targetIdx >= args.size())
-                    {
-                        result += "<missing>";
-                        continue;
-                    }
+                        throw ValueError("format() missing argument for placeholder index " +
+                                             std::to_string(targetIdx - 1),
+                                         line);
 
                     const XObject &val = args[targetIdx];
 
@@ -227,6 +254,125 @@ namespace xell
             }
 
             return XObject::makeString(result);
+        };
+
+        // repr(x) → unambiguous string representation (quotes & escapes strings/bytes)
+        t["repr"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 1)
+                throw ArityError("repr", 1, (int)args.size(), line);
+            auto escapeStr = [](const std::string &s) -> std::string
+            {
+                std::string out = "\"";
+                for (unsigned char c : s)
+                {
+                    if (c == '\\') out += "\\\\";
+                    else if (c == '"') out += "\\\"";
+                    else if (c == '\n') out += "\\n";
+                    else if (c == '\r') out += "\\r";
+                    else if (c == '\t') out += "\\t";
+                    else if (c < 0x20 || c == 0x7f)
+                    {
+                        static const char hex[] = "0123456789abcdef";
+                        out += "\\x";
+                        out += hex[(c >> 4) & 0x0f];
+                        out += hex[c & 0x0f];
+                    }
+                    else out += static_cast<char>(c);
+                }
+                out += "\"";
+                return out;
+            };
+            std::unordered_set<const void *> visiting;
+            auto reprRec = [&](auto &self, const XObject &v) -> std::string
+            {
+                if (v.isString())
+                    return escapeStr(v.asString());
+                if (v.isList())
+                {
+                    const void *id = v.rawData();
+                    if (id && !visiting.insert(id).second)
+                        return "[...]";
+                    XList snap;
+                    {
+                        auto lk = v.lock();
+                        snap = v.asList();
+                    }
+                    std::string out = "[";
+                    for (size_t i = 0; i < snap.size(); ++i)
+                    {
+                        if (i > 0) out += ", ";
+                        out += self(self, snap[i]);
+                    }
+                    out += "]";
+                    if (id) visiting.erase(id);
+                    return out;
+                }
+                if (v.isTuple())
+                {
+                    const void *id = v.rawData();
+                    if (id && !visiting.insert(id).second)
+                        return "(...)";
+                    const auto &tup = v.asTuple();
+                    std::string out = "(";
+                    for (size_t i = 0; i < tup.size(); ++i)
+                    {
+                        if (i > 0) out += ", ";
+                        out += self(self, tup[i]);
+                    }
+                    if (tup.size() == 1) out += ",";
+                    out += ")";
+                    if (id) visiting.erase(id);
+                    return out;
+                }
+                if (v.isSet() || v.isFrozenSet())
+                {
+                    const void *id = v.rawData();
+                    if (id && !visiting.insert(id).second)
+                        return v.isFrozenSet() ? "iSet(...)" : "{...}";
+                    std::vector<XObject> elems;
+                    if (v.isSet())
+                    {
+                        auto lk = v.lock();
+                        elems = v.asSet().elements();
+                    }
+                    else
+                    {
+                        elems = v.asFrozenSet().elements();
+                    }
+                    std::string out = v.isFrozenSet() ? "iSet(" : "{";
+                    for (size_t i = 0; i < elems.size(); ++i)
+                    {
+                        if (i > 0) out += ", ";
+                        out += self(self, elems[i]);
+                    }
+                    out += v.isFrozenSet() ? ")" : "}";
+                    if (id) visiting.erase(id);
+                    return out;
+                }
+                if (v.isMap())
+                {
+                    const void *id = v.rawData();
+                    if (id && !visiting.insert(id).second)
+                        return "{...}";
+                    std::vector<std::pair<XObject, XObject>> entries;
+                    {
+                        auto lk = v.lock();
+                        entries = v.asMap().entries();
+                    }
+                    std::string out = "{";
+                    for (size_t i = 0; i < entries.size(); ++i)
+                    {
+                        if (i > 0) out += ", ";
+                        out += self(self, entries[i].first) + ": " + self(self, entries[i].second);
+                    }
+                    out += "}";
+                    if (id) visiting.erase(id);
+                    return out;
+                }
+                return v.toString();
+            };
+            return XObject::makeString(reprRec(reprRec, args[0]));
         };
     }
 

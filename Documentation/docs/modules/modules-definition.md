@@ -43,7 +43,7 @@ module MathUtils :
     ;
 
     fn factorial(n):
-        if n <= 1: give 1
+        if n <= 1: give 1 ;
         give n * factorial(n - 1)
     ;
 ;
@@ -60,7 +60,7 @@ If a module has **no** `export` declarations, **all** module-level definitions a
 
 ```xell
 # Using the module directly (no explicit exports → all exported):
-let m = MathUtils
+m = MathUtils
 print(m->square(5))   # 25
 
 # Or bring specific items into scope:
@@ -103,7 +103,7 @@ print(cube(3))     # 27
 - Structs (`struct`)
 - Enums (`enum`)
 - Modules (`module`)
-- Variables (`let` and `immutable`)
+- Variables (`export var = value` and `export immutable NAME = value`)
 
 ```xell
 module Data :
@@ -130,11 +130,11 @@ module Data :
 
 ```xell
 module Config :
-    export let debug = false
+    export debug = false
     export immutable MAX_SIZE = 1024
 
     fn set_debug(val):
-        debug = val   # ✅ modifies the exported variable
+        debug = val   # modifies module's local variable
     ;
 ;
 ```
@@ -145,24 +145,23 @@ Exports are **snapshots** taken when the module finishes executing. Reassigning 
 
 ## `requires` – Module Dependencies
 
-Modules can declare dependencies using `requires` at the top of their body.
+Modules can declare dependencies using a single `requires` statement at the top of their body. (Only one `requires` clause is allowed per module; use comma-separated names for multiple modules, or `bring` inside the body for additional imports.)
 
 ### Simple Dependency
 
 ```xell
 module MyApp :
-    requires JSON
-    requires Math
+    requires JSON, Math
 
     export fn process(data):
-        let parsed = JSON->parse(data)
+        parsed = JSON->parse(data)
         give Math->sqrt(parsed["value"])
     ;
 ;
 ```
 
-- `requires JSON` brings the module `JSON` into scope **inside** the module.
-- If the required module is not found, a `RequireError` is thrown when the module is defined.
+- `requires JSON, Math` brings the modules `JSON` and `Math` into scope **inside** the module.
+- If a required module is not found, a `RequireError` is thrown when the module is defined.
 - Dependencies are resolved using the same module resolution logic as `bring`.
 
 ### Item‑Specific Dependency
@@ -172,11 +171,10 @@ Import specific items from a module path:
 ```xell
 module MyApp :
     requires parse, stringify of JSON
-    requires sqrt, PI of Math
 
     export fn process(data):
-        let parsed = parse(data)
-        give parsed["value"] * PI
+        parsed = parse(data)
+        give parsed["value"]
     ;
 ;
 ```
@@ -191,7 +189,6 @@ Dependencies can use module paths with `->`:
 ```xell
 module MyApp :
     requires parse of lib->JSON
-    requires sqrt of Math->Core
 ;
 ```
 
@@ -207,8 +204,8 @@ The module's name.
 
 ```xell
 module MathUtils :
-    export fn get_name(self):   # not needed – accessible directly
-        give MathUtils->__name__
+    export fn get_name():
+        give "MathUtils"
     ;
 ;
 
@@ -221,8 +218,7 @@ The absolute path to the source file.
 
 ```xell
 module MathUtils :
-    # Inside the module:
-    print(MathUtils->__file__)   # "/home/user/project/math.xel"
+    export fn square(x): give x * x ;
 ;
 
 print(MathUtils->__file__)   # "/home/user/project/math.xel"
@@ -234,7 +230,7 @@ User‑set version string – set it like any other field.
 
 ```xell
 module MathUtils :
-    let __version__ = "1.2.0"
+    __version__ = "1.2.0"
 ;
 
 print(MathUtils->__version__)   # "1.2.0"
@@ -248,7 +244,7 @@ A list of all exported names.
 module MathUtils :
     export fn square(x): give x*x ;
     export fn cube(x): give x*x*x ;
-    let __version__ = "1.0"   # not exported
+    __version__ = "1.0"   # not exported
 ;
 
 print(MathUtils->__exports__)   # ["square", "cube"]
@@ -275,9 +271,11 @@ The parent module name (for submodules).
 ```xell
 module Parent :
     export module Child :
-        print(Child->__module__)   # "Parent"
+        export fn hello(): print("Hello") ;
     ;
 ;
+
+print(Parent->Child->__module__)   # "Parent"
 ```
 
 ### `__cached__`
@@ -300,7 +298,7 @@ module Logger :
 ;
 
 module App :
-    let logger = Logger   # store module in a variable
+    logger = Logger   # store module in a variable
 
     export fn run():
         logger->log("App starting")
@@ -313,9 +311,11 @@ App->run()   # [LOG] App starting
 ### Modules in Collections
 
 ```xell
-module A ; module B ; module C ;
+module A : ;
+module B : ;
+module C : ;
 
-let modules = [A, B, C]
+modules = [A, B, C]
 for mod in modules:
     print(mod->__name__)
 ;
@@ -337,27 +337,27 @@ Modules can be nested inside other modules.
 ```xell
 module Geometry :
     export module Point :
-        export x = 0
-        export y = 0
+        export fn make(x, y):
+            give { "x": x, "y": y }
+        ;
 
         export fn distance(p1, p2):
-            give sqrt((p2->x - p1->x)**2 + (p2->y - p1->y)**2)
+            give sqrt((p2["x"] - p1["x"])**2 + (p2["y"] - p1["y"])**2)
         ;
     ;
 
     export module Circle :
-        radius = 0
-        export fn area(self):
-            give PI * self->radius ** 2
+        export fn area(radius):
+            give PI * radius ** 2
         ;
     ;
 ;
 
 # Access nested modules:
 bring Point of Geometry
-let p1 = Point({ x: 0, y: 0 })
-let p2 = Point({ x: 3, y: 4 })
-print(Point->distance(p1, p2))   # 5.0
+p1 = Point->make(0, 0)
+p2 = Point->make(3, 4)
+print(Point->distance(p1, p2))   # 5
 ```
 
 - Nested modules are accessible via `Parent->Child`.
@@ -378,10 +378,10 @@ The module body executes in a separate environment (child of the current scope).
 
 ```xell
 module Counter :
-    let count = 0   # local to module
+    count = 0   # local to module
 
     export fn increment():
-        count += 1   # ✅ modifies module's local count
+        count += 1   # modifies module's local count
     ;
 
     export fn get_count():
@@ -403,7 +403,7 @@ Functions inside a module capture the module's environment, allowing closures th
 
 ```xell
 module Factory :
-    let next_id = 0
+    next_id = 0
 
     export fn create(name):
         next_id += 1
@@ -411,8 +411,8 @@ module Factory :
     ;
 ;
 
-let item1 = Factory->create("Widget")
-let item2 = Factory->create("Gadget")
+item1 = Factory->create("Widget")
+item2 = Factory->create("Gadget")
 print(item1["id"])   # 1
 print(item2["id"])   # 2
 ```
@@ -435,19 +435,18 @@ If a module is `bring`‑ed from a file, it is executed once and cached for the 
 ## Complete Example: User Authentication Module
 
 ```xell
-module Auth :
-    requires hashme
-    requires random_int
+bring * of datetime
 
-    private:
-        users = {}
-        sessions = {}
+module Auth :
+    users = {}
+    sessions = {}
 
     export fn register(username, password):
         if username in users :
             throw ValueError("User already exists")
-        let salt = random_int(1000)
-        let hashed = hashme(password + str(salt))
+        ;
+        salt = random_int(100, 999)
+        hashed = hash(password + str(salt))
         users[username] = { "password": hashed, "salt": salt }
         give true
     ;
@@ -455,11 +454,13 @@ module Auth :
     export fn login(username, password):
         if username not in users :
             throw KeyError("User not found")
-        let user = users[username]
-        let hashed = hashme(password + str(user["salt"]))
+        ;
+        user = users[username]
+        hashed = hash(password + str(user["salt"]))
         if hashed != user["password"] :
             throw RuntimeError("Invalid password")
-        let session_id = hashme(username + str(now()))
+        ;
+        session_id = str(hash(username + str(now())))
         sessions[session_id] = username
         give session_id
     ;
@@ -467,7 +468,8 @@ module Auth :
     export fn logout(session_id):
         if session_id not in sessions :
             throw KeyError("Invalid session")
-        sessions.remove(session_id)
+        ;
+        delete_key(sessions, session_id)
         give true
     ;
 
@@ -478,6 +480,7 @@ module Auth :
     export fn get_user(session_id):
         if session_id not in sessions :
             throw KeyError("Invalid session")
+        ;
         give sessions[session_id]
     ;
 
@@ -488,7 +491,7 @@ module Auth :
 bring register, login, logout, is_authenticated of Auth
 
 register("alice", "secret123")
-let session = login("alice", "secret123")
+session = login("alice", "secret123")
 print(is_authenticated(session))   # true
 
 logout(session)
@@ -530,7 +533,7 @@ If a module has **no** `export` declarations, **all** top‑level definitions in
 module Everything :
     fn square(x): give x*x ;      # exported implicitly
     fn cube(x): give x*x*x ;      # exported implicitly
-    let VERSION = "1.0"           # exported implicitly
+    VERSION = "1.0"               # exported implicitly
 ;
 
 bring * of Everything
@@ -553,8 +556,8 @@ Child->hello()   # Hello
 ### 4. Module Names Are Case‑Sensitive
 
 ```xell
-module Math ;
-module math ;   # different module
+module Math : ;
+module math : ;   # different module
 ```
 
 ### 5. Circular Module Dependencies
@@ -573,10 +576,10 @@ module B :
 ;
 ```
 
-### 6. Modules Can Have No Body
+### 6. Modules Can Have an Empty Body
 
 ```xell
-module Empty ;   # valid – empty module
+module Empty : ;   # valid – empty module
 ```
 
 ### 7. `__version__` Must Be Set Explicitly
@@ -585,7 +588,7 @@ Xell does not automatically provide a version – you must define `__version__` 
 
 ```xell
 module Math :
-    let __version__ = "1.2.0"   # sets the version
+    __version__ = "1.2.0"   # sets the version
 ;
 ```
 
@@ -605,17 +608,17 @@ module Math :
 
 **Fix:** Add `export` before the definition.
 
-### 2. Exporting a Variable and Then Reassigning It
+### 2. Reassigning a Module Member Directly
 
 ```xell
 module Config :
-    export let debug = false
+    export debug = false
 ;
 
-Config->debug = true   # ✅ allowed – exported variables are mutable
+# Config->debug = true   # ❌ TypeError: member assignment not supported on module
 ```
 
-If you want immutability, use `immutable`.
+**Fix:** Export a setter function inside the module to update module-local state, or use `immutable` for constants.
 
 ### 3. Using a Module Before It's Defined
 
@@ -655,7 +658,7 @@ module Math :   # ❌ shadows the built‑in Math module
 
 ```xell
 module Counter :
-    let count = 0
+    count = 0
     export fn increment(): count += 1 ;
     export fn get_count(): give count ;
 ;

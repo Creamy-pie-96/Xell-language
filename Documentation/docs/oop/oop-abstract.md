@@ -15,7 +15,7 @@ Think of abstract classes as **blueprints for a family of classes** – they pro
 
 | Keyword/Syntax | What it does | Minimal example |
 |----------------|--------------|-----------------|
-| `abstract class Name : ... ;` | Defines an abstract class | `abstract Shape : fn area(self) ; ;` |
+| `abstract Name : ... ;` | Defines an abstract class | `abstract Shape : fn area(self) ; ;` |
 | `fn method(self) ;` | Abstract method (no body) | `fn area(self) ;` |
 | `fn method(self): ... ;` | Concrete method (has body) | `fn describe(self): print("shape") ;` |
 | `class Child inherits Parent` | Subclass must implement all abstract methods | `class Circle inherits Shape : fn area(self): ... ;` |
@@ -27,7 +27,7 @@ Think of abstract classes as **blueprints for a family of classes** – they pro
 
 ## Defining an Abstract Class
 
-Use the `abstract` keyword before `class`.
+Use the `abstract` keyword followed by the class name and `: ... ;`.
 
 ```xell
 abstract Shape :
@@ -40,7 +40,7 @@ abstract Shape :
 ;
 ```
 
-- Abstract classes are defined with `abstract class Name : ... ;`.
+- Abstract classes are defined with `abstract Name : ... ;`.
 - They can have **abstract methods** (declared with `;` instead of a body).
 - They can also have **concrete methods** (with full bodies).
 - They can have **fields** (just like regular classes).
@@ -66,12 +66,12 @@ abstract Animal :
 - Abstract methods have **no implementation** in the abstract class.
 - They must be implemented by **concrete subclasses**.
 - If a subclass does not implement all abstract methods, it remains abstract (cannot be instantiated).
-- Abstract methods can have parameters and return type annotations.
+- Abstract methods can take parameters.
 
 ```xell
 abstract Calculator :
-    fn add(self, a: int, b: int) -> int ;   # abstract with types
-    fn subtract(self, a, b) ;               # abstract without types
+    fn add(self, a, b) ;
+    fn subtract(self, a, b) ;
 ;
 ```
 
@@ -103,15 +103,15 @@ class Circle inherits Shape :
     ;
 ;
 
-let c = Circle(5)
+c = Circle(5)
 print(c->area())       # 78.5398...
 print(c->perimeter())  # 31.4159...
 ```
 
 **Expected output:**
 ```
-78.53981633974483
-31.41592653589793
+78.5398
+31.4159
 ```
 
 ---
@@ -135,15 +135,15 @@ class C inherits B :
     ;   # Now concrete
 ;
 
-let c = C()
+c = C()
 c->method()   # Implemented!
 ```
 
 A class is concrete only if it implements **all** abstract methods from its entire inheritance chain.
 
 ```xell
-# ❌ Error: class 'B' does not implement abstract method 'method' from 'A'
-abstract B inherits A ;   # B is still abstract
+# B is still abstract because it does not implement 'method' from 'A'
+abstract B inherits A : ;
 ```
 
 ---
@@ -155,7 +155,7 @@ abstract Shape :
     fn area(self) ;
 ;
 
-# let s = Shape()   # ❌ TypeError – cannot instantiate abstract class
+# s = Shape()   # ❌ TypeError – cannot instantiate abstract class
 ```
 
 **Why:** Abstract classes are incomplete – they may have unimplemented methods. Instantiation is blocked to prevent calling undefined methods at runtime.
@@ -183,7 +183,7 @@ class Dog inherits Animal :
     # describe() is inherited as‑is
 ;
 
-let d = Dog()
+d = Dog()
 d->speak()      # Woof!
 d->describe()   # I am an animal
 ```
@@ -247,7 +247,7 @@ class Circle inherits Shape with Loggable :
     ;
 ;
 
-let c = Circle(5)
+c = Circle(5)
 c->describe()   # [LOG] Circle with radius 5
 ```
 
@@ -258,10 +258,10 @@ c->describe()   # [LOG] Circle with radius 5
 The `is` operator works with abstract classes – an instance of a concrete subclass is considered an instance of the abstract class.
 
 ```xell
-abstract Shape ;
-class Circle inherits Shape ;
+abstract Shape : ;
+class Circle inherits Shape : ;
 
-let c = Circle()
+c = Circle()
 print(c is Shape)   # true
 print(c is Circle)  # true
 ```
@@ -269,13 +269,13 @@ print(c is Circle)  # true
 ### `belong` in `incase` Does NOT Work with Abstract Classes
 
 ```xell
-abstract Shape ;
-class Circle inherits Shape ;
+abstract Shape : ;
+class Circle inherits Shape : ;
 
-let c = Circle()
+c = Circle()
 incase c :
-    belong Shape : print("shape")   # ❌ does NOT match
-    belong Circle : print("circle") # ✅ matches
+    belong Shape : print("shape") ;   # ❌ does NOT match
+    belong Circle : print("circle") ; # ✅ matches
 ;
 ```
 
@@ -342,7 +342,7 @@ class Triangle inherits Shape :
 
     fn area(self):
         # Heron's formula
-        let s = (self->a + self->b + self->c) / 2
+        s = (self->a + self->b + self->c) / 2
         give sqrt(s * (s - self->a) * (s - self->b) * (s - self->c))
     ;
 
@@ -351,7 +351,7 @@ class Triangle inherits Shape :
     ;
 ;
 
-let shapes = [
+shapes = [
     Rectangle(4, 5),
     Circle(3),
     Triangle(3, 4, 5)
@@ -368,10 +368,10 @@ for shape in shapes:
 Area: 20
 Perimeter: 18
 ---
-Area: 28.274333882308138
-Perimeter: 18.84955592153876
+Area: 28.2743
+Perimeter: 18.8496
 ---
-Area: 6.0
+Area: 6
 Perimeter: 12
 ---
 ```
@@ -433,7 +433,7 @@ class Dog inherits Animal :
     ;
 ;
 
-let d = Dog({ name: "Rex", age: 3 })
+d = Dog(name: "Rex", age: 3)
 d->speak()   # Rex says Woof!
 ```
 
@@ -456,17 +456,7 @@ class C inherits B :
 ;
 ```
 
-### 6. Abstract Methods and Type Annotations
-
-Abstract methods can have type annotations for documentation and overload resolution.
-
-```xell
-abstract Calculator :
-    fn add(self, a: int, b: int) -> int ;
-;
-```
-
-### 7. Abstract Classes and `__init__`
+### 6. Abstract Classes and `__init__`
 
 Abstract classes can have `__init__`. Subclasses should call `parent->__init__`.
 
@@ -481,7 +471,7 @@ abstract Base :
 class Child inherits Base :
     name = ""
     fn __init__(self, id, name):
-        parent->__init__(self, id)
+        parent->__init__(id)
         self->name = name
     ;
 ;
@@ -495,7 +485,7 @@ class Child inherits Base :
 
 ```xell
 abstract Shape : fn area(self) ; ;
-let s = Shape()   # ❌ TypeError – cannot instantiate abstract class
+s = Shape()   # ❌ TypeError – cannot instantiate abstract class
 ```
 
 ### 2. Forgetting to Implement an Abstract Method
@@ -517,7 +507,7 @@ abstract Calculator :
     fn add(self, a, b) ;
 ;
 
-class Bad implements Calculator :
+class Bad inherits Calculator :
     fn add(self, a):   # ❌ wrong parameter count
         give a
     ;
@@ -527,20 +517,20 @@ class Bad implements Calculator :
 ### 4. Using `belong` for Abstract Type Checks
 
 ```xell
-abstract Shape ;
-class Circle inherits Shape ;
+abstract Shape : ;
+class Circle inherits Shape : ;
 
-let c = Circle()
+c = Circle()
 incase c :
-    belong Shape : print("shape")   # ❌ does NOT match
-    else : print("other")
+    belong Shape : print("shape") ;   # ❌ does NOT match
+    else : print("other") ;
 ;
 ```
 
 **Use `is` instead:**
 
 ```xell
-if c is Shape : print("shape")   # ✅ works
+if c is Shape : print("shape") ;   # ✅ works
 ```
 
 ### 5. Declaring an Abstract Method in a Concrete Class
@@ -560,7 +550,7 @@ abstract Empty :
     fn hello(self): print("hello") ;   # no abstract methods
 ;
 
-# let e = Empty()   # ❌ still cannot instantiate – abstract class
+# e = Empty()   # ❌ still cannot instantiate – abstract class
 ```
 
 ### 7. Using `abstract` with Structs
@@ -572,7 +562,7 @@ abstract struct Point :   # ❌ error – structs cannot be abstract
 ;
 ```
 
-**Why:** Abstract is an OOP feature for classes. Structs are value types without inheritance.
+**Why:** Abstract is an OOP feature for classes. Structs do not support inheritance or abstract methods.
 
 ### 8. Assuming Abstract Methods Are Optional
 

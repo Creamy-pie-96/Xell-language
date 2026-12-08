@@ -542,32 +542,75 @@ namespace xell
     {
         builtins_.clear();
         allBuiltins_.clear();
+        builtinFnCache_.clear();
 
         // Module-aware registration: Tier 1 → builtins_, everything → allBuiltins_
         registerBuiltinsWithModules(builtins_, allBuiltins_, moduleRegistry_,
-                                    output_, shellState_);
+                                    output_, shellState_, &streamOutput_);
 
         // ---- Math constants (injected into shared standard globals environment) ----
         stdGlobalsEnv_->define("PI", XObject::makeFloat(3.14159265358979323846));
         stdGlobalsEnv_->define("E", XObject::makeFloat(2.71828182845904523536));
         stdGlobalsEnv_->define("INF", XObject::makeFloat(std::numeric_limits<double>::infinity()));
+        stdGlobalsEnv_->define("NAN", XObject::makeFloat(std::numeric_limits<double>::quiet_NaN()));
 
         // ---- Higher-order function builtins (need interpreter access) ----
 
-        // map(list, fn) → apply fn to each element
-        builtins_["map"] = [this](std::vector<XObject> &args, int line) -> XObject
+        auto extractIterable = [this](const XObject &rawObj, const char *fnName, int line) -> XList
+        {
+            XObject obj = normalizeIterableSource(rawObj, line);
+            if (obj.isList())
+            {
+                auto lk = obj.lock();
+                return obj.asList();
+            }
+            if (obj.isTuple())
+                return XList(obj.asTuple().begin(), obj.asTuple().end());
+            if (obj.isSet())
+            {
+                auto lk = obj.lock();
+                return obj.asSet().elements();
+            }
+            if (obj.isFrozenSet())
+                return obj.asFrozenSet().elements();
+            if (obj.isString())
+            {
+                XList out;
+                for (const auto &cp : utf8Split(obj.asString()))
+                    out.push_back(XObject::makeString(cp));
+                return out;
+            }
+            if (obj.isMap())
+            {
+                auto lk = obj.lock();
+                XList out;
+                for (auto it = obj.asMap().begin(); it.valid(); it.next())
+                    out.push_back(it.key());
+                return out;
+            }
+            if (isLazyIterableSource(obj))
+            {
+                XList out;
+                while (true)
+                {
+                    auto [done, val] = nextLazyIterableValue(obj, line);
+                    if (done)
+                        break;
+                    out.push_back(std::move(val));
+                }
+                return out;
+            }
+            throw TypeError(std::string(fnName) + "() expects an iterable (list, tuple, set, frozen_set, string, map, generator, or iterable instance) as first argument", line);
+        };
+
+        // map(iterable, fn) → apply fn to each element
+        builtins_["map"] = [this, extractIterable](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() != 2)
                 throw ArityError("map", 2, (int)args.size(), line);
-            if (!args[0].isList())
-                throw TypeError("map() expects a list as first argument", line);
+            XList list = extractIterable(args[0], "map", line);
             if (!args[1].isFunction())
                 throw TypeError("map() expects a function as second argument", line);
-            XList list;
-            {
-                auto lk = args[0].lock();
-                list = args[0].asList();
-            }
             const auto &fn = args[1].asFunction();
             XList result;
             for (const auto &item : list)
@@ -578,20 +621,14 @@ namespace xell
             return XObject::makeList(std::move(result));
         };
 
-        // filter(list, fn) → keep elements where fn returns true
-        builtins_["filter"] = [this](std::vector<XObject> &args, int line) -> XObject
+        // filter(iterable, fn) → keep elements where fn returns true
+        builtins_["filter"] = [this, extractIterable](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() != 2)
                 throw ArityError("filter", 2, (int)args.size(), line);
-            if (!args[0].isList())
-                throw TypeError("filter() expects a list as first argument", line);
+            XList list = extractIterable(args[0], "filter", line);
             if (!args[1].isFunction())
                 throw TypeError("filter() expects a function as second argument", line);
-            XList list;
-            {
-                auto lk = args[0].lock();
-                list = args[0].asList();
-            }
             const auto &fn = args[1].asFunction();
             XList result;
             for (const auto &item : list)
@@ -604,44 +641,44 @@ namespace xell
             return XObject::makeList(std::move(result));
         };
 
-        // reduce(list, fn, init) → reduce to single value
-        builtins_["reduce"] = [this](std::vector<XObject> &args, int line) -> XObject
+        // reduce(iterable, fn[, init]) → reduce to single value
+        builtins_["reduce"] = [this, extractIterable](std::vector<XObject> &args, int line) -> XObject
         {
-            if (args.size() != 3)
-                throw ArityError("reduce", 3, (int)args.size(), line);
-            if (!args[0].isList())
-                throw TypeError("reduce() expects a list as first argument", line);
+            if (args.size() < 2 || args.size() > 3)
+                throw ArityError("reduce", args.size() > 3 ? 3 : 2, (int)args.size(), line);
+            XList list = extractIterable(args[0], "reduce", line);
             if (!args[1].isFunction())
                 throw TypeError("reduce() expects a function as second argument", line);
-            XList list;
-            {
-                auto lk = args[0].lock();
-                list = args[0].asList();
-            }
             const auto &fn = args[1].asFunction();
-            XObject acc = args[2];
-            for (const auto &item : list)
+            XObject acc = XObject::makeNone();
+            size_t startIdx = 0;
+            if (args.size() == 3)
             {
-                std::vector<XObject> callArgs = {acc, item};
+                acc = args[2];
+            }
+            else
+            {
+                if (list.empty())
+                    throw ValueError("reduce() of empty iterable with no initial value", line);
+                acc = list[0];
+                startIdx = 1;
+            }
+            for (size_t i = startIdx; i < list.size(); ++i)
+            {
+                std::vector<XObject> callArgs = {acc, list[i]};
                 acc = callUserFn(fn, callArgs, line);
             }
             return acc;
         };
 
-        // any(list, fn) → true if at least one element matches
-        builtins_["any"] = [this](std::vector<XObject> &args, int line) -> XObject
+        // any(iterable, fn) → true if at least one element matches
+        builtins_["any"] = [this, extractIterable](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() != 2)
                 throw ArityError("any", 2, (int)args.size(), line);
-            if (!args[0].isList())
-                throw TypeError("any() expects a list as first argument", line);
+            XList list = extractIterable(args[0], "any", line);
             if (!args[1].isFunction())
                 throw TypeError("any() expects a function as second argument", line);
-            XList list;
-            {
-                auto lk = args[0].lock();
-                list = args[0].asList();
-            }
             const auto &fn = args[1].asFunction();
             for (const auto &item : list)
             {
@@ -652,20 +689,14 @@ namespace xell
             return XObject::makeBool(false);
         };
 
-        // all(list, fn) → true if all elements match
-        builtins_["all"] = [this](std::vector<XObject> &args, int line) -> XObject
+        // all(iterable, fn) → true if all elements match
+        builtins_["all"] = [this, extractIterable](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() != 2)
                 throw ArityError("all", 2, (int)args.size(), line);
-            if (!args[0].isList())
-                throw TypeError("all() expects a list as first argument", line);
+            XList list = extractIterable(args[0], "all", line);
             if (!args[1].isFunction())
                 throw TypeError("all() expects a function as second argument", line);
-            XList list;
-            {
-                auto lk = args[0].lock();
-                list = args[0].asList();
-            }
             const auto &fn = args[1].asFunction();
             for (const auto &item : list)
             {
@@ -952,6 +983,28 @@ namespace xell
 
         moduleRegistry_.registerModule("threading", threadingNames, true);
 
+        // ---- Override str/String to support __str__ magic method ----------
+        auto makeStrBuiltin = [this](const char *fnName) -> BuiltinFn
+        {
+            return [this, fnName](std::vector<XObject> &args, int line) -> XObject
+            {
+                if (args.size() != 1)
+                    throw ArityError(fnName, 1, (int)args.size(), line);
+                if (args[0].isInstance())
+                {
+                    XObject result;
+                    std::vector<XObject> noArgs;
+                    if (callMagicMethod(args[0], "__str__", noArgs, line, result))
+                        return XObject::makeString(result.toString());
+                }
+                return XObject::makeString(args[0].toString());
+            };
+        };
+        builtins_["str"] = makeStrBuiltin("str");
+        allBuiltins_["str"] = builtins_["str"];
+        builtins_["String"] = makeStrBuiltin("String");
+        allBuiltins_["String"] = builtins_["String"];
+
         // ---- Override print to support __print__/__str__ magic methods ----
         builtins_["print"] = [this](std::vector<XObject> &args, int line) -> XObject
         {
@@ -1034,7 +1087,7 @@ namespace xell
                     return result;
             }
             if (obj.isString())
-                return XObject::makeInt((int64_t)obj.asString().size());
+                return XObject::makeInt(utf8Length(obj.asString()));
             if (obj.isList())
             {
                 auto lk = obj.lock();
@@ -1054,7 +1107,9 @@ namespace xell
                 auto lk = obj.lock();
                 return XObject::makeInt((int64_t)obj.asMap().size());
             }
-            throw TypeError("len() expects a string, list, tuple, set, frozen_set, or map", line);
+            if (obj.isBytes())
+                return XObject::makeInt((int64_t)obj.asBytes().data.size());
+            throw TypeError("len() expects a string, list, tuple, set, frozen_set, map, or bytes", line);
         };
         allBuiltins_["len"] = builtins_["len"];
 
@@ -3993,7 +4048,22 @@ namespace xell
 
         // Identifier
         if (auto *p = dynamic_cast<const Identifier *>(expr))
+        {
+            if (currentEnv_->has(p->name))
+                return currentEnv_->get(p->name, p->line);
+            auto bit = builtins_.find(p->name);
+            if (bit != builtins_.end())
+            {
+                auto cit = builtinFnCache_.find(p->name);
+                if (cit != builtinFnCache_.end())
+                    return cit->second;
+                XObject fnObj = XObject::makeFunction(p->name, {}, nullptr);
+                const_cast<XFunction &>(fnObj.asFunction()).nativeImpl = bit->second;
+                builtinFnCache_.emplace(p->name, fnObj);
+                return fnObj;
+            }
             return currentEnv_->get(p->name, p->line);
+        }
 
         // Compound literals
         if (auto *p = dynamic_cast<const ListLiteral *>(expr))
@@ -5309,8 +5379,7 @@ namespace xell
         if (abit != allBuiltins_.end())
         {
             std::string modName = moduleRegistry_.findModuleForFunction(node->callee);
-            throw RuntimeError("'" + node->callee + "' requires: bring * from \"" +
-                                   modName + "\"",
+            throw RuntimeError("'" + node->callee + "' requires: bring * of " + modName,
                                node->line);
         }
 
@@ -7840,11 +7909,8 @@ namespace xell
                         genInterp.exec(stmt.get());
                     }
                 }
-            } catch (const GiveSignal &sig) {
-                // give from generator = final value (store but mark done)
-                std::lock_guard<std::mutex> lk(stateRaw->mtx);
-                delete stateRaw->yieldedValue;
-                stateRaw->yieldedValue = new XObject(sig.value.clone());
+            } catch (const GiveSignal &) {
+                // give terminates generator without yielding a value
             } catch (const BreakSignal &bs) {
                 std::lock_guard<std::mutex> lk(stateRaw->mtx);
                 stateRaw->error = std::make_exception_ptr(RuntimeError("break outside of loop", bs.line));

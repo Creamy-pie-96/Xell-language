@@ -17,6 +17,10 @@
 namespace xterm
 {
 
+    class UIRenderer;
+    struct PixelRect;
+    struct UITheme;
+
     // ─── Panel types ─────────────────────────────────────────────────────
 
     enum class PanelType
@@ -60,6 +64,13 @@ namespace xterm
 
         // Render: produce cells for this panel's rect
         virtual std::vector<std::vector<Cell>> render() const = 0;
+
+        // Optional pixel-space rendering hooks (panels migrate incrementally)
+        virtual bool supportsPixelRender() const { return false; }
+        virtual void renderPixel(UIRenderer &, const PixelRect &, const UITheme &) const {}
+        virtual bool handlePixelClick(int /*px*/, int /*py*/, bool /*shift*/) { return false; }
+        virtual bool handlePixelDrag(int /*px*/, int /*py*/) { return false; }
+        virtual bool handlePixelWheel(int /*delta*/, int /*px*/, int /*py*/) { return false; }
 
         // Event handling (returns true if consumed)
         virtual bool handleKeyDown(const SDL_Event &) { return false; }

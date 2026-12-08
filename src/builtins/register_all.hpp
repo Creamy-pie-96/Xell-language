@@ -13,7 +13,7 @@
 // 2. registerBuiltinsWithModules(active, all, registry, output, shellState)
 //       Module-aware — registers ALL builtins into `all`, but only copies
 //       Tier 1 (always-available) builtins into `active`.  Also populates
-//       the ModuleRegistry so `bring * from "json"` etc. can be resolved.
+//       the ModuleRegistry so `bring * of json` etc. can be resolved.
 //
 // Tier 1 (no bring needed): io, math, type, collection, util, os, hash,
 //     string, list, map, bytes, generator, shell
@@ -79,12 +79,12 @@ namespace xell
         registerRegexBuiltins(t);
         registerFSBuiltins(t);
         registerTextProcBuiltins(t);
-        registerProcessBuiltins(t);
+        registerProcessBuiltins(t, &shellState);
         registerSysMonBuiltins(t);
         registerNetworkBuiltins(t);
         registerArchiveBuiltins(t);
         registerJSONBuiltins(t);
-        registerShellBuiltins(t, output);
+        registerShellBuiltins(t, output, &shellState);
         registerCastingBuiltins(t);
     }
 
@@ -97,8 +97,11 @@ namespace xell
         BuiltinTable &allBuiltins,
         ModuleRegistry &registry,
         std::vector<std::string> &output,
-        ShellState &shellState)
+        ShellState &shellState,
+        bool *streamOutputPtr = nullptr)
     {
+        static bool dummyStreamOutput = false;
+        bool &streamOutRef = streamOutputPtr ? *streamOutputPtr : dummyStreamOutput;
         // Helper: register one module's functions, capture their names,
         // and optionally promote to the active table (Tier 1).
         auto regModule = [&](const std::string &moduleName,
@@ -154,13 +157,13 @@ namespace xell
         regModule("bytes", false, [&](BuiltinTable &t)
                   { registerBytesBuiltins(t); });
         regModule("generator", false, [&](BuiltinTable &t)
-                  { registerGeneratorBuiltins(t, output); });
+                  { registerGeneratorBuiltins(t, output, streamOutRef); });
         regModule("shell", false, [&](BuiltinTable &t)
-                  { registerShellBuiltins(t, output); });
+                  { registerShellBuiltins(t, output, &shellState); });
         regModule("casting", false, [&](BuiltinTable &t)
                   { registerCastingBuiltins(t); });
 
-        // ── Tier 2: require `bring * from "module"` ────────────────────
+        // ── Tier 2: require `bring * of module` ────────────────────
 
         regModule("datetime", true, [&](BuiltinTable &t)
                   { registerDateTimeBuiltins(t); });
@@ -171,7 +174,7 @@ namespace xell
         regModule("textproc", true, [&](BuiltinTable &t)
                   { registerTextProcBuiltins(t); });
         regModule("process", true, [&](BuiltinTable &t)
-                  { registerProcessBuiltins(t); });
+                  { registerProcessBuiltins(t, &shellState); });
         regModule("sysmon", true, [&](BuiltinTable &t)
                   { registerSysMonBuiltins(t); });
         regModule("net", true, [&](BuiltinTable &t)

@@ -1,6 +1,6 @@
 # Networking (`net`)
 
-The `net` module provides HTTP requests, file downloads, DNS/WHOIS lookups, connectivity checks, and system network diagnostics. It is a **Tier 2** module — import it with `bring * from "net"` before calling its functions.
+The `net` module provides HTTP requests, file downloads, DNS/WHOIS lookups, connectivity checks, and system network diagnostics. It is a **Tier 2** module — import it with `bring * of net` before calling its functions.
 
 ## Quick Reference
 
@@ -11,7 +11,10 @@ The `net` module provides HTTP requests, file downloads, DNS/WHOIS lookups, conn
 | `http_post` | `http_post(url, body[, headers])` | Perform an HTTP POST request |
 | `http_put` | `http_put(url, body[, headers])` | Perform an HTTP PUT request |
 | `http_delete` | `http_delete(url[, headers])` | Perform an HTTP DELETE request |
+| `http_request` | `http_request(method, url[, body[, headers]])` | Perform an HTTP request with a custom method |
 | `download` | `download(url, dest_path)` | Download a file from `url` to `dest_path` |
+| `url_encode` | `url_encode(str)` | Percent-encode a string for URLs |
+| `url_decode` | `url_decode(str)` | Decode a percent-encoded URL string |
 
 ### DNS & Host Diagnostics
 | Function | Signature | Description |
@@ -42,7 +45,7 @@ The `net` module provides HTTP requests, file downloads, DNS/WHOIS lookups, conn
 ## Example
 
 ```xell
-bring * from "net"
+bring * of net
 
 ip = local_ip()
 print(ip)

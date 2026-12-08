@@ -46,7 +46,7 @@ head("file.txt")       # first 10 lines (default)
 tail("file.txt", 5)    # last 5 lines
 ```
 
-- Throws `FileNotFoundError` if `path` cannot be opened.
+- Throws `FileNotFound` if `path` cannot be opened.
 - `n` must be an `int` (a `float` throws `TypeError`).
 
 ### `tail_follow(path, n=10, durationMs=5000)`

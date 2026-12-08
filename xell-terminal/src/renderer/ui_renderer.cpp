@@ -1,0 +1,907 @@
+#include "ui_renderer.hpp"
+#include "../theme/theme.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+namespace xterm
+{
+
+    namespace
+    {
+        constexpr float kPi = 3.14159265358979323846f;
+        constexpr int kCornerSegs = 7;
+
+        inline SDL_Color toSDLColor(Color c)
+        {
+            return SDL_Color{c.r, c.g, c.b, c.a};
+        }
+
+        std::vector<SDL_FPoint> buildRoundedRectLoop(float x, float y, float w, float h, float r)
+        {
+            std::vector<SDL_FPoint> pts;
+            float maxR = std::min(w, h) * 0.5f;
+            r = std::clamp(r, 0.0f, maxR);
+            if (r < 0.5f)
+            {
+                pts.push_back({x, y});
+                pts.push_back({x + w, y});
+                pts.push_back({x + w, y + h});
+                pts.push_back({x, y + h});
+                return pts;
+            }
+
+            pts.reserve(4 * (kCornerSegs + 1));
+
+            auto addArc = [&](float cx, float cy, float startAngle, float endAngle)
+            {
+                for (int i = 0; i <= kCornerSegs; ++i)
+                {
+                    float t = static_cast<float>(i) / static_cast<float>(kCornerSegs);
+                    float a = startAngle + (endAngle - startAngle) * t;
+                    pts.push_back({cx + std::cos(a) * r, cy + std::sin(a) * r});
+                }
+            };
+
+            // Top-left -> Top-right -> Bottom-right -> Bottom-left (clockwise)
+            addArc(x + r, y + r, kPi, kPi * 1.5f);
+            addArc(x + w - r, y + r, kPi * 1.5f, kPi * 2.0f);
+            addArc(x + w - r, y + h - r, 0.0f, kPi * 0.5f);
+            addArc(x + r, y + h - r, kPi * 0.5f, kPi);
+
+            return pts;
+        }
+    } // namespace
+
+    UIRenderer::~UIRenderer()
+    {
+        shutdown();
+    }
+
+    bool UIRenderer::init(SDL_Window *window,
+                          SDL_Renderer *renderer,
+                          const std::string &monoFontPath,
+                          const std::string &uiRegularPath,
+                          const std::string &uiSemiBoldPath,
+                          float dpiScale)
+    {
+        shutdown();
+
+        if (!window || !renderer)
+            return false;
+
+        window_ = window;
+        renderer_ = renderer;
+        monoPath_ = monoFontPath;
+        uiRegularPath_ = uiRegularPath.empty() ? monoFontPath : uiRegularPath;
+        uiSemiBoldPath_ = uiSemiBoldPath.empty() ? uiRegularPath_ : uiSemiBoldPath;
+        dpiScale_ = std::max(1.0f, dpiScale);
+
+        fonts_[static_cast<size_t>(UIFontRole::UIRegular)].basePt = 13;
+        fonts_[static_cast<size_t>(UIFontRole::UISemiBold)].basePt = 13;
+        fonts_[static_cast<size_t>(UIFontRole::UISmall)].basePt = 11;
+        fonts_[static_cast<size_t>(UIFontRole::MonoCode)].basePt = 14;
+        fonts_[static_cast<size_t>(UIFontRole::MonoSmall)].basePt = 12;
+
+        if (!loadFonts())
+            return false;
+
+        initCircleTexture();
+        initRingTexture();
+        initialized_ = true;
+        return true;
+    }
+
+    void UIRenderer::shutdown()
+    {
+        if (circleTex_)
+        {
+            SDL_DestroyTexture(circleTex_);
+            circleTex_ = nullptr;
+        }
+        if (ringTex_)
+        {
+            SDL_DestroyTexture(ringTex_);
+            ringTex_ = nullptr;
+        }
+        closeFonts();
+        clipStack_.clear();
+        window_ = nullptr;
+        renderer_ = nullptr;
+        initialized_ = false;
+    }
+
+    void UIRenderer::setDpiScale(float scale)
+    {
+        float clamped = std::max(1.0f, scale);
+        if (std::abs(clamped - dpiScale_) < 0.01f)
+            return;
+        dpiScale_ = clamped;
+        if (initialized_)
+        {
+            closeFonts();
+            loadFonts();
+        }
+    }
+
+    bool UIRenderer::loadFonts()
+    {
+        auto openWithFallback = [&](const std::string &primary, int pt) -> TTF_Font *
+        {
+            int scaledPt = std::max(8, static_cast<int>(std::lround(pt * dpiScale_)));
+            TTF_Font *f = nullptr;
+            if (!primary.empty())
+                f = TTF_OpenFont(primary.c_str(), scaledPt);
+            if (!f && !monoPath_.empty())
+                f = TTF_OpenFont(monoPath_.c_str(), scaledPt);
+            return f;
+        };
+
+        const std::array<std::string, static_cast<size_t>(UIFontRole::Count)> paths = {
+            uiRegularPath_,
+            uiSemiBoldPath_,
+            uiRegularPath_,
+            monoPath_,
+            monoPath_};
+
+        bool anyLoaded = false;
+        for (size_t i = 0; i < fonts_.size(); ++i)
+        {
+            FontSlot &slot = fonts_[i];
+            slot.font = openWithFallback(paths[i], slot.basePt);
+            if (slot.font)
+            {
+                anyLoaded = true;
+                slot.ascent = TTF_FontAscent(slot.font);
+                slot.lineSkip = std::max(1, TTF_FontLineSkip(slot.font));
+            }
+        }
+        return anyLoaded;
+    }
+
+    void UIRenderer::closeFonts()
+    {
+        for (auto &slot : fonts_)
+        {
+            clearSlotAtlas(slot);
+            if (slot.font)
+            {
+                TTF_CloseFont(slot.font);
+                slot.font = nullptr;
+            }
+        }
+    }
+
+    void UIRenderer::clearSlotAtlas(FontSlot &slot)
+    {
+        if (slot.atlas)
+        {
+            SDL_DestroyTexture(slot.atlas);
+            slot.atlas = nullptr;
+        }
+        slot.atlasX = 0;
+        slot.atlasY = 0;
+        slot.atlasRowH = 0;
+        slot.glyphs.clear();
+    }
+
+    bool UIRenderer::initSlotAtlas(FontSlot &slot)
+    {
+        if (slot.atlas)
+            return true;
+        slot.atlas = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888,
+                                       SDL_TEXTUREACCESS_STREAMING, ATLAS_W, ATLAS_H);
+        if (!slot.atlas)
+            return false;
+        SDL_SetTextureBlendMode(slot.atlas, SDL_BLENDMODE_BLEND);
+        slot.atlasX = 0;
+        slot.atlasY = 0;
+        slot.atlasRowH = 0;
+        return true;
+    }
+
+    const UIRenderer::GlyphInfo *UIRenderer::getGlyph(UIFontRole role, char32_t cp)
+    {
+        FontSlot &slot = fonts_[static_cast<size_t>(role)];
+        if (!slot.font)
+            return nullptr;
+
+        auto it = slot.glyphs.find(cp);
+        if (it != slot.glyphs.end())
+            return it->second.valid ? &it->second : nullptr;
+
+        if (!initSlotAtlas(slot))
+            return nullptr;
+
+        GlyphInfo info{};
+        int minx = 0, maxx = 0, miny = 0, maxy = 0, adv = 0;
+        if (TTF_GlyphMetrics32(slot.font, static_cast<Uint32>(cp), &minx, &maxx, &miny, &maxy, &adv) == 0)
+        {
+            info.minX = minx;
+            info.maxY = maxy;
+            info.advance = adv;
+        }
+        else
+        {
+            info.advance = static_cast<int>(slot.basePt * 0.55f * dpiScale_);
+        }
+
+        if (cp == U' ')
+        {
+            info.valid = true;
+            slot.glyphs[cp] = info;
+            return &slot.glyphs[cp];
+        }
+
+        SDL_Surface *surf = TTF_RenderGlyph32_Blended(slot.font, static_cast<Uint32>(cp), SDL_Color{255, 255, 255, 255});
+        if (!surf)
+        {
+            slot.glyphs[cp] = info;
+            return nullptr;
+        }
+
+        SDL_Surface *formatted = SDL_ConvertSurfaceFormat(surf, SDL_PIXELFORMAT_ARGB8888, 0);
+        SDL_FreeSurface(surf);
+        if (!formatted)
+        {
+            slot.glyphs[cp] = info;
+            return nullptr;
+        }
+
+        if (slot.atlasX + formatted->w > ATLAS_W)
+        {
+            slot.atlasX = 0;
+            slot.atlasY += slot.atlasRowH + 1;
+            slot.atlasRowH = 0;
+        }
+
+        if (slot.atlasY + formatted->h > ATLAS_H)
+        {
+            clearSlotAtlas(slot);
+            if (!initSlotAtlas(slot))
+            {
+                SDL_FreeSurface(formatted);
+                return nullptr;
+            }
+        }
+
+        SDL_Rect dstSlot = {slot.atlasX, slot.atlasY, formatted->w, formatted->h};
+        SDL_UpdateTexture(slot.atlas, &dstSlot, formatted->pixels, formatted->pitch);
+
+        info.src = dstSlot;
+        info.texW = formatted->w;
+        info.texH = formatted->h;
+        info.valid = true;
+
+        slot.atlasX += formatted->w + 1;
+        slot.atlasRowH = std::max(slot.atlasRowH, formatted->h);
+        SDL_FreeSurface(formatted);
+
+        slot.glyphs[cp] = info;
+        return &slot.glyphs[cp];
+    }
+
+    // =========================================================================
+    // Primitives
+    // =========================================================================
+
+    void UIRenderer::fillRect(PixelRect r, Color c)
+    {
+        if (!renderer_ || r.empty() || c.a == 0)
+            return;
+        SDL_SetRenderDrawColor(renderer_, c.r, c.g, c.b, c.a);
+        SDL_Rect sr{r.x, r.y, r.w, r.h};
+        SDL_RenderFillRect(renderer_, &sr);
+    }
+
+    void UIRenderer::fillRoundedRect(PixelRect r, float radius, Color c)
+    {
+        if (!renderer_ || r.empty() || c.a == 0)
+            return;
+        float rad = std::clamp(radius, 0.0f, std::min(static_cast<float>(r.w), static_cast<float>(r.h)) * 0.5f);
+        if (rad < 0.75f)
+        {
+            fillRect(r, c);
+            return;
+        }
+
+        if (circleTex_)
+        {
+            const float x = static_cast<float>(r.x);
+            const float y = static_cast<float>(r.y);
+            const float w = static_cast<float>(r.w);
+            const float h = static_cast<float>(r.h);
+
+            SDL_SetRenderDrawColor(renderer_, c.r, c.g, c.b, c.a);
+            SDL_FRect centerStrip{x + rad, y, std::max(0.0f, w - 2.0f * rad), h};
+            SDL_FRect leftStrip{x, y + rad, rad, std::max(0.0f, h - 2.0f * rad)};
+            SDL_FRect rightStrip{x + w - rad, y + rad, rad, std::max(0.0f, h - 2.0f * rad)};
+            if (centerStrip.w > 0.0f)
+                SDL_RenderFillRectF(renderer_, &centerStrip);
+            if (leftStrip.h > 0.0f)
+                SDL_RenderFillRectF(renderer_, &leftStrip);
+            if (rightStrip.h > 0.0f)
+                SDL_RenderFillRectF(renderer_, &rightStrip);
+
+            SDL_SetTextureColorMod(circleTex_, c.r, c.g, c.b);
+            SDL_SetTextureAlphaMod(circleTex_, c.a);
+
+            static constexpr SDL_Rect srcTL{0, 0, 16, 16};
+            static constexpr SDL_Rect srcTR{16, 0, 16, 16};
+            static constexpr SDL_Rect srcBL{0, 16, 16, 16};
+            static constexpr SDL_Rect srcBR{16, 16, 16, 16};
+
+            SDL_FRect dstTL{x, y, rad, rad};
+            SDL_FRect dstTR{x + w - rad, y, rad, rad};
+            SDL_FRect dstBL{x, y + h - rad, rad, rad};
+            SDL_FRect dstBR{x + w - rad, y + h - rad, rad, rad};
+
+            SDL_RenderCopyF(renderer_, circleTex_, &srcTL, &dstTL);
+            SDL_RenderCopyF(renderer_, circleTex_, &srcTR, &dstTR);
+            SDL_RenderCopyF(renderer_, circleTex_, &srcBL, &dstBL);
+            SDL_RenderCopyF(renderer_, circleTex_, &srcBR, &dstBR);
+            return;
+        }
+
+        auto loop = buildRoundedRectLoop(
+            static_cast<float>(r.x), static_cast<float>(r.y),
+            static_cast<float>(r.w), static_cast<float>(r.h), rad);
+
+        const SDL_Color sc = toSDLColor(c);
+        const float cx = r.x + r.w * 0.5f;
+        const float cy = r.y + r.h * 0.5f;
+
+        std::vector<SDL_Vertex> verts;
+        verts.reserve(loop.size() + 1);
+        verts.push_back(SDL_Vertex{{cx, cy}, sc, {0.0f, 0.0f}});
+        for (const auto &p : loop)
+            verts.push_back(SDL_Vertex{p, sc, {0.0f, 0.0f}});
+
+        std::vector<int> indices;
+        indices.reserve(loop.size() * 3);
+        const int n = static_cast<int>(loop.size());
+        for (int i = 0; i < n; ++i)
+        {
+            indices.push_back(0);
+            indices.push_back(1 + i);
+            indices.push_back(1 + ((i + 1) % n));
+        }
+
+        SDL_RenderGeometry(renderer_, nullptr,
+                           verts.data(), static_cast<int>(verts.size()),
+                           indices.data(), static_cast<int>(indices.size()));
+    }
+
+    void UIRenderer::fillRoundedRectGradient(PixelRect r, float radius, Color topCol, Color botCol)
+    {
+        if (!renderer_ || r.empty() || (topCol.a == 0 && botCol.a == 0))
+            return;
+
+        float rad = std::clamp(radius, 0.0f, std::min(static_cast<float>(r.w), static_cast<float>(r.h)) * 0.5f);
+        const float x = static_cast<float>(r.x);
+        const float y = static_cast<float>(r.y);
+        const float w = static_cast<float>(r.w);
+        const float h = static_cast<float>(r.h);
+
+        auto drawVGradQuad = [&](float qx, float qy, float qw, float qh, Color cTop, Color cBot)
+        {
+            if (qw <= 0.0f || qh <= 0.0f)
+                return;
+            const SDL_Color st = toSDLColor(cTop);
+            const SDL_Color sb = toSDLColor(cBot);
+            std::array<SDL_Vertex, 4> v = {
+                SDL_Vertex{{qx, qy}, st, {0.0f, 0.0f}},
+                SDL_Vertex{{qx + qw, qy}, st, {0.0f, 0.0f}},
+                SDL_Vertex{{qx + qw, qy + qh}, sb, {0.0f, 0.0f}},
+                SDL_Vertex{{qx, qy + qh}, sb, {0.0f, 0.0f}}};
+            static constexpr std::array<int, 6> idx = {0, 1, 2, 0, 2, 3};
+            SDL_RenderGeometry(renderer_, nullptr, v.data(), 4, idx.data(), 6);
+        };
+
+        if (rad < 0.75f || !circleTex_)
+        {
+            drawVGradQuad(x, y, w, h, topCol, botCol);
+            return;
+        }
+
+        const float tTop = rad / std::max(1.0f, h);
+        const float tBot = 1.0f - tTop;
+        Color sideTop = Color::lerp(topCol, botCol, tTop);
+        Color sideBot = Color::lerp(topCol, botCol, tBot);
+
+        drawVGradQuad(x + rad, y, std::max(0.0f, w - 2.0f * rad), h, topCol, botCol);
+        drawVGradQuad(x, y + rad, rad, std::max(0.0f, h - 2.0f * rad), sideTop, sideBot);
+        drawVGradQuad(x + w - rad, y + rad, rad, std::max(0.0f, h - 2.0f * rad), sideTop, sideBot);
+
+        static constexpr SDL_Rect srcTL{0, 0, 16, 16};
+        static constexpr SDL_Rect srcTR{16, 0, 16, 16};
+        static constexpr SDL_Rect srcBL{0, 16, 16, 16};
+        static constexpr SDL_Rect srcBR{16, 16, 16, 16};
+
+        SDL_SetTextureColorMod(circleTex_, topCol.r, topCol.g, topCol.b);
+        SDL_SetTextureAlphaMod(circleTex_, topCol.a);
+        SDL_FRect dstTL{x, y, rad, rad};
+        SDL_FRect dstTR{x + w - rad, y, rad, rad};
+        SDL_RenderCopyF(renderer_, circleTex_, &srcTL, &dstTL);
+        SDL_RenderCopyF(renderer_, circleTex_, &srcTR, &dstTR);
+
+        SDL_SetTextureColorMod(circleTex_, botCol.r, botCol.g, botCol.b);
+        SDL_SetTextureAlphaMod(circleTex_, botCol.a);
+        SDL_FRect dstBL{x, y + h - rad, rad, rad};
+        SDL_FRect dstBR{x + w - rad, y + h - rad, rad, rad};
+        SDL_RenderCopyF(renderer_, circleTex_, &srcBL, &dstBL);
+        SDL_RenderCopyF(renderer_, circleTex_, &srcBR, &dstBR);
+    }
+
+    void UIRenderer::drawScrollbar(PixelRect track, float visibleRatio, float scrollRatio, const UITheme &theme, bool hovered)
+    {
+        if (!renderer_ || track.empty() || visibleRatio >= 1.0f)
+            return;
+
+        if (theme.controls.scrollbarTrack.a > 0)
+            fillRect(track, theme.controls.scrollbarTrack);
+
+        const int padX = std::max(1, (track.w - 6) / 2);
+        const int thumbW = std::min(6, std::max(3, track.w - 2));
+        const int availH = std::max(1, track.h - 8);
+        const int thumbH = std::clamp(static_cast<int>(availH * visibleRatio), 24, availH);
+        const float clampedScroll = std::clamp(scrollRatio, 0.0f, 1.0f);
+        const int thumbY = track.y + 4 + static_cast<int>((availH - thumbH) * clampedScroll);
+
+        Color base = hovered ? theme.controls.scrollbarThumbHover : theme.controls.scrollbarThumb;
+        Color topC = Color::lerp(base, theme.text.accent, hovered ? 0.35f : 0.18f);
+        Color botC = Color::lerp(base, theme.surfaces.windowBackdrop, 0.25f);
+        PixelRect thumb{track.x + padX, thumbY, thumbW, thumbH};
+        fillRoundedRectGradient(thumb, static_cast<float>(thumbW) * 0.5f, topC, botC);
+    }
+
+    void UIRenderer::strokeRoundedRect(PixelRect r, float radius, Color c, float thickness)
+    {
+        if (!renderer_ || r.empty() || c.a == 0 || thickness <= 0.0f)
+            return;
+
+        float rad = std::clamp(radius, 0.0f, std::min(static_cast<float>(r.w), static_cast<float>(r.h)) * 0.5f);
+        if (rad < 0.75f && thickness <= 1.1f)
+        {
+            SDL_SetRenderDrawColor(renderer_, c.r, c.g, c.b, c.a);
+            SDL_Rect sr{r.x, r.y, r.w, r.h};
+            SDL_RenderDrawRect(renderer_, &sr);
+            return;
+        }
+
+        if (ringTex_ && rad >= 1.5f)
+        {
+            const float x = static_cast<float>(r.x);
+            const float y = static_cast<float>(r.y);
+            const float w = static_cast<float>(r.w);
+            const float h = static_cast<float>(r.h);
+            const float t = thickness;
+
+            SDL_SetRenderDrawColor(renderer_, c.r, c.g, c.b, c.a);
+            SDL_FRect topEdge{x + rad, y, std::max(0.0f, w - 2.0f * rad), t};
+            SDL_FRect botEdge{x + rad, y + h - t, std::max(0.0f, w - 2.0f * rad), t};
+            SDL_FRect leftEdge{x, y + rad, t, std::max(0.0f, h - 2.0f * rad)};
+            SDL_FRect rightEdge{x + w - t, y + rad, t, std::max(0.0f, h - 2.0f * rad)};
+            if (topEdge.w > 0.0f)
+                SDL_RenderFillRectF(renderer_, &topEdge);
+            if (botEdge.w > 0.0f)
+                SDL_RenderFillRectF(renderer_, &botEdge);
+            if (leftEdge.h > 0.0f)
+                SDL_RenderFillRectF(renderer_, &leftEdge);
+            if (rightEdge.h > 0.0f)
+                SDL_RenderFillRectF(renderer_, &rightEdge);
+
+            SDL_SetTextureColorMod(ringTex_, c.r, c.g, c.b);
+            SDL_SetTextureAlphaMod(ringTex_, c.a);
+
+            static constexpr SDL_Rect srcTL{0, 0, 16, 16};
+            static constexpr SDL_Rect srcTR{16, 0, 16, 16};
+            static constexpr SDL_Rect srcBL{0, 16, 16, 16};
+            static constexpr SDL_Rect srcBR{16, 16, 16, 16};
+
+            SDL_FRect dstTL{x, y, rad, rad};
+            SDL_FRect dstTR{x + w - rad, y, rad, rad};
+            SDL_FRect dstBL{x, y + h - rad, rad, rad};
+            SDL_FRect dstBR{x + w - rad, y + h - rad, rad, rad};
+
+            SDL_RenderCopyF(renderer_, ringTex_, &srcTL, &dstTL);
+            SDL_RenderCopyF(renderer_, ringTex_, &srcTR, &dstTR);
+            SDL_RenderCopyF(renderer_, ringTex_, &srcBL, &dstBL);
+            SDL_RenderCopyF(renderer_, ringTex_, &srcBR, &dstBR);
+            return;
+        }
+
+        float outerX = static_cast<float>(r.x);
+        float outerY = static_cast<float>(r.y);
+        float outerW = static_cast<float>(r.w);
+        float outerH = static_cast<float>(r.h);
+
+        float innerX = outerX + thickness;
+        float innerY = outerY + thickness;
+        float innerW = std::max(0.0f, outerW - 2.0f * thickness);
+        float innerH = std::max(0.0f, outerH - 2.0f * thickness);
+
+        auto outer = buildRoundedRectLoop(outerX, outerY, outerW, outerH, radius);
+        auto inner = buildRoundedRectLoop(innerX, innerY, innerW, innerH, std::max(0.0f, radius - thickness));
+        if (outer.size() != inner.size() || outer.empty())
+            return;
+
+        const SDL_Color sc = toSDLColor(c);
+        const int n = static_cast<int>(outer.size());
+        std::vector<SDL_Vertex> verts;
+        verts.reserve(n * 2);
+        for (int i = 0; i < n; ++i)
+        {
+            verts.push_back(SDL_Vertex{outer[i], sc, {0.0f, 0.0f}});
+            verts.push_back(SDL_Vertex{inner[i], sc, {0.0f, 0.0f}});
+        }
+
+        std::vector<int> indices;
+        indices.reserve(n * 6);
+        for (int i = 0; i < n; ++i)
+        {
+            int next = (i + 1) % n;
+            int o0 = i * 2;
+            int i0 = i * 2 + 1;
+            int o1 = next * 2;
+            int i1 = next * 2 + 1;
+
+            indices.push_back(o0);
+            indices.push_back(o1);
+            indices.push_back(i0);
+
+            indices.push_back(i0);
+            indices.push_back(o1);
+            indices.push_back(i1);
+        }
+
+        SDL_RenderGeometry(renderer_, nullptr,
+                           verts.data(), static_cast<int>(verts.size()),
+                           indices.data(), static_cast<int>(indices.size()));
+    }
+
+    bool UIRenderer::initCircleTexture()
+    {
+        if (circleTex_)
+            return true;
+        constexpr int size = 32;
+        circleTex_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888,
+                                       SDL_TEXTUREACCESS_STATIC, size, size);
+        if (!circleTex_)
+            return false;
+        SDL_SetTextureBlendMode(circleTex_, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(circleTex_, SDL_ScaleModeLinear);
+
+        std::vector<Uint32> pixels(size * size, 0);
+        const float center = (size - 1) * 0.5f;
+        const float radius = 14.2f;
+        const float feather = 1.6f;
+
+        for (int py = 0; py < size; ++py)
+        {
+            for (int px = 0; px < size; ++px)
+            {
+                float dx = static_cast<float>(px) - center;
+                float dy = static_cast<float>(py) - center;
+                float dist = std::sqrt(dx * dx + dy * dy);
+                float t = std::clamp((radius + feather * 0.5f - dist) / feather, 0.0f, 1.0f);
+                float smooth = t * t * (3.0f - 2.0f * t);
+                Uint8 a = static_cast<Uint8>(std::lround(smooth * 255.0f));
+                pixels[static_cast<size_t>(py) * size + px] =
+                    (static_cast<Uint32>(a) << 24) | 0x00FFFFFFu;
+            }
+        }
+        SDL_UpdateTexture(circleTex_, nullptr, pixels.data(), size * static_cast<int>(sizeof(Uint32)));
+        return true;
+    }
+
+    bool UIRenderer::initRingTexture()
+    {
+        if (ringTex_)
+            return true;
+        constexpr int size = 32;
+        ringTex_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888,
+                                     SDL_TEXTUREACCESS_STATIC, size, size);
+        if (!ringTex_)
+            return false;
+        SDL_SetTextureBlendMode(ringTex_, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(ringTex_, SDL_ScaleModeLinear);
+
+        std::vector<Uint32> pixels(size * size, 0);
+        const float center = (size - 1) * 0.5f;
+        const float outerR = 14.5f;
+        const float innerR = 12.2f;
+        const float feather = 1.4f;
+
+        for (int py = 0; py < size; ++py)
+        {
+            for (int px = 0; px < size; ++px)
+            {
+                float dx = static_cast<float>(px) - center;
+                float dy = static_cast<float>(py) - center;
+                float dist = std::sqrt(dx * dx + dy * dy);
+                float tOut = std::clamp((outerR + feather * 0.5f - dist) / feather, 0.0f, 1.0f);
+                float tIn = std::clamp((dist - (innerR - feather * 0.5f)) / feather, 0.0f, 1.0f);
+                float smooth = (tOut * tOut * (3.0f - 2.0f * tOut)) * (tIn * tIn * (3.0f - 2.0f * tIn));
+                Uint8 a = static_cast<Uint8>(std::lround(smooth * 255.0f));
+                pixels[static_cast<size_t>(py) * size + px] =
+                    (static_cast<Uint32>(a) << 24) | 0x00FFFFFFu;
+            }
+        }
+        SDL_UpdateTexture(ringTex_, nullptr, pixels.data(), size * static_cast<int>(sizeof(Uint32)));
+        return true;
+    }
+
+    void UIRenderer::fillCircle(float cx, float cy, float radius, Color c)
+    {
+        if (!renderer_ || radius <= 0.0f || c.a == 0)
+            return;
+
+        if (circleTex_)
+        {
+            SDL_SetTextureColorMod(circleTex_, c.r, c.g, c.b);
+            SDL_SetTextureAlphaMod(circleTex_, c.a);
+            SDL_FRect dst{cx - radius, cy - radius, radius * 2.0f, radius * 2.0f};
+            SDL_RenderCopyF(renderer_, circleTex_, nullptr, &dst);
+            return;
+        }
+
+        constexpr int segs = 24;
+        const SDL_Color sc = toSDLColor(c);
+        std::vector<SDL_Vertex> verts;
+        verts.reserve(segs + 1);
+        verts.push_back(SDL_Vertex{{cx, cy}, sc, {0.0f, 0.0f}});
+        for (int i = 0; i < segs; ++i)
+        {
+            float a = (2.0f * kPi * i) / segs;
+            verts.push_back(SDL_Vertex{{cx + std::cos(a) * radius, cy + std::sin(a) * radius}, sc, {0.0f, 0.0f}});
+        }
+
+        std::vector<int> indices;
+        indices.reserve(segs * 3);
+        for (int i = 0; i < segs; ++i)
+        {
+            indices.push_back(0);
+            indices.push_back(1 + i);
+            indices.push_back(1 + ((i + 1) % segs));
+        }
+
+        SDL_RenderGeometry(renderer_, nullptr,
+                           verts.data(), static_cast<int>(verts.size()),
+                           indices.data(), static_cast<int>(indices.size()));
+    }
+
+    void UIRenderer::fillTriangle(SDL_FPoint a, SDL_FPoint b, SDL_FPoint c, Color col)
+    {
+        if (!renderer_ || col.a == 0)
+            return;
+        const SDL_Color sc = toSDLColor(col);
+        std::array<SDL_Vertex, 3> verts = {
+            SDL_Vertex{a, sc, {0.0f, 0.0f}},
+            SDL_Vertex{b, sc, {0.0f, 0.0f}},
+            SDL_Vertex{c, sc, {0.0f, 0.0f}}};
+        SDL_RenderGeometry(renderer_, nullptr, verts.data(), 3, nullptr, 0);
+    }
+
+    void UIRenderer::drawLineThick(float x1, float y1, float x2, float y2, float thickness, Color col)
+    {
+        if (!renderer_ || col.a == 0 || thickness <= 0.0f)
+            return;
+        float dx = x2 - x1;
+        float dy = y2 - y1;
+        float len = std::sqrt(dx * dx + dy * dy);
+        if (len < 0.001f)
+            return;
+        float nx = (-dy / len) * (thickness * 0.5f);
+        float ny = (dx / len) * (thickness * 0.5f);
+
+        const SDL_Color sc = toSDLColor(col);
+        std::array<SDL_Vertex, 4> verts = {
+            SDL_Vertex{{x1 + nx, y1 + ny}, sc, {0.0f, 0.0f}},
+            SDL_Vertex{{x2 + nx, y2 + ny}, sc, {0.0f, 0.0f}},
+            SDL_Vertex{{x2 - nx, y2 - ny}, sc, {0.0f, 0.0f}},
+            SDL_Vertex{{x1 - nx, y1 - ny}, sc, {0.0f, 0.0f}}};
+        static constexpr std::array<int, 6> idx = {0, 1, 2, 0, 2, 3};
+        SDL_RenderGeometry(renderer_, nullptr, verts.data(), 4, idx.data(), 6);
+    }
+
+    void UIRenderer::drawHairlineH(int x, int y, int w, Color c)
+    {
+        if (!renderer_ || w <= 0 || c.a == 0)
+            return;
+        SDL_SetRenderDrawColor(renderer_, c.r, c.g, c.b, c.a);
+        SDL_RenderDrawLine(renderer_, x, y, x + w - 1, y);
+    }
+
+    void UIRenderer::drawHairlineV(int x, int y, int h, Color c)
+    {
+        if (!renderer_ || h <= 0 || c.a == 0)
+            return;
+        SDL_SetRenderDrawColor(renderer_, c.r, c.g, c.b, c.a);
+        SDL_RenderDrawLine(renderer_, x, y, x, y + h - 1);
+    }
+
+    void UIRenderer::drawShadow(PixelRect r, float radius, int spread, uint8_t maxAlpha)
+    {
+        if (!renderer_ || r.empty() || spread <= 0 || maxAlpha == 0)
+            return;
+        const int layers = std::min(spread, 6);
+        for (int i = layers; i >= 1; --i)
+        {
+            float t = static_cast<float>(i) / static_cast<float>(layers);
+            uint8_t a = static_cast<uint8_t>(maxAlpha * (1.0f - t) * 0.45f);
+            int pad = (spread * i) / layers;
+            PixelRect sr{r.x - pad, r.y - pad + 2, r.w + pad * 2, r.h + pad * 2};
+            fillRoundedRect(sr, radius + pad * 0.5f, Color{0, 0, 0, a});
+        }
+    }
+
+    // =========================================================================
+    // Clipping
+    // =========================================================================
+
+    void UIRenderer::pushClip(PixelRect r)
+    {
+        if (!renderer_)
+            return;
+        SDL_Rect next{r.x, r.y, std::max(0, r.w), std::max(0, r.h)};
+        if (!clipStack_.empty())
+        {
+            SDL_Rect intersected{};
+            SDL_IntersectRect(&clipStack_.back(), &next, &intersected);
+            next = intersected;
+        }
+        clipStack_.push_back(next);
+        SDL_RenderSetClipRect(renderer_, &clipStack_.back());
+    }
+
+    void UIRenderer::popClip()
+    {
+        if (!renderer_ || clipStack_.empty())
+            return;
+        clipStack_.pop_back();
+        if (clipStack_.empty())
+            SDL_RenderSetClipRect(renderer_, nullptr);
+        else
+            SDL_RenderSetClipRect(renderer_, &clipStack_.back());
+    }
+
+    // =========================================================================
+    // Typography
+    // =========================================================================
+
+    char32_t UIRenderer::decodeUTF8(const std::string &s, size_t &i)
+    {
+        unsigned char c = static_cast<unsigned char>(s[i]);
+        char32_t cp = 0;
+        int extra = 0;
+        if (c < 0x80)
+        {
+            cp = c;
+            extra = 0;
+        }
+        else if (c < 0xC0)
+        {
+            i++;
+            return 0xFFFD;
+        }
+        else if (c < 0xE0)
+        {
+            cp = c & 0x1F;
+            extra = 1;
+        }
+        else if (c < 0xF0)
+        {
+            cp = c & 0x0F;
+            extra = 2;
+        }
+        else
+        {
+            cp = c & 0x07;
+            extra = 3;
+        }
+        for (int j = 0; j < extra && i + 1 < s.size(); ++j)
+        {
+            ++i;
+            cp = (cp << 6) | (static_cast<unsigned char>(s[i]) & 0x3F);
+        }
+        ++i;
+        return cp;
+    }
+
+    int UIRenderer::lineHeight(UIFontRole role) const
+    {
+        const FontSlot &slot = fonts_[static_cast<size_t>(role)];
+        return std::max(1, static_cast<int>(std::lround(slot.lineSkip / dpiScale_)));
+    }
+
+    std::pair<int, int> UIRenderer::measureText(const std::string &utf8, UIFontRole role)
+    {
+        const FontSlot &slot = fonts_[static_cast<size_t>(role)];
+        if (!slot.font || utf8.empty())
+            return {0, lineHeight(role)};
+
+        float widthPx = 0.0f;
+        size_t i = 0;
+        while (i < utf8.size())
+        {
+            char32_t cp = decodeUTF8(utf8, i);
+            const GlyphInfo *g = getGlyph(role, cp);
+            if (g)
+                widthPx += static_cast<float>(g->advance) / dpiScale_;
+        }
+        return {static_cast<int>(std::ceil(widthPx)), lineHeight(role)};
+    }
+
+    void UIRenderer::drawText(int x, int y, const std::string &utf8, UIFontRole role, Color c, int maxWidth)
+    {
+        if (!renderer_ || utf8.empty() || c.a == 0)
+            return;
+
+        FontSlot &slot = fonts_[static_cast<size_t>(role)];
+        if (!slot.font)
+            return;
+
+        std::string toDraw = utf8;
+        if (maxWidth > 0)
+        {
+            auto [fullW, _] = measureText(toDraw, role);
+            if (fullW > maxWidth)
+            {
+                const GlyphInfo *ell = getGlyph(role, 0x2026);
+                float ellW = ell ? (ell->advance / dpiScale_) : 8.0f;
+                float budget = std::max(0.0f, static_cast<float>(maxWidth) - ellW);
+                float acc = 0.0f;
+                size_t i = 0;
+                size_t cut = 0;
+                while (i < toDraw.size())
+                {
+                    size_t prev = i;
+                    char32_t cp = decodeUTF8(toDraw, i);
+                    const GlyphInfo *g = getGlyph(role, cp);
+                    float adv = g ? (g->advance / dpiScale_) : 0.0f;
+                    if (acc + adv > budget)
+                        break;
+                    acc += adv;
+                    cut = prev + (i - prev);
+                }
+                toDraw = toDraw.substr(0, cut) + "\xE2\x80\xA6";
+            }
+        }
+
+        float penX = static_cast<float>(x);
+        const float topY = static_cast<float>(y);
+
+        bool colorApplied = false;
+        size_t i = 0;
+        while (i < toDraw.size())
+        {
+            char32_t cp = decodeUTF8(toDraw, i);
+            const GlyphInfo *g = getGlyph(role, cp);
+            if (!g)
+                continue;
+
+            if (g->texW > 0 && g->texH > 0 && slot.atlas)
+            {
+                if (!colorApplied)
+                {
+                    SDL_SetTextureColorMod(slot.atlas, c.r, c.g, c.b);
+                    SDL_SetTextureAlphaMod(slot.atlas, c.a);
+                    colorApplied = true;
+                }
+
+                float gx = penX + (g->minX < 0 ? static_cast<float>(g->minX) / dpiScale_ : 0.0f);
+                SDL_FRect dst{
+                    gx,
+                    topY,
+                    static_cast<float>(g->texW) / dpiScale_,
+                    static_cast<float>(g->texH) / dpiScale_};
+                SDL_RenderCopyF(renderer_, slot.atlas, &g->src, &dst);
+            }
+
+            penX += static_cast<float>(g->advance) / dpiScale_;
+        }
+    }
+
+} // namespace xterm

@@ -19,7 +19,13 @@
 
 #include "builtin_registry.hpp"
 #include "../os/os.hpp"
+#include "../shell/shell_runner.hpp"
 #include "../interpreter/shell_state.hpp"
+#include <filesystem>
+#include <fstream>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 namespace xell
 {
@@ -260,6 +266,14 @@ namespace xell
             return XObject::makeString(os::cwd());
         };
 
+        // ---- pwd() — alias for cwd() (print working directory) --------------
+        t["pwd"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (!args.empty())
+                throw ArityError("pwd", 0, (int)args.size(), line);
+            return XObject::makeString(os::cwd());
+        };
+
         // ---- cd(path) — change working directory ----------------------------
         t["cd"] = [](std::vector<XObject> &args, int line) -> XObject
         {
@@ -381,7 +395,7 @@ namespace xell
                 throw TypeError("run() expects a string command", line);
             try
             {
-                std::string cmd = args[0].asString();
+                std::string cmd = shellState.expandAlias(args[0].asString());
                 int code = os::run(cmd);
                 shellState.lastExitCode = code;
                 if (shellState.exitOnError && code != 0)
@@ -407,7 +421,7 @@ namespace xell
                 throw TypeError("run_capture() expects a string command", line);
             try
             {
-                std::string cmd = args[0].asString();
+                std::string cmd = shellState.expandAlias(args[0].asString());
                 auto result = os::run_capture(cmd);
                 shellState.lastExitCode = result.exitCode;
                 XMap m;
@@ -464,6 +478,159 @@ namespace xell
             if (!args.empty())
                 throw ArityError("exit_code", 0, (int)args.size(), line);
             return XObject::makeInt(static_cast<int64_t>(shellState.lastExitCode));
+        };
+
+        // ---- read_bytes(path) — read binary file as bytes -------------------
+        t["read_bytes"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 1)
+                throw ArityError("read_bytes", 1, (int)args.size(), line);
+            if (!args[0].isString())
+                throw TypeError("read_bytes() expects a string path", line);
+            std::filesystem::path p(args[0].asString());
+            std::error_code ec;
+            if (!std::filesystem::exists(p, ec))
+                throw FileNotFoundError(args[0].asString(), line);
+            if (std::filesystem::is_directory(p, ec))
+                throw IOError("read_bytes(): path is a directory: " + args[0].asString(), line);
+            std::ifstream ifs(p, std::ios::binary);
+            if (!ifs)
+                throw IOError("read_bytes() cannot open: " + args[0].asString(), line);
+            std::vector<uint8_t> data;
+            char buf[8192];
+            while (ifs.read(buf, sizeof(buf)) || ifs.gcount() > 0)
+            {
+                auto n = static_cast<size_t>(ifs.gcount());
+                data.insert(data.end(), reinterpret_cast<const uint8_t *>(buf), reinterpret_cast<const uint8_t *>(buf) + n);
+                if (!ifs)
+                    break;
+            }
+            if (ifs.bad())
+                throw IOError("read_bytes() failed reading: " + args[0].asString(), line);
+            return XObject::makeBytes(std::move(data));
+        };
+
+        // ---- write_bytes(path, bytes) — write bytes to binary file ----------
+        t["write_bytes"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 2)
+                throw ArityError("write_bytes", 2, (int)args.size(), line);
+            if (!args[0].isString())
+                throw TypeError("write_bytes() expects a string path as first argument", line);
+            if (!args[1].isBytes())
+                throw TypeError("write_bytes() expects bytes as second argument", line);
+            std::ofstream ofs(args[0].asString(), std::ios::binary | std::ios::trunc);
+            if (!ofs)
+                throw IOError("write_bytes() cannot open: " + args[0].asString(), line);
+            const auto &data = args[1].asBytes().data;
+            if (!data.empty())
+                ofs.write(reinterpret_cast<const char *>(data.data()), static_cast<std::streamsize>(data.size()));
+            ofs.flush();
+            if (!ofs)
+                throw IOError("write_bytes() failed writing: " + args[0].asString(), line);
+            return XObject::makeNone();
+        };
+
+        // ---- mktemp([prefix]) — create unique temporary file and return path -
+        t["mktemp"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() > 1)
+                throw ArityError("mktemp", 1, (int)args.size(), line);
+            std::string prefix = "xell_";
+            if (args.size() == 1)
+            {
+                if (!args[0].isString())
+                    throw TypeError("mktemp() prefix must be a string", line);
+                prefix = args[0].asString();
+                if (prefix.find('/') != std::string::npos ||
+                    prefix.find('\\') != std::string::npos ||
+                    prefix.find("..") != std::string::npos ||
+                    prefix.find('\0') != std::string::npos)
+                    throw ValueError("mktemp() prefix must be a filename prefix without path separators", line);
+            }
+            std::filesystem::path dir = std::filesystem::temp_directory_path();
+#ifdef _WIN32
+            for (int attempt = 0; attempt < 64; ++attempt)
+            {
+                auto candidate = dir / (prefix + std::to_string(std::rand()) + "_" + std::to_string(attempt));
+                if (!std::filesystem::exists(candidate))
+                {
+                    std::ofstream ofs(candidate, std::ios::binary);
+                    if (ofs)
+                        return XObject::makeString(candidate.string());
+                }
+            }
+            throw IOError("mktemp() failed to create temporary file", line);
+#else
+            std::string tmpl = (dir / (prefix + "XXXXXX")).string();
+            std::vector<char> buf(tmpl.begin(), tmpl.end());
+            buf.push_back('\0');
+            int fd = ::mkstemp(buf.data());
+            if (fd < 0)
+                throw IOError("mktemp() failed to create temporary file", line);
+            ::close(fd);
+            return XObject::makeString(std::string(buf.data()));
+#endif
+        };
+
+        // ---- run_argv(list) — run command without shell, return {exit_code, stdout, stderr}
+        t["run_argv"] = [&shellState](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 1)
+                throw ArityError("run_argv", 1, (int)args.size(), line);
+            if (!args[0].isList())
+                throw TypeError("run_argv() expects a list of string arguments", line);
+            std::vector<std::string> argv;
+            {
+                auto lk = args[0].lock();
+                const auto &lst = args[0].asList();
+                if (lst.empty())
+                    throw ValueError("run_argv() argument list cannot be empty", line);
+                argv.reserve(lst.size());
+                for (const auto &item : lst)
+                {
+                    if (!item.isString())
+                        throw TypeError("run_argv() all elements must be strings", line);
+                    argv.push_back(item.asString());
+                }
+            }
+            ProcessOptions popts;
+            popts.captureStdout = true;
+            popts.captureStderr = true;
+            popts.stdinMode = "closed";
+            auto res = ShellRunner::run(argv, popts, line);
+            shellState.lastExitCode = res.exitCode;
+            XMap m;
+            m.set("exit_code", XObject::makeInt(static_cast<int64_t>(res.exitCode)));
+            m.set("stdout", XObject::makeString(std::move(res.stdoutStr)));
+            m.set("stderr", XObject::makeString(std::move(res.stderrStr)));
+            if (shellState.exitOnError && res.exitCode != 0)
+                throw CommandFailedError(argv[0], res.exitCode, line);
+            return XObject::makeMap(std::move(m));
+        };
+
+        // ---- run_in_dir(cmd, dir) — run shell command in specified directory
+        t["run_in_dir"] = [&shellState](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 2)
+                throw ArityError("run_in_dir", 2, (int)args.size(), line);
+            if (!args[0].isString() || !args[1].isString())
+                throw TypeError("run_in_dir() expects (cmd: string, dir: string)", line);
+            std::error_code ec;
+            if (!std::filesystem::is_directory(args[1].asString(), ec))
+                throw IOError("run_in_dir(): not a directory: " + args[1].asString(), line);
+            std::string cmd = shellState.expandAlias(args[0].asString());
+            ProcessOptions popts;
+            popts.cwd = args[1].asString();
+#ifdef _WIN32
+            auto res = ShellRunner::run({"cmd", "/c", cmd}, popts, line);
+#else
+            auto res = ShellRunner::run({"/bin/sh", "-c", cmd}, popts, line);
+#endif
+            shellState.lastExitCode = res.exitCode;
+            if (shellState.exitOnError && res.exitCode != 0)
+                throw CommandFailedError(cmd, res.exitCode, line);
+            return XObject::makeInt(static_cast<int64_t>(res.exitCode));
         };
     }
 

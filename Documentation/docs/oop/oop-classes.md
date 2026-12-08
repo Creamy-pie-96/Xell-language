@@ -5,7 +5,7 @@
 
 ---
 
-Classes are Xell's **reference types** – the foundation of object‑oriented programming. They support inheritance, mixins, interfaces, access control, properties, and a rich set of magic methods. Unlike structs (which are value types), classes are shared by reference and can model complex, stateful objects with identity.
+Classes are Xell's full‑featured **reference types** – the foundation of object‑oriented programming. They support inheritance, mixins, interfaces, access control, properties, and a rich set of magic methods, making them ideal for modeling complex, stateful objects.
 
 ---
 
@@ -27,7 +27,7 @@ Classes are Xell's **reference types** – the foundation of object‑oriented p
 | `__iter__(self)` | Iteration protocol | `fn __iter__(self): give self->items ;` |
 | `__next__(self)` | Iterator protocol | `fn __next__(self): give next(self->items) ;` |
 | `__call__(self, ...)` | Callable object | `fn __call__(self, x): give x * 2 ;` |
-| `__hash__(self)` | Hashing protocol | `fn __hash__(self): give hashme(self->id) ;` |
+| `__hash__(self)` | Hashing protocol | `fn __hash__(self): give hash(self->id) ;` |
 | `__add__(self, other)` | Operator overloading | `fn __add__(self, other): give self->value + other ;` |
 | `public: / protected: / private:` | Access control labels | `private: secret = "hidden" ;` |
 | `static fn name(...)` | Static method | `static fn create(): give Class() ;` |
@@ -35,9 +35,9 @@ Classes are Xell's **reference types** – the foundation of object‑oriented p
 | `get name(self) : ... ;` | Property getter | `get area(self): give self->width * self->height ;` |
 | `set name(self, val) : ... ;` | Property setter | `set area(self, val): ... ;` |
 | `Name(args...)` | Instantiate (positional) | `Person("Alice", 30)` |
-| `~Name(args...)` | Frozen instance (immutable) | `~Config({ url: "https://..." })` |
+| `~Name(args...)` | Frozen instance (immutable) | `~Config(url: "https://...")` |
 | `obj->field` / `obj->method()` | Member access | `p->name`, `p->greet()` |
-| `parent->method()` | Call parent method | `parent->__init__(self)` |
+| `parent->method()` | Call parent method | `parent->__init__()` |
 | `@dataclass` | Data class marker | `@dataclass class Point : x = 0 y = 0 ;` |
 | `@immutable` | Immutable class | `@immutable class Config : ... ;` |
 | `@singleton` | Singleton class | `@singleton class App : ... ;` |
@@ -85,8 +85,8 @@ class Person :
     ;
 ;
 
-let p = Person("Alice", 30)
-print(p->name)   # "Alice"
+p = Person("Alice", 30)
+print(p->name)   # Alice
 print(p->age)    # 30
 ```
 
@@ -95,28 +95,24 @@ print(p->age)    # 30
 - You can have any number of additional parameters.
 - If a field is not set in `__init__`, it keeps its default value.
 
-### Overloading `__init__`
+### Default Parameters in `__init__`
 
-Xell supports overloaded constructors using type annotations:
+Use default parameter values when you want optional constructor arguments:
 
 ```xell
 class Person :
     name = ""
     age = 0
 
-    fn __init__(self, name: string, age: int):
+    fn __init__(self, name: string, age = 0):
         self->name = name
         self->age = age
     ;
-
-    fn __init__(self, name: string):
-        self->name = name
-        self->age = 0
-    ;
 ;
-```
 
-The interpreter selects the best‑matching `__init__` based on argument types and count.
+p1 = Person("Alice", 30)
+p2 = Person("Bob")   # age defaults to 0
+```
 
 ---
 
@@ -127,16 +123,16 @@ The interpreter selects the best‑matching `__init__` based on argument types a
 Arguments are matched to `__init__` parameters in order.
 
 ```xell
-let p = Person("Alice", 30)
+p = Person("Alice", 30)
 ```
 
 ### Named Arguments
 
-Use field names in a map literal (or shorthand) to specify values:
+Use `field: value` pairs inside the constructor call to specify values:
 
 ```xell
-let p = Person({ name: "Alice", age: 30 })
-let p2 = Person(name: "Bob")   # age defaults to 0
+p = Person(name: "Alice", age: 30)
+p2 = Person(name: "Bob")   # age defaults to 0
 ```
 
 - Named arguments can appear in any order.
@@ -149,10 +145,10 @@ If `__init__` takes no parameters (or all parameters have defaults), you can ins
 ```xell
 class DefaultPerson :
     name = "unknown"
-    fn __init__(self): pass ;
+    fn __init__(self): ;
 ;
 
-let p = DefaultPerson()
+p = DefaultPerson()
 ```
 
 ---
@@ -173,7 +169,7 @@ class Config :
     ;
 ;
 
-let c = ~Config("https://secure.api.com", 60)
+c = ~Config("https://secure.api.com", 60)
 c->url = "new"   # ❌ throws ImmutabilityError
 ```
 
@@ -200,7 +196,7 @@ class Counter :
     ;
 ;
 
-let c = Counter()
+c = Counter()
 c->increment()
 print(c->get())   # 1
 ```
@@ -230,7 +226,7 @@ class Person :
     ;
 ;
 
-let p = Person("Alice", 30)
+p = Person("Alice", 30)
 print(str(p))   # Person(Alice, 30)
 print(p)        # Person(Alice, 30)  (print calls __str__)
 ```
@@ -262,7 +258,7 @@ class Collection :
     ;
 ;
 
-let c = Collection()
+c = Collection()
 print(len(c))   # 0
 ```
 
@@ -279,7 +275,7 @@ class Bag :
     ;
 ;
 
-let b = Bag()
+b = Bag()
 print("apple" in b)   # false (or true if present)
 ```
 
@@ -300,14 +296,15 @@ class Range :
 
     fn __next__(self):
         if self->current >= self->end :
-            throw "StopIteration"   # signals exhaustion
-        let val = self->current
+            throw IterationError("StopIteration")   # signals exhaustion
+        ;
+        val = self->current
         self->current += 1
         give val
     ;
 ;
 
-let r = Range({ start: 0, end: 5 })
+r = Range(start: 0, end: 5)
 for val in r:
     print(val)   # 0,1,2,3,4
 ;
@@ -326,7 +323,7 @@ class Multiplier :
     ;
 ;
 
-let double = Multiplier({ factor: 2 })
+double = Multiplier(factor: 2)
 print(double(5))   # 10
 ```
 
@@ -341,12 +338,12 @@ class Point :
     y = 0
 
     fn __hash__(self):
-        give hashme(self->x) ^ hashme(self->y)
+        give hash(self->x) ^ hash(self->y)
     ;
 ;
 
-let p = ~Point(10, 20)
-let s = set([p])   # works because p is frozen and has __hash__
+p = ~Point(10, 20)
+s = {p}   # works because p is frozen and has __hash__
 ```
 
 ### `__enter__` and `__exit__` – Context Manager Protocol
@@ -364,7 +361,7 @@ class File :
     ;
 
     fn __exit__(self):
-        if self->handle : close(self->handle)
+        if self->handle : close(self->handle) ;
     ;
 ;
 ```
@@ -416,10 +413,11 @@ class Vector :
     ;
 
     fn __mul__(self, scalar):
-        if scalar is float or scalar is int :
+        if type(scalar) == "float" or type(scalar) == "int" :
             give Vector(self->x * scalar, self->y * scalar)
         else :
             throw TypeError("scalar must be a number")
+        ;
     ;
 
     fn __eq__(self, other):
@@ -431,11 +429,11 @@ class Vector :
     ;
 ;
 
-let v1 = Vector(1, 2)
-let v2 = Vector(3, 4)
-let v3 = v1 + v2   # Vector(4, 6)
-let v4 = v2 - v1   # Vector(2, 2)
-let v5 = v1 * 3    # Vector(3, 6)
+v1 = Vector(1, 2)
+v2 = Vector(3, 4)
+v3 = v1 + v2   # Vector(4, 6)
+v4 = v2 - v1   # Vector(2, 2)
+v5 = v1 * 3    # Vector(3, 6)
 print(v1 == v2)    # false
 ```
 
@@ -460,6 +458,7 @@ class Account :
         fn deposit(self, amount):
             if amount > 0 :
                 self->balance += amount
+            ;
         ;
 
         fn get_balance(self):
@@ -477,7 +476,7 @@ class Account :
 | `private` | Accessible only from the class itself. |
 
 ```xell
-let a = Account({ owner: "Alice" })
+a = Account(owner: "Alice")
 a->deposit(100)          # OK – public
 a->get_balance()         # OK – public
 print(a->balance)        # ❌ private – cannot access
@@ -505,8 +504,8 @@ class Counter :
     ;
 ;
 
-let a = Counter()
-let b = Counter()
+a = Counter()
+b = Counter()
 print(Counter->count)   # 2
 ```
 
@@ -517,13 +516,13 @@ Called on the class itself, not on instances. They do not receive `self`.
 ```xell
 class Factory :
     static fn create(name):
-        give Factory({ name: name })
+        give Factory(name: name)
     ;
 
     name = ""
 ;
 
-let obj = Factory->create("item")
+obj = Factory->create("item")
 ```
 
 ### Accessing Static Members
@@ -556,7 +555,7 @@ class Rectangle :
     ;
 ;
 
-let r = Rectangle({ width: 10, height: 5 })
+r = Rectangle(width: 10, height: 5)
 print(r->area)        # 50
 print(r->perimeter)   # 30
 r->area = 100         # ❌ read‑only
@@ -573,7 +572,7 @@ If no `get` is defined, the property is write‑only (rarely used).
 ```xell
 class Secure :
     set password(self, val):
-        self->hash = hashme(val)
+        self->hash = hash(val)
     ;
 ;
 ```
@@ -606,9 +605,9 @@ class Circle inherits Shape :
     ;
 ;
 
-# let s = Shape()   # ❌ error – cannot instantiate abstract class
-let c = Circle({ radius: 5 })
-print(c->area())    # 78.54
+# s = Shape()   # ❌ error – cannot instantiate abstract class
+c = Circle(radius: 5)
+print(c->area())    # 78.5398
 ```
 
 - If a subclass does not implement all abstract methods, it remains abstract.
@@ -639,12 +638,12 @@ class User with Loggable, Serializable :
     age = 0
 ;
 
-let u = User({ name: "Alice", age: 30 })
+u = User(name: "Alice", age: 30)
 u->log("User created")   # [LOG] User created
 ```
 
 - Mixins cannot have `__init__`.
-- Mixins are searched **after** parents but **before** the class's own methods? Actually, own methods > parents > mixins (from source: `XStructDef::findMethod` loops own methods, then parents, then mixins).
+- Method lookup order is: own methods, then parent classes, then mixins.
 - Mixins cannot be instantiated.
 
 ---
@@ -720,7 +719,7 @@ class Config :
     ;
 ;
 
-let c = Config("https://secure.api.com", 60)
+c = Config("https://secure.api.com", 60)
 c->url = "new"   # ❌ ImmutabilityError
 ```
 
@@ -739,8 +738,8 @@ class App :
     ;
 ;
 
-let a = App("Xell")   # prints "App created"
-let b = App("Other")  # returns same instance, no print
+a = App("Xell")   # prints "App created"
+b = App("Other")  # returns same instance, no print
 print(a is b)         # true
 ```
 
@@ -769,7 +768,7 @@ class DatabaseConfig :
     ;
 ;
 
-let config = DatabaseConfig("db.example.com", 5432, "admin", "secret")
+config = DatabaseConfig("db.example.com", 5432, "admin", "secret")
 print(config->connection_string)   # postgresql://admin:secret@db.example.com:5432
 
 # config->host = "new"   # ❌ ImmutabilityError (frozen)
@@ -796,7 +795,7 @@ abstract Shape :
     fn area(self) ;
 ;
 
-let s = Shape()   # ❌ TypeError – cannot instantiate abstract class
+s = Shape()   # ❌ TypeError – cannot instantiate abstract class
 ```
 
 ### 3. Instantiating an interface
@@ -806,7 +805,7 @@ interface Drawable :
     fn draw(self) ;
 ;
 
-let d = Drawable()   # ❌ TypeError – cannot instantiate interface
+d = Drawable()   # ❌ TypeError – cannot instantiate interface
 ```
 
 ### 4. Instantiating a mixin
@@ -816,7 +815,7 @@ mixin Loggable :
     fn log(self): print("log") ;
 ;
 
-let l = Loggable()   # ❌ TypeError – cannot instantiate mixin
+l = Loggable()   # ❌ TypeError – cannot instantiate mixin
 ```
 
 ### 5. Forgetting to implement all interface methods
@@ -862,7 +861,7 @@ class Child inherits Parent :
 ;
 
 # Outside:
-let c = Child()
+c = Child()
 print(c->secret)   # ❌ AccessError – protected not accessible from outside
 ```
 
@@ -878,7 +877,7 @@ class Counter :
     ;
 ;
 
-let c = Counter()
+c = Counter()
 c->increment()   # ❌ – cannot modify immutable instance
 ```
 

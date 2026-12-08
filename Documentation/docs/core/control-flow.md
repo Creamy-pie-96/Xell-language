@@ -130,7 +130,7 @@ loop :
 ```xell
 @safe_loop
 loop :
-    if condition : break
+    if condition : break ;
 ;
 # If no break is found, a compile‑time error is raised at runtime (parse‑time check).
 ```
@@ -163,7 +163,7 @@ Exits the nearest enclosing loop (or `incase`/`switch`).
 
 ```xell
 for i in [1,2,3,4,5] :
-    if i == 3 : break
+    if i == 3 : break ;
     print(i)    # prints 1, 2
 ;
 ```
@@ -173,7 +173,7 @@ In statement‑mode loops, `break <value>` is **not allowed** and will raise a r
 
 ```xell
 first = for i in [1,2,3,4,5] :
-    if i % 2 == 0 : break i   # yields 2
+    if i % 2 == 0 : break i ;   # yields 2
 ;
 print(first)   # 2
 ```
@@ -184,7 +184,7 @@ Skips the rest of the current iteration and jumps to the next iteration.
 
 ```xell
 for i in [1,2,3,4,5] :
-    if i % 2 == 0 : continue   # skip even numbers
+    if i % 2 == 0 : continue ;   # skip even numbers
     print(i)    # prints 1, 3, 5
 ;
 ```
@@ -199,9 +199,8 @@ for i in [1,2,3,4,5] :
 fn square(x): give x * x ;   # returns value
 
 result = for i in [1,2,3] :
-    if i == 2 : break "found"   # break yields a value
-    give "not found"            # default if no break
-;
+    if i == 2 : break "found" ;   # break yields a value
+    give "not found" ;            # default if no break
 ```
 
 ---
@@ -225,7 +224,7 @@ if true :
 
 Conditions are evaluated for **truthiness** (not just strict booleans):
 
-- `false`, `none`, `0`, `0.0`, `0+0i`, empty collections (`[]`, `""`, `{}`, `< >`) → **false**
+- `false`, `none`, `0`, `0.0`, `0+0i`, empty collections (`[]`, `""`, `{}`, `~{}`) → **false**
 - Everything else → **true**
 
 ```xell
@@ -258,7 +257,7 @@ for i in range(5) : print(i) ;   # 0,1,2,3,4
 ```xell
 loop :
     cmd = input("> ")
-    if cmd == "quit" : break
+    if cmd == "quit" : break ;
     print("You said: " + cmd)
 ;
 ```

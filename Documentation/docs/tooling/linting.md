@@ -15,7 +15,7 @@ Xell includes a built‑in static analyzer and linter that catches common errors
 |---------|--------------|---------|
 | `xell --check [file]` | Lints a file (or stdin) | `xell --check script.xel` |
 | `xell --lint [file]` | Alias for `--check` | `xell --lint script.xel` |
-| `xell --check-string "<code>"` | Lints raw source string | `xell --check-string "let x = 10"` |
+| `xell --check-string "<code>"` | Lints raw source string | `xell --check-string "x = 10"` |
 | `xell --check-symbols [file]` | Lints + outputs symbol map JSON | `xell --check-symbols script.xel` |
 | Error severity | `error` – must be fixed | `[XELL ERROR] Line 5 — ParseError` |
 | Warning severity | `warning` – best practice | `[XELL WARNING] Line 10 — unused variable` |
@@ -48,20 +48,20 @@ Exit code is `0` if no errors are found (warnings/hints do not affect exit code)
 Lints a raw source string without reading from a file. Ideal for IDE integrations (linting unsaved buffers).
 
 ```bash
-$ xell --check-string "let x = 10; print(x +)"
-[XELL ERROR] Line 1 — ParseError: Unexpected token: EOF
+$ xell --check-string "x = 10
+print(x +)"
+[XELL ERROR] Line 2 — ParseError: Unexpected token: RPAREN (')')
 ```
 
 ### `xell --check-symbols [file]`
 
-Performs linting **and** outputs a JSON symbol map of all definitions and references on stdout. Used by the LSP for:
+Performs linting **and** outputs a JSON symbol map of all definitions on stdout. Used by the LSP for:
 
 - Autocompletion
 - Go‑to‑definition
-- Find‑references
 - Symbol outline
 
-The JSON format is a list of symbol objects:
+The JSON format is an array of symbol objects:
 
 ```json
 [
@@ -70,16 +70,19 @@ The JSON format is a list of symbol objects:
     "kind": "function",
     "line": 1,
     "detail": "fn main()",
-    "parentScope": "global",
-    "sourceFile": "/project/script.xel"
+    "params": [],
+    "lineEnd": 4,
+    "scopeType": "function",
+    "inferredType": "fn"
   },
   {
     "name": "x",
     "kind": "variable",
-    "line": 3,
-    "detail": "int",
-    "parentScope": "main",
-    "sourceFile": "/project/script.xel"
+    "line": 2,
+    "detail": "x = ...",
+    "scope": "main",
+    "scopeType": "scoped",
+    "inferredType": "int"
   }
 ]
 ```
@@ -113,55 +116,32 @@ The Xell static analyzer currently performs the following checks:
 ### Syntax and Parse Errors
 
 - Missing delimiters (`:`, `;`, `)`, `]`, `}`)
-- Invalid syntax (e.g., `let x =` without a value)
+- Invalid syntax (e.g., `x =` without a value)
 - Unexpected tokens
 
-### Unused Variables
+### Unused Local Variables
 
-- Detects variables that are defined but never used.
-- Scoped correctly (ignores variables used in nested scopes).
+- Detects local variables that are defined in a function/scope but never used (reported as `[XELL HINT]`).
 
 ```xell
 fn example():
-    let x = 10      # ❌ unused variable warning
-    let y = 20
+    x = 10      # [XELL HINT] Variable 'x' is defined but never used
+    y = 20
     print(y)
 ;
 ```
 
-### Unused Imports
-
-- Detects `bring` statements for modules that are never used.
-- Scoped correctly (ignores imports used in nested scopes).
-
-```xell
-bring Math    # ❌ unused import warning
-bring JSON    # ✅ used
-JSON->parse("{}")
-```
-
 ### Type Inconsistencies (Basic)
 
-- Detects obvious type mismatches (e.g., adding a string and a number).
+- Detects obvious type mismatches where types can be inferred statically.
 - Detects calling a non‑function.
 
 ```xell
-let x = "hello"
-let y = x + 5    # ❌ type error – string + int
+x = "hello"
+y = x + 5
 
-let z = 10
-z()              # ❌ type error – int is not callable
-```
-
-### Unreachable Code
-
-- Detects code after a `give` (return) statement.
-
-```xell
-fn example():
-    give 42
-    print("done")   # ❌ unreachable code warning
-;
+z = 10
+z()
 ```
 
 ### Missing `else` in `if` Expressions
@@ -169,7 +149,7 @@ fn example():
 Expression‑mode `if` requires an `else` branch. The analyzer catches missing `else`.
 
 ```xell
-let result = if x > 0 : "positive"    # ❌ error – missing else branch
+result = if x > 0 : "positive" ;   # ❌ error – missing else branch
 ```
 
 ---
@@ -219,29 +199,20 @@ fi
 
 ```xell
 # buggy.xel
-bring Math
-
 fn calculate(x):
-    let unused = 42
+    unused = 42
     give x * 2
-    print("done")
 ;
 
-let result = calculate("10")
+result = calculate("10")
 print(result)
-
-let y = 100
 ```
 
 **Running the linter:**
 
 ```bash
 $ xell --check buggy.xel
-[XELL WARNING] Line 1 — unused import 'Math'
-[XELL WARNING] Line 4 — unused variable 'unused' in function 'calculate'
-[XELL WARNING] Line 5 — unreachable code after 'give'
-[XELL ERROR] Line 7 — TypeError: cannot multiply int by string
-[XELL WARNING] Line 10 — unused variable 'y'
+[XELL HINT] Line 3 — Variable 'unused' is defined but never used
 ```
 
 ---

@@ -76,6 +76,7 @@ namespace xterm
         PanelConfig panels;
         REPLConfig repl;
         std::string themePath = "terminal_colors.json";
+        std::string uiThemeId = "midnight-glass";
         std::vector<KeyBinding> keybindings;
 
         // Git integration
@@ -398,6 +399,9 @@ namespace xterm
             config_.themePath = extractString(content, "theme");
             if (config_.themePath.empty())
                 config_.themePath = "terminal_colors.json";
+            config_.uiThemeId = extractString(content, "ui_theme");
+            if (config_.uiThemeId.empty())
+                config_.uiThemeId = "midnight-glass";
 
             // Git
             config_.gitEnabled = extractBool(content, "git_enabled", true);
@@ -432,6 +436,7 @@ namespace xterm
             ss << "    \"smooth_scroll_speed\": " << config_.editor.smoothScrollSpeed << "\n";
             ss << "  },\n";
             ss << "  \"theme\": \"" << config_.themePath << "\",\n";
+            ss << "  \"ui_theme\": \"" << config_.uiThemeId << "\",\n";
             ss << "  \"panels\": {\n";
             ss << "    \"file_explorer_visible\": " << (config_.panels.fileExplorerVisible ? "true" : "false") << ",\n";
             ss << "    \"file_explorer_width\": " << config_.panels.fileExplorerWidth << ",\n";

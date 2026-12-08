@@ -15,9 +15,9 @@ Think of access control as **who is allowed to touch what** – it lets you hide
 
 | Keyword/Syntax | What it does | Minimal example |
 |----------------|--------------|-----------------|
-| `public:` | Marks the following members as publicly accessible (default) | `public: let name = "" ;` |
-| `protected:` | Marks the following members as accessible only within the class and subclasses | `protected: let secret = 42 ;` |
-| `private:` | Marks the following members as accessible only within the class itself | `private: let password = "" ;` |
+| `public:` | Marks the following members as publicly accessible (default) | `public: name = ""` |
+| `protected:` | Marks the following members as accessible only within the class and subclasses | `protected: secret = 42` |
+| `private:` | Marks the following members as accessible only within the class itself | `private: password = ""` |
 | `static` | Declares a member that belongs to the class, not instances | `static count = 0` |
 | `static fn method(...)` | Declares a static method (no `self` parameter) | `static fn create(): give Class() ;` |
 | `ClassName->field` | Accesses a static field | `Counter->count` |
@@ -55,7 +55,7 @@ class Person :
         ;
 ;
 
-let p = Person({ name: "Alice", age: 30 })
+p = Person(name: "Alice", age: 30)
 p->name = "Bob"        # ✅ public – accessible
 p->age = 31            # ✅ public – accessible
 p->greet()             # ✅ public – accessible
@@ -86,10 +86,10 @@ class Dog inherits Animal :
     ;
 ;
 
-let a = Animal()
+a = Animal()
 # a->internal_id   # ❌ protected – not accessible from outside
 
-let d = Dog()
+d = Dog()
 d->set_id(42)
 print(d->get_id())   # 42
 ```
@@ -120,13 +120,16 @@ class BankAccount :
         fn deposit(self, amount):
             if amount > 0 :
                 self->balance += amount   # ✅ accessible inside class
+            ;
         ;
 
         fn withdraw(self, amount, password):
             if password != self->password :
                 throw AccessError("Wrong password")
+            ;
             if amount > self->balance :
                 throw RuntimeError("Insufficient funds")
+            ;
             self->balance -= amount
         ;
 
@@ -143,9 +146,9 @@ class Fraudster inherits BankAccount :
     ;
 ;
 
-let acc = BankAccount(100.0, "secret")
+acc = BankAccount(100.0, "secret")
 acc->deposit(50.0)
-print(acc->get_balance())   # 150.0
+print(acc->get_balance())   # 150
 
 # acc->balance   # ❌ private – not accessible from outside
 # acc->password  # ❌ private – not accessible from outside
@@ -200,9 +203,9 @@ class Counter :
     ;
 ;
 
-let a = Counter()
-let b = Counter()
-let c = Counter()
+a = Counter()
+b = Counter()
+c = Counter()
 print(Counter->count)   # 3
 ```
 
@@ -269,9 +272,10 @@ class Parent :
 class Child inherits Parent :
     fn peek(self):
         give self->data   # ✅ accessible – same hierarchy
+    ;
 ;
 
-let c = Child()
+c = Child()
 print(c->peek())   # 42
 ```
 
@@ -309,7 +313,7 @@ class Child inherits Parent :
     ;
 ;
 
-let c = Child()
+c = Child()
 print(c->get_value())   # 10
 ```
 
@@ -326,10 +330,10 @@ class Secret :
     public:
         fn check(self, pw):
             give pw == self->password   # OK – inside class
-    ;
+        ;
 ;
 
-let s = Secret()
+s = Secret()
 # s->password   # ❌ AccessError: 'password' is private
 print(s->check("hunter2"))   # true
 ```
@@ -447,7 +451,7 @@ class UserManager :
 
     protected:
         fn generate_id(self):
-            let id = self->next_id
+            id = self->next_id
             self->next_id += 1
             give id
         ;
@@ -455,6 +459,7 @@ class UserManager :
         fn validate_user(self, user_data):
             if user_data["name"] == "" :
                 throw ValueError("Name cannot be empty")
+            ;
             give true
         ;
 
@@ -463,7 +468,7 @@ class UserManager :
 
         fn add_user(self, name, email):
             self->validate_user({ "name": name, "email": email })
-            let id = self->generate_id()
+            id = self->generate_id()
             self->users[id] = { "id": id, "name": name, "email": email }
             UserManager->count += 1
             give id
@@ -474,27 +479,28 @@ class UserManager :
                 give self->users[id]
             else :
                 throw KeyError("User not found")
+            ;
         ;
 
         fn delete_user(self, id):
             if id in self->users :
-                self->users.remove(id)
+                remove(self->users, id)
                 UserManager->count -= 1
             ;
         ;
 
-        static fn get_user_count(self):
+        static fn get_user_count():
             give UserManager->count   # Static method can access static field
         ;
 ;
 
-let mgr = UserManager()
-let id1 = mgr->add_user("Alice", "alice@example.com")
-let id2 = mgr->add_user("Bob", "bob@example.com")
+mgr = UserManager()
+id1 = mgr->add_user("Alice", "alice@example.com")
+id2 = mgr->add_user("Bob", "bob@example.com")
 
 print("Users created: " + str(UserManager->get_user_count()))   # 2
 
-let user = mgr->get_user(id1)
+user = mgr->get_user(id1)
 print(user["name"])   # Alice
 
 mgr->delete_user(id1)
@@ -552,7 +558,7 @@ class Child inherits Parent :
         value = 20   # overrides
 ;
 
-let c = Child()
+c = Child()
 # Parent::set_child_value() would fail because Parent cannot access Child->value
 ```
 
@@ -569,7 +575,7 @@ class Child inherits Parent :
         value = 20   # This is a completely different private member
 ;
 
-let c = Child()
+c = Child()
 # Parent::value and Child::value are distinct – both inaccessible outside
 ```
 
@@ -594,7 +600,7 @@ class App with Logger :
     ;
 ;
 
-let a = App()
+a = App()
 a->log("Running")   # ✅ public
 ```
 
@@ -637,7 +643,7 @@ class Parent :
         value = 42
 ;
 
-let p = Parent()
+p = Parent()
 print(p->value)   # ❌ AccessError – protected not accessible
 ```
 
@@ -719,26 +725,9 @@ struct Point :
 ;
 ```
 
-**Why it fails:** Structs are value types with all fields public. Access control is a class feature only.
+**Why it fails:** Structs have all fields public. Access control is a class feature only.
 
-### 8. Expecting `protected` to Work in `static` Contexts
-
-```xell
-class Parent :
-    protected:
-        static value = 10   # ❌ protected static is allowed but unusual
-;
-
-class Child inherits Parent :
-    static fn get_value():
-        give Child->value   # ❌ error – `value` is protected, but static context has no `self`
-    ;
-;
-```
-
-**Why it fails:** `protected` access is tied to instance contexts (`self`). In a static context, there's no class hierarchy relationship to check, so access is denied.
-
-### 9. Using `private` on a Field That Needs to Be Serializable
+### 8. Using `private` on a Field That Needs to Be Serializable
 
 ```xell
 class Data :

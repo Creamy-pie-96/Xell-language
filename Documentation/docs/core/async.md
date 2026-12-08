@@ -45,7 +45,7 @@ async fn fetch_data():
 final_value = await some_generator()
 ```
 
-- If the expression evaluates to a **generator**, `await` exhausts it and returns the **last yielded value** (or the value passed to `give` inside the generator).
+- If the expression evaluates to a **generator**, `await` exhausts it and returns the **last yielded value** (any `give` value inside a generator is discarded, and `none` is returned if nothing was yielded).
 - If the expression evaluates to a **non‑generator**, `await` is a **no‑op** – it simply returns the value as‑is.
 - `await` can only be used inside an `async fn`.
 
@@ -58,12 +58,11 @@ fn count_up_to(n):
         yield i
         i = i + 1
     ;
-    give "done"
 ;
 
 async fn print_final():
     result = await count_up_to(3)
-    print(result)   # "done"
+    print(result)   # 2
 ;
 
 print_final()
@@ -71,11 +70,11 @@ print_final()
 
 **Output:**
 ```
-done
+2
 ```
 
-- `count_up_to` yields `0`, `1`, `2`, then gives `"done"`.
-- `await` exhausts the generator and returns `"done"`.
+- `count_up_to` yields `0`, `1`, `2`.
+- `await` exhausts the generator and returns the last yielded value (`2`).
 
 ---
 
@@ -105,19 +104,18 @@ async fn process_stream():
         yield i
         i = i + 1
     ;
-    give "stream done"
 ;
 
 async fn consume():
     final = await process_stream()   # exhausts the generator
-    print(final)   # "stream done"
+    print(final)   # 4
 ;
 
 consume()
 ```
 
 - The function is both `async` and a generator because it contains `yield`.
-- `await` will exhaust it and return the final `give` value.
+- `await` will exhaust it and return the last yielded value (`4`).
 
 ---
 
@@ -138,6 +136,7 @@ async fn test():
 # Calling test() will propagate the error
 try :
     test()
+;
 catch e :
     print("Caught: " + e->message)
 ;
@@ -185,9 +184,10 @@ async fn retry_operation(times):
         try :
             result = await fragile_operation()
             give result
+        ;
         catch e :
             attempt += 1
-            if attempt >= times : throw e
+            if attempt >= times : throw e ;
         ;
     ;
 ;
@@ -201,6 +201,7 @@ async fn timeout(gen, seconds):
     for val in gen:
         if now() - start > seconds:
             throw "timeout"
+        ;
         yield val
     ;
 ;
@@ -209,11 +210,10 @@ async fn timeout(gen, seconds):
 ### 3. Transforming generator output
 
 ```xell
-async fn map_async(source, fn):
+async fn map_async(source, f):
     for val in source:
-        yield fn(val)
+        yield f(val)
     ;
-    give "mapped"
 ;
 ```
 

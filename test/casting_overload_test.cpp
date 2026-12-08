@@ -816,6 +816,45 @@ static void testColonTypeAnnotations()
 // Main
 // ============================================================================
 
+static void testCastingAuditFixes()
+{
+    std::cout << "\n[Casting Audit Fixes]\n";
+
+    runTest("Int rejects space after prefix and Complex(\"i\") works", []()
+            {
+        XASSERT(expectError<ConversionError>("Int(\"0x 10\")"));
+        auto out = runXell("print(Complex(\"i\"))");
+        XASSERT_EQ(out[0], std::string("(0+1i)")); });
+
+    runTest("auto(\".5\") is float and auto(\"{a: 1}\") is map", []()
+            {
+        auto out = runXell(
+            "print(type(auto(\".5\")), auto(\".5\"))\n"
+            "m = auto(r\"{a: 1}\")\n"
+            "print(type(m), m[\"a\"])");
+        XASSERT_EQ(out[0], std::string("float 0.5"));
+        XASSERT_EQ(out[1], std::string("map 1"));
+        XASSERT(expectError<HashError>("auto(r\"{1, [2]}\")")); });
+
+    runTest("List handles unmatched brackets and quotes", []()
+            {
+        auto out = runXell(
+            "print(List(\"a,b]c,d\"))\n"
+            "print(List(\"\\\"a,b\\\",\\\"c,d\\\"\"))");
+        XASSERT_EQ(out[0], std::string("[\"a\", \"b]c\", \"d\"]"));
+        XASSERT_EQ(out[1], std::string("[\"\"a,b\"\", \"\"c,d\"\"]")); });
+
+    runTest("Map() constructor from entries, empty string, and map", []()
+            {
+        auto out = runXell(
+            "m1 = Map([[\"a\", 1], [\"b\", 2]])\n"
+            "m2 = Map(m1)\n"
+            "m3 = Map(r\"{}\")\n"
+            "print(type(m1), m1[\"a\"], m2[\"b\"], len(Map()), type(m3), len(m3))");
+        XASSERT_EQ(out[0], std::string("map 1 2 0 map 0"));
+        XASSERT(expectError<ConversionError>("Map([1, 2])")); });
+}
+
 int main()
 {
     std::cout << "============================================\n";
@@ -834,6 +873,7 @@ int main()
     testSetConversion();
     testSmartListConversion();
     testSmartOtherContainers();
+    testCastingAuditFixes();
 
     // Function overloading
     testCountOverloading();

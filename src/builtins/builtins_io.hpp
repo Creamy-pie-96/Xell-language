@@ -5,6 +5,8 @@
 // =============================================================================
 
 #include "builtin_registry.hpp"
+#include <climits>
+#include <cmath>
 #include <string>
 #include <vector>
 #include <iostream>
@@ -39,7 +41,7 @@ namespace xell
         };
 
         // input(prompt) or input() — read a line from stdin
-        t["input"] = [&output](std::vector<XObject> &args, int line) -> XObject
+        t["input"] = [](std::vector<XObject> &args, int line) -> XObject
         {
             // Optional prompt argument
             if (args.size() > 1)
@@ -70,13 +72,25 @@ namespace xell
             {
                 if (!args[0].isNumber())
                     throw TypeError("exit() code must be a number", line);
-                exit_code = args[0].isInt() ? static_cast<int>(args[0].asInt()) : static_cast<int>(args[0].asNumber());
+                if (args[0].isInt())
+                {
+                    int64_t v = args[0].asInt();
+                    if (v < INT_MIN || v > INT_MAX)
+                        throw ValueError("exit() code out of range", line);
+                    exit_code = static_cast<int>(v);
+                }
+                else
+                {
+                    double d = args[0].asFloat();
+                    if (!std::isfinite(d) || d < static_cast<double>(INT_MIN) || d > static_cast<double>(INT_MAX))
+                        throw ValueError("exit() code out of range", line);
+                    exit_code = static_cast<int>(d);
+                }
             }
             else
                 throw ArityError("exit", 1, (int)args.size(), line);
 
-            std::exit(exit_code);
-            return XObject::makeNone(); // never reached
+            throw ExitSignal{exit_code};
         };
     }
 

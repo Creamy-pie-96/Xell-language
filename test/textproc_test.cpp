@@ -540,6 +540,90 @@ static void testErrors()
             { XASSERT(expectError<std::exception>("less(\"" + g_testDir + "/nofile\")")); });
 }
 
+static void testTextProcAuditFixes()
+{
+    std::cout << "\n[audit fixes]\n";
+    createFile("sample.txt", "alpha beta\ngamma delta\n");
+
+    runTest("head/tail 64-bit n", [&]()
+            {
+        auto out = runXell(
+            "print(len(head(\"" + g_testDir + "/sample.txt\", 4294967296)))\n"
+            "print(len(tail(\"" + g_testDir + "/sample.txt\", 4294967296)))");
+        XASSERT_EQ(out[0], std::string("2"));
+        XASSERT_EQ(out[1], std::string("2")); });
+
+    runTest("awk rejects invalid field references", [&]()
+            {
+        XASSERT(expectError<ValueError>("awk(\"$-1\", \"" + g_testDir + "/sample.txt\")"));
+        XASSERT(expectError<ValueError>("awk(\"$1abc\", \"" + g_testDir + "/sample.txt\")")); });
+
+    runTest("wc exact byte count without trailing newline", [&]()
+            {
+        std::string p = g_testDir + "/no_nl.txt";
+        {
+            std::ofstream f(p, std::ios::binary);
+            f << "hello";
+        }
+        auto out = runXell("m = wc(\"" + p + "\")\nprint(m[\"bytes\"])");
+        XASSERT_EQ(out[0], std::string("5")); });
+
+    runTest("sed preserves trailing newline on in-place", [&]()
+            {
+        std::string p = g_testDir + "/sed_nl.txt";
+        {
+            std::ofstream f(p, std::ios::binary);
+            f << "hello\nworld\n";
+        }
+        runXell("sed(\"hello\", \"hi\", \"" + p + "\", true)");
+        std::ifstream f(p, std::ios::binary);
+        std::string content((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        XASSERT_EQ(content, std::string("hi\nworld\n"));
+        XASSERT(expectError<TypeError>("sed(\"a\", \"b\", \"" + p + "\", \"true\")")); });
+
+    runTest("patch returns actual applied count", [&]()
+            {
+        std::string p = g_testDir + "/patch_src.txt";
+        std::string dp = g_testDir + "/patch_diff.txt";
+        {
+            std::ofstream f(p);
+            f << "hello\n";
+        }
+        {
+            std::ofstream f(dp);
+            f << "-99: nope\n";
+        }
+        auto out = runXell("print(patch(\"" + p + "\", \"" + dp + "\"))");
+        XASSERT_EQ(out[0], std::string("0")); });
+
+    runTest("optional arg type errors on sort_file, less, more", [&]()
+            {
+        XASSERT(expectError<TypeError>("sort_file(\"" + g_testDir + "/sample.txt\", \"true\")"));
+        XASSERT(expectError<TypeError>("less(\"" + g_testDir + "/sample.txt\", \"bad\")"));
+        XASSERT(expectError<TypeError>("more(\"" + g_testDir + "/sample.txt\", 3.5)")); });
+
+    runTest("tail_follow and xargs", [&]()
+            {
+        auto out = runXell("print(tail_follow(\"" + g_testDir + "/sample.txt\", 5, 50))");
+        XASSERT_EQ(out[0], std::string("[]"));
+        XASSERT(expectError<TypeError>("tail_follow(\"" + g_testDir + "/sample.txt\", \"bad\", 50)"));
+        auto xout = runXell("res = xargs(\"echo {}\", [\"hi\"])\nprint(len(res), res[0][\"exit_code\"])");
+        XASSERT_EQ(xout[0], std::string("1 0")); });
+
+    runTest("Stage 1 textproc fixes: UTF-8 tr, 64-bit cut, malformed patch ~", [&]()
+            {
+        createFile("cut_64.csv", "a,b,c\n");
+        createFile("patch_tilde_src.txt", "hello\n");
+        createFile("patch_tilde_diff.txt", "~notanum: x\n");
+        auto out = runXell(
+            "print(tr(\"α-γ\", \"A-C\", \"αβγ\"))\n"
+            "print(cut(\"" + g_testDir + "/cut_64.csv\", \",\", [4294967296]))\n"
+            "print(patch(\"" + g_testDir + "/patch_tilde_src.txt\", \"" + g_testDir + "/patch_tilde_diff.txt\"))");
+        XASSERT_EQ(out[0], std::string("ABC"));
+        XASSERT_EQ(out[1], std::string("[\"\"]"));
+        XASSERT_EQ(out[2], std::string("0")); });
+}
+
 // ============================================================================
 // Main
 // ============================================================================
@@ -563,6 +647,7 @@ int main()
     testPatch();
     testLessMore();
     testErrors();
+    testTextProcAuditFixes();
 
     cleanupTestDir();
 

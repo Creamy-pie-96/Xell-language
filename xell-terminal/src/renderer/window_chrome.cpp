@@ -1,0 +1,236 @@
+#include "window_chrome.hpp"
+
+#include <algorithm>
+
+namespace xterm
+{
+
+    void WindowChrome::attach(SDL_Window *window)
+    {
+        window_ = window;
+        if (!window_)
+            return;
+
+        SDL_SetWindowMinimumSize(window_, 800, 500);
+        SDL_SetWindowHitTest(window_, hitTestCallback, this);
+        updateButtonRects();
+    }
+
+    void WindowChrome::updateButtonRects()
+    {
+        // Traffic light hitboxes (14x14 centered vertically in 36px bar)
+        const int cy = titleBarHeight_ / 2;
+        const int r = 9;
+        closeRect_ = {20 - r, cy - r, r * 2, r * 2};
+        minRect_ = {42 - r, cy - r, r * 2, r * 2};
+        maxRect_ = {64 - r, cy - r, r * 2, r * 2};
+    }
+
+    void WindowChrome::minimize()
+    {
+        if (window_)
+            SDL_MinimizeWindow(window_);
+    }
+
+    void WindowChrome::toggleMaximize()
+    {
+        if (!window_)
+            return;
+        Uint32 flags = SDL_GetWindowFlags(window_);
+        if (flags & SDL_WINDOW_MAXIMIZED)
+            SDL_RestoreWindow(window_);
+        else
+            SDL_MaximizeWindow(window_);
+    }
+
+    void WindowChrome::requestClose()
+    {
+        if (onClose_)
+        {
+            onClose_();
+            return;
+        }
+        SDL_Event quit{};
+        quit.type = SDL_QUIT;
+        SDL_PushEvent(&quit);
+    }
+
+    bool WindowChrome::handleEvent(const SDL_Event &ev)
+    {
+        if (ev.type == SDL_MOUSEMOTION)
+        {
+            int x = ev.motion.x;
+            int y = ev.motion.y;
+            int nextHover = 0;
+            if (closeRect_.contains(x, y))
+                nextHover = 1;
+            else if (minRect_.contains(x, y))
+                nextHover = 2;
+            else if (maxRect_.contains(x, y))
+                nextHover = 3;
+            hoverButton_ = nextHover;
+            return false;
+        }
+
+        if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_LEFT)
+        {
+            int x = ev.button.x;
+            int y = ev.button.y;
+
+            if (closeRect_.contains(x, y))
+            {
+                requestClose();
+                return true;
+            }
+            if (minRect_.contains(x, y))
+            {
+                minimize();
+                return true;
+            }
+            if (maxRect_.contains(x, y))
+            {
+                toggleMaximize();
+                return true;
+            }
+
+            if (y < titleBarHeight_)
+            {
+                for (const auto &r : interactiveRects_)
+                {
+                    if (r.contains(x, y))
+                        return false;
+                }
+                if (ev.button.clicks == 2)
+                {
+                    toggleMaximize();
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    void WindowChrome::render(UIRenderer &ui, int winW, const std::string &title, const UITheme &theme)
+    {
+        updateButtonRects();
+        const int h = titleBarHeight_;
+
+        ui.fillRect({0, 0, winW, h}, theme.surfaces.titleBarBg);
+        ui.drawHairlineH(0, h - 1, winW, theme.surfaces.borderSubtle);
+
+        // Traffic light window controls (2x supersampled SDF circles, individual hover, context-aware maximize/restore)
+        const float cy = static_cast<float>(h) * 0.5f;
+        const bool maximized = window_ && (SDL_GetWindowFlags(window_) & SDL_WINDOW_MAXIMIZED);
+
+        auto drawTrafficLight = [&](float cx, Color base, Color hoverBase, int id)
+        {
+            const bool isHovered = (hoverButton_ == id);
+            const float radius = isHovered ? 7.6f : 6.8f;
+            Color col = isHovered ? hoverBase : base;
+            ui.fillCircle(cx, cy, radius, col);
+            if (isHovered)
+            {
+                const Color symCol{22, 26, 34, 220};
+                if (id == 1) // Close: crisp X
+                {
+                    ui.drawLineThick(cx - 2.8f, cy - 2.8f, cx + 2.8f, cy + 2.8f, 1.5f, symCol);
+                    ui.drawLineThick(cx + 2.8f, cy - 2.8f, cx - 2.8f, cy + 2.8f, 1.5f, symCol);
+                }
+                else if (id == 2) // Minimize: crisp horizontal bar
+                {
+                    ui.drawLineThick(cx - 3.3f, cy, cx + 3.3f, cy, 1.6f, symCol);
+                }
+                else if (id == 3) // Maximize / Restore: opposing corner arrows
+                {
+                    if (!maximized)
+                    {
+                        // Maximize: outward arrows (top-right & bottom-left)
+                        ui.fillTriangle({cx + 3.2f, cy - 3.2f}, {cx + 0.2f, cy - 3.2f}, {cx + 3.2f, cy - 0.2f}, symCol);
+                        ui.fillTriangle({cx - 3.2f, cy + 3.2f}, {cx - 0.2f, cy + 3.2f}, {cx - 3.2f, cy + 0.2f}, symCol);
+                    }
+                    else
+                    {
+                        // Restore: inward arrows pointing toward center
+                        ui.fillTriangle({cx + 0.6f, cy - 0.6f}, {cx + 3.6f, cy - 0.6f}, {cx + 0.6f, cy - 3.6f}, symCol);
+                        ui.fillTriangle({cx - 0.6f, cy + 0.6f}, {cx - 3.6f, cy + 0.6f}, {cx - 0.6f, cy + 3.6f}, symCol);
+                    }
+                }
+            }
+        };
+
+        drawTrafficLight(20.0f, Color::fromHex(0xF08A84FF), Color::fromHex(0xF7A8A3FF), 1);
+        drawTrafficLight(42.0f, Color::fromHex(0xF3CA6EFF), Color::fromHex(0xF8DC92FF), 2);
+        drawTrafficLight(64.0f, Color::fromHex(0x76D188FF), Color::fromHex(0x96E0A4FF), 3);
+
+        // Centered window title
+        if (!title.empty())
+        {
+            int maxTitleW = std::max(80, winW - 220);
+            auto [tw, th] = ui.measureText(title, UIFontRole::UISemiBold);
+            int drawW = std::min(tw, maxTitleW);
+            int tx = (winW - drawW) / 2;
+            int ty = (h - th) / 2;
+            ui.drawText(tx, ty, title, UIFontRole::UISemiBold, theme.text.secondary, maxTitleW);
+        }
+    }
+
+    SDL_HitTestResult SDLCALL WindowChrome::hitTestCallback(SDL_Window *win, const SDL_Point *pt, void *data)
+    {
+        auto *self = static_cast<WindowChrome *>(data);
+        if (!self || !win || !pt)
+            return SDL_HITTEST_NORMAL;
+
+        int w = 0, h = 0;
+        SDL_GetWindowSize(win, &w, &h);
+        const bool maximized = (SDL_GetWindowFlags(win) & SDL_WINDOW_MAXIMIZED) != 0;
+
+        if (!maximized)
+        {
+            constexpr int edge = 6;
+            constexpr int corner = 12;
+
+            const bool left = pt->x < edge;
+            const bool right = pt->x >= w - edge;
+            const bool top = pt->y < edge;
+            const bool bottom = pt->y >= h - edge;
+
+            if (pt->y < corner && pt->x < corner)
+                return SDL_HITTEST_RESIZE_TOPLEFT;
+            if (pt->y < corner && pt->x >= w - corner)
+                return SDL_HITTEST_RESIZE_TOPRIGHT;
+            if (pt->y >= h - corner && pt->x < corner)
+                return SDL_HITTEST_RESIZE_BOTTOMLEFT;
+            if (pt->y >= h - corner && pt->x >= w - corner)
+                return SDL_HITTEST_RESIZE_BOTTOMRIGHT;
+
+            if (top)
+                return SDL_HITTEST_RESIZE_TOP;
+            if (bottom)
+                return SDL_HITTEST_RESIZE_BOTTOM;
+            if (left)
+                return SDL_HITTEST_RESIZE_LEFT;
+            if (right)
+                return SDL_HITTEST_RESIZE_RIGHT;
+        }
+
+        if (pt->y < self->titleBarHeight_)
+        {
+            if (self->closeRect_.contains(pt->x, pt->y) ||
+                self->minRect_.contains(pt->x, pt->y) ||
+                self->maxRect_.contains(pt->x, pt->y))
+            {
+                return SDL_HITTEST_NORMAL;
+            }
+            for (const auto &r : self->interactiveRects_)
+            {
+                if (r.contains(pt->x, pt->y))
+                    return SDL_HITTEST_NORMAL;
+            }
+            return SDL_HITTEST_DRAGGABLE;
+        }
+
+        return SDL_HITTEST_NORMAL;
+    }
+
+} // namespace xterm

@@ -5,7 +5,7 @@
 
 ---
 
-Xell provides a comprehensive set of path utilities for working with filesystem paths. Core functions are always available (Tier 1), while extended operations are available in the `fs` module (Tier 2, requires `bring * from "fs"`).
+Xell provides a comprehensive set of path utilities for working with filesystem paths. Core functions are always available (Tier 1), while extended operations are available in the `fs` module (Tier 2, requires `bring * of fs`).
 
 These functions help you manipulate and inspect paths in a cross‑platform way, handling differences between Windows, Linux, and macOS automatically.
 
@@ -31,6 +31,8 @@ These functions help you manipulate and inspect paths in a cross‑platform way,
 | `temp_dir()` | Tier 2 (fs) | OS temporary directory | `temp_dir()` → `"/tmp"` |
 | `extension(path)` | Tier 2 (fs) | Alias for `ext()` | `extension("file.txt")` → `".txt"` |
 | `stem(path)` | Tier 2 (fs) | Filename without extension | `stem("file.txt")` → `"file"` |
+| `expand_user(path)` | Tier 2 (fs) | Expands leading `~` to home directory | `expand_user("~/docs")` |
+| `same_file(p1, p2)` | Tier 2 (fs) | True if two paths refer to the same file | `same_file("a", "b")` |
 
 ---
 
@@ -66,7 +68,7 @@ cd("..")
 print(cwd())   # back to parent
 ```
 
-**Throws:** `FileNotFoundError` if the path doesn't exist; `IOError` on other failures.
+**Throws:** `FileNotFound` if the path doesn't exist; `IOError` on other failures.
 
 ### `abspath(path)`
 
@@ -83,7 +85,7 @@ Returns the last component of a path (the filename).
 
 ```xell
 print(basename("/home/user/file.txt"))   # "file.txt"
-print(basename("/home/user/"))           # "user"
+print(basename("/home/user/"))           # "" (trailing slash means empty filename)
 print(basename("file.txt"))              # "file.txt"
 ```
 
@@ -93,8 +95,8 @@ Returns the parent directory component of a path (everything except the basename
 
 ```xell
 print(dirname("/home/user/file.txt"))   # "/home/user"
-print(dirname("/home/user/"))           # "/home"
-print(dirname("file.txt"))              # "."
+print(dirname("/home/user/"))           # "/home/user"
+print(dirname("file.txt"))              # ""
 ```
 
 ### `ext(path)`
@@ -110,14 +112,14 @@ print(ext(".config"))      # ""
 
 ---
 
-## Tier 2 – Extended Path Utilities (`bring * from "fs"`)
+## Tier 2 – Extended Path Utilities (`bring * of fs`)
 
 ### `realpath(path)`
 
 Returns the canonical absolute path, resolving all symbolic links and eliminating `.` and `..`. This is useful for getting the "real" path of a file.
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 real = realpath("link.txt")
 print(real)   # "/home/user/actual/data.txt" (if link.txt points there)
@@ -130,7 +132,7 @@ print(real)   # "/home/user/actual/data.txt" (if link.txt points there)
 Joins multiple path components into a single path, using the platform‑specific separator (`/` on Unix, `\` on Windows).
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 path = join_path("home", "user", "project", "src")
 print(path)   # "home/user/project/src" (Unix)
@@ -144,13 +146,13 @@ print(windows_path)   # "C:\Users\Alice\Documents" (Windows)
 Resolves `.` and `..` components in a path and removes redundant separators.
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 path = normalize("/home/user/../alice/./data.txt")
 print(path)   # "/home/alice/data.txt"
 
 path2 = normalize("a//b/./c/..")
-print(path2)  # "a/b"
+print(path2)  # "a/b/"
 ```
 
 ### `is_absolute(path)`
@@ -158,7 +160,7 @@ print(path2)  # "a/b"
 Returns `true` if the path is absolute, `false` otherwise.
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 print(is_absolute("/home/user"))   # true (Unix)
 print(is_absolute("C:\\Users"))    # true (Windows)
@@ -170,7 +172,7 @@ print(is_absolute("relative"))     # false
 Returns `path` relative to `base`. This is the inverse of `join_path`.
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 rel = relative_path("/home/user/project/src/main.xel", "/home/user")
 print(rel)   # "project/src/main.xel"
@@ -184,7 +186,7 @@ print(rel2)  # "../tmp/data.txt"
 Returns the user's home directory.
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 home = home_dir()
 print(home)   # "/home/alice" (Unix) or "C:\Users\Alice" (Windows)
@@ -195,7 +197,7 @@ print(home)   # "/home/alice" (Unix) or "C:\Users\Alice" (Windows)
 Returns the system's temporary directory.
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 temp = temp_dir()
 print(temp)   # "/tmp" (Unix) or "C:\Users\Alice\AppData\Local\Temp" (Windows)
@@ -206,7 +208,7 @@ print(temp)   # "/tmp" (Unix) or "C:\Users\Alice\AppData\Local\Temp" (Windows)
 Alias for `ext()`. Returns the file extension including the leading dot.
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 print(extension("data.txt"))   # ".txt"
 ```
@@ -216,7 +218,7 @@ print(extension("data.txt"))   # ".txt"
 Returns the filename without the extension.
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 print(stem("file.txt"))        # "file"
 print(stem("archive.tar.gz"))  # "archive.tar" (only the last extension is removed)
@@ -228,7 +230,7 @@ print(stem("archive.tar.gz"))  # "archive.tar" (only the last extension is remov
 
 ```xell
 # Project setup script
-bring * from "fs"
+bring * of fs
 
 # Get project root (where this script is located)
 root = cwd()
@@ -304,11 +306,11 @@ cd("..")        # ✅ back to original
 ### 2. Using `basename()` and `dirname()` with Trailing Slashes
 
 ```xell
-print(basename("/home/user/"))   # "user"
-print(dirname("/home/user/"))    # "/home"
+print(basename("/home/user/"))   # ""
+print(dirname("/home/user/"))    # "/home/user"
 ```
 
-These are the expected behaviours (like Python's `os.path.basename`). Be aware that trailing slashes affect the result.
+Because `std::filesystem::path` treats a trailing `/` as an empty filename component, `basename("/home/user/")` returns `""` and `dirname("/home/user/")` returns `"/home/user"`. Strip trailing slashes if you want the directory name itself.
 
 ### 3. Forgetting to `bring` the `fs` Module for Extended Functions
 
@@ -316,7 +318,7 @@ These are the expected behaviours (like Python's `os.path.basename`). Be aware t
 realpath("link.txt")   # ❌ error – realpath is not defined
 ```
 
-**Fix:** `bring * from "fs"` first.
+**Fix:** `bring * of fs` first.
 
 ### 4. Assuming `ext()` Returns Multiple Extensions
 
@@ -326,13 +328,13 @@ ext("archive.tar.gz")   # ".gz" – only the last extension
 
 If you need the full extension (e.g., `".tar.gz"`), you'll need to handle it manually.
 
-### 5. Using `home_dir()` or `temp_dir()` Without `bring * from "fs"`
+### 5. Using `home_dir()` or `temp_dir()` Without `bring * of fs`
 
 ```xell
 home_dir()   # ❌ error – home_dir is not defined
 ```
 
-**Fix:** `bring * from "fs"` first.
+**Fix:** `bring * of fs` first.
 
 ### 6. Expecting `abspath()` to Resolve Symlinks
 
@@ -343,13 +345,13 @@ abs = abspath("link.txt")     # may still point to the symlink
 real = realpath("link.txt")   # resolves to the actual target
 ```
 
-### 7. Using `join_path()` Without `bring * from "fs"`
+### 7. Using `join_path()` Without `bring * of fs`
 
 ```xell
 join_path("a", "b")   # ❌ error – join_path is not defined
 ```
 
-**Fix:** `bring * from "fs"` first.
+**Fix:** `bring * of fs` first.
 
 ---
 

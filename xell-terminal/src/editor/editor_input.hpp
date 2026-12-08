@@ -32,7 +32,7 @@ namespace xterm
         COMMAND_PALETTE, // Ctrl+Shift+P
         TOGGLE_TERMINAL, // Ctrl+`
         NEW_FILE,        // Ctrl+N
-        QUIT_EDITOR,     // Ctrl+Q — switch back to terminal mode
+        QUIT_EDITOR,     // Ctrl+Q — Quit application
         COPY,            // Ctrl+C (no selection → line copy)
         CUT,             // Ctrl+X
         PASTE,           // Ctrl+V
@@ -239,7 +239,7 @@ namespace xterm
         // Handle mouse scroll in editor area
         EditorAction handleMouseWheel(int scrollY)
         {
-            view_.scrollBy(-scrollY * scrollSpeed_);
+            view_.scrollBySmooth(-scrollY * 2.0f);
             return EditorAction::HANDLED;
         }
 

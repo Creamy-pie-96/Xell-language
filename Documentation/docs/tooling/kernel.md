@@ -48,7 +48,7 @@ Each command is a JSON object with an `"action"` field.
 {
   "action": "execute",
   "cell_id": "cell_1",
-  "code": "let x = 10\nprint(x * 2)"
+  "code": "x = 10\nprint(x * 2)"
 }
 ```
 
@@ -87,7 +87,7 @@ Each response is a JSON object ending with a newline.
 {
   "cell_id": "cell_1",
   "status": "ok",
-  "stdout": "20\n",
+  "stdout": "20",
   "stderr": "",
   "result": "",
   "execution_count": 1
@@ -147,14 +147,14 @@ $ xell --kernel
 ### Terminal 2 (Frontend)
 
 ```bash
-$ echo '{"action":"execute","cell_id":"cell_1","code":"let x = 10\nprint(x * 2)"}' | nc localhost 9999
+$ echo '{"action":"execute","cell_id":"cell_1","code":"x = 10\nprint(x * 2)"}' | nc localhost 9999
 # (or directly pipe to the kernel's stdin)
 ```
 
 **Kernel output:**
 
 ```json
-{"cell_id":"cell_1","status":"ok","stdout":"20\n","stderr":"","result":"","execution_count":1}
+{"cell_id":"cell_1","execution_count":1,"result":"","status":"ok","stderr":"","stdout":"20"}
 ```
 
 **Another cell:**
@@ -166,7 +166,7 @@ $ echo '{"action":"execute","cell_id":"cell_1","code":"let x = 10\nprint(x * 2)"
 **Response:**
 
 ```json
-{"cell_id":"cell_2","status":"ok","stdout":"15\n","stderr":"","result":"","execution_count":2}
+{"cell_id":"cell_2","execution_count":2,"result":"","status":"ok","stderr":"","stdout":"15"}
 ```
 
 **Reset:**
@@ -225,7 +225,7 @@ proc = subprocess.Popen(
 cmd = json.dumps({
     "action": "execute",
     "cell_id": "cell_1",
-    "code": "let x = 10\nprint(x * 2)"
+    "code": "x = 10\nprint(x * 2)"
 }) + "\n"
 proc.stdin.write(cmd)
 proc.stdin.flush()
@@ -233,7 +233,7 @@ proc.stdin.flush()
 # Read the response
 line = proc.stdout.readline()
 resp = json.loads(line)
-print(resp["stdout"])   # "20\n"
+print(resp["stdout"])   # "20"
 ```
 
 ### Node.js Frontend
@@ -322,7 +322,7 @@ The kernel does **not** support `input()` or interactive prompts. Those function
 
 ```xell
 # ❌ In kernel mode, this will hang
-let name = input("Enter name: ")
+name = input("Enter name: ")
 ```
 
 ### 2. Sending Multiple Commands Without Reading Responses

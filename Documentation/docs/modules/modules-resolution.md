@@ -23,7 +23,7 @@ Think of module resolution as **Xell's way of finding your code** – it searche
 | **Slow‑path scan** | Fallback search scanning all `.xel` files | Used when `.xell_meta` is missing |
 | **Circular import detection** | Prevents infinite recursion | `a.xel` imports `b.xel`, which imports `a.xel` → error |
 | **`from` directive** | Adds a specific directory to the search path for a `bring` | `from "vendor" bring JSON` |
-| `--make_module` | Builds `.xell_meta` and `__xelcache__` | `xell --make_module .` |
+| `--make_module` | Builds `.xell_meta` | `xell --make_module .` |
 
 ---
 
@@ -149,9 +149,9 @@ __xelcache__/
 
 **Current behaviour:** The bytecode cache is **not yet implemented** – only the hash file is written. The `.xelc` file is currently a placeholder.
 
-### Generating the Cache
+### Generating the Index
 
-`--make_module` generates both `.xell_meta` and `__xelcache__/`.
+`--make_module` generates `.xell_meta` (while compiled module IR is cached by `ModuleIRCache` in `~/.cache/xell` or `$XDG_CACHE_HOME/xell`).
 
 ```bash
 xell --make_module .
@@ -310,7 +310,7 @@ print(Math->square(5))   # 25
 from "lib" bring Math   # uses session cache – no filesystem access
 
 # 4. Import from stdlib
-bring * from "threading"   # resolves to built‑in module
+bring * of threading   # resolves to built‑in module
 
 # 5. Relative import
 bring Helper from "./utils.xel"   # resolves to /project/app/utils.xel
@@ -325,7 +325,7 @@ bring JSON   # searches /project/app/, then XELL_PATH, then stdlib
 |---------|------------------|
 | `from "lib" bring Math` | 1. Resolve `"lib"` → `/project/lib/`<br>2. Check `/project/lib/.xell_meta` for `"Math"`<br>3. If found, load `/project/lib/math.xel`<br>4. If not found, slow‑path scan `/project/lib/` |
 | Second `from "lib" bring Math` | 1. Session cache hit → return cached module |
-| `bring * from "threading"` | 1. Built‑in module found → return built‑in `threading` |
+| `bring * of threading` | 1. Built‑in module found → return built‑in `threading` |
 | `bring Helper from "./utils.xel"` | 1. Resolve path → `/project/app/utils.xel`<br>2. Read, parse, execute `utils.xel`<br>3. Import `Helper` from its global environment |
 | `bring JSON` | 1. Current scope? No.<br>2. Session cache? No.<br>3. Filesystem: search `/project/app/` (no `.xell_meta`)<br>4. Slow‑path scan `/project/app/` (find? maybe no)<br>5. `XELL_PATH` directories<br>6. Standard library (maybe `stdlib/JSON.xel`) |
 
@@ -352,9 +352,9 @@ This includes non‑exported names, which can pollute your namespace.
 
 ```xell
 # file.xel:
-let secret = 42
-fn helper(x): give x * 2
-export fn process(x): give helper(x) + secret
+secret = 42
+fn helper(x): give x * 2 ;
+export fn process(x): give helper(x) + secret ;
 
 bring * from "file.xel"
 print(secret)   # 42 (imported even though not exported)
@@ -362,12 +362,16 @@ print(secret)   # 42 (imported even though not exported)
 
 ### 3. Circular Imports Are Detected at File Level
 
-If two files import each other, the detection happens at the file level, not at the module level. This means if both modules are in the same file, there's no cycle because the file is loaded once.
+If two files import each other, the detection happens at the file level, not at the module level.
 
 ```xell
 # File: both.xel
-module A : requires B ;
-module B : requires A ;   # OK – same file, no cycle
+module A :
+    export fn greet(): give "hello" ;
+;
+module B :
+    requires A   # OK – A is already defined in the same file, no cycle
+;
 ```
 
 ### 4. `.xell_meta` Is Not Automatically Updated
@@ -378,9 +382,9 @@ If you add, remove, or rename modules, `.xell_meta` becomes stale. Run `xell --m
 
 Slow‑path warnings are captured in the `warnings` vector passed to `resolveFromFileSystem` and printed to stderr. They do **not** prevent execution – they just inform the user.
 
-### 6. `__xelcache__` Is Created on Demand
+### 6. `__xelcache__` Is Not Created by `--make_module`
 
-The `__xelcache__` directory is created by `--make_module` but is **not** created automatically during normal execution (currently only the `.hash` file is written, but the `.xelc` placeholder is also written). Actually, in the current code, `--make_module` creates both `.hash` and `.xelc` placeholders.
+`xell --make_module` generates `.xell_meta` only (it does not create a `__xelcache__` directory). Compiled module IR is cached centrally in `~/.cache/xell` (or `$XDG_CACHE_HOME/xell`).
 
 ---
 

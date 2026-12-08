@@ -18,10 +18,10 @@ Xell integrates deeply with the operating system shell. You can execute external
 | `&&` | Short‑circuiting shell AND (run right only if left succeeds) | `$ls && $echo "done"` |
 | `\|\|` | Short‑circuiting shell OR (run right only if left fails) | `$ls /nonexistent \|\| $echo "fail"` |
 | `set_e()` | Enables exit‑on‑error mode for external commands | `set_e()` |
-| `last_exit_code` | Returns the exit code of the last executed command | `$false ; print(last_exit_code)` |
+| `last_exit_code` | Returns the exit code of the last executed command | `$false` then `print(last_exit_code)` |
 | `run(cmd)` | Executes a command and returns its exit code | `run("ls")` |
 | `run_capture(cmd)` | Executes and returns `{stdout, stderr, exit_code}` | `r = run_capture("ls")` |
-| PATH fallback | Unknown function names are tried as external commands | `git status` (no `$` needed) |
+| `shell { ... }` | Executes a shell block with `@{expr}` interpolation | `shell { git status }` |
 
 ---
 
@@ -130,14 +130,14 @@ Directory already exists
 
 ## `set_e()` – Exit‑on‑Error Mode
 
-Enable strict mode where any command that exits with a non‑zero code throws a `CommandFailedError`:
+Enable strict mode where `run()` or `run_capture()` exiting with a non‑zero code throws a `CommandFailed`:
 
 ```xell
 set_e()
-$ls /nonexistent   # throws CommandFailedError
+run("ls /nonexistent")   # throws CommandFailed
 ```
 
-- After `set_e()` is called, **all** external commands (`$`, `run()`, `run_capture()`) will throw on failure.
+- After `set_e()` is called, `run()` and `run_capture()` will throw `CommandFailed` on non‑zero exit codes.
 - This is similar to `set -e` in bash.
 - Disable with `set_e(false)` (or `set_e(0)`).
 
@@ -146,8 +146,9 @@ $ls /nonexistent   # throws CommandFailedError
 ```xell
 set_e()
 try :
-    $cp important.txt backup/
-    $rm important.txt
+    run("cp important.txt backup/")
+    run("rm important.txt")
+;
 catch e :
     print("Copy failed: " + e->message)
 ;
@@ -206,45 +207,34 @@ print("Stderr: " + result["stderr"])
 
 ---
 
-## PATH‑based External Command Fallback
+## External Commands via `shell { ... }`
 
-When you call an identifier that is **not** a built‑in function and **not** defined in the current scope, Xell checks if it matches an executable on your `PATH`. If so, it executes it as an external command.
+Calling an undefined identifier directly (e.g., `git status`) raises `UndefinedFunction` with a hint to use `shell { ... }`:
 
 ```xell
-git status          # runs `git status` (no $ needed)
-python --version    # runs `python --version`
+shell { git status }
+shell { python3 --version }
 ```
 
-- This works **only** when the identifier is not a known Xell keyword.
-- The command is invoked with the same arguments you pass.
-- Output is returned as a string (stdout); if the command fails, an error is raised (unless `set_e()` is off, in which case the error is returned as a string containing both stdout and stderr).
-
-### Example: Running `git` commands
+To capture output from a `shell` block, use `shell -> capture`:
 
 ```xell
-output = git log --oneline
+output = shell -> capture { git log --oneline -n 5 }
 print(output)
-```
-
-**Output:**
-```
-a1b2c3d Fix bug in parser
-e4f5g6h Add new feature
-...
 ```
 
 ---
 
 ## Shell Variables and Interpolation
 
-Use `f`‑strings to inject variables into commands:
+Use `@{expr}` inside `shell { ... }` blocks to inject Xell values into commands:
 
 ```xell
 filename = "data.txt"
-$cat {filename}   # runs: cat data.txt
+shell { cat @{filename} }   # runs: cat data.txt
 ```
 
-For complex arguments, use string concatenation:
+For `$` or `run(...)`, use string concatenation:
 
 ```xell
 dir = "/tmp"
@@ -262,8 +252,9 @@ $cmd
 ```xell
 set_e()
 try :
-    $build.sh
-    $deploy.sh
+    run("./build.sh")
+    run("./deploy.sh")
+;
 catch e :
     print("Deployment failed: " + e->message)
     exit(1)
@@ -295,7 +286,7 @@ $rm tempfile || true   # ignore failure
 
 ```xell
 base = "cat log.txt"
-filter = if verbose : "| grep -v debug" else : ""
+filter = "| grep -v debug" if verbose else ""
 full_cmd = base + filter
 $full_cmd
 ```
@@ -362,7 +353,7 @@ For full details on shell blocks, quoting contexts, and OS process integration, 
 ## See Also
 
 - [Operators](operators.md) – for `&&`, `||`, and `|>` details
-- [Error Handling](error-handling.md) – for `CommandFailedError`
+- [Error Handling](error-handling.md) – for `CommandFailed`
 - [Built‑ins](../stdlib/stdlib-process.md) – for `run`, `run_capture`, `pid`, `sleep`, `exit`
 - [CLI](../tooling/cli.md) – for `--source-dir` and other flags
 

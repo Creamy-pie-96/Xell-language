@@ -1,0 +1,550 @@
+#include "ide_shell.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace xterm
+{
+
+    IDEShell::~IDEShell()
+    {
+        shutdown();
+    }
+
+    void IDEShell::shutdown()
+    {
+        if (sizeWECursor_)
+        {
+            SDL_FreeCursor(sizeWECursor_);
+            sizeWECursor_ = nullptr;
+        }
+        if (ibeamCursor_)
+        {
+            SDL_FreeCursor(ibeamCursor_);
+            ibeamCursor_ = nullptr;
+        }
+        if (arrowCursor_)
+        {
+            SDL_FreeCursor(arrowCursor_);
+            arrowCursor_ = nullptr;
+        }
+        cursorMode_ = 0;
+    }
+
+    void IDEShell::updateCursor(int mode)
+    {
+        if (mode == cursorMode_)
+            return;
+        if (!sizeWECursor_)
+            sizeWECursor_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_SIZEWE);
+        if (!ibeamCursor_)
+            ibeamCursor_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_IBEAM);
+        if (!arrowCursor_)
+            arrowCursor_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_ARROW);
+        SDL_SetCursor(mode == 1 ? sizeWECursor_ : (mode == 2 ? ibeamCursor_ : arrowCursor_));
+        cursorMode_ = mode;
+    }
+
+    void IDEShell::computeLayout(int winW, int winH, bool ideMode, const UITheme &theme)
+    {
+        winW_ = std::max(1, winW);
+        const int topH = theme.metrics.topBarHeight;
+
+        if (!ideMode)
+        {
+            layout_.topBar = {0, 0, winW, topH};
+            layout_.activityBar = {};
+            layout_.statusBar = {};
+            layout_.aiPanel = {};
+            layout_.workspace = {0, topH, winW, std::max(1, winH - topH)};
+            updateHitRects(false, theme);
+            return;
+        }
+
+        const int statusH = theme.metrics.statusBarHeight;
+        const int actW = theme.metrics.activityBarWidth;
+        const int bodyY = topH;
+        const int bodyH = std::max(1, winH - topH - statusH);
+
+        layout_.topBar = {0, 0, winW, topH};
+        layout_.statusBar = {0, std::max(topH, winH - statusH), winW, statusH};
+        layout_.activityBar = {0, bodyY, actW, bodyH};
+
+        int maxAiW = std::max(240, winW / 2);
+        int aiW = showAI_ ? std::clamp(aiPanelWidth_, 240, maxAiW) : 0;
+        if (winW - actW - aiW < 260)
+            aiW = 0;
+
+        layout_.aiPanel = (aiW > 0) ? PixelRect{winW - aiW, bodyY, aiW, bodyH} : PixelRect{};
+        layout_.workspace = {actW, bodyY, std::max(120, winW - actW - aiW), bodyH};
+
+        updateHitRects(true, theme);
+    }
+
+    void IDEShell::updateHitRects(bool ideMode, const UITheme &theme)
+    {
+        if (!ideMode)
+        {
+            topToggleRects_.fill({});
+            activityRects_.fill({});
+            themePillRect_ = {};
+            return;
+        }
+
+        const int btnW = 26;
+        const int btnH = 22;
+        const int gap = 6;
+        const int by = (theme.metrics.topBarHeight - btnH) / 2;
+        int rightX = winW_ - 12;
+
+        for (int i = 3; i >= 0; --i)
+        {
+            rightX -= btnW;
+            topToggleRects_[static_cast<size_t>(i)] = {rightX, by, btnW, btnH};
+            rightX -= gap;
+        }
+
+        const int actW = layout_.activityBar.w;
+        const int actY = layout_.activityBar.y;
+        const int itemSize = 36;
+        const int itemX = (actW - itemSize) / 2;
+        for (int i = 0; i < 5; ++i)
+        {
+            activityRects_[static_cast<size_t>(i)] = {itemX, actY + 8 + i * 42, itemSize, itemSize};
+        }
+        // Bottom-anchored theme switcher icon
+        activityRects_[5] = {itemX, layout_.activityBar.y + layout_.activityBar.h - itemSize - 10, itemSize, itemSize};
+
+        // Approximate theme pill hit area on the far right of status bar
+        themePillRect_ = {winW_ - 120, layout_.statusBar.y + 2, 112, std::max(18, layout_.statusBar.h - 4)};
+
+        if (!layout_.aiPanel.empty())
+        {
+            const int pad = theme.metrics.panelPadding;
+            const int compH = 60;
+            aiComposerRect_ = {layout_.aiPanel.x + pad, layout_.aiPanel.y + layout_.aiPanel.h - compH - pad,
+                               layout_.aiPanel.w - pad * 2, compH};
+        }
+        else
+        {
+            aiComposerRect_ = {};
+        }
+    }
+
+    std::vector<PixelRect> IDEShell::getTopBarInteractiveRects() const
+    {
+        std::vector<PixelRect> rects;
+        rects.reserve(4);
+        for (const auto &r : topToggleRects_)
+        {
+            if (!r.empty())
+                rects.push_back(r);
+        }
+        return rects;
+    }
+
+    ShellAction IDEShell::handleEvent(const SDL_Event &ev, bool ideMode)
+    {
+        if (!ideMode)
+            return ShellAction::None;
+
+        if (ev.type == SDL_KEYDOWN)
+        {
+            auto key = ev.key.keysym;
+            bool ctrl = (key.mod & KMOD_CTRL) != 0;
+            bool shift = (key.mod & KMOD_SHIFT) != 0;
+            if (ctrl && shift && key.sym == SDLK_i)
+            {
+                toggleAI();
+                return ShellAction::ToggleAI;
+            }
+            return ShellAction::None;
+        }
+
+        if (ev.type == SDL_MOUSEMOTION)
+        {
+            const int x = ev.motion.x;
+            const int y = ev.motion.y;
+
+            if (resizingAI_ && (ev.motion.state & SDL_BUTTON_LMASK))
+            {
+                aiPanelWidth_ = std::clamp(winW_ - x, 240, std::max(240, winW_ / 2));
+                updateCursor(1);
+                return ShellAction::LayoutChanged;
+            }
+
+            const bool onAiEdge = !layout_.aiPanel.empty() &&
+                                  y >= layout_.aiPanel.y && y < layout_.aiPanel.y + layout_.aiPanel.h &&
+                                  std::abs(x - layout_.aiPanel.x) <= 6;
+            if (onAiEdge)
+                updateCursor(1);
+            else if (aiComposerRect_.contains(x, y))
+                updateCursor(2);
+            else if (cursorMode_ != 0)
+                updateCursor(0);
+
+            hoverTopBtn_ = -1;
+            for (int i = 0; i < 4; ++i)
+            {
+                if (topToggleRects_[static_cast<size_t>(i)].contains(x, y))
+                {
+                    hoverTopBtn_ = i;
+                    break;
+                }
+            }
+
+            hoverActivityBtn_ = -1;
+            for (int i = 0; i < 6; ++i)
+            {
+                if (activityRects_[static_cast<size_t>(i)].contains(x, y))
+                {
+                    hoverActivityBtn_ = i;
+                    break;
+                }
+            }
+
+            hoverThemePill_ = themePillRect_.contains(x, y);
+            return ShellAction::None;
+        }
+
+        if (ev.type == SDL_MOUSEBUTTONUP && ev.button.button == SDL_BUTTON_LEFT)
+        {
+            if (resizingAI_)
+            {
+                resizingAI_ = false;
+                updateCursor(0);
+                return ShellAction::Consumed;
+            }
+            return ShellAction::None;
+        }
+
+        if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_LEFT)
+        {
+            const int x = ev.button.x;
+            const int y = ev.button.y;
+
+            // 1. AI Panel left-edge resize handle
+            if (!layout_.aiPanel.empty() &&
+                y >= layout_.aiPanel.y && y < layout_.aiPanel.y + layout_.aiPanel.h &&
+                std::abs(x - layout_.aiPanel.x) <= 6)
+            {
+                resizingAI_ = true;
+                updateCursor(1);
+                return ShellAction::Consumed;
+            }
+
+            // 2. Top-bar layout toggles
+            if (topToggleRects_[0].contains(x, y))
+                return ShellAction::ToggleSidebar;
+            if (topToggleRects_[1].contains(x, y))
+                return ShellAction::ToggleBottom;
+            if (topToggleRects_[2].contains(x, y))
+                return ShellAction::ToggleDashboard;
+            if (topToggleRects_[3].contains(x, y))
+            {
+                toggleAI();
+                return ShellAction::ToggleAI;
+            }
+
+            // 3. Activity Bar buttons
+            if (activityRects_[0].contains(x, y))
+                return ShellAction::ActivateExplorer;
+            if (activityRects_[1].contains(x, y))
+                return ShellAction::ActivateSearch;
+            if (activityRects_[2].contains(x, y))
+                return ShellAction::ActivateGit;
+            if (activityRects_[3].contains(x, y))
+                return ShellAction::ActivateDebug;
+            if (activityRects_[4].contains(x, y))
+                return ShellAction::ToggleDashboard;
+            if (activityRects_[5].contains(x, y))
+                return ShellAction::CycleTheme;
+
+            // 4. Status bar theme pill
+            if (themePillRect_.contains(x, y))
+                return ShellAction::CycleTheme;
+
+            // Consume clicks inside Activity Bar, AI Panel, or Status Bar so workspace doesn't react
+            if (layout_.activityBar.contains(x, y) ||
+                layout_.aiPanel.contains(x, y) ||
+                layout_.statusBar.contains(x, y))
+            {
+                return ShellAction::Consumed;
+            }
+        }
+
+        return ShellAction::None;
+    }
+
+    void IDEShell::render(UIRenderer &ui, const ShellState &state, const UITheme &theme)
+    {
+        if (!state.ideMode)
+            return;
+
+        drawTopBarToggles(ui, state, theme);
+        drawActivityBar(ui, state, theme);
+        if (!layout_.aiPanel.empty())
+            drawAIPanelStub(ui, theme);
+        drawStatusBar(ui, state, theme);
+    }
+
+    void IDEShell::drawTopBarToggles(UIRenderer &ui, const ShellState &state, const UITheme &theme)
+    {
+        const std::array<bool, 4> activeFlags = {
+            state.sidebarVisible,
+            state.bottomVisible,
+            state.dashboardVisible,
+            state.aiVisible};
+
+        for (int i = 0; i < 4; ++i)
+        {
+            const PixelRect &r = topToggleRects_[static_cast<size_t>(i)];
+            if (r.empty())
+                continue;
+
+            const bool hovered = (hoverTopBtn_ == i);
+            const bool on = activeFlags[static_cast<size_t>(i)];
+
+            if (hovered)
+                ui.fillRoundedRect(r, 6.0f, theme.controls.itemHover);
+
+            // Mini pane frame icon
+            PixelRect box = {r.x + 5, r.y + 4, r.w - 10, r.h - 8};
+            Color frameCol = on ? theme.text.primary : theme.text.muted;
+            ui.strokeRoundedRect(box, 2.5f, frameCol, 1.0f);
+
+            Color fillCol = on ? theme.text.accent : theme.text.muted;
+            if (i == 0) // Left sidebar
+                ui.fillRect({box.x + 2, box.y + 2, 4, box.h - 4}, fillCol);
+            else if (i == 1) // Bottom panel
+                ui.fillRect({box.x + 2, box.y + box.h - 6, box.w - 4, 4}, fillCol);
+            else if (i == 2) // Inspector (inner right)
+                ui.fillRect({box.x + box.w - 7, box.y + 2, 3, box.h - 4}, fillCol);
+            else if (i == 3) // AI Assistant (far right)
+                ui.fillRect({box.x + box.w - 5, box.y + 2, 3, box.h - 4}, fillCol);
+        }
+    }
+
+    void IDEShell::drawActivityBar(UIRenderer &ui, const ShellState &state, const UITheme &theme)
+    {
+        const PixelRect &ab = layout_.activityBar;
+        if (ab.empty())
+            return;
+
+        ui.fillRect(ab, theme.surfaces.activityBarBg);
+        ui.drawHairlineV(ab.x + ab.w - 1, ab.y, ab.h, theme.surfaces.borderSubtle);
+
+        static constexpr std::array<const char *, 6> kLabels = {"E", "S", "G", "D", "I", "T"};
+        const std::array<bool, 6> isActive = {
+            state.sidebarVisible && state.activeActivity == 0,
+            state.activeActivity == 1,
+            state.sidebarVisible && state.activeActivity == 2,
+            state.activeActivity == 3,
+            state.dashboardVisible,
+            false};
+
+        for (int i = 0; i < 6; ++i)
+        {
+            const PixelRect &r = activityRects_[static_cast<size_t>(i)];
+            const bool active = isActive[static_cast<size_t>(i)];
+            const bool hovered = (hoverActivityBtn_ == i);
+
+            if (active)
+            {
+                ui.fillRoundedRect(r, 8.0f, theme.controls.itemActive);
+                ui.fillRect({ab.x, r.y + 7, 2, r.h - 14}, theme.text.accent);
+            }
+            else if (hovered)
+            {
+                ui.fillRoundedRect(r, 8.0f, theme.controls.itemHover);
+            }
+
+            Color iconCol = active ? theme.text.primary : (hovered ? theme.text.secondary : theme.text.muted);
+
+            // Minimal geometric glyphs for each activity bar item
+            int cx = r.x + r.w / 2;
+            int cy = r.y + r.h / 2;
+            if (i == 0) // Explorer (files)
+            {
+                ui.strokeRoundedRect({cx - 7, cy - 8, 11, 14}, 2.0f, iconCol, 1.2f);
+                ui.drawHairlineH(cx - 4, cy - 3, 5, iconCol);
+                ui.drawHairlineH(cx - 4, cy + 1, 5, iconCol);
+            }
+            else if (i == 1) // Search (smooth lens + diagonal handle)
+            {
+                ui.fillCircle(static_cast<float>(cx - 2), static_cast<float>(cy - 2), 6.5f, iconCol);
+                ui.fillCircle(static_cast<float>(cx - 2), static_cast<float>(cy - 2), 4.7f,
+                              active ? theme.controls.itemActive : theme.surfaces.activityBarBg);
+                ui.drawLineThick(static_cast<float>(cx + 2), static_cast<float>(cy + 2),
+                                 static_cast<float>(cx + 7), static_cast<float>(cy + 7), 1.6f, iconCol);
+            }
+            else if (i == 2) // Git (branch nodes)
+            {
+                ui.fillCircle(static_cast<float>(cx - 4), static_cast<float>(cy - 5), 2.4f, iconCol);
+                ui.fillCircle(static_cast<float>(cx - 4), static_cast<float>(cy + 6), 2.4f, iconCol);
+                ui.fillCircle(static_cast<float>(cx + 5), static_cast<float>(cy - 1), 2.4f, iconCol);
+                ui.drawLineThick(static_cast<float>(cx - 4), static_cast<float>(cy - 3),
+                                 static_cast<float>(cx - 4), static_cast<float>(cy + 4), 1.4f, iconCol);
+                ui.drawLineThick(static_cast<float>(cx - 3), static_cast<float>(cy + 1),
+                                 static_cast<float>(cx + 4), static_cast<float>(cy - 1), 1.4f, iconCol);
+            }
+            else if (i == 3) // Debug / Run (crisp play triangle inside rounded frame)
+            {
+                ui.strokeRoundedRect({cx - 7, cy - 7, 14, 14}, 3.5f, iconCol, 1.2f);
+                ui.fillTriangle(
+                    {static_cast<float>(cx - 2), static_cast<float>(cy - 4)},
+                    {static_cast<float>(cx - 2), static_cast<float>(cy + 4)},
+                    {static_cast<float>(cx + 4), static_cast<float>(cy)},
+                    iconCol);
+            }
+            else if (i == 4) // Inspector
+            {
+                ui.strokeRoundedRect({cx - 7, cy - 7, 14, 14}, 2.5f, iconCol, 1.2f);
+                ui.drawHairlineH(cx - 4, cy - 3, 8, iconCol);
+                ui.drawHairlineH(cx - 4, cy + 1, 6, iconCol);
+                ui.drawHairlineH(cx - 4, cy + 5, 4, iconCol);
+            }
+            else // Theme switcher
+            {
+                ui.fillCircle(static_cast<float>(cx), static_cast<float>(cy), 7.0f, iconCol.withAlpha(60));
+                ui.strokeRoundedRect({cx - 7, cy - 7, 14, 14}, 7.0f, iconCol, 1.3f);
+                ui.fillCircle(static_cast<float>(cx + 2), static_cast<float>(cy - 2), 2.5f, theme.text.accent);
+            }
+            (void)kLabels;
+        }
+    }
+
+    void IDEShell::drawAIPanelStub(UIRenderer &ui, const UITheme &theme)
+    {
+        const PixelRect &ap = layout_.aiPanel;
+        ui.pushClip(ap);
+
+        ui.fillRect(ap, theme.ai.bg);
+        ui.drawHairlineV(ap.x, ap.y, ap.h, theme.surfaces.borderSubtle);
+
+        // Header
+        const int hdrH = theme.metrics.panelHeaderHeight;
+        ui.drawText(ap.x + theme.metrics.panelPadding, ap.y + (hdrH - ui.lineHeight(UIFontRole::UISmall)) / 2,
+                    "AI ASSISTANT", UIFontRole::UISmall, theme.text.secondary);
+        ui.drawHairlineH(ap.x, ap.y + hdrH - 1, ap.w, theme.surfaces.borderSubtle);
+
+        // Welcome assistant message preview (vector sparkle avatar + clean spacing)
+        const int pad = theme.metrics.panelPadding;
+        int msgY = ap.y + hdrH + pad;
+        const float avCx = static_cast<float>(ap.x + pad + 11);
+        const float avCy = static_cast<float>(msgY + 11);
+        ui.fillCircle(avCx, avCy, 11.0f, theme.ai.assistantAvatarBg);
+        // 4-point vector sparkle inside avatar
+        ui.fillTriangle({avCx, avCy - 5.5f}, {avCx - 1.8f, avCy}, {avCx + 1.8f, avCy}, theme.text.accent);
+        ui.fillTriangle({avCx, avCy + 5.5f}, {avCx - 1.8f, avCy}, {avCx + 1.8f, avCy}, theme.text.accent);
+        ui.fillTriangle({avCx - 5.5f, avCy}, {avCx, avCy - 1.8f}, {avCx, avCy + 1.8f}, theme.text.accent);
+        ui.fillTriangle({avCx + 5.5f, avCy}, {avCx, avCy - 1.8f}, {avCx, avCy + 1.8f}, theme.text.accent);
+
+        const int textX = ap.x + pad + 32;
+        const int textW = std::max(40, ap.w - pad * 2 - 32);
+        const int lh = ui.lineHeight(UIFontRole::UIRegular);
+        ui.drawText(textX, msgY + 2, "Ready for Xell workspace",
+                    UIFontRole::UIRegular, theme.ai.assistantText, textW);
+        ui.drawText(textX, msgY + 2 + lh + 2, "context & code help.",
+                    UIFontRole::UIRegular, theme.text.secondary, textW);
+
+        // Bottom composer dock preview
+        const int compH = 60;
+        PixelRect comp{ap.x + pad, ap.y + ap.h - compH - pad, ap.w - pad * 2, compH};
+        ui.fillRoundedRect(comp, static_cast<float>(theme.metrics.inputRadius), theme.ai.composerBg);
+        ui.strokeRoundedRect(comp, static_cast<float>(theme.metrics.inputRadius), theme.ai.composerBorder, 1.0f);
+        ui.drawText(comp.x + 12, comp.y + 11, "Type a prompt...",
+                    UIFontRole::UIRegular, theme.ai.placeholderText, comp.w - 48);
+
+        PixelRect sendBtn{comp.x + comp.w - 32, comp.y + comp.h - 32, 24, 24};
+        ui.fillRoundedRect(sendBtn, 7.0f, theme.ai.sendButtonBg);
+        // Vector paper-plane / send arrow
+        const float sx = static_cast<float>(sendBtn.x + sendBtn.w * 0.5f);
+        const float sy = static_cast<float>(sendBtn.y + sendBtn.h * 0.5f);
+        ui.fillTriangle({sx - 5.0f, sy - 4.5f}, {sx + 5.5f, sy}, {sx - 2.0f, sy}, theme.ai.sendIcon);
+        ui.fillTriangle({sx - 5.0f, sy + 4.5f}, {sx + 5.5f, sy}, {sx - 2.0f, sy}, theme.ai.sendIcon);
+
+        ui.popClip();
+    }
+
+    void IDEShell::drawStatusBar(UIRenderer &ui, const ShellState &state, const UITheme &theme)
+    {
+        const PixelRect &sb = layout_.statusBar;
+        if (sb.empty())
+            return;
+
+        ui.pushClip(sb);
+        ui.fillRect(sb, theme.surfaces.statusBarBg);
+        ui.drawHairlineH(sb.x, sb.y, sb.w, theme.surfaces.borderSubtle);
+
+        const int textH = ui.lineHeight(UIFontRole::UISmall);
+        const int ty = sb.y + (sb.h - textH) / 2;
+        const float cy = static_cast<float>(sb.y) + static_cast<float>(sb.h) * 0.5f;
+
+        // Left: Vector Git branch icon + branch name + Vector Error/Warning icons
+        int lx = sb.x + 12;
+        Color branchCol = theme.text.secondary;
+        ui.fillCircle(static_cast<float>(lx + 3), cy - 3.5f, 1.8f, branchCol);
+        ui.fillCircle(static_cast<float>(lx + 3), cy + 3.5f, 1.8f, branchCol);
+        ui.fillCircle(static_cast<float>(lx + 8), cy - 1.0f, 1.8f, branchCol);
+        ui.drawLineThick(static_cast<float>(lx + 3), cy - 2.0f, static_cast<float>(lx + 3), cy + 2.0f, 1.2f, branchCol);
+        ui.drawLineThick(static_cast<float>(lx + 3), cy + 1.5f, static_cast<float>(lx + 8), cy - 0.5f, 1.2f, branchCol);
+        lx += 15;
+
+        std::string branch = state.status.gitBranch.empty() ? "main" : state.status.gitBranch;
+        ui.drawText(lx, ty, branch, UIFontRole::UISmall, theme.text.primary);
+        lx += ui.measureText(branch, UIFontRole::UISmall).first + 16;
+
+        // Error circle icon + count
+        Color errCol = state.status.errors > 0 ? theme.status.error : theme.text.secondary;
+        ui.fillCircle(static_cast<float>(lx + 5), cy, 4.5f, errCol);
+        ui.drawLineThick(static_cast<float>(lx + 3.2f), cy - 1.8f, static_cast<float>(lx + 6.8f), cy + 1.8f, 1.1f, theme.surfaces.statusBarBg);
+        ui.drawLineThick(static_cast<float>(lx + 6.8f), cy - 1.8f, static_cast<float>(lx + 3.2f), cy + 1.8f, 1.1f, theme.surfaces.statusBarBg);
+        lx += 13;
+        std::string errStr = std::to_string(state.status.errors);
+        ui.drawText(lx, ty, errStr, UIFontRole::UISmall, errCol);
+        lx += ui.measureText(errStr, UIFontRole::UISmall).first + 12;
+
+        // Warning triangle icon + count
+        Color warnCol = state.status.warnings > 0 ? theme.status.warning : theme.text.secondary;
+        ui.fillTriangle(
+            {static_cast<float>(lx + 5), cy - 4.5f},
+            {static_cast<float>(lx + 0.5f), cy + 4.0f},
+            {static_cast<float>(lx + 9.5f), cy + 4.0f},
+            warnCol);
+        lx += 13;
+        std::string warnStr = std::to_string(state.status.warnings);
+        ui.drawText(lx, ty, warnStr, UIFontRole::UISmall, warnCol);
+
+        // Right: Theme pill + Language + Encoding + Spaces + Ln/Col
+        int rx = sb.x + sb.w - 10;
+
+        std::string themeLabel = theme.displayName;
+        int themeW = ui.measureText(themeLabel, UIFontRole::UISmall).first + 14;
+        rx -= themeW;
+        themePillRect_ = {rx, sb.y + 3, themeW, std::max(16, sb.h - 6)};
+        ui.fillRoundedRect(themePillRect_, 5.0f, hoverThemePill_ ? theme.controls.itemActive : theme.controls.itemHover);
+        ui.drawText(rx + 7, ty, themeLabel, UIFontRole::UISmall, theme.text.accent);
+        rx -= 12;
+
+        std::vector<std::string> rightItems = {
+            state.status.language.empty() ? "Xell" : state.status.language,
+            "LF",
+            "UTF-8",
+            "Spaces: " + std::to_string(state.status.tabSize),
+            "Ln " + std::to_string(state.status.line) + ", Col " + std::to_string(state.status.col)};
+
+        for (const auto &item : rightItems)
+        {
+            int w = ui.measureText(item, UIFontRole::UISmall).first;
+            rx -= w;
+            if (rx <= lx + 20)
+                break;
+            ui.drawText(rx, ty, item, UIFontRole::UISmall, theme.text.secondary);
+            rx -= 14;
+        }
+
+        ui.popClip();
+    }
+
+} // namespace xterm

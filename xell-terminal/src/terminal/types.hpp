@@ -38,6 +38,40 @@ namespace xterm
         static constexpr Color default_bg() { return {18, 18, 18}; }    // #121212
         static constexpr Color cursor_color() { return {255, 255, 255}; }
 
+        static constexpr Color fromHex(uint32_t rgba)
+        {
+            return {
+                static_cast<uint8_t>((rgba >> 24) & 0xFF),
+                static_cast<uint8_t>((rgba >> 16) & 0xFF),
+                static_cast<uint8_t>((rgba >> 8) & 0xFF),
+                static_cast<uint8_t>(rgba & 0xFF)};
+        }
+
+        static constexpr Color fromHexRGB(uint32_t rgb, uint8_t alpha = 255)
+        {
+            return {
+                static_cast<uint8_t>((rgb >> 16) & 0xFF),
+                static_cast<uint8_t>((rgb >> 8) & 0xFF),
+                static_cast<uint8_t>(rgb & 0xFF),
+                alpha};
+        }
+
+        constexpr Color withAlpha(uint8_t new_a) const
+        {
+            return {r, g, b, new_a};
+        }
+
+        static constexpr Color lerp(Color a, Color b, float t)
+        {
+            float clamped = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+            auto mix = [clamped](uint8_t c1, uint8_t c2) -> uint8_t
+            {
+                return static_cast<uint8_t>(
+                    static_cast<float>(c1) + (static_cast<float>(c2) - static_cast<float>(c1)) * clamped + 0.5f);
+            };
+            return {mix(a.r, b.r), mix(a.g, b.g), mix(a.b, b.b), mix(a.a, b.a)};
+        }
+
         // Standard ANSI 8-color palette (normal)
         static constexpr Color ansi(int index)
         {

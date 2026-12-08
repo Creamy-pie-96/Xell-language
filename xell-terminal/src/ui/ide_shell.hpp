@@ -1,0 +1,100 @@
+#pragma once
+
+// =============================================================================
+// ide_shell.hpp — 5-Zone Pixel IDE Shell (Top toggles, Activity Bar, AI, Status)
+// =============================================================================
+
+#include <array>
+#include <string>
+#include <vector>
+#include <SDL2/SDL.h>
+#include "../renderer/ui_renderer.hpp"
+#include "../theme/theme.hpp"
+#include "layout_manager.hpp"
+
+namespace xterm
+{
+
+    struct ShellLayout
+    {
+        PixelRect topBar{};
+        PixelRect activityBar{};
+        PixelRect workspace{};
+        PixelRect aiPanel{};
+        PixelRect statusBar{};
+    };
+
+    struct ShellState
+    {
+        bool ideMode = false;
+        bool sidebarVisible = true;
+        bool bottomVisible = true;
+        bool dashboardVisible = true;
+        bool aiVisible = true;
+        int activeActivity = 0; // 0=Explorer, 1=Search, 2=Git, 3=Debug, 4=Inspector
+        LayoutManager::ShellStatusInfo status{};
+    };
+
+    enum class ShellAction
+    {
+        None,
+        Consumed,
+        ToggleSidebar,
+        ToggleBottom,
+        ToggleDashboard,
+        ToggleAI,
+        ActivateExplorer,
+        ActivateSearch,
+        ActivateGit,
+        ActivateDebug,
+        CycleTheme,
+        LayoutChanged
+    };
+
+    class IDEShell
+    {
+    public:
+        ~IDEShell();
+        void shutdown();
+        void computeLayout(int winW, int winH, bool ideMode, const UITheme &theme);
+
+        const ShellLayout &layout() const { return layout_; }
+        std::vector<PixelRect> getTopBarInteractiveRects() const;
+
+        bool aiVisible() const { return showAI_; }
+        void toggleAI() { showAI_ = !showAI_; }
+        void setAIVisible(bool v) { showAI_ = v; }
+
+        ShellAction handleEvent(const SDL_Event &ev, bool ideMode);
+        void render(UIRenderer &ui, const ShellState &state, const UITheme &theme);
+
+    private:
+        ShellLayout layout_{};
+        bool showAI_ = true;
+        int aiPanelWidth_ = 300;
+        bool resizingAI_ = false;
+
+        int winW_ = 1100;
+        int hoverTopBtn_ = -1;      // 0..3
+        int hoverActivityBtn_ = -1; // 0..4, 5=theme
+        bool hoverThemePill_ = false;
+
+        std::array<PixelRect, 4> topToggleRects_{};
+        std::array<PixelRect, 6> activityRects_{};
+        PixelRect themePillRect_{};
+        PixelRect aiComposerRect_{};
+        SDL_Cursor *sizeWECursor_ = nullptr;
+        SDL_Cursor *ibeamCursor_ = nullptr;
+        SDL_Cursor *arrowCursor_ = nullptr;
+        int cursorMode_ = 0; // 0=arrow, 1=sizeWE, 2=ibeam
+
+        void updateCursor(int mode);
+
+        void updateHitRects(bool ideMode, const UITheme &theme);
+        void drawTopBarToggles(UIRenderer &ui, const ShellState &state, const UITheme &theme);
+        void drawActivityBar(UIRenderer &ui, const ShellState &state, const UITheme &theme);
+        void drawAIPanelStub(UIRenderer &ui, const UITheme &theme);
+        void drawStatusBar(UIRenderer &ui, const ShellState &state, const UITheme &theme);
+    };
+
+} // namespace xterm

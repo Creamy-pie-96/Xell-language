@@ -48,8 +48,8 @@ class Node :
     next = none
 ;
 
-let a = Node()
-let b = Node()
+a = Node()
+b = Node()
 a->next = b
 b->next = a   # cycle!
 ```
@@ -164,10 +164,10 @@ Common sources of cycles in Xell:
 - **Self‑referential closures:** A closure captures a variable that refers back to the closure itself.
 - **Graph structures:** Nodes referencing each other (linked lists with cycles, trees with parent pointers).
 - **Singleton patterns:** A class instance stores a reference to itself.
-- **Circular data:** Maps or lists containing references to themselves (if allowed, though Xell prevents direct self‑referential containers via the interpreter? Actually, Xell allows cycles as long as you construct them carefully, e.g., `let l = []; push(l, l)` creates a list that references itself.)
+- **Circular data:** Maps or lists containing references to themselves (Xell allows cycles when constructed with mutation, e.g., `l = []; push(l, l)` creates a list that references itself.)
 
 ```xell
-let l = []
+l = []
 push(l, l)   # list referencing itself – cycle
 ```
 
@@ -217,7 +217,7 @@ Generators are tracked by the GC so that any reference cycles involving captured
 
 When background threads are active (`backgroundThreads_ > 0`, managed via `beginBackgroundThread()` / `endBackgroundThread()`), GC collection is deferred until background threads finish.
 
-### 7. Recursive Data Structures
+### 8. Recursive Data Structures
 
 Deeply recursive structures (e.g., linked lists of length 1 million) are handled by reference counting for the acyclic parts. If a cycle forms, the GC will detect it.
 

@@ -15,8 +15,10 @@
 #include <vector>
 #include <functional>
 #include <algorithm>
+#include <cmath>
 #include "../terminal/types.hpp"
 #include "../theme/theme_loader.hpp"
+#include "../renderer/ui_renderer.hpp"
 #include "panel.hpp"
 
 namespace xterm
@@ -65,12 +67,33 @@ namespace xterm
         PanelType type() const override { return PanelType::Variables; }
         std::string title() const override { return "Dashboard"; }
 
+        void applyUITheme(const UITheme &t)
+        {
+            bgColor_ = t.surfaces.inspectorBg.withAlpha(255);
+            fgColor_ = t.text.primary;
+            titleColor_ = t.text.secondary;
+            titleBgColor_ = t.surfaces.inspectorBg.withAlpha(255);
+            dimColor_ = t.text.muted;
+            treeColor_ = t.dashboard.accordionDivider;
+            fnColor_ = t.dashboard.symbolFunction;
+            classColor_ = t.dashboard.symbolClass;
+            moduleColor_ = t.syntax.type;
+            varColor_ = t.dashboard.symbolVariable;
+            structColor_ = t.syntax.number;
+            loopColor_ = t.syntax.keyword;
+            paramColor_ = t.text.secondary;
+            importColor_ = t.dashboard.symbolImport;
+            hoverBgColor_ = t.dashboard.accordionHoverBg.withAlpha(255);
+        }
+
         // ── Load symbols from --check-symbols JSON ──────────────────
 
         void loadSymbols(const std::string &json, const std::string &originFile = "")
         {
             entries_.clear();
             lifecycleVisible_ = false;
+            scrollOffset_ = 0;
+            smoothScroll_ = scrollTarget_ = 0.0f;
             originFile_ = originFile;
             if (json.empty() || json[0] != '[')
                 return;
@@ -133,43 +156,93 @@ namespace xterm
                     }
                     else if (pos < json.size() && json[pos] == '[')
                     {
+                        int depth = 1;
                         pos++;
-                        while (pos < json.size() && json[pos] != ']')
+                        bool inStr = false;
+                        while (pos < json.size() && depth > 0)
                         {
                             while (pos < json.size() && (json[pos] == ' ' || json[pos] == ','))
                                 pos++;
-                            if (pos < json.size() && json[pos] == '"')
+                            if (pos >= json.size())
+                                break;
+                            if (depth == 1 && !inStr && json[pos] == '"')
                             {
                                 std::string item = parseStr(json, pos);
                                 if (key == "children")
                                     sym.children.push_back(item);
                                 else if (key == "params")
                                     sym.params.push_back(item);
+                                continue;
                             }
-                            else
-                                break;
+                            if (json[pos] == '\\' && inStr && pos + 1 < json.size())
+                            {
+                                pos += 2;
+                                continue;
+                            }
+                            if (json[pos] == '"')
+                                inStr = !inStr;
+                            else if (!inStr)
+                            {
+                                if (json[pos] == '[')
+                                    depth++;
+                                else if (json[pos] == ']')
+                                    depth--;
+                            }
+                            pos++;
                         }
-                        if (pos < json.size())
-                            pos++; // skip ']'
+                    }
+                    else if (pos < json.size() && json[pos] == '{')
+                    {
+                        int depth = 1;
+                        pos++;
+                        bool inStr = false;
+                        while (pos < json.size() && depth > 0)
+                        {
+                            if (json[pos] == '\\' && inStr && pos + 1 < json.size())
+                            {
+                                pos += 2;
+                                continue;
+                            }
+                            if (json[pos] == '"')
+                                inStr = !inStr;
+                            else if (!inStr)
+                            {
+                                if (json[pos] == '{')
+                                    depth++;
+                                else if (json[pos] == '}')
+                                    depth--;
+                            }
+                            pos++;
+                        }
+                    }
+                    else if (pos < json.size() && json.compare(pos, 4, "null") == 0)
+                    {
+                        pos += 4;
                     }
                     else if (pos < json.size() && (json[pos] == 't' || json[pos] == 'f'))
                     {
-                        if (json.substr(pos, 4) == "true")
+                        if (json.compare(pos, 4, "true") == 0)
                             pos += 4;
-                        else if (json.substr(pos, 5) == "false")
+                        else if (json.compare(pos, 5, "false") == 0)
                             pos += 5;
+                        else
+                            pos++;
                     }
-                    else if (pos < json.size() && (isdigit(json[pos]) || json[pos] == '-'))
+                    else if (pos < json.size() && (isdigit(static_cast<unsigned char>(json[pos])) || json[pos] == '-'))
                     {
                         size_t start = pos;
                         while (pos < json.size() &&
-                               (isdigit(json[pos]) || json[pos] == '-' || json[pos] == '.'))
+                               (isdigit(static_cast<unsigned char>(json[pos])) || json[pos] == '-' || json[pos] == '.'))
                             pos++;
                         int num = std::atoi(json.substr(start, pos - start).c_str());
                         if (key == "line")
                             sym.line = num;
                         else if (key == "lineEnd")
                             sym.lineEnd = num;
+                    }
+                    else if (pos < json.size())
+                    {
+                        pos++;
                     }
                 }
                 if (pos < json.size())
@@ -548,6 +621,248 @@ namespace xterm
 
         // ── Mouse handling ──────────────────────────────────────────
 
+        bool supportsPixelRender() const override { return true; }
+
+        void renderPixel(UIRenderer &ui, const PixelRect &r, const UITheme &theme) const override
+        {
+            if (r.empty())
+                return;
+            lastPixelHeight_ = r.h;
+            ui.pushClip(r);
+
+            ui.fillRect(r, theme.surfaces.inspectorBg.withAlpha(255));
+
+            const int hdrH = theme.metrics.panelHeaderHeight; // 32
+            const int rowH = theme.metrics.treeRowHeight;     // 24
+            const int indentPx = theme.metrics.treeIndent;    // 16
+
+            // Header
+            int hty = r.y + (hdrH - ui.lineHeight(UIFontRole::UISmall)) / 2;
+            ui.drawText(r.x + 12, hty, "INSPECTOR", UIFontRole::UISmall, theme.text.secondary, r.w - 20);
+            ui.drawHairlineH(r.x, r.y + hdrH - 1, r.w, theme.surfaces.borderSubtle);
+
+            PixelRect body{r.x, r.y + hdrH, r.w, std::max(0, r.h - hdrH)};
+            ui.pushClip(body);
+
+            if (lifecycleVisible_)
+            {
+                // Back bar
+                PixelRect backRect{body.x + 6, body.y + 4, body.w - 12, rowH};
+                ui.fillRoundedRect(backRect, 4.0f, theme.controls.itemHover);
+                float bcy = static_cast<float>(backRect.y) + rowH * 0.5f;
+                float bcx = static_cast<float>(backRect.x + 12);
+                ui.drawLineThick(bcx + 2.5f, bcy - 3.5f, bcx - 2.0f, bcy, 1.4f, theme.text.accent);
+                ui.drawLineThick(bcx - 2.0f, bcy, bcx + 2.5f, bcy + 3.5f, 1.4f, theme.text.accent);
+                int bty = backRect.y + (rowH - ui.lineHeight(UIFontRole::UISmall)) / 2;
+                ui.drawText(backRect.x + 22, bty, "Back  " + lifecycleName_, UIFontRole::UISmall, theme.text.primary, backRect.w - 28);
+
+                int ly = body.y + rowH + 8;
+                for (const auto &evt : lifecycleLines_)
+                {
+                    if (ly >= body.y + body.h)
+                        break;
+                    Color dotCol = theme.text.secondary;
+                    if (evt.find("BORN") != std::string::npos)
+                        dotCol = theme.status.success;
+                    else if (evt.find("CHANGED") != std::string::npos)
+                        dotCol = theme.status.warning;
+                    else if (evt.find("DIED") != std::string::npos)
+                        dotCol = theme.status.error;
+
+                    ui.fillCircle(static_cast<float>(body.x + 14), static_cast<float>(ly + rowH / 2), 3.5f, dotCol);
+                    int ety = ly + (rowH - ui.lineHeight(UIFontRole::UISmall)) / 2;
+                    ui.drawText(body.x + 24, ety, evt, UIFontRole::UISmall, theme.text.primary, body.w - 32);
+                    ly += rowH;
+                }
+
+                ui.popClip();
+                ui.popClip();
+                return;
+            }
+
+            std::vector<FlatRow> flat;
+            flattenTree(flat, entries_, 0, {});
+
+            if (flat.empty())
+            {
+                int ety = body.y + 16;
+                ui.drawText(body.x + 12, ety, "No symbols in current file", UIFontRole::UISmall, theme.text.muted, body.w - 24);
+                ui.popClip();
+                ui.popClip();
+                return;
+            }
+
+            int visibleRows = std::max(1, body.h / rowH + 1);
+            int maxScroll = std::max(0, (int)flat.size() - std::max(1, body.h / rowH));
+            scrollOffset_ = std::clamp(scrollOffset_, 0, maxScroll);
+
+            const int textH = ui.lineHeight(UIFontRole::UIRegular);
+            const int smallH = ui.lineHeight(UIFontRole::UISmall);
+
+            for (int row = 0; row < visibleRows; ++row)
+            {
+                int idx = scrollOffset_ + row;
+                if (idx >= (int)flat.size())
+                    break;
+
+                const auto &item = flat[idx];
+                const auto *e = item.entry;
+                int ry = body.y + row * rowH;
+                if (ry >= body.y + body.h)
+                    break;
+
+                if (idx == pixelHoveredRow_)
+                    ui.fillRoundedRect({body.x + 6, ry + 1, body.w - 12, rowH - 2}, 6.0f, theme.controls.itemHover);
+
+                // Subtle vertical indent guides
+                for (int d = 0; d < item.depth; ++d)
+                {
+                    int gx = body.x + 14 + d * indentPx;
+                    ui.drawHairlineV(gx, ry, rowH, theme.surfaces.borderSubtle);
+                }
+
+                int x = body.x + 12 + item.depth * indentPx;
+                float cy = static_cast<float>(ry) + static_cast<float>(rowH) * 0.5f;
+
+                // Vector chevron for expandable nodes
+                if (item.hasChildren)
+                {
+                    float cx = static_cast<float>(x + 4);
+                    if (e->expanded)
+                    {
+                        ui.drawLineThick(cx - 3.2f, cy - 1.8f, cx, cy + 2.0f, 1.3f, theme.dashboard.chevronColor);
+                        ui.drawLineThick(cx, cy + 2.0f, cx + 3.2f, cy - 1.8f, 1.3f, theme.dashboard.chevronColor);
+                    }
+                    else
+                    {
+                        ui.drawLineThick(cx - 1.8f, cy - 3.2f, cx + 2.0f, cy, 1.3f, theme.dashboard.chevronColor);
+                        ui.drawLineThick(cx + 2.0f, cy, cx - 1.8f, cy + 3.2f, 1.3f, theme.dashboard.chevronColor);
+                    }
+                }
+                x += 14;
+
+                // Vector symbol badge (circle or mini rounded square)
+                Color symCol = colorForKind(e->kind);
+                if (e->kind == "class" || e->kind == "struct" || e->kind == "module" || e->kind == "scope")
+                    ui.strokeRoundedRect({x, static_cast<int>(cy) - 4, 8, 8}, 2.0f, symCol, 1.4f);
+                else
+                    ui.fillCircle(static_cast<float>(x + 4), cy, 3.5f, symCol);
+                x += 14;
+
+                // Right-aligned line number
+                int lineW = 0;
+                std::string lnStr;
+                if (e->line > 0)
+                {
+                    lnStr = "ln " + std::to_string(e->line);
+                    lineW = ui.measureText(lnStr, UIFontRole::UISmall).first + 8;
+                    ui.drawText(body.x + body.w - lineW - 4, ry + (rowH - smallH) / 2,
+                                lnStr, UIFontRole::UISmall, theme.text.muted);
+                }
+
+                // Symbol name
+                int nameMaxW = std::max(24, (body.x + body.w - lineW - 8) - x);
+                Color nameCol = (item.depth == 0 || item.hasChildren) ? theme.text.primary : theme.text.secondary;
+                ui.drawText(x, ry + (rowH - textH) / 2, e->name, UIFontRole::UIRegular, nameCol, nameMaxW);
+
+                if (item.depth == 0)
+                    ui.drawHairlineH(body.x + 8, ry + rowH - 1, body.w - 16, theme.dashboard.accordionDivider);
+            }
+
+            int visCap = std::max(1, body.h / rowH);
+            if ((int)flat.size() > visCap)
+            {
+                float visRatio = static_cast<float>(visCap) / static_cast<float>(flat.size());
+                float scrRatio = (maxScroll > 0) ? static_cast<float>(scrollOffset_) / static_cast<float>(maxScroll) : 0.0f;
+                ui.drawScrollbar({body.x + body.w - 8, body.y, 8, body.h}, visRatio, scrRatio, theme);
+            }
+
+            ui.popClip();
+            ui.popClip();
+        }
+
+        bool handlePixelClick(int /*px*/, int py, bool /*shift*/) override
+        {
+            const int hdrH = 32;
+            const int rowH = 24;
+            if (py < hdrH)
+                return false;
+
+            if (lifecycleVisible_)
+            {
+                if (py < hdrH + rowH + 6)
+                    lifecycleVisible_ = false;
+                return true;
+            }
+
+            std::vector<FlatRow> flat;
+            flattenTree(flat, entries_, 0, {});
+
+            int idx = scrollOffset_ + (py - hdrH) / rowH;
+            if (idx < 0 || idx >= (int)flat.size())
+                return false;
+
+            auto &item = flat[idx];
+            auto *entry = item.entry;
+
+            if (item.hasChildren)
+            {
+                entry->expanded = !entry->expanded;
+                return true;
+            }
+
+            if (entry->isVariable && lifecycleProvider_)
+            {
+                auto events = lifecycleProvider_(entry->name);
+                if (!events.empty())
+                {
+                    lifecycleName_ = entry->name;
+                    lifecycleLines_ = events;
+                    lifecycleVisible_ = true;
+                    return true;
+                }
+            }
+
+            std::string targetFile = !entry->sourceFile.empty() ? entry->sourceFile : originFile_;
+            if (entry->line > 0)
+            {
+                if (!targetFile.empty() && onOpenFileAtLine_)
+                    onOpenFileAtLine_(targetFile, entry->line);
+                else if (onJumpToLine_)
+                    onJumpToLine_(entry->line);
+            }
+            else if (!targetFile.empty() && onOpenFileAtLine_)
+            {
+                onOpenFileAtLine_(targetFile, 1);
+            }
+            return true;
+        }
+
+        void handlePixelMotion(int /*px*/, int py)
+        {
+            const int hdrH = 32;
+            const int rowH = 24;
+            if (py < hdrH || lifecycleVisible_)
+            {
+                pixelHoveredRow_ = -1;
+                return;
+            }
+            pixelHoveredRow_ = scrollOffset_ + (py - hdrH) / rowH;
+        }
+
+        bool handlePixelWheel(int delta, int /*px*/, int /*py*/) override
+        {
+            if (lifecycleVisible_)
+                return true;
+            std::vector<FlatRow> flat;
+            flattenTree(flat, entries_, 0, {});
+            int visibleRows = std::max(1, (lastPixelHeight_ - 32) / 24);
+            int maxScroll = std::max(0, (int)flat.size() - visibleRows);
+            scrollTarget_ = std::clamp(scrollTarget_ - delta * 2.0f, 0.0f, (float)maxScroll);
+            scrollOffset_ = std::clamp((int)std::round(scrollTarget_), 0, maxScroll);
+            return true;
+        }
+
         bool handleMouseClick(int row, int /*col*/, bool /*shift*/) override
         {
             if (row < 1)
@@ -613,8 +928,36 @@ namespace xterm
         {
             if (lifecycleVisible_)
                 return true; // no scrolling in overlay
-            scrollOffset_ = std::max(0, scrollOffset_ - delta);
+            std::vector<FlatRow> flat;
+            flattenTree(flat, entries_, 0, {});
+            int visibleRows = std::max(1, rect_.h - 1);
+            int maxScroll = std::max(0, (int)flat.size() - visibleRows);
+            scrollTarget_ = std::clamp(scrollTarget_ - delta * 2.0f, 0.0f, (float)maxScroll);
             return true;
+        }
+
+        bool tickSmoothScroll(float dt)
+        {
+            if (lifecycleVisible_)
+                return false;
+            float diff = scrollTarget_ - smoothScroll_;
+            if (diff == 0.0f)
+                return false;
+            if (std::abs(diff) < 0.05f)
+                smoothScroll_ = scrollTarget_;
+            else
+                smoothScroll_ += diff * std::min(1.0f, dt * 18.0f);
+            std::vector<FlatRow> flat;
+            flattenTree(flat, entries_, 0, {});
+            int visibleRows = std::max(1, rect_.h - 1);
+            int maxScroll = std::max(0, (int)flat.size() - visibleRows);
+            scrollOffset_ = std::clamp((int)std::round(smoothScroll_), 0, maxScroll);
+            return true;
+        }
+
+        bool hasActiveAnimation() const
+        {
+            return !lifecycleVisible_ && std::abs(scrollTarget_ - smoothScroll_) >= 0.05f;
         }
 
         // ── Callbacks ───────────────────────────────────────────────
@@ -641,6 +984,10 @@ namespace xterm
         const ThemeData &theme_;
         mutable std::vector<DashboardEntry> entries_;
         mutable int scrollOffset_ = 0;
+        mutable float smoothScroll_ = 0.0f;
+        mutable float scrollTarget_ = 0.0f;
+        mutable int pixelHoveredRow_ = -1;
+        mutable int lastPixelHeight_ = 400;
         mutable int hoveredRow_ = -1;
         std::string originFile_; // file path whose symbols are displayed
         std::function<void(int)> onJumpToLine_;

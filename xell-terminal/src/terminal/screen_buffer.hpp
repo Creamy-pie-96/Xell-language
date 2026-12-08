@@ -97,12 +97,15 @@ namespace xterm
         void clear_row(int row);
         void scroll_up(int lines = 1);
         void scroll_down(int lines = 1);
+        void insert_lines_at_cursor(int n);
+        void delete_lines_at_cursor(int n);
 
         // --- Erase operations (used by VT parser) ---
         void erase_display(int mode); // 0=below, 1=above, 2=all, 3=all+scrollback
         void erase_line(int mode);    // 0=to end, 1=to start, 2=whole line
 
         // --- Cursor helpers ---
+        void clear_pending_wrap();
         void move_cursor(int row, int col);
         void advance_cursor();
         void newline();

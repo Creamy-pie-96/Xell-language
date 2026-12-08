@@ -611,7 +611,7 @@ namespace xterm
         {
             std::string result = s;
             for (auto &c : result)
-                c = std::tolower(c);
+                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
             return result;
         }
 
@@ -731,6 +731,11 @@ namespace xterm
             {
                 size_t namePos = json.find("\"name\"", pos);
                 if (namePos == std::string::npos)
+                    break;
+
+                // Check if we've left the builtins array
+                size_t arrEnd = json.find(']', pos);
+                if (arrEnd != std::string::npos && namePos > arrEnd)
                     break;
 
                 std::string name = extractString(json, namePos);
@@ -1051,10 +1056,7 @@ namespace xterm
                 return;
             prefix_ = prefix;
             items_ = db.match(prefix);
-            if (items_.empty())
-                hide();
-            else
-                selectedIdx_ = std::min(selectedIdx_, (int)items_.size() - 1);
+            clampSelectionAndScroll();
         }
 
         // Update filter with pre-built items (for module member access)
@@ -1065,10 +1067,7 @@ namespace xterm
                 return;
             prefix_ = prefix;
             items_ = items;
-            if (items_.empty())
-                hide();
-            else
-                selectedIdx_ = std::min(selectedIdx_, (int)items_.size() - 1);
+            clampSelectionAndScroll();
         }
 
         // Navigation
@@ -1109,6 +1108,14 @@ namespace xterm
             std::vector<std::vector<Cell>> cells;
             int x, y, w, h;
         };
+
+        void applyUITheme(const UITheme &t)
+        {
+            popupBg_ = t.surfaces.elevatedBg.withAlpha(255);
+            popupFg_ = t.text.primary;
+            selectedBg_ = t.controls.itemSelected.withAlpha(255);
+            selectedFg_ = t.text.primary;
+        }
 
         PopupRender render() const
         {
@@ -1213,9 +1220,12 @@ namespace xterm
                 int lastCol = totalWidth - 1;
                 for (int i = 0; i < maxVisible; i++)
                 {
-                    bool isThumb = (i >= thumbPos && i < thumbPos + thumbSize);
-                    out.cells[i][lastCol].ch = isThumb ? U'█' : U'░';
-                    out.cells[i][lastCol].fg = isThumb ? scrollThumb : scrollTrack;
+                    if (i < (int)out.cells.size() && lastCol < (int)out.cells[i].size())
+                    {
+                        bool isThumb = (i >= thumbPos && i < thumbPos + thumbSize);
+                        out.cells[i][lastCol].ch = isThumb ? U'█' : U'░';
+                        out.cells[i][lastCol].fg = isThumb ? scrollThumb : scrollTrack;
+                    }
                 }
             }
 
@@ -1228,6 +1238,23 @@ namespace xterm
         std::string prefix_;
         int selectedIdx_ = 0;
         int scrollOffset_ = 0; // first visible item index for scrolling
+
+        void clampSelectionAndScroll()
+        {
+            if (items_.empty())
+            {
+                hide();
+                return;
+            }
+            selectedIdx_ = std::clamp(selectedIdx_, 0, (int)items_.size() - 1);
+            int maxScroll = std::max(0, (int)items_.size() - maxVisibleItems_);
+            scrollOffset_ = std::clamp(scrollOffset_, 0, maxScroll);
+            if (selectedIdx_ < scrollOffset_)
+                scrollOffset_ = selectedIdx_;
+            else if (selectedIdx_ >= scrollOffset_ + maxVisibleItems_)
+                scrollOffset_ = selectedIdx_ - maxVisibleItems_ + 1;
+            scrollOffset_ = std::clamp(scrollOffset_, 0, maxScroll);
+        }
         int anchorRow_ = 0;
         int anchorCol_ = 0;
         bool visible_ = false;

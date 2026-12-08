@@ -270,6 +270,54 @@ src/renderer/renderer.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/renderer/renderer.cpp.s
 .PHONY : src/renderer/renderer.cpp.s
 
+src/renderer/ui_renderer.o: src/renderer/ui_renderer.cpp.o
+.PHONY : src/renderer/ui_renderer.o
+
+# target to build an object file
+src/renderer/ui_renderer.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/renderer/ui_renderer.cpp.o
+.PHONY : src/renderer/ui_renderer.cpp.o
+
+src/renderer/ui_renderer.i: src/renderer/ui_renderer.cpp.i
+.PHONY : src/renderer/ui_renderer.i
+
+# target to preprocess a source file
+src/renderer/ui_renderer.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/renderer/ui_renderer.cpp.i
+.PHONY : src/renderer/ui_renderer.cpp.i
+
+src/renderer/ui_renderer.s: src/renderer/ui_renderer.cpp.s
+.PHONY : src/renderer/ui_renderer.s
+
+# target to generate assembly for a file
+src/renderer/ui_renderer.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/renderer/ui_renderer.cpp.s
+.PHONY : src/renderer/ui_renderer.cpp.s
+
+src/renderer/window_chrome.o: src/renderer/window_chrome.cpp.o
+.PHONY : src/renderer/window_chrome.o
+
+# target to build an object file
+src/renderer/window_chrome.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/renderer/window_chrome.cpp.o
+.PHONY : src/renderer/window_chrome.cpp.o
+
+src/renderer/window_chrome.i: src/renderer/window_chrome.cpp.i
+.PHONY : src/renderer/window_chrome.i
+
+# target to preprocess a source file
+src/renderer/window_chrome.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/renderer/window_chrome.cpp.i
+.PHONY : src/renderer/window_chrome.cpp.i
+
+src/renderer/window_chrome.s: src/renderer/window_chrome.cpp.s
+.PHONY : src/renderer/window_chrome.s
+
+# target to generate assembly for a file
+src/renderer/window_chrome.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/renderer/window_chrome.cpp.s
+.PHONY : src/renderer/window_chrome.cpp.s
+
 src/terminal/input_handler.o: src/terminal/input_handler.cpp.o
 .PHONY : src/terminal/input_handler.o
 
@@ -342,6 +390,54 @@ src/terminal/vt_parser.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/terminal/vt_parser.cpp.s
 .PHONY : src/terminal/vt_parser.cpp.s
 
+src/theme/theme.o: src/theme/theme.cpp.o
+.PHONY : src/theme/theme.o
+
+# target to build an object file
+src/theme/theme.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o
+.PHONY : src/theme/theme.cpp.o
+
+src/theme/theme.i: src/theme/theme.cpp.i
+.PHONY : src/theme/theme.i
+
+# target to preprocess a source file
+src/theme/theme.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.i
+.PHONY : src/theme/theme.cpp.i
+
+src/theme/theme.s: src/theme/theme.cpp.s
+.PHONY : src/theme/theme.s
+
+# target to generate assembly for a file
+src/theme/theme.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.s
+.PHONY : src/theme/theme.cpp.s
+
+src/ui/ide_shell.o: src/ui/ide_shell.cpp.o
+.PHONY : src/ui/ide_shell.o
+
+# target to build an object file
+src/ui/ide_shell.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o
+.PHONY : src/ui/ide_shell.cpp.o
+
+src/ui/ide_shell.i: src/ui/ide_shell.cpp.i
+.PHONY : src/ui/ide_shell.i
+
+# target to preprocess a source file
+src/ui/ide_shell.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.i
+.PHONY : src/ui/ide_shell.cpp.i
+
+src/ui/ide_shell.s: src/ui/ide_shell.cpp.s
+.PHONY : src/ui/ide_shell.s
+
+# target to generate assembly for a file
+src/ui/ide_shell.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.s
+.PHONY : src/ui/ide_shell.cpp.s
+
 # Help Target
 help:
 	@echo "The following are some of the valid targets for this Makefile:"
@@ -367,6 +463,12 @@ help:
 	@echo "... src/renderer/renderer.o"
 	@echo "... src/renderer/renderer.i"
 	@echo "... src/renderer/renderer.s"
+	@echo "... src/renderer/ui_renderer.o"
+	@echo "... src/renderer/ui_renderer.i"
+	@echo "... src/renderer/ui_renderer.s"
+	@echo "... src/renderer/window_chrome.o"
+	@echo "... src/renderer/window_chrome.i"
+	@echo "... src/renderer/window_chrome.s"
 	@echo "... src/terminal/input_handler.o"
 	@echo "... src/terminal/input_handler.i"
 	@echo "... src/terminal/input_handler.s"
@@ -376,6 +478,12 @@ help:
 	@echo "... src/terminal/vt_parser.o"
 	@echo "... src/terminal/vt_parser.i"
 	@echo "... src/terminal/vt_parser.s"
+	@echo "... src/theme/theme.o"
+	@echo "... src/theme/theme.i"
+	@echo "... src/theme/theme.s"
+	@echo "... src/ui/ide_shell.o"
+	@echo "... src/ui/ide_shell.i"
+	@echo "... src/ui/ide_shell.s"
 .PHONY : help
 
 

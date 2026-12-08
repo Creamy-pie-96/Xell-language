@@ -194,8 +194,10 @@ namespace xell
             std::string src;
             size_t pos;
             char sep;
+            int errLine;
 
-            CsvParser(const std::string &s, char separator) : src(s), pos(0), sep(separator) {}
+            CsvParser(const std::string &s, char separator, int line = 0)
+                : src(s), pos(0), sep(separator), errLine(line) {}
 
             bool atEnd() const { return pos >= src.size(); }
 
@@ -207,6 +209,7 @@ namespace xell
                     // Quoted field
                     ++pos; // skip opening quote
                     std::string result;
+                    bool closed = false;
                     while (pos < src.size())
                     {
                         if (src[pos] == '"')
@@ -221,6 +224,7 @@ namespace xell
                             {
                                 // End of quoted field
                                 ++pos;
+                                closed = true;
                                 break;
                             }
                         }
@@ -229,6 +233,12 @@ namespace xell
                             result += src[pos++];
                         }
                     }
+                    if (!closed)
+                        throw ValueError("csv_parse(): unterminated quoted field", errLine);
+                    while (pos < src.size() && (src[pos] == ' ' || src[pos] == '\t') && sep != src[pos])
+                        ++pos;
+                    if (pos < src.size() && src[pos] != sep && src[pos] != '\n' && src[pos] != '\r')
+                        throw ValueError("csv_parse(): unexpected character after closing quote", errLine);
                     return result;
                 }
                 else
@@ -295,8 +305,59 @@ namespace xell
 
             TomlParser(const std::string &s, int line) : src(s), errLine(line)
             {
+                // Collapse multiline strings ("""...""" and '''...''') into single-line escaped strings
+                std::string normalized;
+                normalized.reserve(s.size());
+                for (size_t i = 0; i < s.size();)
+                {
+                    if (i + 2 < s.size() && ((s[i] == '"' && s[i + 1] == '"' && s[i + 2] == '"') ||
+                                             (s[i] == '\'' && s[i + 1] == '\'' && s[i + 2] == '\'')))
+                    {
+                        char q = s[i];
+                        i += 3;
+                        if (i < s.size() && s[i] == '\r')
+                            i++;
+                        if (i < s.size() && s[i] == '\n')
+                            i++;
+                        normalized += '"';
+                        while (i < s.size())
+                        {
+                            if (i + 2 < s.size() && s[i] == q && s[i + 1] == q && s[i + 2] == q)
+                            {
+                                i += 3;
+                                break;
+                            }
+                            char c = s[i++];
+                            if (c == '\n')
+                                normalized += "\\n";
+                            else if (c == '\r')
+                                normalized += "\\r";
+                            else if (c == '\t')
+                                normalized += "\\t";
+                            else if (q == '"' && c == '\\' && i < s.size())
+                            {
+                                normalized += '\\';
+                                normalized += s[i++];
+                            }
+                            else if (q == '"' && c == '"')
+                                normalized += "\\\"";
+                            else if (q == '\'' && (c == '\\' || c == '"'))
+                            {
+                                normalized += '\\';
+                                normalized += c;
+                            }
+                            else
+                                normalized += c;
+                        }
+                        normalized += '"';
+                    }
+                    else
+                    {
+                        normalized += s[i++];
+                    }
+                }
                 // Split into lines
-                std::istringstream iss(s);
+                std::istringstream iss(normalized);
                 std::string l;
                 while (std::getline(iss, l))
                     lines.push_back(l);
@@ -311,15 +372,121 @@ namespace xell
                 return s.substr(start, end - start + 1);
             }
 
-            static std::string stripComment(const std::string &s)
+            static size_t findEqualsOutsideQuotes(const std::string &s)
             {
-                // Remove # comments (but not inside strings)
-                bool inStr = false;
+                char quote = '\0';
                 for (size_t i = 0; i < s.size(); ++i)
                 {
-                    if (s[i] == '"')
-                        inStr = !inStr;
-                    if (!inStr && s[i] == '#')
+                    char c = s[i];
+                    if (quote != '\0')
+                    {
+                        if (quote == '"' && c == '\\' && i + 1 < s.size())
+                        {
+                            ++i;
+                            continue;
+                        }
+                        if (c == quote)
+                            quote = '\0';
+                        continue;
+                    }
+                    if (c == '"' || c == '\'')
+                        quote = c;
+                    else if (c == '=')
+                        return i;
+                }
+                return std::string::npos;
+            }
+
+            static std::string unquoteKey(const std::string &raw)
+            {
+                std::string k = trim(raw);
+                if (k.size() >= 2 && k.front() == '"' && k.back() == '"')
+                {
+                    std::string out;
+                    for (size_t i = 1; i + 1 < k.size(); ++i)
+                    {
+                        if (k[i] == '\\' && i + 2 < k.size())
+                        {
+                            char next = k[++i];
+                            if (next == 'n') out += '\n';
+                            else if (next == 'r') out += '\r';
+                            else if (next == 't') out += '\t';
+                            else out += next;
+                        }
+                        else
+                        {
+                            out += k[i];
+                        }
+                    }
+                    return out;
+                }
+                if (k.size() >= 2 && k.front() == '\'' && k.back() == '\'')
+                    return k.substr(1, k.size() - 2);
+                return k;
+            }
+
+            static std::vector<std::string> splitDottedSection(const std::string &s)
+            {
+                std::vector<std::string> parts;
+                std::string cur;
+                char quote = '\0';
+                for (size_t i = 0; i < s.size(); ++i)
+                {
+                    char c = s[i];
+                    if (quote != '\0')
+                    {
+                        if (quote == '"' && c == '\\' && i + 1 < s.size())
+                        {
+                            cur += c;
+                            cur += s[++i];
+                            continue;
+                        }
+                        if (c == quote)
+                            quote = '\0';
+                        cur += c;
+                        continue;
+                    }
+                    if (c == '"' || c == '\'')
+                    {
+                        quote = c;
+                        cur += c;
+                    }
+                    else if (c == '.')
+                    {
+                        parts.push_back(unquoteKey(cur));
+                        cur.clear();
+                    }
+                    else
+                    {
+                        cur += c;
+                    }
+                }
+                if (!trim(cur).empty())
+                    parts.push_back(unquoteKey(cur));
+                return parts;
+            }
+
+            static std::string stripComment(const std::string &s)
+            {
+                // Remove # comments (but not inside "..." or '...' strings)
+                char quote = '\0';
+                for (size_t i = 0; i < s.size(); ++i)
+                {
+                    char c = s[i];
+                    if (quote != '\0')
+                    {
+                        if (quote == '"' && c == '\\' && i + 1 < s.size())
+                        {
+                            ++i;
+                            continue;
+                        }
+                        if (c == quote)
+                            quote = '\0';
+                        continue;
+                    }
+                    if (c == '"' || c == '\'')
+                        quote = c;
+                    else if (c == '#')
                         return s.substr(0, i);
                 }
                 return s;
@@ -404,7 +571,10 @@ namespace xell
                         {
                             try
                             {
-                                return XObject::makeInt(std::stoll(cleaned, nullptr, 16));
+                                size_t idx = 0;
+                                int64_t v = std::stoll(cleaned, &idx, 16);
+                                if (idx == cleaned.size())
+                                    return XObject::makeInt(v);
                             }
                             catch (...)
                             {
@@ -414,7 +584,11 @@ namespace xell
                         {
                             try
                             {
-                                return XObject::makeInt(std::stoll(cleaned.substr(2), nullptr, 8));
+                                size_t idx = 0;
+                                std::string sub = cleaned.substr(2);
+                                int64_t v = std::stoll(sub, &idx, 8);
+                                if (idx == sub.size())
+                                    return XObject::makeInt(v);
                             }
                             catch (...)
                             {
@@ -424,7 +598,11 @@ namespace xell
                         {
                             try
                             {
-                                return XObject::makeInt(std::stoll(cleaned.substr(2), nullptr, 2));
+                                size_t idx = 0;
+                                std::string sub = cleaned.substr(2);
+                                int64_t v = std::stoll(sub, &idx, 2);
+                                if (idx == sub.size())
+                                    return XObject::makeInt(v);
                             }
                             catch (...)
                             {
@@ -467,7 +645,10 @@ namespace xell
                     {
                         try
                         {
-                            return XObject::makeFloat(std::stod(cleaned));
+                            size_t idx = 0;
+                            double d = std::stod(cleaned, &idx);
+                            if (idx == cleaned.size())
+                                return XObject::makeFloat(d);
                         }
                         catch (...)
                         {
@@ -531,14 +712,11 @@ namespace xell
                 auto processEntry = [&](const std::string &entry)
                 {
                     std::string e = trim(entry);
-                    size_t eq = e.find('=');
+                    size_t eq = findEqualsOutsideQuotes(e);
                     if (eq == std::string::npos)
                         return;
-                    std::string key = trim(e.substr(0, eq));
+                    std::string key = unquoteKey(e.substr(0, eq));
                     std::string val = trim(e.substr(eq + 1));
-                    // Strip quotes from key if present
-                    if (key.size() >= 2 && key.front() == '"' && key.back() == '"')
-                        key = key.substr(1, key.size() - 2);
                     map.set(key, parseScalar(val));
                 };
 
@@ -604,50 +782,19 @@ namespace xell
                             sectionName = trim(line.substr(1, line.size() - 2));
                         }
 
-                        if (isArrayTable)
-                        {
-                            // [[array_table]] — append a new map to an array
-                            XObject *existing = root.get(sectionName);
-                            if (!existing)
-                            {
-                                // Create new array with one empty map
-                                sections.push_back({});
-                                SectionEntry &se = sections.back();
-                                current = &se.map;
-                                std::vector<XObject> arr;
-                                arr.push_back(XObject::makeMap()); // placeholder
-                                root.set(sectionName, XObject::makeList(std::move(arr)));
-                            }
-                            else
-                            {
-                                // Append new map
-                                sections.push_back({});
-                                SectionEntry &se = sections.back();
-                                current = &se.map;
-                                existing->asListMut().push_back(XObject::makeMap()); // placeholder
-                            }
-                            currentSectionName = sectionName;
-                        }
-                        else
-                        {
-                            // Regular [section]
-                            sections.push_back({});
-                            SectionEntry &se = sections.back();
-                            current = &se.map;
-                            currentSectionName = sectionName;
-                        }
+                        sections.push_back({});
+                        SectionEntry &se = sections.back();
+                        current = &se.map;
+                        currentSectionName = sectionName;
                         continue;
                     }
 
                     // Key = value
-                    size_t eq = line.find('=');
+                    size_t eq = findEqualsOutsideQuotes(line);
                     if (eq != std::string::npos)
                     {
-                        std::string key = trim(line.substr(0, eq));
+                        std::string key = unquoteKey(line.substr(0, eq));
                         std::string val = trim(line.substr(eq + 1));
-                        // Strip quotes from key if present
-                        if (key.size() >= 2 && key.front() == '"' && key.back() == '"')
-                            key = key.substr(1, key.size() - 2);
                         current->set(key, parseScalar(val));
                     }
                 }
@@ -694,13 +841,14 @@ namespace xell
                             XMap &sMap = sections[sIdx].map;
                             if (isArrayTable)
                             {
+                                std::string arrKey = unquoteKey(sName);
                                 // Get or create the array
-                                XObject *existing = finalRoot.get(sName);
+                                XObject *existing = finalRoot.get(arrKey);
                                 if (!existing || !existing->isList())
                                 {
                                     std::vector<XObject> arr;
                                     arr.push_back(XObject::makeMap(std::move(sMap)));
-                                    finalRoot.set(sName, XObject::makeList(std::move(arr)));
+                                    finalRoot.set(arrKey, XObject::makeList(std::move(arr)));
                                 }
                                 else
                                 {
@@ -710,11 +858,7 @@ namespace xell
                             else
                             {
                                 // Handle dotted section names: [a.b.c] → nested maps (merging into existing maps)
-                                std::vector<std::string> parts;
-                                std::istringstream ss(sName);
-                                std::string part;
-                                while (std::getline(ss, part, '.'))
-                                    parts.push_back(trim(part));
+                                std::vector<std::string> parts = splitDottedSection(sName);
 
                                 if (!parts.empty())
                                 {
@@ -804,12 +948,24 @@ namespace xell
                     if (content.empty() || content[0] == '#')
                         continue;
                     // Strip inline comments (outside quotes)
-                    bool inStr = false;
+                    char quote = '\0';
                     for (size_t i = 0; i < content.size(); ++i)
                     {
-                        if (content[i] == '"' || content[i] == '\'')
-                            inStr = !inStr;
-                        if (!inStr && content[i] == '#' && i > 0 && content[i - 1] == ' ')
+                        char c = content[i];
+                        if (quote != '\0')
+                        {
+                            if (quote == '"' && c == '\\' && i + 1 < content.size())
+                            {
+                                ++i;
+                                continue;
+                            }
+                            if (c == quote)
+                                quote = '\0';
+                            continue;
+                        }
+                        if (c == '"' || c == '\'')
+                            quote = c;
+                        else if (c == '#' && i > 0 && content[i - 1] == ' ')
                         {
                             content = content.substr(0, i);
                             // Trim trailing space
@@ -892,6 +1048,16 @@ namespace xell
                 return XObject::makeString(v);
             }
 
+            XObject parseFlowValue(const std::string &v)
+            {
+                std::string t = trim(v);
+                if (t.size() >= 2 && t.front() == '[' && t.back() == ']')
+                    return parseFlowSequence(t);
+                if (t.size() >= 2 && t.front() == '{' && t.back() == '}')
+                    return parseFlowMapping(t);
+                return parseScalar(t);
+            }
+
             // Parse a YAML flow sequence [...] inline
             XObject parseFlowSequence(const std::string &s)
             {
@@ -900,30 +1066,44 @@ namespace xell
                     return XObject::makeList();
                 std::vector<XObject> elements;
                 int depth = 0;
-                bool inStr = false;
+                char quote = '\0';
                 std::string current;
                 for (size_t i = 0; i < inner.size(); ++i)
                 {
                     char c = inner[i];
-                    if (c == '"' || c == '\'')
-                        inStr = !inStr;
-                    if (!inStr)
+                    if (quote != '\0')
                     {
-                        if (c == '[' || c == '{')
-                            ++depth;
-                        if (c == ']' || c == '}')
-                            --depth;
-                        if (c == ',' && depth == 0)
+                        if (quote == '"' && c == '\\' && i + 1 < inner.size())
                         {
-                            elements.push_back(parseScalar(trim(current)));
-                            current.clear();
+                            current += c;
+                            current += inner[++i];
                             continue;
                         }
+                        if (c == quote)
+                            quote = '\0';
+                        current += c;
+                        continue;
+                    }
+                    if (c == '"' || c == '\'')
+                    {
+                        quote = c;
+                        current += c;
+                        continue;
+                    }
+                    if (c == '[' || c == '{')
+                        ++depth;
+                    else if ((c == ']' || c == '}') && depth > 0)
+                        --depth;
+                    else if (c == ',' && depth == 0)
+                    {
+                        elements.push_back(parseFlowValue(current));
+                        current.clear();
+                        continue;
                     }
                     current += c;
                 }
                 if (!trim(current).empty())
-                    elements.push_back(parseScalar(trim(current)));
+                    elements.push_back(parseFlowValue(current));
                 return XObject::makeList(std::move(elements));
             }
 
@@ -935,7 +1115,7 @@ namespace xell
                 if (inner.empty())
                     return XObject::makeMap(std::move(map));
                 int depth = 0;
-                bool inStr = false;
+                char quote = '\0';
                 std::string current;
                 auto processEntry = [&](const std::string &entry)
                 {
@@ -948,25 +1128,39 @@ namespace xell
                     if (key.size() >= 2 && ((key.front() == '"' && key.back() == '"') ||
                                             (key.front() == '\'' && key.back() == '\'')))
                         key = key.substr(1, key.size() - 2);
-                    map.set(key, parseScalar(val));
+                    map.set(key, parseFlowValue(val));
                 };
                 for (size_t i = 0; i < inner.size(); ++i)
                 {
                     char c = inner[i];
-                    if (c == '"' || c == '\'')
-                        inStr = !inStr;
-                    if (!inStr)
+                    if (quote != '\0')
                     {
-                        if (c == '[' || c == '{')
-                            ++depth;
-                        if (c == ']' || c == '}')
-                            --depth;
-                        if (c == ',' && depth == 0)
+                        if (quote == '"' && c == '\\' && i + 1 < inner.size())
                         {
-                            processEntry(current);
-                            current.clear();
+                            current += c;
+                            current += inner[++i];
                             continue;
                         }
+                        if (c == quote)
+                            quote = '\0';
+                        current += c;
+                        continue;
+                    }
+                    if (c == '"' || c == '\'')
+                    {
+                        quote = c;
+                        current += c;
+                        continue;
+                    }
+                    if (c == '[' || c == '{')
+                        ++depth;
+                    else if ((c == ']' || c == '}') && depth > 0)
+                        --depth;
+                    else if (c == ',' && depth == 0)
+                    {
+                        processEntry(current);
+                        current.clear();
+                        continue;
                     }
                     current += c;
                 }
@@ -1019,7 +1213,8 @@ namespace xell
                                 }
                             }
                             else if (afterDash.find(':') != std::string::npos &&
-                                     afterDash[0] != '[' && afterDash[0] != '{')
+                                     afterDash[0] != '[' && afterDash[0] != '{' &&
+                                     afterDash[0] != '"' && afterDash[0] != '\'')
                             {
                                 // "- key: value" — inline map entry in list
                                 size_t colonPos = afterDash.find(':');
@@ -1280,7 +1475,10 @@ namespace xell
             {
                 if (!args[1].isInt())
                     throw TypeError("json_pretty() indent must be an integer", line);
-                indent = (int)args[1].asInt();
+                int64_t rawIndent = args[1].asInt();
+                if (rawIndent < 0)
+                    throw ValueError("json_pretty() indent must be non-negative", line);
+                indent = rawIndent > 32 ? 32 : static_cast<int>(rawIndent);
             }
             std::unordered_set<const void *> visited;
             try
@@ -1294,21 +1492,43 @@ namespace xell
             }
         };
 
+        auto readTextFile = [](const std::string &path, const char *fnName, int line) -> std::string
+        {
+            std::error_code ec;
+            if (std::filesystem::is_directory(path, ec))
+                throw IOError(std::string(fnName) + "(): path is a directory: " + path, line);
+            std::ifstream file(path);
+            if (!file.is_open())
+                throw FileNotFoundError(path, line);
+            std::ostringstream ss;
+            ss << file.rdbuf();
+            return ss.str();
+        };
+
+        auto writeTextFile = [](const std::string &path, const std::string &content, const char *fnName, int line)
+        {
+            std::error_code ec;
+            if (std::filesystem::is_directory(path, ec))
+                throw IOError(std::string(fnName) + "(): path is a directory: " + path, line);
+            std::ofstream file(path);
+            if (!file.is_open())
+                throw IOError(std::string(fnName) + "(): cannot open file: " + path, line);
+            file << content;
+            if (!file)
+                throw IOError(std::string(fnName) + "(): write failed: " + path, line);
+        };
+
         // ---- json_read(path) → XObject -------------------------------------
-        t["json_read"] = [](std::vector<XObject> &args, int line) -> XObject
+        t["json_read"] = [readTextFile](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() != 1)
                 throw ArityError("json_read", 1, (int)args.size(), line);
             if (!args[0].isString())
                 throw TypeError("json_read() expects a file path string", line);
-            std::ifstream file(args[0].asString());
-            if (!file.is_open())
-                throw FileNotFoundError(args[0].asString(), line);
-            std::ostringstream ss;
-            ss << file.rdbuf();
+            std::string text = readTextFile(args[0].asString(), "json_read", line);
             try
             {
-                json::Value val = json::parse(ss.str());
+                json::Value val = json::parse(text);
                 return json_internal::jsonToXObject(val);
             }
             catch (const json::ParseError &e)
@@ -1318,7 +1538,7 @@ namespace xell
         };
 
         // ---- json_write(path, val) → none ----------------------------------
-        t["json_write"] = [](std::vector<XObject> &args, int line) -> XObject
+        t["json_write"] = [writeTextFile](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() != 2)
                 throw ArityError("json_write", 2, (int)args.size(), line);
@@ -1329,74 +1549,19 @@ namespace xell
             try
             {
                 json::Value v = json_internal::xobjectToJson(args[1], visited, line);
-                jsonStr = json::stringify(v, 2);
+                jsonStr = json::stringify(v, 2) + "\n";
             }
             catch (const std::invalid_argument &e)
             {
                 throw ValueError(e.what(), line);
             }
-            std::ofstream file(args[0].asString());
-            if (!file.is_open())
-                throw IOError("json_write(): cannot open file: " + args[0].asString(), line);
-            file << jsonStr << "\n";
+            writeTextFile(args[0].asString(), jsonStr, "json_write", line);
             return XObject::makeNone();
         };
 
-        // ---- csv_parse(str, sep=",") → list of maps ------------------------
-        t["csv_parse"] = [](std::vector<XObject> &args, int line) -> XObject
+        auto parseCsvToXObject = [](const std::string &csvText, char sep, int line) -> XObject
         {
-            if (args.size() < 1 || args.size() > 2)
-                throw ArityError("csv_parse", 1, (int)args.size(), line);
-            if (!args[0].isString())
-                throw TypeError("csv_parse() expects a CSV string", line);
-            char sep = ',';
-            if (args.size() == 2)
-            {
-                if (!args[1].isString() || args[1].asString().size() != 1)
-                    throw TypeError("csv_parse() separator must be a single character string", line);
-                sep = args[1].asString()[0];
-            }
-            json_internal::CsvParser parser(args[0].asString(), sep);
-            auto rows = parser.parseAll();
-            if (rows.empty())
-                return XObject::makeList();
-            // First row = headers
-            std::vector<std::string> headers = rows[0];
-            std::vector<XObject> result;
-            for (size_t r = 1; r < rows.size(); ++r)
-            {
-                XMap rowMap;
-                for (size_t c = 0; c < headers.size(); ++c)
-                {
-                    std::string val = (c < rows[r].size()) ? rows[r][c] : "";
-                    rowMap.set(headers[c], XObject::makeString(val));
-                }
-                result.push_back(XObject::makeMap(std::move(rowMap)));
-            }
-            return XObject::makeList(std::move(result));
-        };
-
-        // ---- csv_read(path, sep=",") → list of maps ------------------------
-        t["csv_read"] = [](std::vector<XObject> &args, int line) -> XObject
-        {
-            if (args.size() < 1 || args.size() > 2)
-                throw ArityError("csv_read", 1, (int)args.size(), line);
-            if (!args[0].isString())
-                throw TypeError("csv_read() expects a file path string", line);
-            std::ifstream file(args[0].asString());
-            if (!file.is_open())
-                throw FileNotFoundError(args[0].asString(), line);
-            std::ostringstream ss;
-            ss << file.rdbuf();
-            // Forward to csv_parse logic
-            char sep = ',';
-            if (args.size() == 2)
-            {
-                if (!args[1].isString() || args[1].asString().size() != 1)
-                    throw TypeError("csv_read() separator must be a single character string", line);
-                sep = args[1].asString()[0];
-            }
-            json_internal::CsvParser parser(ss.str(), sep);
+            json_internal::CsvParser parser(csvText, sep, line);
             auto rows = parser.parseAll();
             if (rows.empty())
                 return XObject::makeList();
@@ -1415,57 +1580,42 @@ namespace xell
             return XObject::makeList(std::move(result));
         };
 
-        // ---- csv_write(path, data) → none ----------------------------------
-        // data: list of maps; writes header from first map's keys
-        t["csv_write"] = [](std::vector<XObject> &args, int line) -> XObject
+        auto csvStringifyFn = [](const XObject &data, char sep, const char *fnName, int line) -> std::string
         {
-            if (args.size() != 2)
-                throw ArityError("csv_write", 2, (int)args.size(), line);
-            if (!args[0].isString())
-                throw TypeError("csv_write() first argument must be a file path string", line);
-            if (!args[1].isList())
-                throw TypeError("csv_write() second argument must be a list of maps", line);
             XList rows;
             {
-                auto lk = args[1].lock();
-                rows = args[1].asList();
+                auto lk = data.lock();
+                rows = data.asList();
             }
             if (rows.empty())
+                return "";
+            for (const auto &row : rows)
             {
-                // Write empty file
-                std::ofstream file(args[0].asString());
-                if (!file.is_open())
-                    throw IOError("csv_write(): cannot open file: " + args[0].asString(), line);
-                return XObject::makeNone();
+                if (!row.isMap())
+                    throw TypeError(std::string(fnName) + "() list elements must be maps", line);
             }
-            // Get headers from first row's keys
-            if (!rows[0].isMap())
-                throw TypeError("csv_write() list elements must be maps", line);
             std::vector<std::string> headers;
             {
                 auto lk = rows[0].lock();
                 for (auto it = rows[0].asMap().begin(); it.valid(); it.next())
                 {
                     if (!it.key().isString())
-                        throw TypeError("csv_write() map keys must be strings", line);
+                        throw TypeError(std::string(fnName) + "() map keys must be strings", line);
                     headers.push_back(it.key().asString());
                 }
             }
-
-            std::ofstream file(args[0].asString());
-            if (!file.is_open())
-                throw IOError("csv_write(): cannot open file: " + args[0].asString(), line);
-
-            // Helper: escape CSV field
-            auto escapeField = [](const std::string &s) -> std::string
+            auto escapeField = [sep](const std::string &s, bool forceQuoteIfEmpty) -> std::string
             {
-                bool needsQuote = false;
-                for (char c : s)
-                    if (c == ',' || c == '"' || c == '\n' || c == '\r')
-                    {
-                        needsQuote = true;
-                        break;
-                    }
+                bool needsQuote = forceQuoteIfEmpty && s.empty();
+                if (!needsQuote)
+                {
+                    for (char c : s)
+                        if (c == sep || c == '"' || c == '\n' || c == '\r')
+                        {
+                            needsQuote = true;
+                            break;
+                        }
+                }
                 if (!needsQuote)
                     return s;
                 std::string result = "\"";
@@ -1479,25 +1629,20 @@ namespace xell
                 result += "\"";
                 return result;
             };
-
-            // Write header
+            std::ostringstream oss;
             for (size_t i = 0; i < headers.size(); ++i)
             {
                 if (i > 0)
-                    file << ",";
-                file << escapeField(headers[i]);
+                    oss << sep;
+                oss << escapeField(headers[i], headers.size() == 1);
             }
-            file << "\n";
-
-            // Write data rows
+            oss << "\n";
             for (const auto &row : rows)
             {
-                if (!row.isMap())
-                    continue;
                 for (size_t i = 0; i < headers.size(); ++i)
                 {
                     if (i > 0)
-                        file << ",";
+                        oss << sep;
                     XObject valCopy;
                     bool hasVal = false;
                     {
@@ -1509,44 +1654,489 @@ namespace xell
                             hasVal = true;
                         }
                     }
-                    if (hasVal)
-                        file << escapeField(valCopy.toString());
+                    oss << escapeField(hasVal ? valCopy.toString() : "", headers.size() == 1);
                 }
-                file << "\n";
+                oss << "\n";
             }
+            return oss.str();
+        };
+
+        // ---- csv_parse(str, sep=",") → list of maps ------------------------
+        t["csv_parse"] = [parseCsvToXObject](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() < 1 || args.size() > 2)
+                throw ArityError("csv_parse", args.size() > 2 ? 2 : 1, (int)args.size(), line);
+            if (!args[0].isString())
+                throw TypeError("csv_parse() expects a CSV string", line);
+            char sep = ',';
+            if (args.size() == 2)
+            {
+                if (!args[1].isString() || args[1].asString().size() != 1)
+                    throw TypeError("csv_parse() separator must be a single character string", line);
+                sep = args[1].asString()[0];
+            }
+            return parseCsvToXObject(args[0].asString(), sep, line);
+        };
+
+        // ---- csv_read(path, sep=",") → list of maps ------------------------
+        t["csv_read"] = [readTextFile, parseCsvToXObject](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() < 1 || args.size() > 2)
+                throw ArityError("csv_read", args.size() > 2 ? 2 : 1, (int)args.size(), line);
+            if (!args[0].isString())
+                throw TypeError("csv_read() expects a file path string", line);
+            char sep = ',';
+            if (args.size() == 2)
+            {
+                if (!args[1].isString() || args[1].asString().size() != 1)
+                    throw TypeError("csv_read() separator must be a single character string", line);
+                sep = args[1].asString()[0];
+            }
+            return parseCsvToXObject(readTextFile(args[0].asString(), "csv_read", line), sep, line);
+        };
+
+        // ---- csv_write(path, data[, sep]) → none ---------------------------
+        // data: list of maps; writes header from first map's keys
+        t["csv_write"] = [csvStringifyFn, writeTextFile](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() < 2 || args.size() > 3)
+                throw ArityError("csv_write", args.size() > 3 ? 3 : 2, (int)args.size(), line);
+            if (!args[0].isString())
+                throw TypeError("csv_write() first argument must be a file path string", line);
+            if (!args[1].isList())
+                throw TypeError("csv_write() second argument must be a list of maps", line);
+            char sep = ',';
+            if (args.size() == 3)
+            {
+                if (!args[2].isString() || args[2].asString().size() != 1)
+                    throw TypeError("csv_write() separator must be a single character string", line);
+                sep = args[2].asString()[0];
+            }
+            std::string csv = csvStringifyFn(args[1], sep, "csv_write", line);
+            writeTextFile(args[0].asString(), csv, "csv_write", line);
             return XObject::makeNone();
         };
 
         // ---- toml_read(path) → map -----------------------------------------
-        t["toml_read"] = [](std::vector<XObject> &args, int line) -> XObject
+        t["toml_read"] = [readTextFile](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() != 1)
                 throw ArityError("toml_read", 1, (int)args.size(), line);
             if (!args[0].isString())
                 throw TypeError("toml_read() expects a file path string", line);
-            std::ifstream file(args[0].asString());
-            if (!file.is_open())
-                throw FileNotFoundError(args[0].asString(), line);
-            std::ostringstream ss;
-            ss << file.rdbuf();
-            json_internal::TomlParser parser(ss.str(), line);
+            json_internal::TomlParser parser(readTextFile(args[0].asString(), "toml_read", line), line);
             return parser.parse();
         };
 
         // ---- yaml_read(path) → map/list ------------------------------------
-        t["yaml_read"] = [](std::vector<XObject> &args, int line) -> XObject
+        t["yaml_read"] = [readTextFile](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() != 1)
                 throw ArityError("yaml_read", 1, (int)args.size(), line);
             if (!args[0].isString())
                 throw TypeError("yaml_read() expects a file path string", line);
-            std::ifstream file(args[0].asString());
-            if (!file.is_open())
-                throw FileNotFoundError(args[0].asString(), line);
-            std::ostringstream ss;
-            ss << file.rdbuf();
-            json_internal::YamlParser parser(ss.str(), line);
+            json_internal::YamlParser parser(readTextFile(args[0].asString(), "yaml_read", line), line);
             return parser.parse();
+        };
+
+        // ---- csv_stringify(data[, sep]) → string ---------------------------
+        t["csv_stringify"] = [csvStringifyFn](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() < 1 || args.size() > 2)
+                throw ArityError("csv_stringify", args.size() > 2 ? 2 : 1, (int)args.size(), line);
+            if (!args[0].isList())
+                throw TypeError("csv_stringify() first argument must be a list of maps", line);
+            char sep = ',';
+            if (args.size() == 2)
+            {
+                if (!args[1].isString() || args[1].asString().size() != 1)
+                    throw TypeError("csv_stringify() separator must be a single character string", line);
+                sep = args[1].asString()[0];
+            }
+            return XObject::makeString(csvStringifyFn(args[0], sep, "csv_stringify", line));
+        };
+
+        // ---- toml_parse(str) → map -----------------------------------------
+        t["toml_parse"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 1)
+                throw ArityError("toml_parse", 1, (int)args.size(), line);
+            if (!args[0].isString())
+                throw TypeError("toml_parse() expects a TOML string", line);
+            json_internal::TomlParser parser(args[0].asString(), line);
+            return parser.parse();
+        };
+
+        auto tomlStringifyFn = [](const XObject &rootObj, int line) -> std::string
+        {
+            if (!rootObj.isMap())
+                throw TypeError("toml_stringify() expects a map", line);
+            auto escStr = [](const std::string &s) -> std::string
+            {
+                std::string out = "\"";
+                for (unsigned char uc : s)
+                {
+                    char c = static_cast<char>(uc);
+                    if (c == '\\') out += "\\\\";
+                    else if (c == '"') out += "\\\"";
+                    else if (c == '\n') out += "\\n";
+                    else if (c == '\r') out += "\\r";
+                    else if (c == '\t') out += "\\t";
+                    else if (c == '\b') out += "\\b";
+                    else if (c == '\f') out += "\\f";
+                    else if (uc < 0x20)
+                    {
+                        char buf[7];
+                        std::snprintf(buf, sizeof(buf), "\\u%04x", uc);
+                        out += buf;
+                    }
+                    else out += c;
+                }
+                out += "\"";
+                return out;
+            };
+            auto escKey = [&escStr](const std::string &k) -> std::string
+            {
+                if (k.empty())
+                    return "\"\"";
+                for (unsigned char c : k)
+                {
+                    if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                          (c >= '0' && c <= '9') || c == '_' || c == '-'))
+                        return escStr(k);
+                }
+                return k;
+            };
+            struct CycleGuard
+            {
+                std::unordered_set<const void *> &s;
+                const void *p;
+                ~CycleGuard() { if (p) s.erase(p); }
+            };
+            std::unordered_set<const void *> visited;
+            auto enterCycle = [&](const XObject &v) -> const void *
+            {
+                bool isCont = v.isList() || v.isTuple() || v.isMap() || v.isSet() || v.isFrozenSet() || v.isInstance();
+                if (!isCont)
+                    return nullptr;
+                const void *ptr = v.rawData();
+                if (!visited.insert(ptr).second)
+                    throw ValueError("toml_stringify(): circular reference detected", line);
+                return ptr;
+            };
+            std::function<std::string(const XObject &)> serVal;
+            serVal = [&](const XObject &v) -> std::string
+            {
+                CycleGuard guard{visited, enterCycle(v)};
+                if (v.isBool()) return v.asBool() ? "true" : "false";
+                if (v.isInt()) return std::to_string(v.asInt());
+                if (v.isFloat())
+                {
+                    double d = v.asFloat();
+                    if (std::isnan(d)) return "nan";
+                    if (std::isinf(d)) return d > 0 ? "inf" : "-inf";
+                    std::ostringstream os;
+                    os << d;
+                    std::string s = os.str();
+                    if (s.find('.') == std::string::npos && s.find('e') == std::string::npos && s.find('E') == std::string::npos)
+                        s += ".0";
+                    return s;
+                }
+                if (v.isString()) return escStr(v.asString());
+                if (v.isList())
+                {
+                    XList snap;
+                    {
+                        auto lk = v.lock();
+                        snap = v.asList();
+                    }
+                    std::string out = "[";
+                    for (size_t i = 0; i < snap.size(); ++i)
+                    {
+                        if (i > 0) out += ", ";
+                        out += serVal(snap[i]);
+                    }
+                    out += "]";
+                    return out;
+                }
+                if (v.isMap())
+                {
+                    std::vector<std::pair<std::string, XObject>> entries;
+                    {
+                        auto lk = v.lock();
+                        for (auto it = v.asMap().begin(); it.valid(); it.next())
+                            entries.emplace_back(it.key().toString(), it.value());
+                    }
+                    std::string out = "{";
+                    for (size_t i = 0; i < entries.size(); ++i)
+                    {
+                        if (i > 0) out += ", ";
+                        out += escKey(entries[i].first) + " = " + serVal(entries[i].second);
+                    }
+                    out += "}";
+                    return out;
+                }
+                return escStr(v.toString());
+            };
+            std::ostringstream oss;
+            std::function<void(const XObject &, const std::string &)> writeTable;
+            writeTable = [&](const XObject &mapObj, const std::string &prefix)
+            {
+                CycleGuard guard{visited, enterCycle(mapObj)};
+                std::vector<std::pair<std::string, XObject>> scalars;
+                std::vector<std::pair<std::string, XObject>> subTables;
+                {
+                    auto lk = mapObj.lock();
+                    const auto &m = mapObj.asMap();
+                    for (auto it = m.begin(); it.valid(); it.next())
+                    {
+                        std::string k = it.key().toString();
+                        if (it.value().isMap())
+                            subTables.emplace_back(k, it.value());
+                        else
+                            scalars.emplace_back(k, it.value());
+                    }
+                }
+                for (const auto &kv : scalars)
+                    oss << escKey(kv.first) << " = " << serVal(kv.second) << "\n";
+                for (const auto &st : subTables)
+                {
+                    std::string seg = escKey(st.first);
+                    std::string fullPrefix = prefix.empty() ? seg : (prefix + "." + seg);
+                    oss << "\n[" << fullPrefix << "]\n";
+                    writeTable(st.second, fullPrefix);
+                }
+            };
+            writeTable(rootObj, "");
+            return oss.str();
+        };
+
+        // ---- toml_stringify(map) → string ----------------------------------
+        t["toml_stringify"] = [tomlStringifyFn](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 1)
+                throw ArityError("toml_stringify", 1, (int)args.size(), line);
+            return XObject::makeString(tomlStringifyFn(args[0], line));
+        };
+
+        // ---- toml_write(path, map) → none ----------------------------------
+        t["toml_write"] = [tomlStringifyFn, writeTextFile](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 2)
+                throw ArityError("toml_write", 2, (int)args.size(), line);
+            if (!args[0].isString())
+                throw TypeError("toml_write() first argument must be a file path string", line);
+            writeTextFile(args[0].asString(), tomlStringifyFn(args[1], line), "toml_write", line);
+            return XObject::makeNone();
+        };
+
+        // ---- yaml_parse(str) → map/list ------------------------------------
+        t["yaml_parse"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 1)
+                throw ArityError("yaml_parse", 1, (int)args.size(), line);
+            if (!args[0].isString())
+                throw TypeError("yaml_parse() expects a YAML string", line);
+            json_internal::YamlParser parser(args[0].asString(), line);
+            return parser.parse();
+        };
+
+        auto yamlStringifyFn = [](const XObject &rootObj, int line) -> std::string
+        {
+            auto isNumericLike = [](const std::string &s) -> bool
+            {
+                if (s.empty())
+                    return false;
+                size_t idx = 0;
+                if (s[0] == '+' || s[0] == '-')
+                    idx = 1;
+                if (idx >= s.size())
+                    return false;
+                bool hasDigit = false;
+                bool hasDot = false;
+                for (size_t i = idx; i < s.size(); ++i)
+                {
+                    if (s[i] >= '0' && s[i] <= '9')
+                        hasDigit = true;
+                    else if (s[i] == '.' && !hasDot)
+                        hasDot = true;
+                    else
+                        return false;
+                }
+                return hasDigit;
+            };
+            auto escScalar = [&isNumericLike](const std::string &s) -> std::string
+            {
+                bool quote = s.empty() || s.front() == ' ' || s.back() == ' ' ||
+                             s.front() == '\t' || s.back() == '\t';
+                if (!quote)
+                {
+                    if (s == "true" || s == "false" || s == "True" || s == "False" ||
+                        s == "TRUE" || s == "FALSE" || s == "null" || s == "Null" ||
+                        s == "NULL" || s == "~" || s == "yes" || s == "no" ||
+                        s == "Yes" || s == "No" || s == "YES" || s == "NO" ||
+                        s == "on" || s == "off" || s == "On" || s == "Off" ||
+                        s == "ON" || s == "OFF" || s == ".inf" || s == "-.inf" ||
+                        s == "+.inf" || s == ".nan" || isNumericLike(s))
+                    {
+                        quote = true;
+                    }
+                }
+                if (!quote)
+                {
+                    char f = s.front();
+                    if (f == '-' || f == '?' || f == '&' || f == '*' || f == '!' ||
+                        f == '|' || f == '>' || f == '%' || f == '@' || f == '`')
+                    {
+                        quote = true;
+                    }
+                }
+                if (!quote)
+                {
+                    for (char c : s)
+                    {
+                        if (c == ':' || c == '#' || c == '\n' || c == '\r' || c == '\t' ||
+                            c == '\\' || c == '"' || c == '\'' || c == '[' || c == ']' ||
+                            c == '{' || c == '}' || c == ',')
+                        {
+                            quote = true;
+                            break;
+                        }
+                    }
+                }
+                if (!quote)
+                    return s;
+                std::string out = "\"";
+                for (char c : s)
+                {
+                    if (c == '\\') out += "\\\\";
+                    else if (c == '"') out += "\\\"";
+                    else if (c == '\n') out += "\\n";
+                    else if (c == '\r') out += "\\r";
+                    else if (c == '\t') out += "\\t";
+                    else out += c;
+                }
+                out += "\"";
+                return out;
+            };
+            struct CycleGuard
+            {
+                std::unordered_set<const void *> &s;
+                const void *p;
+                ~CycleGuard() { if (p) s.erase(p); }
+            };
+            std::unordered_set<const void *> visited;
+            auto enterCycle = [&](const XObject &v) -> const void *
+            {
+                bool isCont = v.isList() || v.isTuple() || v.isMap() || v.isSet() || v.isFrozenSet() || v.isInstance();
+                if (!isCont)
+                    return nullptr;
+                const void *ptr = v.rawData();
+                if (!visited.insert(ptr).second)
+                    throw ValueError("yaml_stringify(): circular reference detected", line);
+                return ptr;
+            };
+            auto isEmptyContainer = [](const XObject &v) -> bool
+            {
+                if (v.isList())
+                {
+                    auto lk = v.lock();
+                    return v.asList().empty();
+                }
+                if (v.isMap())
+                {
+                    auto lk = v.lock();
+                    return v.asMap().size() == 0;
+                }
+                return false;
+            };
+            std::function<void(const XObject &, int, std::ostringstream &)> ser;
+            ser = [&](const XObject &v, int indent, std::ostringstream &oss)
+            {
+                CycleGuard guard{visited, enterCycle(v)};
+                std::string pad(static_cast<size_t>(indent), ' ');
+                if (v.isNone()) { oss << "null"; return; }
+                if (v.isBool()) { oss << (v.asBool() ? "true" : "false"); return; }
+                if (v.isInt()) { oss << v.asInt(); return; }
+                if (v.isFloat()) { oss << v.asFloat(); return; }
+                if (v.isString()) { oss << escScalar(v.asString()); return; }
+                if (v.isList())
+                {
+                    XList lst;
+                    {
+                        auto lk = v.lock();
+                        lst = v.asList();
+                    }
+                    if (lst.empty()) { oss << "[]"; return; }
+                    for (size_t i = 0; i < lst.size(); ++i)
+                    {
+                        if (i > 0) oss << "\n";
+                        oss << pad << "- ";
+                        if ((lst[i].isMap() || lst[i].isList()) && !isEmptyContainer(lst[i]))
+                        {
+                            oss << "\n";
+                            ser(lst[i], indent + 2, oss);
+                        }
+                        else
+                        {
+                            ser(lst[i], 0, oss);
+                        }
+                    }
+                    return;
+                }
+                if (v.isMap())
+                {
+                    std::vector<std::pair<std::string, XObject>> entries;
+                    {
+                        auto lk = v.lock();
+                        const auto &m = v.asMap();
+                        for (auto it = m.begin(); it.valid(); it.next())
+                            entries.emplace_back(it.key().toString(), it.value());
+                    }
+                    if (entries.empty()) { oss << "{}"; return; }
+                    for (size_t i = 0; i < entries.size(); ++i)
+                    {
+                        if (i > 0) oss << "\n";
+                        oss << pad << escScalar(entries[i].first) << ":";
+                        if ((entries[i].second.isMap() || entries[i].second.isList()) &&
+                            !isEmptyContainer(entries[i].second))
+                        {
+                            oss << "\n";
+                            ser(entries[i].second, indent + 2, oss);
+                        }
+                        else
+                        {
+                            oss << " ";
+                            ser(entries[i].second, 0, oss);
+                        }
+                    }
+                    return;
+                }
+                oss << escScalar(v.toString());
+            };
+            std::ostringstream oss;
+            ser(rootObj, 0, oss);
+            oss << "\n";
+            return oss.str();
+        };
+
+        // ---- yaml_stringify(val) → string ----------------------------------
+        t["yaml_stringify"] = [yamlStringifyFn](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 1)
+                throw ArityError("yaml_stringify", 1, (int)args.size(), line);
+            return XObject::makeString(yamlStringifyFn(args[0], line));
+        };
+
+        // ---- yaml_write(path, val) → none ----------------------------------
+        t["yaml_write"] = [yamlStringifyFn, writeTextFile](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 2)
+                throw ArityError("yaml_write", 2, (int)args.size(), line);
+            if (!args[0].isString())
+                throw TypeError("yaml_write() first argument must be a file path string", line);
+            writeTextFile(args[0].asString(), yamlStringifyFn(args[1], line), "yaml_write", line);
+            return XObject::makeNone();
         };
     }
 

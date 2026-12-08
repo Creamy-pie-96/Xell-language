@@ -30,28 +30,46 @@ namespace xell
 
     inline void registerTextProcBuiltins(BuiltinTable &t)
     {
+        auto splitByDelim = [](const std::string &s, const std::string &delim) -> std::vector<std::string>
+        {
+            std::vector<std::string> parts;
+            size_t start = 0;
+            while (true)
+            {
+                size_t pos = s.find(delim, start);
+                if (pos == std::string::npos)
+                {
+                    parts.push_back(s.substr(start));
+                    break;
+                }
+                parts.push_back(s.substr(start, pos - start));
+                start = pos + delim.size();
+            }
+            return parts;
+        };
+
         // =================================================================
         // head(path, n=10) — first N lines of a file → list of strings
         // =================================================================
         t["head"] = [](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() < 1 || args.size() > 2)
-                throw ArityError("head", 1, (int)args.size(), line);
+                throw ArityError("head", args.size() > 2 ? 2 : 1, (int)args.size(), line);
             if (!args[0].isString())
                 throw TypeError("head() expects a string path", line);
-            int n = 10;
+            int64_t n = 10;
             if (args.size() == 2)
             {
                 if (!args[1].isInt())
                     throw TypeError("head() expects an integer for line count", line);
-                n = (int)args[1].asInt();
+                n = args[1].asInt();
             }
             std::ifstream ifs(args[0].asString());
             if (!ifs)
                 throw FileNotFoundError(args[0].asString(), line);
             std::vector<XObject> result;
             std::string l;
-            for (int i = 0; i < n && std::getline(ifs, l); i++)
+            for (int64_t i = 0; i < n && std::getline(ifs, l); i++)
                 result.push_back(XObject::makeString(l));
             return XObject::makeList(std::move(result));
         };
@@ -62,25 +80,27 @@ namespace xell
         t["tail"] = [](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() < 1 || args.size() > 2)
-                throw ArityError("tail", 1, (int)args.size(), line);
+                throw ArityError("tail", args.size() > 2 ? 2 : 1, (int)args.size(), line);
             if (!args[0].isString())
                 throw TypeError("tail() expects a string path", line);
-            int n = 10;
+            int64_t n = 10;
             if (args.size() == 2)
             {
                 if (!args[1].isInt())
                     throw TypeError("tail() expects an integer for line count", line);
-                n = (int)args[1].asInt();
+                n = args[1].asInt();
             }
             std::ifstream ifs(args[0].asString());
             if (!ifs)
                 throw FileNotFoundError(args[0].asString(), line);
+            if (n <= 0)
+                return XObject::makeList({});
             std::deque<std::string> buf;
             std::string l;
             while (std::getline(ifs, l))
             {
                 buf.push_back(l);
-                if ((int)buf.size() > n)
+                if (static_cast<int64_t>(buf.size()) > n)
                     buf.pop_front();
             }
             std::vector<XObject> result;
@@ -91,58 +111,75 @@ namespace xell
 
         // =================================================================
         // tail_follow(path, n=10, duration_ms=5000) — follow file growth
-        // Returns lines added during the monitoring window
+        // Returns lines added during the monitoring window (capped at last n if n > 0)
         // =================================================================
         t["tail_follow"] = [](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() < 1 || args.size() > 3)
-                throw ArityError("tail_follow", 1, (int)args.size(), line);
+                throw ArityError("tail_follow", args.size() > 3 ? 3 : 1, (int)args.size(), line);
             if (!args[0].isString())
                 throw TypeError("tail_follow() expects a string path", line);
-            int n = 10;
-            int durationMs = 5000;
-            if (args.size() >= 2 && args[1].isInt())
-                n = (int)args[1].asInt();
-            if (args.size() >= 3 && args[2].isInt())
-                durationMs = (int)args[2].asInt();
+            int64_t n = 10;
+            int64_t durationMs = 5000;
+            if (args.size() >= 2)
+            {
+                if (!args[1].isInt())
+                    throw TypeError("tail_follow() expects an integer for line count", line);
+                n = args[1].asInt();
+            }
+            if (args.size() >= 3)
+            {
+                if (!args[2].isInt())
+                    throw TypeError("tail_follow() expects an integer for duration_ms", line);
+                durationMs = args[2].asInt();
+            }
 
             std::string path = args[0].asString();
-            // Get initial tail
             {
                 std::ifstream ifs(path);
                 if (!ifs)
                     throw FileNotFoundError(path, line);
             }
-            // Get current file size
-            auto startSize = std::filesystem::file_size(path);
+            std::error_code ec;
+            auto startSize = std::filesystem::file_size(path, ec);
+            if (ec)
+                throw IOError("tail_follow(): cannot stat " + path + ": " + ec.message(), line);
 
-            // Wait for the specified duration, polling for new content
             auto start = std::chrono::steady_clock::now();
-            std::vector<XObject> newLines;
+            std::deque<std::string> newLines;
             while (std::chrono::duration_cast<std::chrono::milliseconds>(
                        std::chrono::steady_clock::now() - start)
                        .count() < durationMs)
             {
                 std::this_thread::sleep_for(std::chrono::milliseconds(100));
-                try
-                {
-                    auto curSize = std::filesystem::file_size(path);
-                    if (curSize > startSize)
-                    {
-                        std::ifstream ifs(path);
-                        ifs.seekg(startSize);
-                        std::string l;
-                        while (std::getline(ifs, l))
-                            newLines.push_back(XObject::makeString(l));
-                        startSize = curSize;
-                    }
-                }
-                catch (...)
-                {
+                std::error_code loopEc;
+                auto curSize = std::filesystem::file_size(path, loopEc);
+                if (loopEc)
                     break;
+                if (curSize < startSize)
+                    startSize = 0; // handle file truncation
+                if (curSize > startSize)
+                {
+                    std::ifstream ifs(path, std::ios::binary);
+                    if (!ifs)
+                        break;
+                    ifs.seekg(static_cast<std::streamoff>(startSize));
+                    std::string l;
+                    while (std::getline(ifs, l))
+                    {
+                        newLines.push_back(l);
+                        if (n > 0 && static_cast<int64_t>(newLines.size()) > n)
+                            newLines.pop_front();
+                    }
+                    startSize = curSize;
                 }
             }
-            return XObject::makeList(std::move(newLines));
+            std::vector<XObject> out;
+            if (n <= 0)
+                return XObject::makeList({});
+            for (auto &s : newLines)
+                out.push_back(XObject::makeString(std::move(s)));
+            return XObject::makeList(std::move(out));
         };
 
         // =================================================================
@@ -223,7 +260,7 @@ namespace xell
             for (auto &entry : std::filesystem::recursive_directory_iterator(
                      dir, std::filesystem::directory_options::skip_permission_denied, ec))
             {
-                if (!entry.is_regular_file())
+                if (!entry.is_regular_file(ec) || ec)
                     continue;
                 // Skip binary files (heuristic: check first 512 bytes for null)
                 std::ifstream check(entry.path(), std::ios::binary);
@@ -244,7 +281,7 @@ namespace xell
 
                 std::ifstream ifs(entry.path());
                 std::string l;
-                int lineNum = 0;
+                int64_t lineNum = 0;
                 while (std::getline(ifs, l))
                 {
                     lineNum++;
@@ -272,8 +309,12 @@ namespace xell
             if (!args[0].isString() || !args[1].isString() || !args[2].isString())
                 throw TypeError("sed() expects strings (pattern, replacement, path)", line);
             bool inPlace = false;
-            if (args.size() == 4 && args[3].isBool())
+            if (args.size() == 4)
+            {
+                if (!args[3].isBool())
+                    throw TypeError("sed() in_place flag must be a bool", line);
                 inPlace = args[3].asBool();
+            }
 
             std::regex re;
             try
@@ -285,25 +326,33 @@ namespace xell
                 throw RuntimeError("sed(): invalid regex: " + std::string(e.what()), line);
             }
 
-            std::ifstream ifs(args[2].asString());
+            std::ifstream ifs(args[2].asString(), std::ios::binary);
             if (!ifs)
                 throw FileNotFoundError(args[2].asString(), line);
+            std::ostringstream rawBuf;
+            rawBuf << ifs.rdbuf();
+            std::string rawContent = rawBuf.str();
+            ifs.close();
+            bool hadTrailingNewline = !rawContent.empty() && rawContent.back() == '\n';
+
+            std::istringstream iss(rawContent);
             std::ostringstream oss;
             std::string l;
             bool first = true;
-            while (std::getline(ifs, l))
+            while (std::getline(iss, l))
             {
                 if (!first)
                     oss << "\n";
                 first = false;
                 oss << std::regex_replace(l, re, args[1].asString());
             }
-            ifs.close();
+            if (hadTrailingNewline)
+                oss << "\n";
             std::string result = oss.str();
 
             if (inPlace)
             {
-                std::ofstream ofs(args[2].asString());
+                std::ofstream ofs(args[2].asString(), std::ios::binary);
                 if (!ofs)
                     throw IOError("sed(): cannot write to " + args[2].asString(), line);
                 ofs << result;
@@ -316,7 +365,7 @@ namespace xell
         // evaluate field references like $1, $2, $0 (whole line), $NF (last)
         // Returns list of result strings
         // =================================================================
-        t["awk"] = [](std::vector<XObject> &args, int line) -> XObject
+        t["awk"] = [splitByDelim](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() < 2 || args.size() > 3)
                 throw ArityError("awk", 2, (int)args.size(), line);
@@ -354,13 +403,31 @@ namespace xell
                         fields.push_back(-2);
                     else
                     {
+                        bool allDigits = !num.empty();
+                        for (unsigned char c : num)
+                        {
+                            if (!std::isdigit(c))
+                            {
+                                allDigits = false;
+                                break;
+                            }
+                        }
+                        if (!allDigits)
+                            throw ValueError("awk(): invalid field reference: " + tok, line);
                         try
                         {
-                            fields.push_back(std::stoi(num));
+                            int fnum = std::stoi(num);
+                            if (fnum < 1)
+                                throw ValueError("awk(): invalid field reference: " + tok, line);
+                            fields.push_back(fnum);
+                        }
+                        catch (const ValueError &)
+                        {
+                            throw;
                         }
                         catch (...)
                         {
-                            throw RuntimeError("awk(): invalid field reference: " + tok, line);
+                            throw ValueError("awk(): invalid field reference: " + tok, line);
                         }
                     }
                 }
@@ -387,18 +454,7 @@ namespace xell
                 }
                 else
                 {
-                    size_t start = 0;
-                    while (true)
-                    {
-                        size_t pos = s.find(delim, start);
-                        if (pos == std::string::npos)
-                        {
-                            parts.push_back(s.substr(start));
-                            break;
-                        }
-                        parts.push_back(s.substr(start, pos - start));
-                        start = pos + delim.size();
-                    }
+                    parts = splitByDelim(s, delim);
                 }
                 return parts;
             };
@@ -432,7 +488,7 @@ namespace xell
         // fields is a list of 1-based column indices
         // Returns list of extracted strings
         // =================================================================
-        t["cut"] = [](std::vector<XObject> &args, int line) -> XObject
+        t["cut"] = [splitByDelim](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() != 3)
                 throw ArityError("cut", 3, (int)args.size(), line);
@@ -446,13 +502,17 @@ namespace xell
             std::string delim = args[1].asString();
             if (delim.empty())
                 throw ValueError("cut() delimiter cannot be empty", line);
-            auto &fieldList = args[2].asList();
-            std::vector<int> fieldIndices;
+            XList fieldList;
+            {
+                auto lk = args[2].lock();
+                fieldList = args[2].asList();
+            }
+            std::vector<int64_t> fieldIndices;
             for (auto &f : fieldList)
             {
                 if (!f.isInt())
                     throw TypeError("cut() field indices must be integers", line);
-                fieldIndices.push_back((int)f.asInt());
+                fieldIndices.push_back(f.asInt());
             }
 
             std::ifstream ifs(args[0].asString());
@@ -463,29 +523,16 @@ namespace xell
             std::string l;
             while (std::getline(ifs, l))
             {
-                // Split by delimiter
-                std::vector<std::string> parts;
-                size_t start = 0;
-                while (true)
-                {
-                    size_t pos = l.find(delim, start);
-                    if (pos == std::string::npos)
-                    {
-                        parts.push_back(l.substr(start));
-                        break;
-                    }
-                    parts.push_back(l.substr(start, pos - start));
-                    start = pos + delim.size();
-                }
+                auto parts = splitByDelim(l, delim);
 
                 std::ostringstream out;
                 for (size_t i = 0; i < fieldIndices.size(); i++)
                 {
                     if (i > 0)
                         out << delim;
-                    int idx = fieldIndices[i];
-                    if (idx >= 1 && idx <= (int)parts.size())
-                        out << parts[idx - 1];
+                    int64_t idx = fieldIndices[i];
+                    if (idx >= 1 && idx <= static_cast<int64_t>(parts.size()))
+                        out << parts[static_cast<size_t>(idx - 1)];
                 }
                 results.push_back(XObject::makeString(out.str()));
             }
@@ -503,8 +550,12 @@ namespace xell
             if (!args[0].isString())
                 throw TypeError("sort_file() expects a string path", line);
             bool reverse = false;
-            if (args.size() == 2 && args[1].isBool())
+            if (args.size() == 2)
+            {
+                if (!args[1].isBool())
+                    throw TypeError("sort_file() reverse flag must be a bool", line);
                 reverse = args[1].asBool();
+            }
 
             std::ifstream ifs(args[0].asString());
             if (!ifs)
@@ -566,17 +617,19 @@ namespace xell
             std::ifstream ifs(args[0].asString());
             if (!ifs)
                 throw FileNotFoundError(args[0].asString(), line);
-            int64_t lineCount = 0, wordCount = 0, byteCount = 0;
+            int64_t lineCount = 0, wordCount = 0;
             std::string l;
             while (std::getline(ifs, l))
             {
                 lineCount++;
-                byteCount += (int64_t)l.size() + 1; // +1 for newline
                 std::istringstream iss(l);
                 std::string w;
                 while (iss >> w)
                     wordCount++;
             }
+            std::error_code ec;
+            auto fsz = std::filesystem::file_size(args[0].asString(), ec);
+            int64_t byteCount = ec ? 0 : static_cast<int64_t>(fsz);
             XMap result;
             result.set("lines", XObject::makeInt(lineCount));
             result.set("words", XObject::makeInt(wordCount));
@@ -618,48 +671,60 @@ namespace xell
             std::string to = args[1].asString();
             std::string input = args[2].asString();
 
-            // Expand ranges: a-z → abcde...z
-            auto expand = [&](const std::string &s) -> std::string
+            // Expand ranges in UTF-8 codepoint space: a-z → abcde...z, α-γ → αβγ
+            auto expand = [&](const std::string &s) -> std::vector<std::string>
             {
-                std::string result;
-                for (size_t i = 0; i < s.size(); i++)
+                auto cps = utf8Split(s);
+                std::vector<std::string> result;
+                for (size_t i = 0; i < cps.size(); i++)
                 {
-                    if (i + 2 < s.size() && s[i + 1] == '-')
+                    if (i + 2 < cps.size() && cps[i + 1] == "-")
                     {
-                        int start = static_cast<unsigned char>(s[i]);
-                        int end = static_cast<unsigned char>(s[i + 2]);
+                        int64_t start = static_cast<int64_t>(utf8DecodeCp(cps[i]));
+                        int64_t end = static_cast<int64_t>(utf8DecodeCp(cps[i + 2]));
                         if (start <= end)
                         {
-                            for (int c = start; c <= end; c++)
-                                result += static_cast<char>(c);
+                            for (int64_t c = start; c <= end; c++)
+                                result.push_back(utf8EncodeCp(c));
                         }
                         else
                         {
-                            for (int c = start; c >= end; c--)
-                                result += static_cast<char>(c);
+                            for (int64_t c = start; c >= end; c--)
+                                result.push_back(utf8EncodeCp(c));
                         }
                         i += 2;
                     }
                     else
                     {
-                        result += s[i];
+                        result.push_back(cps[i]);
                     }
                 }
                 return result;
             };
 
-            std::string expandedFrom = expand(from);
-            std::string expandedTo = expand(to);
+            auto fromCps = expand(from);
+            auto toCps = expand(to);
+            auto inCps = utf8Split(input);
 
-            // Build translation map
-            std::string output = input;
-            for (size_t i = 0; i < output.size(); i++)
+            std::string output;
+            output.reserve(input.size());
+            for (const auto &cp : inCps)
             {
-                size_t pos = expandedFrom.find(output[i]);
-                if (pos != std::string::npos && pos < expandedTo.size())
-                    output[i] = expandedTo[pos];
+                auto it = std::find(fromCps.begin(), fromCps.end(), cp);
+                if (it != fromCps.end())
+                {
+                    size_t idx = static_cast<size_t>(std::distance(fromCps.begin(), it));
+                    if (idx < toCps.size())
+                        output += toCps[idx];
+                    else
+                        output += cp;
+                }
+                else
+                {
+                    output += cp;
+                }
             }
-            return XObject::makeString(output);
+            return XObject::makeString(std::move(output));
         };
 
         // =================================================================
@@ -675,14 +740,20 @@ namespace xell
                 throw TypeError("patch() expects two string paths (file, patchfile)", line);
 
             // Read original file
-            std::ifstream ifs(args[0].asString());
+            std::ifstream ifs(args[0].asString(), std::ios::binary);
             if (!ifs)
                 throw FileNotFoundError(args[0].asString(), line);
+            std::ostringstream origBuf;
+            origBuf << ifs.rdbuf();
+            std::string origContent = origBuf.str();
+            ifs.close();
+            bool hadTrailingNewline = !origContent.empty() && origContent.back() == '\n';
+
+            std::istringstream origIss(origContent);
             std::vector<std::string> lines;
             std::string l;
-            while (std::getline(ifs, l))
+            while (std::getline(origIss, l))
                 lines.push_back(l);
-            ifs.close();
 
             // Read patch file (file_diff format: +N: line, -N: line, ~N: -old +new)
             std::ifstream pfs(args[1].asString());
@@ -726,8 +797,9 @@ namespace xell
                 {
                     // Format: ~N: -old +new
                     size_t plusPos = content.find(" +");
-                    if (plusPos != std::string::npos)
-                        op.add = content.substr(plusPos + 2);
+                    if (plusPos == std::string::npos)
+                        continue;
+                    op.add = content.substr(plusPos + 2);
                 }
                 else if (type == '+')
                 {
@@ -737,29 +809,35 @@ namespace xell
             }
 
             // Apply operations (process in reverse line order for stability)
-            std::sort(ops.begin(), ops.end(), [](const PatchOp &a, const PatchOp &b)
-                      { return a.lineNum > b.lineNum; });
+            std::stable_sort(ops.begin(), ops.end(), [](const PatchOp &a, const PatchOp &b)
+                             { return a.lineNum > b.lineNum; });
 
+            int64_t applied = 0;
             for (auto &op : ops)
             {
-                int idx = op.lineNum - 1;
-                if (op.type == '-' && idx >= 0 && idx < (int)lines.size())
+                int64_t idx = static_cast<int64_t>(op.lineNum) - 1;
+                if (op.type == '-' && idx >= 0 && idx < static_cast<int64_t>(lines.size()))
                 {
                     lines.erase(lines.begin() + idx);
+                    applied++;
                 }
                 else if (op.type == '+')
                 {
-                    if (idx >= 0 && idx <= (int)lines.size())
+                    if (idx >= 0 && idx <= static_cast<int64_t>(lines.size()))
+                    {
                         lines.insert(lines.begin() + idx, op.add);
+                        applied++;
+                    }
                 }
-                else if (op.type == '~' && idx >= 0 && idx < (int)lines.size())
+                else if (op.type == '~' && idx >= 0 && idx < static_cast<int64_t>(lines.size()))
                 {
-                    lines[idx] = op.add;
+                    lines[static_cast<size_t>(idx)] = op.add;
+                    applied++;
                 }
             }
 
             // Write back
-            std::ofstream ofs(args[0].asString());
+            std::ofstream ofs(args[0].asString(), std::ios::binary);
             if (!ofs)
                 throw IOError("patch(): cannot write to " + args[0].asString(), line);
             for (size_t i = 0; i < lines.size(); i++)
@@ -768,8 +846,10 @@ namespace xell
                     ofs << "\n";
                 ofs << lines[i];
             }
+            if (hadTrailingNewline && !lines.empty())
+                ofs << "\n";
 
-            return XObject::makeInt((int64_t)ops.size());
+            return XObject::makeInt(applied);
         };
 
         // =================================================================
@@ -779,12 +859,16 @@ namespace xell
         t["less"] = [](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() < 1 || args.size() > 2)
-                throw ArityError("less", 1, (int)args.size(), line);
+                throw ArityError("less", args.size() > 2 ? 2 : 1, (int)args.size(), line);
             if (!args[0].isString())
                 throw TypeError("less() expects a string path", line);
-            int pageSize = 20;
-            if (args.size() == 2 && args[1].isInt())
-                pageSize = (int)args[1].asInt();
+            int64_t pageSize = 20;
+            if (args.size() == 2)
+            {
+                if (!args[1].isInt())
+                    throw TypeError("less() page_size must be an integer", line);
+                pageSize = args[1].asInt();
+            }
             if (pageSize < 1)
                 pageSize = 1;
 
@@ -798,7 +882,7 @@ namespace xell
             while (std::getline(ifs, l))
             {
                 currentPage.push_back(XObject::makeString(l));
-                if ((int)currentPage.size() >= pageSize)
+                if (static_cast<int64_t>(currentPage.size()) >= pageSize)
                 {
                     pages.push_back(XObject::makeList(std::move(currentPage)));
                     currentPage.clear();
@@ -813,38 +897,7 @@ namespace xell
         // more(path, page_size=20) — simpler paginated view (alias for less)
         // Returns same structure as less
         // =================================================================
-        t["more"] = [](std::vector<XObject> &args, int line) -> XObject
-        {
-            if (args.size() < 1 || args.size() > 2)
-                throw ArityError("more", 1, (int)args.size(), line);
-            if (!args[0].isString())
-                throw TypeError("more() expects a string path", line);
-            int pageSize = 20;
-            if (args.size() == 2 && args[1].isInt())
-                pageSize = (int)args[1].asInt();
-            if (pageSize < 1)
-                pageSize = 1;
-
-            std::ifstream ifs(args[0].asString());
-            if (!ifs)
-                throw FileNotFoundError(args[0].asString(), line);
-
-            std::vector<XObject> pages;
-            std::vector<XObject> currentPage;
-            std::string l;
-            while (std::getline(ifs, l))
-            {
-                currentPage.push_back(XObject::makeString(l));
-                if ((int)currentPage.size() >= pageSize)
-                {
-                    pages.push_back(XObject::makeList(std::move(currentPage)));
-                    currentPage.clear();
-                }
-            }
-            if (!currentPage.empty())
-                pages.push_back(XObject::makeList(std::move(currentPage)));
-            return XObject::makeList(std::move(pages));
-        };
+        t["more"] = t["less"];
 
         // =================================================================
         // xargs(cmd_template, input_list) — build commands from list items
@@ -900,18 +953,12 @@ namespace xell
                 popts.captureStdout = true;
                 popts.captureStderr = false;
                 popts.stdinMode = "closed";
-                try
-                {
-                    auto res = ShellRunner::run({"/bin/sh", "-c", cmd}, popts, line);
-                    XMap m;
-                    m.set("command", XObject::makeString(cmd));
-                    m.set("exit_code", XObject::makeInt((int64_t)res.exitCode));
-                    m.set("stdout", XObject::makeString(res.stdoutStr));
-                    results.push_back(XObject::makeMap(std::move(m)));
-                }
-                catch (...)
-                {
-                }
+                auto res = ShellRunner::run({"/bin/sh", "-c", cmd}, popts, line);
+                XMap m;
+                m.set("command", XObject::makeString(cmd));
+                m.set("exit_code", XObject::makeInt((int64_t)res.exitCode));
+                m.set("stdout", XObject::makeString(res.stdoutStr));
+                results.push_back(XObject::makeMap(std::move(m)));
             }
             return XObject::makeList(std::move(results));
         };

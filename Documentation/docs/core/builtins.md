@@ -5,14 +5,14 @@
 
 ---
 
-Xell ships with a comprehensive set of built‑in functions that are always available in the global scope, plus additional modules that can be loaded with `bring * from "module"`. They cover input/output, type conversion, collection manipulation, string handling, mathematics, filesystem operations, process management, networking, and more.
+Xell ships with a comprehensive set of built‑in functions that are always available in the global scope, plus additional modules that can be loaded with `bring * of module`. They cover input/output, type conversion, collection manipulation, string handling, mathematics, filesystem operations, process management, networking, and more.
 
 ## Two‑Tier System
 
 | Tier | Availability | Modules |
 |------|--------------|---------|
 | **Tier 1** | Always available – no import needed | `io`, `math`, `type`, `collection`, `util`, `os`, `hash`, `string`, `list`, `map`, `bytes`, `generator`, `shell`, `casting` |
-| **Tier 2** | Requires `bring * from "module"` | `datetime`, `regex`, `fs`, `textproc`, `process`, `sysmon`, `net`, `archive`, `json` |
+| **Tier 2** | Requires `bring * of module` | `datetime`, `regex`, `fs`, `textproc`, `process`, `sysmon`, `net`, `archive`, `json`, `threading` |
 
 ---
 
@@ -29,11 +29,10 @@ Xell ships with a comprehensive set of built‑in functions that are always avai
 | `num(x)` | Tier 1 | Converts to number (int/float) |
 | `to_int(x)` | Tier 1 | Converts to integer |
 | `to_float(x)` | Tier 1 | Converts to float |
-| `to_str(x)` | Tier 1 | Alias for `str` |
 | `contains(container, elem)` | Tier 1 | Checks membership |
 | `range(start, [end], [step])` | Tier 1 | Returns a list of integers |
 | `assert(condition[, message])` | Tier 1 | Throws if condition is false |
-| `hashme(x)` | Tier 1 | Returns hash of any hashable value |
+| `hash(x)` | Tier 1 | Returns hash of any hashable value |
 | `format(template, …)` | Tier 1 | Python‑style string formatting |
 | `push(list, item)` | Tier 1 | Appends to list |
 | `pop(list)` | Tier 1 | Removes and returns last element |
@@ -41,8 +40,8 @@ Xell ships with a comprehensive set of built‑in functions that are always avai
 | `unshift(list, item)` | Tier 1 | Inserts at front |
 | `insert(list, index, item)` | Tier 1 | Inserts at position |
 | `remove_val(list, val)` | Tier 1 | Removes first occurrence |
-| `sort(list)` | Tier 1 | Returns sorted ascending (new list) |
-| `sort_desc(list)` | Tier 1 | Returns sorted descending |
+| `sort(list)` | Tier 1 | Sorts `list` ascending in‑place and returns `list` (use `sorted(list)` for a copy) |
+| `sort_desc(list)` | Tier 1 | Sorts `list` descending in‑place and returns `list` |
 | `reverse(str_or_list)` | Tier 1 | Returns reversed copy |
 | `slice(list, start, [end])` | Tier 1 | Returns a slice |
 | `flatten(list)` | Tier 1 | Flattens one level |
@@ -102,8 +101,9 @@ Xell ships with a comprehensive set of built‑in functions that are always avai
 | `random_choice(list)` | Tier 1 | Picks random element |
 | `is_nan(x)` | Tier 1 | Checks if NaN |
 | `is_inf(x)` | Tier 1 | Checks if infinite |
-| `hex(n)` | Tier 1 | Integer → hex string |
-| `bin(n)` | Tier 1 | Integer → binary string |
+| `hex(n)` | Tier 1 | Integer → hex string (no prefix) |
+| `bin(n)` | Tier 1 | Integer → binary string (no prefix) |
+| `oct(n)` | Tier 1 | Integer → octal string (no prefix) |
 | `factorial(n)` | Tier 1 | n! |
 | `gcd(a, b)` | Tier 1 | Greatest common divisor |
 | `lcm(a, b)` | Tier 1 | Least common multiple |
@@ -164,6 +164,7 @@ Xell ships with a comprehensive set of built‑in functions that are always avai
 | `bytes_concat(a, b)` | Tier 1 | Concatenates bytes |
 | `bytes_slice(bytes, start[, end])` | Tier 1 | Slices bytes |
 | `hash(value[, algo])` | Tier 1 | Hash value (fnv1a/djb2/murmur3/siphash) |
+| `sha256(val)` | Tier 1 | SHA-256 hex digest of string or bytes |
 | `hash_seed(value, seed[, algo])` | Tier 1 | Seeded hash |
 | `is_hashable(value)` | Tier 1 | Checks hashability |
 | `next(generator)` | Tier 1 | Resumes generator, returns yielded value |
@@ -207,6 +208,8 @@ Xell ships with a comprehensive set of built‑in functions that are always avai
 | `exit_code()` | Tier 1 | Last command's exit code |
 | `error(msg…)` | Tier 1 | Prints to stderr |
 | `clear()` | Tier 1 | Clears terminal |
+| `wipe(collection)` | Tier 1 | Empties `list`/`set`/`map` in‑place (returns `none`) |
+| `repr(val)` | Tier 1 | Returns quoted/escaped representation for strings |
 | `reset()` | Tier 1 | Resets terminal |
 | `logout()` | Tier 1 | Exits with code 0 |
 | `alias(name, cmd)` | Tier 1 | Defines shell alias |
@@ -283,7 +286,7 @@ Hello, Alice
 Terminates the process with the given exit code (default `0`).
 
 ```xell
-if not file_exists("data.txt") : exit(1)
+if not exists("data.txt") : exit(1) ;
 ```
 
 ---
@@ -413,12 +416,12 @@ assert(x > 0, "x must be positive")
 
 ##### `format(template, …)`
 
-Python‑style string formatting with `{}` placeholders.
+Python‑style string formatting with `{}` placeholders (use a raw string `r"..."` so `{}` is not interpolated by string interpolation).
 
 ```xell
-format("Hello, {}!", "world")   # "Hello, world!"
-format("{1} + {0} = {2}", 2, 3, 5) # "3 + 2 = 5"
-format("Pi = {:.2f}", PI)       # "Pi = 3.14"
+format(r"Hello, {}!", "world")      # "Hello, world!"
+format(r"{1} + {0} = {2}", 2, 3, 5) # "3 + 2 = 5"
+format(r"Pi = {:.2f}", PI)          # "Pi = 3.14"
 ```
 
 **Supported format specifiers:** `d` (integer), `f` (float), alignment (`<`, `>`, `^`), width, precision.
@@ -548,7 +551,7 @@ diff({1,2}, {2,3})        # {1}
 |----------|-------------|
 | `floor(x)` | Rounds down to the nearest integer. |
 | `ceil(x)` | Rounds up to the nearest integer. |
-| `round(x[, n])` | Rounds to the nearest integer (ties to even) or n decimals. |
+| `round(x[, n])` | Rounds half away from zero to the nearest integer or `n` decimals. |
 | `abs(x)` | Absolute value (works on int, float, complex). |
 | `mod(a, b)` | Modulo (a % b). |
 | `sqrt(x)` | Square root (returns complex for negative input). |
@@ -592,6 +595,7 @@ diff({1,2}, {2,3})        # {1}
 | `is_inf(x)` | Checks if x is infinite. |
 | `hex(n)` | Integer → hex string (no prefix). |
 | `bin(n)` | Integer → binary string (no prefix). |
+| `oct(n)` | Integer → octal string (no prefix). |
 | `factorial(n)` | n! (n ≤ 20). |
 | `gcd(a, b)` | Greatest common divisor. |
 | `lcm(a, b)` | Least common multiple. |
@@ -741,7 +745,11 @@ Returns `true` if the generator has finished.
 Exhausts the generator and returns a list of all yielded values.
 
 ```xell
-fn gen(): yield 1; yield 2; yield 3 ;
+fn gen():
+    yield 1
+    yield 2
+    yield 3
+;
 g = gen()
 gen_collect(g)   # [1, 2, 3]
 ```
@@ -752,7 +760,9 @@ gen_collect(g)   # [1, 2, 3]
 
 ##### Filesystem (Tier 1)
 
-`mkdir`, `rm`, `cp`, `mv`, `exists`, `is_file`, `is_dir`, `ls`, `read`, `write`, `append`, `file_size`, `cwd`, `pwd`, `cd`, `abspath`, `basename`, `dirname`, `ext`, `realpath`, `join_path`, `normalize`, `is_absolute`, `relative_path`, `home_dir`, `temp_dir`
+`mkdir`, `rm`, `cp`, `mv`, `exists`, `is_file`, `is_dir`, `ls`, `read`, `write`, `read_bytes`, `write_bytes`, `append`, `file_size`, `mktemp`, `cwd`, `pwd`, `cd`, `abspath`, `basename`, `dirname`, `ext`
+
+(`realpath`, `join_path`, `normalize`, `is_absolute`, `relative_path`, `home_dir`, `temp_dir` are in Tier 2 `fs`.)
 
 See [Standard Library FS](../stdlib/stdlib-fs.md) for details.
 
@@ -762,7 +772,7 @@ See [Standard Library FS](../stdlib/stdlib-fs.md) for details.
 
 ##### Process (Tier 1)
 
-`run`, `run_capture`, `pid`, `set_e`, `unset_e`, `exit_code`
+`run`, `run_capture`, `run_argv`, `run_in_dir`, `pid`, `set_e`, `unset_e`, `exit_code`
 
 ```xell
 result = run_capture("ls -la")
@@ -776,19 +786,19 @@ print(result["stdout"])
 
 ```xell
 alias("ll", "ls -la")
-ll()   # runs ls -la
+print(alias())    # {ll: "ls -la"}
 which("python")   # "/usr/bin/python"
 ```
 
 ##### Casting (Tier 1)
 
-`Int`, `Float`, `String`, `Complex`, `Bool`, `List`, `Tuple`, `Set`, `iSet`, `~List`, `~Tuple`, `~Set`, `~iSet`, `number`, `auto_cast` (from `src/builtins/builtins_casting.hpp`; `~` variants auto-detect element types).
+`Int`, `Float`, `String`, `Complex`, `Bool`, `List`, `Tuple`, `Map`, `Set`, `iSet`, `~List`, `~Tuple`, `~Set`, `~iSet`, `number`, `auto` (from `src/builtins/builtins_casting.hpp`; `~` variants auto-detect element types).
 
 ---
 
 ### Tier 2 – Require `bring`
 
-#### DateTime (`bring * from "datetime"`)
+#### DateTime (`bring * of datetime`)
 
 | Function | Description |
 |----------|-------------|
@@ -802,7 +812,7 @@ which("python")   # "/usr/bin/python"
 | `time_since(ts)` | Seconds elapsed since a timestamp (float). |
 
 ```xell
-bring * from "datetime"
+bring * of datetime
 
 d = now()
 print(d["year"])   # 2026
@@ -812,7 +822,7 @@ sleep(100)   # pause 100ms
 
 ---
 
-#### Regex (`bring * from "regex"`)
+#### Regex (`bring * of regex`)
 
 | Function | Description |
 |----------|-------------|
@@ -826,7 +836,7 @@ sleep(100)   # pause 100ms
 | `regex_groups(str, pattern)` | Capture groups from the first match. |
 
 ```xell
-bring * from "regex"
+bring * of regex
 
 regex_match("hello123", "[0-9]+")  # true
 regex_find_all("a1 b2 c3", "[a-z][0-9]")  # ["a1", "b2", "c3"]
@@ -835,7 +845,7 @@ regex_replace_all("foo bar", "o", "a")   # "faa bar"
 
 ---
 
-#### FS – Extended Filesystem (`bring * from "fs"`)
+#### FS – Extended Filesystem (`bring * of fs`)
 
 | Function | Description |
 |----------|-------------|
@@ -868,7 +878,7 @@ regex_replace_all("foo bar", "o", "a")   # "faa bar"
 | `strings(path[, min_len])` | Extract printable ASCII strings. |
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 touch("newfile.txt")
 info = stat("newfile.txt")
@@ -878,7 +888,7 @@ tree(".")   # prints directory tree
 
 ---
 
-#### Text Processing (`bring * from "textproc"`)
+#### Text Processing (`bring * of textproc`)
 
 | Function | Description |
 |----------|-------------|
@@ -902,7 +912,7 @@ tree(".")   # prints directory tree
 | `xargs(cmd_template, input_list)` | Build commands from list items. |
 
 ```xell
-bring * from "textproc"
+bring * of textproc
 
 first10 = head("data.txt")
 grep("error", "log.txt")   # returns matching lines
@@ -911,7 +921,7 @@ wc("report.txt")   # {lines: 42, words: 512, bytes: 4096}
 
 ---
 
-#### Process (`bring * from "process"`)
+#### Process (`bring * of process`)
 
 | Function | Description |
 |----------|-------------|
@@ -947,11 +957,11 @@ wc("report.txt")   # {lines: 42, words: 512, bytes: 4096}
 | `arch()` | `"x86_64"`, `"arm64"`, etc. |
 
 ```xell
-bring * from "process"
+bring * of process
 
 procs = ps()
 for p in procs:
-    if p["name"] == "python" : print(p["pid"])
+    if p["name"] == "python" : print(p["pid"]) ;
 ;
 whoami()   # "alice"
 uptime()   # 12345 (seconds)
@@ -959,7 +969,7 @@ uptime()   # 12345 (seconds)
 
 ---
 
-#### System Monitoring (`bring * from "sysmon"`)
+#### System Monitoring (`bring * of sysmon`)
 
 | Function | Description |
 |----------|-------------|
@@ -990,7 +1000,7 @@ uptime()   # 12345 (seconds)
 | `date_str([format])` | Current date/time as formatted string. |
 
 ```xell
-bring * from "sysmon"
+bring * of sysmon
 
 mem = free()
 print("Free RAM: " + str(mem["free"] / 1024 / 1024) + " MB")
@@ -1000,7 +1010,7 @@ cal(7, 2026)   # July 2026 calendar
 
 ---
 
-#### Network (`bring * from "net"`)
+#### Network (`bring * of net`)
 
 | Function | Description |
 |----------|-------------|
@@ -1029,7 +1039,7 @@ cal(7, 2026)   # July 2026 calendar
 | `public_ip()` | Public IP via external service. |
 
 ```xell
-bring * from "net"
+bring * of net
 
 result = http_get("https://api.example.com/data")
 print(result["status"])   # 200
@@ -1042,7 +1052,7 @@ public_ip()     # "203.0.113.42"
 
 ---
 
-#### Archive (`bring * from "archive"`)
+#### Archive (`bring * of archive`)
 
 | Function | Description |
 |----------|-------------|
@@ -1058,7 +1068,7 @@ public_ip()     # "203.0.113.42"
 | `xz_decompress(path)` | Decompress `.xz` file. |
 
 ```xell
-bring * from "archive"
+bring * of archive
 
 zip_archive("data/", "backup.zip")
 tar_create("project/", "project.tar.gz")
@@ -1067,7 +1077,7 @@ gzip_compress("large_file.txt")   # creates large_file.txt.gz
 
 ---
 
-#### JSON & Data Formats (`bring * from "json"`)
+#### JSON & Data Formats (`bring * of json`)
 
 | Function | Description |
 |----------|-------------|
@@ -1083,7 +1093,7 @@ gzip_compress("large_file.txt")   # creates large_file.txt.gz
 | `yaml_read(path)` | Read YAML file → map/list. |
 
 ```xell
-bring * from "json"
+bring * of json
 
 obj = json_parse('{"name": "Alice", "age": 30}')
 print(obj["name"])   # Alice
@@ -1107,7 +1117,7 @@ for row in rows:
 - **`input(prompt)`:** Prints optional `prompt` without a trailing newline, reads a line from stdin, and strips the trailing `\n`.
 - **`exit(code)`:** Terminates the program with the given integer exit code (defaults to `0`).
 - **`type(x)`:** Returns the runtime type name as a string (e.g., `"int"`, `"string"`, `"list"`).
-- **Container casts:** `list(x)`, `tuple(x)`, `set(x)`, `frozen_set(x)`, and `map(x)` convert iterables (or key-value pairs for `map`) into the target container type.
+- **Container casts:** `List(x)`, `Tuple(x)`, `Set(x)`, `iSet(x)`, and `Map(x)` (from `builtins_casting.hpp`), as well as `to_list(x)`, `to_tuple(x)`, and `to_set(x)` (from `builtins_collection.hpp`), convert iterables or key-value pairs into the target container type.
 
 ---
 
@@ -1119,7 +1129,7 @@ for row in rows:
 to_int("0x10")   # ❌ throws ConversionError – only decimal strings are supported
 ```
 
-**Fix:** Use `num("0x10")` or the literal `0x10`.
+**Fix:** Use `Int("0x10")` or the literal `0x10`.
 
 ### 2. Using `split` with an Empty Separator
 
@@ -1133,7 +1143,7 @@ split("abc", "")   # ❌ throws ValueError
 json_parse('{"a":1}')   # ❌ error – json_parse not defined
 ```
 
-**Fix:** `bring * from "json"` first.
+**Fix:** `bring * of json` first.
 
 ### 4. Passing a Non‑List to `sort` / `sort_desc`
 
@@ -1163,7 +1173,7 @@ Works (exits with code 0).
 ### 9. Forgetting That `json_read` and `json_write` Are Tier 2
 
 ```xell
-json_read("data.json")   # ❌ requires bring * from "json"
+json_read("data.json")   # ❌ requires bring * of json
 ```
 
 ### 10. Expecting `http_get` to Work Without `curl`

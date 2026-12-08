@@ -53,14 +53,15 @@ You can manually advance a generator using `next()`:
 
 ```xell
 gen = count_up_to(3)
-val1 = next(gen)   # 0
-val2 = next(gen)   # 1
-val3 = next(gen)   # 2
-val4 = next(gen)   # none (exhausted)
+val1 = next(gen)        # 0
+val2 = next(gen)        # 1
+val3 = next(gen)        # 2
+done = is_exhausted(gen) # false (not exhausted until next advance reaches end)
+# next(gen)             # ❌ RuntimeError: next() called on exhausted generator
 ```
 
 - `next()` returns the next yielded value.
-- When the generator is exhausted, `next()` returns `none`.
+- When the generator is exhausted, `next()` throws `RuntimeError`. Use `is_exhausted(gen)` to check beforehand, or `for` / `gen_collect(gen)` to iterate safely.
 - If the generator throws an error, `next()` propagates it.
 
 ### 3. Collecting All Values
@@ -68,7 +69,7 @@ val4 = next(gen)   # none (exhausted)
 Use a list comprehension or `map` to materialise all values:
 
 ```xell
-values = [for val in count_up_to(5): give val ;]   # [0,1,2,3,4]
+values = [val for val in count_up_to(5)]   # [0, 1, 2, 3, 4]
 evens = map(count_up_to(10), x => x * 2)
 ```
 
@@ -128,42 +129,42 @@ fn steps():
 s = steps()
 print(next(s))   # prints "step 1", then prints "1"
 print(next(s))   # prints "step 2", then prints "2"
-print(next(s))   # prints "step 3", then returns none
+# next(s)        # prints "step 3", then throws RuntimeError (exhausted)
 ```
 
 ### Exhaustion
 
-Once a generator is exhausted, calling `next()` again returns `none` (not an error):
+Once a generator has advanced past its last `yield` (via `for`, `gen_collect()`, or a final `next()`), `is_exhausted(g)` returns `true` and calling `next(g)` throws `RuntimeError`:
 
 ```xell
 g = count_up_to(1)
-next(g)   # 0
-next(g)   # none
-next(g)   # none
+next(g)           # 0
+is_exhausted(g)   # false (paused at yield; becomes true after next advance or gen_collect)
+# next(g)         # ❌ RuntimeError: next() called on exhausted generator
 ```
 
 ---
 
 ## Generators with `give`
 
-A generator can use `give` to return a final value, but this **also exhausts** the generator:
+A generator can use `give` to exit early, which **exhausts** the generator (any value passed to `give` is discarded):
 
 ```xell
 fn generate():
     yield 1
     yield 2
-    give 3      # final value
+    give 3      # stops generator; value is discarded
 ;
 
 g = generate()
-next(g)   # 1
-next(g)   # 2
-next(g)   # 3 (final value, generator is now done)
-next(g)   # none
+next(g)           # 1
+next(g)           # 2
+is_exhausted(g)   # false (until the next advance hits `give`)
+# next(g)         # ❌ RuntimeError: next() called on exhausted generator
 ```
 
-- `give` exits the generator immediately, returning the specified value.
-- Subsequent calls to `next()` return `none`.
+- `give` exits the generator immediately and marks it exhausted without yielding a value.
+- Use `is_exhausted(g)` or `gen_collect(g)` (`[1, 2]`) to consume generators that terminate with `give`.
 
 ---
 
@@ -183,7 +184,7 @@ next(g)   # 1
 next(g)   # throws "oops" – generator is now dead
 ```
 
-After an error, the generator cannot be resumed – any further `next()` calls return `none`.
+After an error, the generator is exhausted (`is_exhausted(g)` is `true`) and any further `next()` calls re‑throw the error.
 
 ---
 
@@ -202,7 +203,7 @@ fn infinite_count():
 
 numbers = infinite_count()
 for n in numbers:
-    if n > 10 : break
+    if n > 10 : break ;
     print(n)   # 0..10
 ;
 ```
@@ -236,6 +237,7 @@ fn filter_generator(source, predicate):
     for val in source:
         if predicate(val):
             yield val
+        ;
     ;
 ;
 
@@ -261,14 +263,14 @@ fn negated(source):
     ;
 ;
 
-pipeline = negated(squared(count_up_to(5)))   # [0, -1, -4, -9, -16]
+pipeline = gen_collect(negated(squared(count_up_to(5))))   # [0, -1, -4, -9, -16]
 ```
 
 ### 3. Reading large files
 
 ```xell
 fn read_lines(path):
-    let f be file = File(path, "r") :
+    let File(path, "r") be f :
         while not f->eof():
             yield f->readline()
         ;
@@ -317,8 +319,8 @@ See [Async](async.md) for details.
 
 ```xell
 g = count_up_to(3)
-for x in g: print(x)   # 0,1,2
-for x in g: print(x)   # nothing – g is exhausted
+for x in g: print(x) ;   # 0,1,2
+for x in g: print(x) ;   # nothing – g is exhausted
 ```
 
 Create a new generator for each iteration.

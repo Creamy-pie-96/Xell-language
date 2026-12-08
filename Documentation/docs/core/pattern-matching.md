@@ -37,9 +37,9 @@ Matches when the subject equals one of the listed values.
 
 ```xell
 incase x :
-    is 0 : print("zero")
-    is 1 or 2 : print("one or two")
-    is "done" : print("finished")
+    is 0 : print("zero") ;
+    is 1 or 2 : print("one or two") ;
+    is "done" : print("finished") ;
 ;
 ```
 
@@ -53,20 +53,20 @@ Matches when the subject is of the specified type or class.
 
 ```xell
 incase value :
-    belong int : print("integer")
-    belong string : print("string")
-    belong list : print("list")
-    belong Dog : print("a Dog instance")
+    belong int : print("integer") ;
+    belong string : print("string") ;
+    belong list : print("list") ;
+    belong Dog : print("a Dog instance") ;
 ;
 ```
 
 **Supported type names:**
-- Built‑ins: `int`, `float`, `complex`, `bool`, `string`, `list`, `tuple`, `set`, `frozen_set`, `map`, `function`, `bytes`, `none`, `num` (int or float)
+- Built‑ins: `int`, `float`, `complex`, `bool`, `string`, `list`, `tuple`, `set`, `frozen_set`, `map`, `func`, `bytes`, `none`, `num` (int or float)
 - Custom classes/structs: **exact name match** (case‑sensitive)
 
-> **Note:** `belong` uses `isOrInherits` for custom classes, so `belong Animal` **will** match a `Dog` instance if `Dog` inherits from `Animal`.
+> **Note:** `belong` checks exact class/struct name equality (`structDef->name == typeName`), not inheritance; use `is` (`d is Animal`) for subclass checks.
 >
-> Built-in type names supported by `belong`: `int`, `float`, `complex`, `bool`, `none`, `string`, `bytes`, `list`, `tuple`, `set`, `frozen_set`, `map`, `fn`, `generator`, `module`, `struct`, `class`, `object`.
+> Built-in type names supported by `belong`: `int`, `float`, `complex`, `bool`, `none`, `string`/`str`, `bytes`, `list`, `tuple`, `set`, `frozen_set`/`iset`, `map`, `func`, `num`/`number`.
 
 ### 3. `bind` – Capture
 
@@ -74,7 +74,7 @@ Always matches and binds the subject to a variable for use in the clause body an
 
 ```xell
 incase x :
-    bind y : print("captured: " + str(y))
+    bind y : print("captured: " + str(y)) ;
 ;
 ```
 
@@ -88,10 +88,10 @@ Add a guard condition to any clause. The guard is evaluated **after** value/type
 
 ```xell
 incase x :
-    is 10 if y > 0 : print("x is 10 and y positive")
-    belong int if x > 100 : print("large integer")
-    bind n if n % 2 == 0 : print("even number: " + str(n))
-    else : print("no match")
+    is 10 if y > 0 : print("x is 10 and y positive") ;
+    belong int if x > 100 : print("large integer") ;
+    bind n if n % 2 == 0 : print("even number: " + str(n)) ;
+    else : print("no match") ;
 ;
 ```
 
@@ -107,9 +107,9 @@ Optional default branch when no clause matches.
 
 ```xell
 incase value :
-    is 0 : print("zero")
-    belong int : print("integer")
-    else : print("other")
+    is 0 : print("zero") ;
+    belong int : print("integer") ;
+    else : print("other") ;
 ;
 ```
 
@@ -152,7 +152,7 @@ Variables bound with `bind` are **only** visible inside that clause’s body and
 
 ```xell
 incase x :
-    bind z : print(z)    # z is visible here
+    bind z : print(z) ;    # z is visible here
 ;
 # print(z)   # error – z is not defined
 ```
@@ -169,9 +169,9 @@ Each clause creates its own environment, so bindings in different clauses do not
 input = "42"
 
 incase input :
-    belong int : print("It's a number")
-    belong string : print("It's a string")
-    else : print("unknown")
+    belong int : print("It's a number") ;
+    belong string : print("It's a string") ;
+    else : print("unknown") ;
 ;
 ```
 
@@ -180,10 +180,10 @@ incase input :
 ```xell
 fn handle_command(cmd):
     incase cmd :
-        is "quit" or "exit" : give "shutting down"
-        is "help" : give "available commands: quit, help, status"
-        bind c if c->starts_with("echo ") : give "Echo: " + c->substr(5)
-        else : give "unknown command"
+        is "quit" or "exit" : give "shutting down" ;
+        is "help" : give "available commands: quit, help, status" ;
+        bind c if c->starts_with("echo ") : give "Echo: " + c->substr(5, len(c) - 5) ;
+        else : give "unknown command" ;
     ;
 ;
 
@@ -195,10 +195,10 @@ print(handle_command("echo hello"))   # "Echo: hello"
 ```xell
 fn process(value):
     incase value :
-        belong int : give value * 2
-        belong string : give value->upper()
-        belong list : give len(value)
-        else : give none
+        belong int : give value * 2 ;
+        belong string : give value->upper() ;
+        belong list : give len(value) ;
+        else : give none ;
     ;
 ;
 ```
@@ -209,9 +209,9 @@ fn process(value):
 point = { "x": 10, "y": 20 }
 
 incase point :
-    is { "x": 0, "y": 0 } : print("origin")
-    belong map if point["x"] > 0 and point["y"] > 0 : print("quadrant I")
-    else : print("other")
+    is { "x": 0, "y": 0 } : print("origin") ;
+    belong map if point["x"] > 0 and point["y"] > 0 : print("quadrant I") ;
+    else : print("other") ;
 ;
 ```
 
@@ -223,10 +223,10 @@ incase point :
 
 ```xell
 incase data :
-    belong int : process_int(data)
-    belong string : process_string(data)
-    belong list : process_list(data)
-    else : print("unhandled type")
+    belong int : process_int(data) ;
+    belong string : process_string(data) ;
+    belong list : process_list(data) ;
+    else : print("unhandled type") ;
 ;
 ```
 
@@ -234,10 +234,10 @@ incase data :
 
 ```xell
 incase score :
-    belong int if score >= 90 : print("A")
-    belong int if score >= 80 : print("B")
-    belong int if score >= 70 : print("C")
-    else : print("F")
+    belong int if score >= 90 : print("A") ;
+    belong int if score >= 80 : print("B") ;
+    belong int if score >= 70 : print("C") ;
+    else : print("F") ;
 ;
 ```
 
@@ -246,11 +246,12 @@ incase score :
 ```xell
 try :
     # ...
+;
 catch e :
     incase e->type :
-        is "TypeError" : handle_type_error(e)
-        is "IndexError" : handle_index_error(e)
-        else : handle_generic(e)
+        is "TypeError" : handle_type_error(e) ;
+        is "IndexError" : handle_index_error(e) ;
+        else : handle_generic(e) ;
     ;
 ;
 ```

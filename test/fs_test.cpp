@@ -661,6 +661,102 @@ static void testErrors()
 // Main
 // ============================================================================
 
+static void testFSAuditFixes()
+{
+    std::cout << "\n[FS Audit Fixes]\n";
+
+    runTest("mv into existing directory moves inside it", [&]()
+            {
+        std::string f = g_testDir + "/mv_src.txt";
+        std::string d = g_testDir + "/mv_dst_dir";
+        fs::create_directories(d);
+        {
+            std::ofstream ofs(f);
+            ofs << "moved";
+        }
+        runXell("mv(\"" + f + "\", \"" + d + "\")");
+        XASSERT(!fs::exists(f));
+        XASSERT(fs::exists(d + "/mv_src.txt")); });
+
+    runTest("rm broken symlink and stat on symlinks", [&]()
+            {
+        std::string broken = g_testDir + "/broken_link";
+        std::string target = g_testDir + "/stat_target.txt";
+        std::string valid = g_testDir + "/valid_link";
+        {
+            std::ofstream ofs(target);
+            ofs << "ok";
+        }
+        auto out = runXell(
+            "symlink(\"" + g_testDir + "/does_not_exist\", \"" + broken + "\")\n"
+            "symlink(\"" + target + "\", \"" + valid + "\")\n"
+            "s1 = stat(\"" + valid + "\")\n"
+            "s2 = stat(\"" + broken + "\")\n"
+            "print(s1[\"is_symlink\"], s2[\"type\"], s2[\"is_symlink\"])\n"
+            "rm(\"" + broken + "\")");
+        XASSERT_EQ(out.size(), 1u);
+        XASSERT_EQ(out[0], std::string("true symlink true"));
+        XASSERT(!fs::exists(fs::symlink_status(broken))); });
+
+    runTest("cat and read_lines throw IOError on directories", [&]()
+            {
+        XASSERT(expectError<IOError>("cat(\"" + g_testDir + "\")"));
+        XASSERT(expectError<IOError>("read_lines(\"" + g_testDir + "\")")); });
+
+    runTest("chmod rejects invalid octal and negative modes", [&]()
+            {
+        std::string f = g_testDir + "/chmod_bad.txt";
+        {
+            std::ofstream ofs(f);
+            ofs << "x";
+        }
+        XASSERT(expectError<ValueError>("chmod(\"" + f + "\", 888)"));
+        XASSERT(expectError<ValueError>("chmod(\"" + f + "\", -1)")); });
+
+    runTest("tree trailing slash & maxDepth=0, find_regex & disk_usage skip unreadable", [&]()
+            {
+        std::string td = g_testDir + "/tree_audit";
+        std::string locked = td + "/locked";
+        fs::create_directories(locked);
+        fs::permissions(locked, fs::perms::none, fs::perm_options::replace);
+        auto out = runXell(
+            "t = tree(\"" + td + "/\", 0)\n"
+            "print(t)\n"
+            "print(len(find_regex(\"" + td + "\", \".*\")) >= 1)\n"
+            "print(disk_usage(\"" + td + "\") >= 0)");
+        fs::permissions(locked, fs::perms::owner_all, fs::perm_options::replace);
+        XASSERT_EQ(out[0], std::string("tree_audit\n"));
+        XASSERT_EQ(out[1], std::string("true"));
+        XASSERT_EQ(out[2], std::string("true")); });
+
+    runTest("phase 2 fs & os builtins (expand_user, same_file, read/write_bytes, mktemp, run_argv, run_in_dir)", [&]()
+            {
+        std::string f1 = g_testDir + "/bin_test.dat";
+        std::string f2 = g_testDir + "/bin_link.dat";
+        auto out = runXell(
+            "write_bytes(\"" + f1 + "\", bytes([1, 2, 255]))\n"
+            "b = read_bytes(\"" + f1 + "\")\n"
+            "hardlink(\"" + f1 + "\", \"" + f2 + "\")\n"
+            "tmp = mktemp(\"xell_ut_\")\n"
+            "eu = expand_user(\"~/sub\")\n"
+            "ra = run_argv([\"echo\", \"argv_ok\"])\n"
+            "rc = run_in_dir(\"pwd\", \"" + g_testDir + "\")\n"
+            "print(len(b), byte_at(b, 2), same_file(\"" + f1 + "\", \"" + f2 + "\"), exists(tmp), starts_with(eu, home_dir()))\n"
+            "print(ra[\"exit_code\"], trim(ra[\"stdout\"]), rc)\n"
+            "rm(tmp)");
+        XASSERT_EQ(out[0], std::string("3 255 true true true"));
+        XASSERT_EQ(out[1], std::string("0 argv_ok 0"));
+        XASSERT(expectError<IOError>("read_bytes(\"" + g_testDir + "\")"));
+        XASSERT(expectError<ValueError>("run_argv([])"));
+        XASSERT(expectError<IOError>("run_in_dir(\"pwd\", \"" + g_testDir + "/no_such_dir\")")); });
+
+    runTest("Stage 1 fs/os fixes: read_bytes on /proc/loadavg and mktemp path traversal", []()
+            {
+        auto out = runXell("b = read_bytes(\"/proc/loadavg\")\nprint(len(b) > 0)");
+        XASSERT_EQ(out[0], std::string("true"));
+        XASSERT(expectError<ValueError>("mktemp(\"../bad\")")); });
+}
+
 int main()
 {
     std::cout << "===== File System Builtin Tests =====\n";
@@ -679,6 +775,7 @@ int main()
     testBinaryOps();
     testExistingOSBuiltins();
     testErrors();
+    testFSAuditFixes();
 
     cleanupTestDir();
 

@@ -34,12 +34,11 @@ namespace xell
         void remove_path(const std::string &path)
         {
             std::error_code ec;
-            if (!fs::exists(path, ec))
-            {
-                if (ec)
-                    throw IOError("cannot access '" + path + "': " + ec.message(), 0);
+            auto st = fs::symlink_status(path, ec);
+            if (st.type() == fs::file_type::not_found)
                 throw FileNotFoundError(path, 0);
-            }
+            if (ec && !fs::is_symlink(st))
+                throw IOError("cannot access '" + path + "': " + ec.message(), 0);
             fs::remove_all(path, ec);
             if (ec)
                 throw IOError("cannot remove '" + path + "': " + ec.message(), 0);
@@ -66,13 +65,15 @@ namespace xell
         void move_path(const std::string &src, const std::string &dst)
         {
             std::error_code ec;
-            if (!fs::exists(src, ec))
-            {
-                if (ec)
-                    throw IOError("cannot access '" + src + "': " + ec.message(), 0);
+            auto srcSt = fs::symlink_status(src, ec);
+            if (srcSt.type() == fs::file_type::not_found)
                 throw FileNotFoundError(src, 0);
-            }
-            fs::rename(src, dst, ec);
+            if (ec && !fs::is_symlink(srcSt))
+                throw IOError("cannot access '" + src + "': " + ec.message(), 0);
+            fs::path targetDst(dst);
+            if (fs::is_directory(targetDst, ec))
+                targetDst /= fs::path(src).filename();
+            fs::rename(src, targetDst, ec);
             if (ec)
                 throw IOError("cannot move '" + src + "' to '" + dst + "': " + ec.message(), 0);
         }

@@ -22,6 +22,7 @@
 #include <unordered_map>
 #include "text_buffer.hpp"
 #include "../terminal/types.hpp"
+#include "../ui/git_diff_engine.hpp"
 #include "../highlight/highlighter.hpp"
 #include "../theme/theme_loader.hpp"
 
@@ -94,6 +95,32 @@ namespace xterm
 
         Rect getRect() const { return rect_; }
 
+        void setDiffMarkers(std::unordered_map<int, DiffLineStatus> markers)
+        {
+            diffMarkers_ = std::move(markers);
+        }
+        void clearDiffMarkers() { diffMarkers_.clear(); }
+        void setReadOnly(bool ro) { readOnly_ = ro; }
+        bool isReadOnly() const { return readOnly_; }
+        void setScrollTopLine(int line)
+        {
+            int maxTop = maxScrollTop();
+            scrollTopLine_ = std::clamp(line, 0, maxTop);
+            smoothScrollY_ = targetScrollY_ = static_cast<float>(scrollTopLine_);
+        }
+
+        void applyUITheme(const UITheme &t)
+        {
+            bgColor_ = t.surfaces.editorBg.withAlpha(255);
+            fgColor_ = t.text.primary;
+            gutterBg_ = t.editor.gutterBg.withAlpha(255);
+            gutterFg_ = t.editor.gutterText;
+            gutterActiveFg_ = t.editor.gutterActiveText;
+            lineHighlightBg_ = Color::lerp(t.surfaces.editorBg.withAlpha(255), Color::white(), 0.04f);
+            selectionBg_ = Color::lerp(t.surfaces.editorBg.withAlpha(255), t.text.accent, 0.25f);
+            cursorColor_ = t.editor.cursor;
+        }
+
         // ── Cursor ──────────────────────────────────────────────────────
 
         BufferPos cursor() const { return cursor_; }
@@ -112,8 +139,9 @@ namespace xterm
                 startSelection();
             if (cursor_.row > 0)
             {
+                int targetCol = utf8ByteToCol(buffer_.getLine(cursor_.row), cursor_.col);
                 cursor_.row--;
-                cursor_.col = std::min(cursor_.col, buffer_.lineLength(cursor_.row));
+                cursor_.col = utf8ColToByte(buffer_.getLine(cursor_.row), targetCol);
             }
             if (select)
                 selection_.cursor = cursor_;
@@ -128,8 +156,9 @@ namespace xterm
                 startSelection();
             if (cursor_.row < buffer_.lineCount() - 1)
             {
+                int targetCol = utf8ByteToCol(buffer_.getLine(cursor_.row), cursor_.col);
                 cursor_.row++;
-                cursor_.col = std::min(cursor_.col, buffer_.lineLength(cursor_.row));
+                cursor_.col = utf8ColToByte(buffer_.getLine(cursor_.row), targetCol);
             }
             if (select)
                 selection_.cursor = cursor_;
@@ -144,7 +173,7 @@ namespace xterm
                 startSelection();
             if (cursor_.col > 0)
             {
-                cursor_.col--;
+                cursor_.col = utf8PrevChar(buffer_.getLine(cursor_.row), cursor_.col);
             }
             else if (cursor_.row > 0)
             {
@@ -164,7 +193,7 @@ namespace xterm
                 startSelection();
             if (cursor_.col < buffer_.lineLength(cursor_.row))
             {
-                cursor_.col++;
+                cursor_.col = utf8NextChar(buffer_.getLine(cursor_.row), cursor_.col);
             }
             else if (cursor_.row < buffer_.lineCount() - 1)
             {
@@ -270,6 +299,7 @@ namespace xterm
             cursor_.row = std::max(0, cursor_.row - visibleLines);
             cursor_.col = std::min(cursor_.col, buffer_.lineLength(cursor_.row));
             scrollTopLine_ = std::max(0, scrollTopLine_ - visibleLines);
+            smoothScrollY_ = targetScrollY_ = static_cast<float>(scrollTopLine_);
             if (select)
                 selection_.cursor = cursor_;
             else
@@ -285,6 +315,7 @@ namespace xterm
             cursor_.col = std::min(cursor_.col, buffer_.lineLength(cursor_.row));
             scrollTopLine_ += visibleLines;
             clampScroll();
+            smoothScrollY_ = targetScrollY_ = static_cast<float>(scrollTopLine_);
             if (select)
                 selection_.cursor = cursor_;
             else
@@ -402,16 +433,17 @@ namespace xterm
                 deleteSelected();
                 return;
             }
-            if (cursor_.col > 0 || cursor_.row > 0)
+            if (cursor_.col > 0)
             {
-                buffer_.deleteCharBefore(cursor_);
-                if (cursor_.col > 0)
-                    cursor_.col--;
-                else if (cursor_.row > 0)
-                {
-                    cursor_.row--;
-                    cursor_.col = buffer_.lineLength(cursor_.row);
-                }
+                int prevByte = utf8PrevChar(buffer_.getLine(cursor_.row), cursor_.col);
+                buffer_.deleteRange({cursor_.row, prevByte}, cursor_);
+                cursor_.col = prevByte;
+            }
+            else if (cursor_.row > 0)
+            {
+                BufferPos prevEnd = {cursor_.row - 1, buffer_.lineLength(cursor_.row - 1)};
+                buffer_.deleteRange(prevEnd, cursor_);
+                cursor_ = prevEnd;
             }
             ensureCursorVisible();
         }
@@ -423,7 +455,16 @@ namespace xterm
                 deleteSelected();
                 return;
             }
-            buffer_.deleteCharAt(cursor_);
+            int lineLen = buffer_.lineLength(cursor_.row);
+            if (cursor_.col < lineLen)
+            {
+                int nextByte = utf8NextChar(buffer_.getLine(cursor_.row), cursor_.col);
+                buffer_.deleteRange(cursor_, {cursor_.row, nextByte});
+            }
+            else if (cursor_.row + 1 < buffer_.lineCount())
+            {
+                buffer_.deleteRange(cursor_, {cursor_.row + 1, 0});
+            }
             ensureCursorVisible();
         }
 
@@ -495,6 +536,9 @@ namespace xterm
             {
                 auto s = selection_.start();
                 auto e = selection_.end();
+                int anchorRemoved = 0;
+                int selCursorRemoved = 0;
+                int cursorRemoved = 0;
                 for (int r = s.row; r <= e.row; r++)
                 {
                     const auto &line = buffer_.getLine(r);
@@ -507,8 +551,19 @@ namespace xterm
                             break;
                     }
                     if (remove > 0)
+                    {
                         buffer_.deleteRange({r, 0}, {r, remove});
+                        if (r == selection_.anchor.row)
+                            anchorRemoved = remove;
+                        if (r == selection_.cursor.row)
+                            selCursorRemoved = remove;
+                        if (r == cursor_.row)
+                            cursorRemoved = remove;
+                    }
                 }
+                selection_.anchor.col = std::max(0, selection_.anchor.col - anchorRemoved);
+                selection_.cursor.col = std::max(0, selection_.cursor.col - selCursorRemoved);
+                cursor_.col = std::max(0, cursor_.col - cursorRemoved);
             }
             else
             {
@@ -538,12 +593,28 @@ namespace xterm
         {
             scrollTopLine_ = line;
             clampScroll();
+            smoothScrollY_ = targetScrollY_ = static_cast<float>(scrollTopLine_);
         }
 
         void scrollBy(int delta)
         {
             scrollTopLine_ += delta;
             clampScroll();
+            smoothScrollY_ = targetScrollY_ = static_cast<float>(scrollTopLine_);
+        }
+
+        void scrollBySmooth(float deltaY)
+        {
+            float maxTop = static_cast<float>(maxScrollTop());
+            targetScrollY_ = std::clamp(targetScrollY_ + deltaY, 0.0f, maxTop);
+        }
+
+        bool setScrollbarVisibility(bool showV, bool showH)
+        {
+            bool changed = (vScrollVisible_ != showV || hScrollVisible_ != showH);
+            vScrollVisible_ = showV;
+            hScrollVisible_ = showH;
+            return changed;
         }
 
         // ── Rendering to a cell grid ────────────────────────────────────
@@ -563,7 +634,8 @@ namespace xterm
         {
             int gutterW = gutterWidth();
             int codeW = rect_.w - gutterW;
-            int visibleLines = codeAreaHeight();
+            bool showHBar = hasHorizontalScrollbar();
+            int visibleLines = codeTextHeight();
 
             int maxVisibleRow = scrollTopLine_ + visibleLines;
             ensureCommentStateUpTo(maxVisibleRow);
@@ -591,6 +663,25 @@ namespace xterm
                     const auto &line = buffer_.getLine(bufferRow);
                     const auto &spans = getLineSpans(bufferRow);
 
+                    // Check if this line has a git diff marker
+                    DiffLineStatus diffSt = DiffLineStatus::UNCHANGED;
+                    if (!diffMarkers_.empty())
+                    {
+                        auto dit = diffMarkers_.find(bufferRow + 1);
+                        if (dit != diffMarkers_.end())
+                            diffSt = dit->second;
+                    }
+                    auto applyDiffTint = [&](Color base) -> Color
+                    {
+                        if (diffSt == DiffLineStatus::ADDED)
+                            return Color::lerp(base, Color::fromHex(0x3FB950FF), 0.16f);
+                        if (diffSt == DiffLineStatus::MODIFIED)
+                            return Color::lerp(base, Color::fromHex(0xD29922FF), 0.14f);
+                        if (diffSt == DiffLineStatus::DELETED)
+                            return Color::lerp(base, Color::fromHex(0xF85149FF), 0.16f);
+                        return base;
+                    };
+
                     // Check if this line has a diagnostic
                     auto diagIt = diagnosticLines_.find(bufferRow);
                     bool hasDiag = (diagIt != diagnosticLines_.end());
@@ -600,25 +691,37 @@ namespace xterm
                                                             : Color{255, 80, 80};
 
                     size_t spanIdx = 0;
+                    size_t byteIdx = 0;
+                    int charCol = 0;
+                    int nextScreenCol = 0;
 
-                    // Write code cells with syntax highlighting
-                    for (int screenCol = 0; screenCol < codeW; screenCol++)
+                    // Decode UTF-8 codepoints sequentially and map visible columns
+                    while (byteIdx < line.size() && nextScreenCol < codeW)
                     {
-                        int destX = originX + gutterW + screenCol;
-                        if (destX < 0 || destX >= destCols)
-                            continue;
+                        int byteStart = static_cast<int>(byteIdx);
+                        char32_t cp = utf8Decode(line, byteIdx);
+                        if (cp == U'\t')
+                            cp = U' ';
 
-                        int bufCol = scrollLeftCol_ + screenCol;
-                        auto &cell = destRow[destX];
-
-                        if (bufCol < (int)line.size())
+                        if (charCol < scrollLeftCol_)
                         {
-                            // For source code, treat as byte-indexed (ASCII dominant).
-                            // Safely cast through unsigned to avoid sign-extension.
-                            cell.ch = static_cast<char32_t>(static_cast<unsigned char>(line[bufCol]));
+                            charCol++;
+                            continue;
+                        }
 
-                            // Advance span cursor as columns move right.
-                            while (spanIdx < spans.size() && bufCol >= spans[spanIdx].endCol)
+                        int screenCol = charCol - scrollLeftCol_;
+                        int destX = originX + gutterW + screenCol;
+                        if (destX >= 0 && destX < destCols)
+                        {
+                            auto &cell = destRow[destX];
+                            cell.ch = cp;
+                            cell.fg = fgColor_;
+                            cell.bold = false;
+                            cell.italic = false;
+                            cell.underline = false;
+
+                            // Advance span cursor using byte offset (spans are byte-indexed).
+                            while (spanIdx < spans.size() && byteStart >= spans[spanIdx].endCol)
                             {
                                 ++spanIdx;
                             }
@@ -626,50 +729,82 @@ namespace xterm
                             if (spanIdx < spans.size())
                             {
                                 const auto &span = spans[spanIdx];
-                                if (bufCol >= span.startCol && bufCol < span.endCol)
+                                if (byteStart >= span.startCol && byteStart < span.endCol)
                                 {
                                     cell.fg = span.fg;
                                     cell.bold = span.bold;
                                     cell.italic = span.italic;
                                 }
                             }
-                        }
-                        else
-                        {
-                            cell.ch = U' ';
-                            cell.fg = fgColor_;
+
+                            // Background: selection, current line, debug line, or default
+                            if (selection_.active && selection_.contains({bufferRow, byteStart}))
+                            {
+                                cell.bg = selectionBg_;
+                            }
+                            else if (bufferRow == debugLine_)
+                            {
+                                cell.bg = {60, 50, 20};
+                            }
+                            else if (isCurrentLine)
+                            {
+                                cell.bg = lineHighlightBg_;
+                            }
+                            else
+                            {
+                                cell.bg = applyDiffTint(bgColor_);
+                            }
+
+                            if (hasDiag)
+                            {
+                                cell.underline = true;
+                                cell.fg = diagColor;
+                            }
+
+                            if (tabStopLine_ >= 0 && bufferRow == tabStopLine_ &&
+                                byteStart >= tabStopCol_ && byteStart < tabStopCol_ + tabStopLen_)
+                            {
+                                cell.bg = {60, 60, 90};
+                            }
+
+                            cell.dirty = true;
                         }
 
-                        // Background: selection, current line, debug line, or default
+                        charCol++;
+                        nextScreenCol = charCol - scrollLeftCol_;
+                    }
+
+                    // Fill trailing columns after end of line
+                    int eolByte = static_cast<int>(line.size());
+                    for (int screenCol = nextScreenCol; screenCol < codeW; screenCol++)
+                    {
+                        int destX = originX + gutterW + screenCol;
+                        if (destX < 0 || destX >= destCols)
+                            continue;
+
+                        auto &cell = destRow[destX];
+                        cell.ch = U' ';
+                        cell.fg = fgColor_;
+                        cell.bold = false;
+                        cell.italic = false;
+                        cell.underline = false;
+
+                        int bufCol = eolByte + (screenCol - nextScreenCol);
                         if (selection_.active && selection_.contains({bufferRow, bufCol}))
-                        {
                             cell.bg = selectionBg_;
-                        }
                         else if (bufferRow == debugLine_)
-                        {
-                            cell.bg = {60, 50, 20}; // yellow-tinted background for debug line
-                        }
+                            cell.bg = {60, 50, 20};
                         else if (isCurrentLine)
-                        {
                             cell.bg = lineHighlightBg_;
-                        }
                         else
                         {
-                            cell.bg = bgColor_;
+                            cell.bg = applyDiffTint(bgColor_);
                         }
 
-                        // Inline diagnostic underline (only on actual text, not trailing space)
-                        if (hasDiag && bufCol < (int)line.size())
-                        {
-                            cell.underline = true;
-                            cell.fg = diagColor;
-                        }
-
-                        // Active snippet tab stop highlight
                         if (tabStopLine_ >= 0 && bufferRow == tabStopLine_ &&
                             bufCol >= tabStopCol_ && bufCol < tabStopCol_ + tabStopLen_)
                         {
-                            cell.bg = {60, 60, 90}; // subtle blue highlight for tab stop
+                            cell.bg = {60, 60, 90};
                         }
 
                         cell.dirty = true;
@@ -678,29 +813,33 @@ namespace xterm
                     // ── Ghost text (dim inline suggestion after cursor) ──
                     if (bufferRow == ghostLine_ && !ghostText_.empty())
                     {
-                        int ghostStartCol = ghostCol_ - scrollLeftCol_;
+                        int ghostStartCol = utf8ByteToCol(line, ghostCol_) - scrollLeftCol_;
                         Color ghostFg = {100, 100, 100}; // dim grey
-                        for (int gi = 0; gi < (int)ghostText_.size(); gi++)
+                        size_t gi = 0;
+                        int gCol = 0;
+                        while (gi < ghostText_.size())
                         {
-                            int screenCol2 = gutterW + ghostStartCol + gi;
+                            char32_t gcp = utf8Decode(ghostText_, gi);
+                            int screenCol2 = gutterW + ghostStartCol + gCol;
                             if (screenCol2 >= gutterW && screenCol2 < rect_.w)
                             {
                                 int destX = originX + screenCol2;
                                 if (destX >= 0 && destX < destCols)
                                 {
                                     auto &gc = destRow[destX];
-                                    gc.ch = static_cast<char32_t>(static_cast<unsigned char>(ghostText_[gi]));
+                                    gc.ch = gcp;
                                     gc.fg = ghostFg;
                                     gc.italic = true;
                                     gc.dirty = true;
                                 }
                             }
+                            gCol++;
                         }
                     }
                 }
                 else
                 {
-                    // Past end of file — render tilde in gutter, empty code area
+                    // Past end of file — empty code area
                     for (int screenCol = 0; screenCol < codeW; screenCol++)
                     {
                         int destX = originX + gutterW + screenCol;
@@ -710,6 +849,9 @@ namespace xterm
                             cell.ch = U' ';
                             cell.fg = fgColor_;
                             cell.bg = bgColor_;
+                            cell.bold = false;
+                            cell.italic = false;
+                            cell.underline = false;
                             cell.dirty = true;
                         }
                     }
@@ -718,7 +860,8 @@ namespace xterm
 
             // ── Cursor screen position ───────────────────────────────────
             int curRow = cursor_.row - scrollTopLine_;
-            int curCol = cursor_.col - scrollLeftCol_ + gutterW;
+            int cursorCharCol = utf8ByteToCol(buffer_.getLine(cursor_.row), cursor_.col);
+            int curCol = cursorCharCol - scrollLeftCol_ + gutterW;
             if (curRow >= 0 && curRow < visibleLines &&
                 curCol >= gutterW && curCol < rect_.w)
             {
@@ -731,22 +874,22 @@ namespace xterm
                 cursorScreenCol = -1;
             }
 
-            // ── Scrollbar (rightmost column) ──────────────────────────────
-            if (showScrollbar_ && visibleLines > 0 && rect_.w > 0)
+            // ── Vertical scrollbar (rightmost column) ────────────────────
+            if (showScrollbar_ && vScrollVisible_ && visibleLines > 0 && rect_.w > 0)
             {
                 int scrollCol = rect_.w - 1;
-                int totalLines = buffer_.lineCount();
-                if (totalLines > visibleLines)
+                int maxTop = maxScrollTop();
+                if (maxTop > 0)
                 {
-                    // Calculate thumb position and size
+                    int totalSpan = visibleLines + maxTop;
                     int trackHeight = visibleLines;
-                    int thumbHeight = std::max(1, trackHeight * visibleLines / totalLines);
-                    int thumbStart = (totalLines - visibleLines > 0)
-                                         ? scrollTopLine_ * (trackHeight - thumbHeight) / (totalLines - visibleLines)
-                                         : 0;
+                    float thumbHeightF = std::max(1.0f, static_cast<float>(trackHeight * visibleLines) / static_cast<float>(totalSpan));
+                    float clampedY = std::clamp(smoothScrollY_, 0.0f, static_cast<float>(maxTop));
+                    float thumbStartF = (clampedY / static_cast<float>(maxTop)) * (static_cast<float>(trackHeight) - thumbHeightF);
+                    float thumbEndF = thumbStartF + thumbHeightF;
 
-                    Color trackColor = {35, 35, 35};
-                    Color thumbColor = {80, 80, 80};
+                    Color trackColor = blendColor(bgColor_, {90, 90, 100}, 0.2f);
+                    Color thumbColor = blendColor(bgColor_, {150, 150, 165}, 0.45f);
 
                     for (int r = 0; r < visibleLines; r++)
                     {
@@ -755,8 +898,26 @@ namespace xterm
                         if (destY >= 0 && destY < targetRows && destX >= 0 && destX < (int)target[destY].size())
                         {
                             auto &cell = target[destY][destX];
-                            bool isThumb = (r >= thumbStart && r < thumbStart + thumbHeight);
-                            cell.ch = isThumb ? U'█' : U'░';
+                            float cellTop = static_cast<float>(r);
+                            float cellBot = static_cast<float>(r + 1);
+                            float overlap = std::min(cellBot, thumbEndF) - std::max(cellTop, thumbStartF);
+
+                            char32_t ch = U'░';
+                            bool isThumb = false;
+                            if (overlap > 0.2f)
+                            {
+                                isThumb = true;
+                                bool clippedTop = (thumbStartF > cellTop + 0.25f);
+                                bool clippedBot = (thumbEndF < cellBot - 0.25f);
+                                if (clippedTop && !clippedBot)
+                                    ch = U'▄';
+                                else if (clippedBot && !clippedTop)
+                                    ch = U'▀';
+                                else
+                                    ch = U'█';
+                            }
+
+                            cell.ch = ch;
                             cell.fg = isThumb ? thumbColor : trackColor;
                             cell.bg = bgColor_;
                             cell.dirty = true;
@@ -765,44 +926,85 @@ namespace xterm
                 }
             }
 
-            // ── Horizontal scrollbar (bottom row of code area) ──────────
-            if (showScrollbar_ && visibleLines > 1 && rect_.w > 0)
+            // ── Horizontal scrollbar (dedicated bottom row when needed) ──
+            if (showHBar)
             {
                 int maxWidth = maxLineWidth();
-                int codeW2 = codeAreaWidth();
-                if (maxWidth > codeW2)
+                int hBarRow = rect_.h - 1;
+                int trackWidth = std::max(0, codeW - 1);
+                int destY = originY + hBarRow;
+                if (destY >= 0 && destY < targetRows)
                 {
-                    int hBarRow = visibleLines - 1; // last row of code area
-                    int trackWidth = codeW2 - 1;    // leave rightmost col for vscrollbar
-                    if (trackWidth > 2)
+                    auto &destRow = target[destY];
+                    // Clear gutter columns on the scrollbar row
+                    for (int c = 0; c < gutterW && originX + c < (int)destRow.size(); c++)
                     {
-                        int thumbWidth = std::max(2, trackWidth * codeW2 / maxWidth);
-                        int maxScrollLeft = maxWidth - codeW2;
-                        int thumbStart = (maxScrollLeft > 0)
-                                             ? scrollLeftCol_ * (trackWidth - thumbWidth) / maxScrollLeft
-                                             : 0;
+                        auto &cell = destRow[originX + c];
+                        cell.ch = U' ';
+                        cell.fg = gutterFg_;
+                        cell.bg = gutterBg_;
+                        cell.bold = false;
+                        cell.italic = false;
+                        cell.underline = false;
+                        cell.dirty = true;
+                    }
 
-                        Color trackColor = {35, 35, 35};
-                        Color thumbColor = {100, 100, 100};
+                    if (hScrollVisible_ && trackWidth > 2)
+                    {
+                        int thumbWidth = std::max(2, trackWidth * codeW / maxWidth);
+                        int maxScrollLeft = std::max(1, maxWidth - codeW);
+                        float clampedX = std::clamp(smoothScrollX_, 0.0f, static_cast<float>(maxScrollLeft));
+                        int thumbStart = std::min(trackWidth - thumbWidth,
+                                                  static_cast<int>(std::lround(clampedX * static_cast<float>(trackWidth - thumbWidth) / static_cast<float>(maxScrollLeft))));
 
-                        int destY = originY + hBarRow;
-                        if (destY >= 0 && destY < targetRows)
+                        Color trackColor = blendColor(bgColor_, {90, 90, 100}, 0.2f);
+                        Color thumbColor = blendColor(bgColor_, {150, 150, 165}, 0.45f);
+
+                        for (int c = 0; c < trackWidth; c++)
                         {
-                            auto &destRow = target[destY];
-                            for (int c = 0; c < trackWidth; c++)
+                            int destX = originX + gutterW + c;
+                            if (destX >= 0 && destX < (int)destRow.size())
                             {
-                                int destX = originX + gutterW + c;
-                                if (destX >= 0 && destX < (int)destRow.size())
-                                {
-                                    auto &cell = destRow[destX];
-                                    bool isThumb = (c >= thumbStart && c < thumbStart + thumbWidth);
-                                    cell.ch = isThumb ? U'\u2501' : U'\u2500'; // ━ (thumb) / ─ (track)
-                                    cell.fg = isThumb ? thumbColor : trackColor;
-                                    cell.bg = bgColor_;
-                                    cell.dirty = true;
-                                }
+                                auto &cell = destRow[destX];
+                                bool isThumb = (c >= thumbStart && c < thumbStart + thumbWidth);
+                                cell.ch = isThumb ? U'\u2501' : U'\u2500';
+                                cell.fg = isThumb ? thumbColor : trackColor;
+                                cell.bg = bgColor_;
+                                cell.bold = false;
+                                cell.italic = false;
+                                cell.underline = false;
+                                cell.dirty = true;
                             }
                         }
+                    }
+                    else
+                    {
+                        for (int c = 0; c < trackWidth; c++)
+                        {
+                            int destX = originX + gutterW + c;
+                            if (destX >= 0 && destX < (int)destRow.size())
+                            {
+                                auto &cell = destRow[destX];
+                                cell.ch = U' ';
+                                cell.fg = fgColor_;
+                                cell.bg = bgColor_;
+                                cell.bold = false;
+                                cell.italic = false;
+                                cell.underline = false;
+                                cell.dirty = true;
+                            }
+                        }
+                    }
+
+                    // Bottom-right corner cell
+                    int cornerX = originX + rect_.w - 1;
+                    if (cornerX >= 0 && cornerX < (int)destRow.size())
+                    {
+                        auto &cell = destRow[cornerX];
+                        cell.ch = U' ';
+                        cell.fg = fgColor_;
+                        cell.bg = bgColor_;
+                        cell.dirty = true;
                     }
                 }
             }
@@ -837,16 +1039,38 @@ namespace xterm
         }
 
         int codeAreaWidth() const { return rect_.w - gutterWidth(); }
-        int codeAreaHeight() const { return rect_.h; }
+        bool hasHorizontalScrollbar() const
+        {
+            return showScrollbar_ && rect_.h > 1 && maxLineWidth() > codeAreaWidth();
+        }
+        int codeTextHeight() const
+        {
+            return hasHorizontalScrollbar() ? std::max(1, rect_.h - 1) : rect_.h;
+        }
+        int codeAreaHeight() const { return codeTextHeight(); }
+        bool cursorScreenPos(int &outRow, int &outCol) const
+        {
+            int gw = gutterWidth();
+            outRow = cursor_.row - scrollTopLine_;
+            outCol = utf8ByteToCol(buffer_.getLine(cursor_.row), cursor_.col) - scrollLeftCol_ + gw;
+            return outRow >= 0 && outRow < codeTextHeight() &&
+                   outCol >= gw && outCol < rect_.w;
+        }
+        int maxScrollTop() const
+        {
+            int textH = codeTextHeight();
+            int overscroll = std::min(std::max(1, textH - 1), std::max(5, textH / 2));
+            return std::max(0, buffer_.lineCount() - textH + overscroll);
+        }
 
-        // Max line width in the visible window (for horizontal scrollbar sizing)
+        // Max line width in display columns (for horizontal scrollbar sizing)
         int maxLineWidth() const
         {
             int maxW = 0;
             int lineCount = buffer_.lineCount();
             for (int i = 0; i < lineCount; i++)
             {
-                int len = buffer_.lineLength(i);
+                int len = utf8Len(buffer_.getLine(i));
                 if (len > maxW)
                     maxW = len;
             }
@@ -862,6 +1086,72 @@ namespace xterm
             int maxScroll = std::max(0, maxW - codeW + 1);
             scrollLeftCol_ = std::clamp(col, 0, maxScroll);
             clampScroll();
+            smoothScrollX_ = targetScrollX_ = static_cast<float>(scrollLeftCol_);
+        }
+
+        void scrollHorizontalBySmooth(float deltaX)
+        {
+            int maxW = maxLineWidth();
+            int codeW = codeAreaWidth();
+            float maxScrollLeft = static_cast<float>(std::max(0, maxW - codeW + 1));
+            targetScrollX_ = std::clamp(targetScrollX_ + deltaX, 0.0f, maxScrollLeft);
+        }
+
+        bool hasActiveAnimation() const
+        {
+            return std::abs(targetScrollY_ - smoothScrollY_) >= 0.05f ||
+                   std::abs(targetScrollX_ - smoothScrollX_) >= 0.05f;
+        }
+
+        bool tickSmoothScroll(float dt)
+        {
+            float maxTop = static_cast<float>(maxScrollTop());
+            targetScrollY_ = std::clamp(targetScrollY_, 0.0f, maxTop);
+            int maxW = maxLineWidth();
+            int codeW = codeAreaWidth();
+            float maxLeft = static_cast<float>(std::max(0, maxW - codeW + 1));
+            targetScrollX_ = std::clamp(targetScrollX_, 0.0f, maxLeft);
+
+            if (dt <= 0.0f)
+                return hasActiveAnimation();
+
+            bool moved = false;
+            float alpha = 1.0f - std::exp(-18.0f * dt);
+
+            float dy = targetScrollY_ - smoothScrollY_;
+            if (std::abs(dy) >= 0.05f)
+            {
+                smoothScrollY_ += dy * alpha;
+                if (std::abs(targetScrollY_ - smoothScrollY_) < 0.05f)
+                    smoothScrollY_ = targetScrollY_;
+                scrollTopLine_ = static_cast<int>(std::lround(smoothScrollY_));
+                moved = true;
+            }
+            else if (smoothScrollY_ != targetScrollY_)
+            {
+                smoothScrollY_ = targetScrollY_;
+                scrollTopLine_ = static_cast<int>(std::lround(smoothScrollY_));
+                moved = true;
+            }
+
+            float dx = targetScrollX_ - smoothScrollX_;
+            if (std::abs(dx) >= 0.05f)
+            {
+                smoothScrollX_ += dx * alpha;
+                if (std::abs(targetScrollX_ - smoothScrollX_) < 0.05f)
+                    smoothScrollX_ = targetScrollX_;
+                scrollLeftCol_ = static_cast<int>(std::lround(smoothScrollX_));
+                moved = true;
+            }
+            else if (smoothScrollX_ != targetScrollX_)
+            {
+                smoothScrollX_ = targetScrollX_;
+                scrollLeftCol_ = static_cast<int>(std::lround(smoothScrollX_));
+                moved = true;
+            }
+
+            clampScroll();
+            return moved || hasActiveAnimation();
         }
 
         // ── Settings ────────────────────────────────────────────────────
@@ -952,10 +1242,10 @@ namespace xterm
         {
             int gutterW = gutterWidth();
             int bufRow = scrollTopLine_ + screenRow;
-            int bufCol = scrollLeftCol_ + (screenCol - gutterW);
-
             bufRow = std::clamp(bufRow, 0, buffer_.lineCount() - 1);
-            bufCol = std::clamp(bufCol, 0, buffer_.lineLength(bufRow));
+
+            int targetCol = std::max(0, scrollLeftCol_ + (screenCol - gutterW));
+            int bufCol = utf8ColToByte(buffer_.getLine(bufRow), targetCol);
 
             return {bufRow, bufCol};
         }
@@ -971,8 +1261,23 @@ namespace xterm
 
         int scrollTopLine_ = 0;
         int scrollLeftCol_ = 0;
+        float smoothScrollY_ = 0.0f;
+        float targetScrollY_ = 0.0f;
+        float smoothScrollX_ = 0.0f;
+        float targetScrollX_ = 0.0f;
         bool showLineNumbers_ = true;
         bool showScrollbar_ = true;
+        bool vScrollVisible_ = false;
+        bool hScrollVisible_ = false;
+
+        static Color blendColor(Color a, Color b, float t)
+        {
+            float inv = 1.0f - t;
+            return {
+                static_cast<uint8_t>(std::clamp(a.r * inv + b.r * t, 0.0f, 255.0f)),
+                static_cast<uint8_t>(std::clamp(a.g * inv + b.g * t, 0.0f, 255.0f)),
+                static_cast<uint8_t>(std::clamp(a.b * inv + b.b * t, 0.0f, 255.0f))};
+        }
 
         // Inline diagnostics: line → severity (0=error, 1=warning)
         std::unordered_map<int, int> diagnosticLines_;
@@ -1000,6 +1305,8 @@ namespace xterm
         Color lineHighlightBg_ = {30, 30, 46};
         Color selectionBg_ = {38, 79, 120};
         Color cursorColor_ = Color::white();
+        std::unordered_map<int, DiffLineStatus> diffMarkers_;
+        bool readOnly_ = false;
 
         // ── Syntax highlighting cache ───────────────────────────────────
         struct LineHighlightCache
@@ -1207,35 +1514,96 @@ namespace xterm
             selection_.cursor = cursor_;
         }
 
+        static int utf8PrevChar(const std::string &line, int byteOffset)
+        {
+            int pos = std::clamp(byteOffset, 0, (int)line.size());
+            if (pos <= 0)
+                return 0;
+            pos--;
+            while (pos > 0 && (static_cast<unsigned char>(line[pos]) & 0xC0) == 0x80)
+                pos--;
+            return pos;
+        }
+
+        static int utf8NextChar(const std::string &line, int byteOffset)
+        {
+            int len = (int)line.size();
+            int pos = std::clamp(byteOffset, 0, len);
+            if (pos >= len)
+                return len;
+            size_t si = static_cast<size_t>(pos);
+            utf8Decode(line, si);
+            return std::min(len, static_cast<int>(si));
+        }
+
+        static int utf8ClampBoundary(const std::string &line, int byteOffset)
+        {
+            int len = (int)line.size();
+            int pos = std::clamp(byteOffset, 0, len);
+            while (pos > 0 && pos < len && (static_cast<unsigned char>(line[pos]) & 0xC0) == 0x80)
+                pos--;
+            return pos;
+        }
+
+        static int utf8ByteToCol(const std::string &line, int byteOffset)
+        {
+            int limit = std::clamp(byteOffset, 0, (int)line.size());
+            int col = 0;
+            size_t si = 0;
+            while (si < static_cast<size_t>(limit))
+            {
+                utf8Decode(line, si);
+                col++;
+            }
+            return col;
+        }
+
+        static int utf8ColToByte(const std::string &line, int targetCol)
+        {
+            if (targetCol <= 0)
+                return 0;
+            int col = 0;
+            size_t si = 0;
+            while (si < line.size() && col < targetCol)
+            {
+                utf8Decode(line, si);
+                col++;
+            }
+            return static_cast<int>(si);
+        }
+
         void clampCursor(BufferPos &pos) const
         {
             pos.row = std::clamp(pos.row, 0, buffer_.lineCount() - 1);
-            pos.col = std::clamp(pos.col, 0, buffer_.lineLength(pos.row));
+            pos.col = utf8ClampBoundary(buffer_.getLine(pos.row), pos.col);
         }
 
         void ensureCursorVisible()
         {
             // Vertical scroll
+            int textH = codeTextHeight();
             if (cursor_.row < scrollTopLine_)
                 scrollTopLine_ = cursor_.row;
-            if (cursor_.row >= scrollTopLine_ + codeAreaHeight())
-                scrollTopLine_ = cursor_.row - codeAreaHeight() + 1;
+            if (cursor_.row >= scrollTopLine_ + textH)
+                scrollTopLine_ = cursor_.row - textH + 1;
 
-            // Horizontal scroll
+            // Horizontal scroll (display columns)
             int codeW = codeAreaWidth();
-            if (cursor_.col < scrollLeftCol_)
-                scrollLeftCol_ = cursor_.col;
-            if (cursor_.col >= scrollLeftCol_ + codeW)
-                scrollLeftCol_ = cursor_.col - codeW + 1;
+            int cursorCharCol = utf8ByteToCol(buffer_.getLine(cursor_.row), cursor_.col);
+            if (cursorCharCol < scrollLeftCol_)
+                scrollLeftCol_ = cursorCharCol;
+            if (cursorCharCol >= scrollLeftCol_ + codeW)
+                scrollLeftCol_ = cursorCharCol - codeW + 1;
 
             clampScroll();
+            smoothScrollY_ = targetScrollY_ = static_cast<float>(scrollTopLine_);
+            smoothScrollX_ = targetScrollX_ = static_cast<float>(scrollLeftCol_);
         }
 
         void clampScroll()
         {
             scrollTopLine_ = std::max(0, scrollTopLine_);
-            int maxTop = std::max(0, buffer_.lineCount() - codeAreaHeight());
-            scrollTopLine_ = std::min(scrollTopLine_, maxTop);
+            scrollTopLine_ = std::min(scrollTopLine_, maxScrollTop());
             scrollLeftCol_ = std::max(0, scrollLeftCol_);
         }
 
@@ -1259,6 +1627,13 @@ namespace xterm
             auto bpIt = breakpoints_.find(bufferRow);
             bool hasBP = (bpIt != breakpoints_.end());
             bool isDebugLine = (debugLine_ == bufferRow);
+            DiffLineStatus diffSt = DiffLineStatus::UNCHANGED;
+            if (!diffMarkers_.empty() && bufferRow < buffer_.lineCount())
+            {
+                auto dit = diffMarkers_.find(bufferRow + 1);
+                if (dit != diffMarkers_.end())
+                    diffSt = dit->second;
+            }
 
             int numStart = std::max(1, gutterW - 1 - (int)numStr.size()); // right-aligned before separator
 
@@ -1266,6 +1641,9 @@ namespace xterm
             {
                 auto &cell = row[originX + col];
                 cell.bg = isDebugLine ? Color{60, 50, 20} : gutterBg_; // yellow-tinted bg for debug line
+                cell.bold = false;
+                cell.italic = false;
+                cell.underline = false;
                 cell.dirty = true;
 
                 if (col == 0)
@@ -1288,6 +1666,13 @@ namespace xterm
                         cell.ch = U'●';
                         cell.fg = diagMarkerColor;
                     }
+                    else if (diffSt != DiffLineStatus::UNCHANGED)
+                    {
+                        cell.ch = U'▎';
+                        cell.fg = (diffSt == DiffLineStatus::ADDED)
+                                      ? Color::fromHex(0x3FB950FF)
+                                      : (diffSt == DiffLineStatus::MODIFIED ? Color::fromHex(0xD29922FF) : Color::fromHex(0xF85149FF));
+                    }
                     else
                     {
                         cell.ch = U' ';
@@ -1296,9 +1681,8 @@ namespace xterm
                 }
                 else if (col == gutterW - 1)
                 {
-                    // Separator: thin vertical bar
-                    cell.ch = U'│';
-                    cell.fg = {51, 51, 51}; // dim border
+                    cell.ch = U' ';
+                    cell.fg = gutterFg_;
                 }
                 else if (col >= numStart && col < numStart + (int)numStr.size())
                 {

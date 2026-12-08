@@ -40,11 +40,19 @@ Xell provides a rich set of functions for working with strings. These are always
 | `ljust(str, width[, fill])` | Left‑justifies | `ljust("abc", 5, " ")` → `"abc  "` |
 | `rjust(str, width[, fill])` | Right‑justifies | `rjust("abc", 5, " ")` → `"  abc"` |
 | `zfill(str, width)` | Zero‑pads on left | `zfill("42", 5)` → `"00042"` |
-| `reverse(str_or_list)` | Reverses in‑place | `reverse("hello")` → `"olleh"` |
-| `upper()` | Alias for `upper()` | – |
-| `lower()` | Alias for `lower()` | – |
-| `trim()` | Alias for `trim()` | – |
-| `replace()` | Alias for `replace()` | – |
+| `reverse(str_or_list)` | Returns a new reversed string or list | `reverse("hello")` → `"olleh"` |
+| `last_index_of(str, sub)` | Finds last index of `sub`, or `-1` | `last_index_of("ababa", "ba")` → `3` |
+| `title(str)` | Converts to Title Case | `title("hello world")` → `"Hello World"` |
+| `capitalize(str)` | Uppercases first char, lowercases rest | `capitalize("hELLO")` → `"Hello"` |
+| `is_digit(str)` | Checks if non-empty and all digits | `is_digit("123")` → `true` |
+| `is_alnum(str)` | Checks if non-empty and alphanumeric | `is_alnum("abc123")` → `true` |
+| `is_space(str)` | Checks if non-empty and all whitespace | `is_space(" \t\n")` → `true` |
+| `is_upper(str)` | Checks if cased and all uppercase | `is_upper("ABC")` → `true` |
+| `is_lower(str)` | Checks if cased and all lowercase | `is_lower("abc")` → `true` |
+| `ord(ch)` | Unicode codepoint of 1-char string | `ord("A")` → `65` |
+| `chr(code)` | 1-char string from Unicode codepoint | `chr(65)` → `"A"` |
+| `remove_prefix(str, pre)` | Strips `pre` if present at start | `remove_prefix("foobar", "foo")` → `"bar"` |
+| `remove_suffix(str, suf)` | Strips `suf` if present at end | `remove_suffix("foobar", "bar")` → `"foo"` |
 
 ---
 
@@ -442,17 +450,19 @@ hahaha
 
 ### `reverse(str)`
 
-Reverses a string **in‑place** (modifies the original string). Returns the reversed string.
+Returns a new string with the characters of `str` in reverse order (does not mutate the original string).
 
 ```xell
 text = "hello"
-reverse(text)
-print(text)   # "olleh"
+rev = reverse(text)
+print(rev)    # "olleh"
+print(text)   # "hello"
 ```
 
 **Output:**
 ```
 olleh
+hello
 ```
 
 ### `is_empty(str_or_list_or_map)`
@@ -574,6 +584,7 @@ vowel_count = 0
 for ch in to_chars(lowercased):
     if contains(vowels, ch):
         vowel_count += 1
+    ;
 ;
 print("Vowels: " + str(vowel_count))
 ```
@@ -583,10 +594,10 @@ print("Vowels: " + str(vowel_count))
 Trimmed: 'Hello,  Xell User!'
 Lowercased: hello,  xell user!
 Replaced: hello,  xell language user!
-Words: hello,, xell, language, user!
+Words: hello,, , xell, language, user!
 Starts with 'hello'? true
-Padded: hello,  xell language user!....
-Vowels: 9
+Padded: hello,  xell language user!...
+Vowels: 5
 ```
 
 ---
@@ -601,13 +612,13 @@ split("abc", "")   # ["a", "b", "c"] – valid but may be inefficient for very l
 
 This is allowed but creates a list of individual characters. Use `to_chars()` if that's the intent.
 
-### 2. Using `pad_start()` or `pad_end()` with a Multi‑Character Fill String
+### 2. Expecting `pad_start()` or `pad_end()` to Reject Multi‑Character Fill Strings
 
 ```xell
-pad_start("abc", 10, "XY")   # ❌ throws TypeError – fill must be a single character
+pad_start("abc", 10, "XY")   # "XYXYXYXabc" (cycles fill characters to reach length 10)
 ```
 
-**Why it fails:** The functions expect a single character for padding. Use `center()` with multiple characters if needed.
+If `fill` has multiple characters, `pad_start` / `pad_end` repeat and truncate it to fit the remaining width.
 
 ### 3. Expecting `is_numeric()` to Handle Leading/Trailing Whitespace
 
@@ -620,19 +631,21 @@ is_numeric(" 42 ")   # false (contains spaces)
 ### 4. Using `replace()` with an Empty `old` String
 
 ```xell
-replace("hello", "", "x")   # ❌ infinite loop (would never terminate)
+replace("hello", "", "x")   # "hello" (returns the original string unchanged)
 ```
 
-**Why it fails:** Replacing an empty string is not allowed; it would cause infinite recursion.
+If `old` is `""`, `replace()` is a no-op and returns `str` unchanged.
 
-### 5. Expecting `reverse()` to Return a New String
+### 5. Expecting `reverse(str)` to Modify a String In‑Place
 
-`reverse()` modifies the string **in‑place**. It does not return a new string (it returns the same string for chaining, but the original is mutated).
+Strings in Xell are immutable values, so `reverse(str)` returns a **new** string without mutating the original.
 
 ```xell
 s = "abc"
-rev = reverse(s)   # rev is the same string object
-print(rev is s)        # true
+rev = reverse(s)
+print(rev)      # "cba"
+print(s)        # "abc" (unchanged)
+print(rev is s) # false
 ```
 
 ### 6. Using `substr()` with a Negative Length

@@ -86,26 +86,28 @@ xell
 
 You’ll see a prompt:
 ```
-Xell v0.1.0
->
+Xell Interactive Shell v0.1.0
+Type :help for commands, Ctrl+D to exit
+
+xell>
 ```
 
 Type expressions and statements directly:
 
 ```
-> print("Hello, world!")
+xell> print("Hello, world!")
 Hello, world!
 
-> let answer = 42
-> answer
+xell> answer = 42
+xell> print(answer)
 42
 
-> if answer == 42 : print("The meaning of life") ;
+xell> if answer == 42 : print("The meaning of life") ;
 The meaning of life
 ```
 
-- End a statement with `;` (semicolon).  
-- For multi‑line input, use `\` at the end of a line to continue.
+- Blocks (`if`, `fn`, `for`, `while`, etc.) are opened with `:` and closed with `;`.
+- For multi‑line input, use `\` at the end of a line to continue (or leave a block open until `;`).
 
 ---
 
@@ -116,7 +118,7 @@ Create a file named `hello.xel`:
 ```xell
 print("Hello, Xell!")
 
-let name = "world"
+name = "world"
 print(f"Hello, {name}!")
 ```
 
@@ -145,7 +147,7 @@ Hello, world!
 
 - **Variables**  
   ```xell
-  let x = 10          # mutable
+  x = 10              # mutable
   immutable y = 20    # immutable (cannot be reassigned)
   ```
 
@@ -168,8 +170,8 @@ Hello, world!
 
 - **Data structures**  
   ```xell
-  let list = [1, 2, 3]
-  let map = { "key": "value", "answer": 42 }
+  list = [1, 2, 3]
+  map = { "key": "value", "answer": 42 }
   ```
 
 ---

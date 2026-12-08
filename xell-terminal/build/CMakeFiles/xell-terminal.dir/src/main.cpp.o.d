@@ -305,7 +305,12 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: \
  /usr/include/SDL2/SDL_version.h /usr/include/SDL2/SDL_locale.h \
  /usr/include/SDL2/SDL_misc.h \
  /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/renderer.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/ui_renderer.hpp \
+ /usr/include/c++/13/utility /usr/include/c++/13/bits/stl_relops.h \
+ /usr/include/SDL2/SDL_ttf.h /usr/include/SDL2/SDL.h \
  /usr/include/SDL2/SDL_rect.h \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/window_chrome.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/../theme/theme.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/theme/theme_loader.hpp \
  /usr/include/c++/13/fstream /usr/include/c++/13/istream \
  /usr/include/c++/13/ios /usr/include/c++/13/exception \
@@ -364,6 +369,7 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: \
  /usr/include/c++/13/bits/allocated_ptr.h \
  /usr/include/c++/13/bits/unique_ptr.h /usr/include/c++/13/bits/fs_dir.h \
  /usr/include/c++/13/bits/fs_ops.h \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/ui/ide_shell.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/layout_manager.hpp \
  /usr/include/c++/13/memory \
  /usr/include/c++/13/bits/stl_raw_storage_iter.h \
@@ -395,6 +401,7 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: \
  /usr/include/c++/13/bits/regex_executor.tcc \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/editor_view.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/text_buffer.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/../ui/git_diff_engine.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/../highlight/highlighter.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/../src/lexer/lexer.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/../src/lexer/token.hpp \
@@ -452,7 +459,10 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: \
  /usr/include/x86_64-linux-gnu/bits/types/struct_iovec.h \
  /usr/include/linux/falloc.h /usr/include/x86_64-linux-gnu/bits/stat.h \
  /usr/include/x86_64-linux-gnu/bits/struct_stat.h \
- /usr/include/x86_64-linux-gnu/bits/fcntl2.h \
+ /usr/include/x86_64-linux-gnu/bits/fcntl2.h /usr/include/poll.h \
+ /usr/include/x86_64-linux-gnu/sys/poll.h \
+ /usr/include/x86_64-linux-gnu/bits/poll.h \
+ /usr/include/x86_64-linux-gnu/bits/poll2.h \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/git_panel.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/visual_effects.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/config_manager.hpp \
@@ -476,10 +486,7 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: \
  /usr/include/asm-generic/sockios.h \
  /usr/include/x86_64-linux-gnu/bits/types/struct_osockaddr.h \
  /usr/include/x86_64-linux-gnu/bits/socket2.h \
- /usr/include/x86_64-linux-gnu/sys/un.h /usr/include/poll.h \
- /usr/include/x86_64-linux-gnu/sys/poll.h \
- /usr/include/x86_64-linux-gnu/bits/poll.h \
- /usr/include/x86_64-linux-gnu/bits/poll2.h \
+ /usr/include/x86_64-linux-gnu/sys/un.h /usr/include/c++/13/csignal \
  /usr/include/x86_64-linux-gnu/sys/stat.h \
  /usr/include/x86_64-linux-gnu/bits/statx.h /usr/include/linux/stat.h \
  /usr/include/linux/types.h /usr/include/x86_64-linux-gnu/asm/types.h \

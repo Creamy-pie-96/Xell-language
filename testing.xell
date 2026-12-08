@@ -1,0 +1,8 @@
+x = input("name")
+y=3
+c=4
+t=5
+m="hello"
+u=6
+v = "hello"
+print("hi"+x)

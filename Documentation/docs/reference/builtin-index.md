@@ -12,36 +12,41 @@ This page provides an **alphabetical reference** for every built‑in function i
 - **Description** – what the function does.
 - **Minimal example** – a quick usage snippet.
 
-> **Note:** Tier 1 functions are always available. Tier 2 functions require `bring * from "module"` before use.
+> **Note:** Tier 1 functions are always available. Tier 2 functions require `bring * of module` before use.
 
 ---
 
 ## A
 
-### `acsc(...)`
-- **Module:** `math`
-- **Signature:** `acsc(...)`
-- **Description:** Built-in `acsc` function.
+### `add_days(date_map: map, days: int)`
+- **Module:** `datetime`
+- **Signature:** `add_days(date_map: map, days: int) -> map`
+- **Description:** Returns a new date map shifted by `days` calendar days.
 
-### `acsch(...)`
+### `acsc(x: number)`
 - **Module:** `math`
-- **Signature:** `acsch(...)`
-- **Description:** Built-in `acsch` function.
+- **Signature:** `acsc(x: number) -> float`
+- **Description:** Returns the inverse cosecant $\operatorname{arccsc}(x)$ in radians. Domain: $|x| \ge 1$.
 
-### `asec(...)`
+### `acsch(x: number)`
 - **Module:** `math`
-- **Signature:** `asec(...)`
-- **Description:** Built-in `asec` function.
+- **Signature:** `acsch(x: number) -> float`
+- **Description:** Returns the inverse hyperbolic cosecant $\operatorname{arcsch}(x)$. Domain: $x \ne 0$.
 
-### `asech(...)`
+### `asec(x: number)`
 - **Module:** `math`
-- **Signature:** `asech(...)`
-- **Description:** Built-in `asech` function.
+- **Signature:** `asec(x: number) -> float`
+- **Description:** Returns the inverse secant $\operatorname{arcsec}(x)$ in radians. Domain: $|x| \ge 1$.
 
-### `awk(...)`
+### `asech(x: number)`
+- **Module:** `math`
+- **Signature:** `asech(x: number) -> float`
+- **Description:** Returns the inverse hyperbolic secant $\operatorname{arsech}(x)$. Domain: $(0, 1]$.
+
+### `awk(path: string, field_num: int[, sep: string])`
 - **Module:** `textproc`
-- **Signature:** `awk(...)`
-- **Description:** Built-in `awk` function.
+- **Signature:** `awk(path: string, field_num: int[, sep: string]) -> list`
+- **Description:** Extracts 1-based field `field_num` from each line of `path` (0 = full line).
 
 ### `abs(x)`
 - **Module:** `math`
@@ -173,20 +178,40 @@ This page provides an **alphabetical reference** for every built‑in function i
 
 ## B
 
-### `Bool(...)`
+### `bytes_to_list(b: bytes)`
+- **Module:** `bytes`
+- **Signature:** `bytes_to_list(b: bytes) -> list`
+- **Description:** Converts `bytes` to a `list` of integers (`0–255`).
+
+### `bytes_to_hex(b: bytes)`
+- **Module:** `bytes`
+- **Signature:** `bytes_to_hex(b: bytes) -> string`
+- **Description:** Converts `bytes` to a lowercase hexadecimal string.
+
+### `bytes_find(haystack: bytes, needle: bytes[, start: int])`
+- **Module:** `bytes`
+- **Signature:** `bytes_find(haystack: bytes, needle: bytes[, start: int]) -> int`
+- **Description:** Returns the first byte index of `needle` in `haystack` starting at `start`, or `-1`.
+
+### `bytes_contains(haystack: bytes, needle: bytes)`
+- **Module:** `bytes`
+- **Signature:** `bytes_contains(haystack: bytes, needle: bytes) -> bool`
+- **Description:** Returns `true` if `needle` appears inside `haystack`.
+
+### `Bool(val)`
 - **Module:** `casting`
-- **Signature:** `Bool(...)`
-- **Description:** Built-in `Bool` function.
+- **Signature:** `Bool(val) -> bool`
+- **Description:** Converts `val` to a `bool` using Xell truthiness.
 
-### `bunzip2_decompress(...)`
+### `bunzip2_decompress(path: string)`
 - **Module:** `archive`
-- **Signature:** `bunzip2_decompress(...)`
-- **Description:** Built-in `bunzip2_decompress` function.
+- **Signature:** `bunzip2_decompress(path: string) -> string`
+- **Description:** Decompresses a `.bz2` file (keeps original with `-k`) and returns the output path.
 
-### `bzip2_compress(...)`
+### `bzip2_compress(path: string)`
 - **Module:** `archive`
-- **Signature:** `bzip2_compress(...)`
-- **Description:** Built-in `bzip2_compress` function.
+- **Signature:** `bzip2_compress(path: string) -> string`
+- **Description:** Compresses a file to `.bz2` (keeps original with `-k`) and returns the `.bz2` path.
 
 ### `basename(path)`
 - **Module:** `os`
@@ -252,20 +277,35 @@ This page provides an **alphabetical reference** for every built‑in function i
 
 ## C
 
-### `Complex(...)`
+### `csv_stringify(data: list[, sep: string])`
+- **Module:** `json`
+- **Signature:** `csv_stringify(data: list[, sep: string]) -> string`
+- **Description:** Serializes a list of maps to a CSV string.
+
+### `chr(code: int)`
+- **Module:** `string`
+- **Signature:** `chr(code: int) -> string`
+- **Description:** Returns a 1-character UTF-8 string for Unicode codepoint `code` (`0..0x10FFFF`).
+
+### `capitalize(s: string)`
+- **Module:** `string`
+- **Signature:** `capitalize(s: string) -> string`
+- **Description:** Uppercases the first character and lowercases the rest of `s`.
+
+### `Complex(val[, imag])`
 - **Module:** `casting`
-- **Signature:** `Complex(...)`
-- **Description:** Built-in `Complex` function.
+- **Signature:** `Complex(val[, imag]) -> complex`
+- **Description:** Constructs a `complex` number from a number, string, or `(real, imag)` pair.
 
-### `clone(...)`
+### `clone(val)`
 - **Module:** `collection`
-- **Signature:** `clone(...)`
-- **Description:** Built-in `clone` function.
+- **Signature:** `clone(val) -> any`
+- **Description:** Returns a shallow copy of a `list`, `map`, or `set` (or returns immutable values as-is).
 
-### `created_time(...)`
+### `created_time(path: string)`
 - **Module:** `fs`
-- **Signature:** `created_time(...)`
-- **Description:** Built-in `created_time` function.
+- **Signature:** `created_time(path: string) -> int`
+- **Description:** Returns the file creation/metadata change timestamp in seconds.
 
 ### `cal([month, year])`
 - **Module:** `sysmon`
@@ -445,6 +485,21 @@ This page provides an **alphabetical reference** for every built‑in function i
 
 ## D
 
+### `discard(s: set, elem)`
+- **Module:** `collection`
+- **Signature:** `discard(s: set, elem) -> none`
+- **Description:** Removes `elem` from `s` if present; does nothing if absent.
+
+### `degrees(rad: number)`
+- **Module:** `math`
+- **Signature:** `degrees(rad: number) -> float`
+- **Description:** Converts radians to degrees.
+
+### `date_diff(a: map, b: map)`
+- **Module:** `datetime`
+- **Signature:** `date_diff(a: map, b: map) -> float`
+- **Description:** Returns `(a - b)` in days as a `float`.
+
 ### `date_str([format])`
 - **Module:** `sysmon`
 - **Signature:** `date_str(format: string = "%Y-%m-%d %H:%M:%S") -> string`
@@ -509,15 +564,30 @@ This page provides an **alphabetical reference** for every built‑in function i
 
 ## E
 
-### `error(...)`
-- **Module:** `shell`
-- **Signature:** `error(...)`
-- **Description:** Built-in `error` function.
+### `extend(lst: list, items: list)`
+- **Module:** `list`
+- **Signature:** `extend(lst: list, items: list) -> none`
+- **Description:** Appends all elements of `items` into `lst` in-place.
 
-### `exec_proc(...)`
+### `expand_user(path: string)`
+- **Module:** `fs`
+- **Signature:** `expand_user(path: string) -> string`
+- **Description:** Expands a leading `~` or `~/` to the user's home directory.
+
+### `exp(x: number)`
+- **Module:** `math`
+- **Signature:** `exp(x: number) -> float`
+- **Description:** Returns $e^x$.
+
+### `error(msg: string)`
+- **Module:** `shell`
+- **Signature:** `error(msg: string) -> int`
+- **Description:** Prints `msg` to stderr and returns `0`.
+
+### `exec_proc(cmd: string)`
 - **Module:** `process`
-- **Signature:** `exec_proc(...)`
-- **Description:** Built-in `exec_proc` function.
+- **Signature:** `exec_proc(cmd: string) -> int`
+- **Description:** Replaces the current process on POSIX (or runs and exits on Windows).
 
 ### `encode(str[, encoding])`
 - **Module:** `bytes`
@@ -621,15 +691,10 @@ This page provides an **alphabetical reference** for every built‑in function i
 
 ## F
 
-### `Float(...)`
-- **Module:** `casting`
-- **Signature:** `Float(...)`
-- **Description:** Built-in `Float` function.
-
-### `fdisk(...)`
+### `fdisk([device: string])`
 - **Module:** `sysmon`
-- **Signature:** `fdisk(...)`
-- **Description:** Built-in `fdisk` function.
+- **Signature:** `fdisk([device: string]) -> string`
+- **Description:** Runs `fdisk -l` (Linux only; returns notice on Windows).
 
 ### `factorial(n)`
 - **Module:** `math`
@@ -741,10 +806,10 @@ This page provides an **alphabetical reference** for every built‑in function i
 
 ## G
 
-### `gunzip_decompress(...)`
+### `gunzip_decompress(path: string)`
 - **Module:** `archive`
-- **Signature:** `gunzip_decompress(...)`
-- **Description:** Built-in `gunzip_decompress` function.
+- **Signature:** `gunzip_decompress(path: string) -> string`
+- **Description:** Decompresses a `.gz` or `.tgz` file (keeps original with `-k`) and returns the output path.
 
 ### `gcd(a, b)`
 - **Module:** `math`
@@ -804,10 +869,25 @@ This page provides an **alphabetical reference** for every built‑in function i
 
 ## H
 
-### `history_add(...)`
+### `hypot(x: number, y: number)`
+- **Module:** `math`
+- **Signature:** `hypot(x: number, y: number) -> float`
+- **Description:** Returns $\sqrt{x^2 + y^2}$ without overflow/underflow.
+
+### `http_request(method: string, url: string[, body: string[, headers: map]])`
+- **Module:** `net`
+- **Signature:** `http_request(method: string, url: string[, body: string[, headers: map]]) -> map`
+- **Description:** Performs an HTTP request with a custom method and returns `{status, body, headers}`.
+
+### `hex_to_bytes(hex: string)`
+- **Module:** `bytes`
+- **Signature:** `hex_to_bytes(hex: string) -> bytes`
+- **Description:** Parses an even-length hexadecimal string into `bytes`.
+
+### `history_add(cmd: string)`
 - **Module:** `shell`
-- **Signature:** `history_add(...)`
-- **Description:** Built-in `history_add` function.
+- **Signature:** `history_add(cmd: string) -> none`
+- **Description:** Appends `cmd` to the active shell history list.
 
 ### `hardlink(target, link_path)`
 - **Module:** `fs`
@@ -897,20 +977,70 @@ This page provides an **alphabetical reference** for every built‑in function i
 
 ## I
 
-### `iostat(...)`
+### `is_upper(s: string)`
+- **Module:** `string`
+- **Signature:** `is_upper(s: string) -> bool`
+- **Description:** Returns `true` if `s` has at least one cased character and all cased characters are uppercase.
+
+### `is_superset(a: set|frozen_set, b: set|frozen_set)`
+- **Module:** `collection`
+- **Signature:** `is_superset(a: set|frozen_set, b: set|frozen_set) -> bool`
+- **Description:** Returns `true` if `a` contains every element of `b`.
+
+### `is_subset(a: set|frozen_set, b: set|frozen_set)`
+- **Module:** `collection`
+- **Signature:** `is_subset(a: set|frozen_set, b: set|frozen_set) -> bool`
+- **Description:** Returns `true` if every element of `a` is in `b`.
+
+### `is_space(s: string)`
+- **Module:** `string`
+- **Signature:** `is_space(s: string) -> bool`
+- **Description:** Returns `true` if `s` is non-empty and all characters are whitespace.
+
+### `is_lower(s: string)`
+- **Module:** `string`
+- **Signature:** `is_lower(s: string) -> bool`
+- **Description:** Returns `true` if `s` has at least one cased character and all cased characters are lowercase.
+
+### `is_leap_year(year: int)`
+- **Module:** `datetime`
+- **Signature:** `is_leap_year(year: int) -> bool`
+- **Description:** Returns `true` if `year` is a Gregorian leap year.
+
+### `is_finite(x: number)`
+- **Module:** `math`
+- **Signature:** `is_finite(x: number) -> bool`
+- **Description:** Returns `true` if `x` is finite (not `NaN` or `Inf`).
+
+### `is_disjoint(a: set|frozen_set, b: set|frozen_set)`
+- **Module:** `collection`
+- **Signature:** `is_disjoint(a: set|frozen_set, b: set|frozen_set) -> bool`
+- **Description:** Returns `true` if `a` and `b` have no elements in common.
+
+### `is_digit(s: string)`
+- **Module:** `string`
+- **Signature:** `is_digit(s: string) -> bool`
+- **Description:** Returns `true` if `s` is non-empty and all characters are ASCII digits.
+
+### `is_alnum(s: string)`
+- **Module:** `string`
+- **Signature:** `is_alnum(s: string) -> bool`
+- **Description:** Returns `true` if `s` is non-empty and all characters are alphanumeric.
+
+### `iostat()`
 - **Module:** `sysmon`
-- **Signature:** `iostat(...)`
-- **Description:** Built-in `iostat` function.
+- **Signature:** `iostat() -> string`
+- **Description:** Returns CPU/I/O statistics via `iostat` (Linux only).
 
-### `ip_cmd(...)`
-- **Module:** `network`
-- **Signature:** `ip_cmd(...)`
-- **Description:** Built-in `ip_cmd` function.
+### `ip_cmd([args: string])`
+- **Module:** `net`
+- **Signature:** `ip_cmd([args: string]) -> string`
+- **Description:** Runs `ip` subcommand (defaults to `addr`; Linux only).
 
-### `iptables(...)`
-- **Module:** `network`
-- **Signature:** `iptables(...)`
-- **Description:** Built-in `iptables` function.
+### `iptables([args: string])`
+- **Module:** `net`
+- **Signature:** `iptables([args: string]) -> string`
+- **Description:** Runs `iptables` command (defaults to `-L -n`; Linux only).
 
 ### `id()`
 - **Module:** `process`
@@ -1048,30 +1178,30 @@ This page provides an **alphabetical reference** for every built‑in function i
 
 ## J
 
-### `json_parse(...)`
+### `json_parse(str: string)`
 - **Module:** `json`
-- **Signature:** `json_parse(...)`
-- **Description:** Built-in `json_parse` function.
+- **Signature:** `json_parse(str: string) -> any`
+- **Description:** Parses a JSON string into a Xell value.
 
-### `json_pretty(...)`
+### `json_pretty(val[, indent: int])`
 - **Module:** `json`
-- **Signature:** `json_pretty(...)`
-- **Description:** Built-in `json_pretty` function.
+- **Signature:** `json_pretty(val[, indent: int]) -> string`
+- **Description:** Serializes a Xell value to pretty-printed JSON (default `indent = 2`).
 
-### `json_read(...)`
+### `json_read(path: string)`
 - **Module:** `json`
-- **Signature:** `json_read(...)`
-- **Description:** Built-in `json_read` function.
+- **Signature:** `json_read(path: string) -> any`
+- **Description:** Reads and parses a JSON file.
 
-### `json_stringify(...)`
+### `json_stringify(val)`
 - **Module:** `json`
-- **Signature:** `json_stringify(...)`
-- **Description:** Built-in `json_stringify` function.
+- **Signature:** `json_stringify(val) -> string`
+- **Description:** Serializes a Xell value to compact JSON.
 
-### `json_write(...)`
+### `json_write(path: string, val)`
 - **Module:** `json`
-- **Signature:** `json_write(...)`
-- **Description:** Built-in `json_write` function.
+- **Signature:** `json_write(path: string, val) -> none`
+- **Description:** Writes a Xell value as JSON to `path`.
 
 ### `jobs()`
 - **Module:** `process`
@@ -1122,6 +1252,16 @@ This page provides an **alphabetical reference** for every built‑in function i
 ---
 
 ## L
+
+### `loadavg()`
+- **Module:** `sysmon`
+- **Signature:** `loadavg() -> list`
+- **Description:** Returns `[1m, 5m, 15m]` system load averages on Linux/macOS (`[0.0, 0.0, 0.0]` on Windows).
+
+### `last_index_of(s: string, sub: string)`
+- **Module:** `string`
+- **Signature:** `last_index_of(s: string, sub: string) -> int`
+- **Description:** Returns the last index of `sub` in `s`, or `-1` if not found.
 
 ### `last(list)`
 - **Module:** `list`
@@ -1271,10 +1411,20 @@ This page provides an **alphabetical reference** for every built‑in function i
 
 ## M
 
-### `mpstat(...)`
+### `mktemp([prefix: string])`
+- **Module:** `os`
+- **Signature:** `mktemp([prefix: string]) -> string`
+- **Description:** Creates a unique temporary file and returns its path.
+
+### `Map([val])`
+- **Module:** `casting`
+- **Signature:** `Map([val]) -> map`
+- **Description:** Constructs a `map` from nothing, another `map`, a `list`/`tuple` of `[k, v]` pairs, or a map literal string.
+
+### `mpstat()`
 - **Module:** `sysmon`
-- **Signature:** `mpstat(...)`
-- **Description:** Built-in `mpstat` function.
+- **Signature:** `mpstat() -> string`
+- **Description:** Returns per-CPU statistics via `mpstat` (Linux only).
 
 ### `magnitude(z)`
 - **Module:** `type`
@@ -1434,6 +1584,16 @@ This page provides an **alphabetical reference** for every built‑in function i
 
 ## O
 
+### `ord(ch: string)`
+- **Module:** `string`
+- **Signature:** `ord(ch: string) -> int`
+- **Description:** Returns the Unicode codepoint of a single-character string.
+
+### `oct(n: int)`
+- **Module:** `math`
+- **Signature:** `oct(n: int) -> string`
+- **Description:** Converts integer `n` to an octal string (without `0o` prefix).
+
 ### `of` (keyword)
 - **Module:** `core` (language)
 - **Description:** Module path separator in `bring`. See [Importing Modules](../modules/modules-import.md).
@@ -1448,10 +1608,10 @@ This page provides an **alphabetical reference** for every built‑in function i
 
 ## P
 
-### `pgrep(...)`
+### `pgrep(pattern: string)`
 - **Module:** `process`
-- **Signature:** `pgrep(...)`
-- **Description:** Built-in `pgrep` function.
+- **Signature:** `pgrep(pattern: string) -> list`
+- **Description:** Finds PIDs of processes whose name or command line matches `pattern`.
 
 ### `pad_end(str, n, ch)`
 - **Module:** `string`
@@ -1564,6 +1724,51 @@ This page provides an **alphabetical reference** for every built‑in function i
 ---
 
 ## R
+
+### `run_in_dir(cmd: string, dir: string)`
+- **Module:** `os`
+- **Signature:** `run_in_dir(cmd: string, dir: string) -> int`
+- **Description:** Runs a shell command with working directory `dir` and returns its exit code.
+
+### `run_argv(argv: list)`
+- **Module:** `os`
+- **Signature:** `run_argv(argv: list) -> map`
+- **Description:** Executes a command directly without a shell and returns `{exit_code, stdout, stderr}`.
+
+### `repr(val)`
+- **Module:** `util`
+- **Signature:** `repr(val) -> string`
+- **Description:** Returns a quoted/escaped string representation for strings, or `toString()` for other values.
+
+### `remove_suffix(s: string, suffix: string)`
+- **Module:** `string`
+- **Signature:** `remove_suffix(s: string, suffix: string) -> string`
+- **Description:** Removes `suffix` from the end of `s` if present.
+
+### `remove_prefix(s: string, prefix: string)`
+- **Module:** `string`
+- **Signature:** `remove_prefix(s: string, prefix: string) -> string`
+- **Description:** Removes `prefix` from the start of `s` if present.
+
+### `regex_escape(s: string)`
+- **Module:** `regex`
+- **Signature:** `regex_escape(s: string) -> string`
+- **Description:** Escapes regex metacharacters in `s` for literal matching.
+
+### `read_bytes(path: string)`
+- **Module:** `os`
+- **Signature:** `read_bytes(path: string) -> bytes`
+- **Description:** Reads a file's raw contents as `bytes`.
+
+### `random_seed(seed: int)`
+- **Module:** `math`
+- **Signature:** `random_seed(seed: int) -> none`
+- **Description:** Seeds the math random number generator.
+
+### `radians(deg: number)`
+- **Module:** `math`
+- **Signature:** `radians(deg: number) -> float`
+- **Description:** Converts degrees to radians.
 
 ### `random()`
 - **Module:** `math`
@@ -1773,15 +1978,55 @@ This page provides an **alphabetical reference** for every built‑in function i
 
 ## S
 
-### `set_e(...)`
-- **Module:** `os`
-- **Signature:** `set_e(...)`
-- **Description:** Built-in `set_e` function.
+### `sym_diff(a: set|frozen_set, b: set|frozen_set)`
+- **Module:** `collection`
+- **Signature:** `sym_diff(a: set|frozen_set, b: set|frozen_set) -> set`
+- **Description:** Returns the symmetric difference of sets `a` and `b`.
 
-### `signal_send(...)`
+### `sorted(iterable[, desc: bool])`
+- **Module:** `list`
+- **Signature:** `sorted(iterable[, desc: bool]) -> list`
+- **Description:** Returns a new sorted `list` from a `list` or `tuple` without mutating the input.
+
+### `sign(x: number)`
+- **Module:** `math`
+- **Signature:** `sign(x: number) -> int`
+- **Description:** Returns `-1` for negative, `0` for zero, and `1` for positive `x`.
+
+### `shuffle(lst: list)`
+- **Module:** `math`
+- **Signature:** `shuffle(lst: list) -> none`
+- **Description:** Randomly shuffles `lst` in-place.
+
+### `sha256(val: string|bytes)`
+- **Module:** `hash`
+- **Signature:** `sha256(val: string|bytes) -> string`
+- **Description:** Computes the SHA-256 hex digest of `val`.
+
+### `set_default(m: map, key[, default])`
+- **Module:** `map`
+- **Signature:** `set_default(m: map, key[, default]) -> any`
+- **Description:** Returns `m[key]` if present, otherwise sets `m[key] = default` (default `none`) and returns it.
+
+### `sample(lst: list, k: int)`
+- **Module:** `math`
+- **Signature:** `sample(lst: list, k: int) -> list`
+- **Description:** Returns `k` unique randomly selected elements from `lst`.
+
+### `same_file(p1: string, p2: string)`
+- **Module:** `fs`
+- **Signature:** `same_file(p1: string, p2: string) -> bool`
+- **Description:** Returns `true` if `p1` and `p2` refer to the same underlying file.
+
+### `set_e()`
+- **Module:** `os`
+- **Signature:** `set_e() -> none`
+- **Description:** Enables exit-on-error mode (`ShellState.exitOnError = true`).
+
+### `signal_send(pid: int, sig: int|string)`
 - **Module:** `process`
-- **Signature:** `signal_send(...)`
-- **Description:** Built-in `signal_send` function.
+- **Signature:** `signal_send(pid: int, sig: int|string) -> bool`
+- **Description:** Sends a signal (number or name like `"SIGTERM"`) to `pid`.
 
 ### `sar()`
 - **Module:** `sysmon`
@@ -1985,10 +2230,45 @@ This page provides an **alphabetical reference** for every built‑in function i
 
 ## T
 
-### `to_bytes(...)`
+### `trunc(x: number)`
+- **Module:** `math`
+- **Signature:** `trunc(x: number) -> int`
+- **Description:** Truncates `x` toward zero and returns an `int`.
+
+### `toml_write(path: string, m: map)`
+- **Module:** `json`
+- **Signature:** `toml_write(path: string, m: map) -> none`
+- **Description:** Writes a `map` as TOML to `path`.
+
+### `toml_stringify(m: map)`
+- **Module:** `json`
+- **Signature:** `toml_stringify(m: map) -> string`
+- **Description:** Serializes a `map` to a TOML string.
+
+### `toml_parse(str: string)`
+- **Module:** `json`
+- **Signature:** `toml_parse(str: string) -> map`
+- **Description:** Parses a TOML string into a `map`.
+
+### `to_timestamp(date_map: map)`
+- **Module:** `datetime`
+- **Signature:** `to_timestamp(date_map: map) -> int`
+- **Description:** Converts a date map to a Unix timestamp in seconds.
+
+### `title(s: string)`
+- **Module:** `string`
+- **Signature:** `title(s: string) -> string`
+- **Description:** Converts `s` to Title Case.
+
+### `tar_list(path: string)`
+- **Module:** `archive`
+- **Signature:** `tar_list(path: string) -> list`
+- **Description:** Lists entry names inside a `.tar` archive.
+
+### `to_bytes([val])`
 - **Module:** `bytes`
-- **Signature:** `to_bytes(...)`
-- **Description:** Built-in `to_bytes` function.
+- **Signature:** `to_bytes([val]) -> bytes`
+- **Description:** Alias for `bytes(...)`.
 
 ### `tail(path, n=10)`
 - **Module:** `textproc`
@@ -2075,13 +2355,13 @@ This page provides an **alphabetical reference** for every built‑in function i
 - **Example:** `to_chars("abc") → ["a","b","c"]`
 
 ### `to_float(x)`
-- **Module:** `type`
+- **Module:** `math`
 - **Signature:** `to_float(x: any) -> float`
 - **Description:** Converts `x` to a float.
 - **Example:** `to_float("3.14") → 3.14`
 
 ### `to_int(x)`
-- **Module:** `type`
+- **Module:** `math`
 - **Signature:** `to_int(x: any) -> int`
 - **Description:** Converts `x` to an integer.
 - **Example:** `to_int("42") → 42`
@@ -2187,15 +2467,35 @@ This page provides an **alphabetical reference** for every built‑in function i
 
 ## U
 
-### `ufw(...)`
-- **Module:** `network`
-- **Signature:** `ufw(...)`
-- **Description:** Built-in `ufw` function.
+### `utc_now()`
+- **Module:** `datetime`
+- **Signature:** `utc_now() -> map`
+- **Description:** Returns the current UTC date/time map `{year, month, day, hour, minute, second, weekday, yearday}`.
 
-### `unset_e(...)`
+### `url_encode(s: string)`
+- **Module:** `net`
+- **Signature:** `url_encode(s: string) -> string`
+- **Description:** Percent-encodes `s` for use in URLs.
+
+### `url_decode(s: string)`
+- **Module:** `net`
+- **Signature:** `url_decode(s: string) -> string`
+- **Description:** Decodes percent-encoded characters in `s`.
+
+### `update(m: map, other: map)`
+- **Module:** `map`
+- **Signature:** `update(m: map, other: map) -> none`
+- **Description:** Merges all key-value pairs from `other` into `m` in-place.
+
+### `ufw([args: string])`
+- **Module:** `net`
+- **Signature:** `ufw([args: string]) -> string`
+- **Description:** Runs `ufw` command (defaults to `status`; Linux only).
+
+### `unset_e()`
 - **Module:** `os`
-- **Signature:** `unset_e(...)`
-- **Description:** Built-in `unset_e` function.
+- **Signature:** `unset_e() -> none`
+- **Description:** Disables exit-on-error mode (`ShellState.exitOnError = false`).
 
 ### `ulimit_info()`
 - **Module:** `sysmon`
@@ -2282,6 +2582,17 @@ This page provides an **alphabetical reference** for every built‑in function i
 ---
 
 ## W
+
+### `wipe(collection)`
+- **Module:** `list`
+- **Signature:** `wipe(collection: list|set|map) -> none`
+- **Description:** Empties a mutable `list`, `set`, or `map` in-place and returns `none`. Throws `ImmutabilityError` on `tuple` or `frozen_set`.
+- **Example:** `wipe([1, 2])`
+
+### `write_bytes(path: string, data: bytes)`
+- **Module:** `os`
+- **Signature:** `write_bytes(path: string, data: bytes) -> none`
+- **Description:** Writes raw `bytes` to `path`.
 
 ### `w_cmd()`
 - **Module:** `sysmon`
@@ -2375,6 +2686,21 @@ This page provides an **alphabetical reference** for every built‑in function i
 
 ## Y
 
+### `yaml_write(path: string, val)`
+- **Module:** `json`
+- **Signature:** `yaml_write(path: string, val) -> none`
+- **Description:** Writes a `map` or `list` as YAML to `path`.
+
+### `yaml_stringify(val)`
+- **Module:** `json`
+- **Signature:** `yaml_stringify(val) -> string`
+- **Description:** Serializes a `map` or `list` to a YAML string.
+
+### `yaml_parse(str: string)`
+- **Module:** `json`
+- **Signature:** `yaml_parse(str: string) -> any`
+- **Description:** Parses a YAML string into a `map` or `list`.
+
 ### `yaml_read(path)`
 - **Module:** `json`
 - **Signature:** `yaml_read(path: string) -> map|list`
@@ -2394,6 +2720,11 @@ This page provides an **alphabetical reference** for every built‑in function i
 ---
 
 ## Z
+
+### `zip_list(path: string)`
+- **Module:** `archive`
+- **Signature:** `zip_list(path: string) -> list`
+- **Description:** Lists entry names inside a `.zip` archive.
 
 ### `zfill(str, width)`
 - **Module:** `string`
@@ -2431,3 +2762,28 @@ This page provides an **alphabetical reference** for every built‑in function i
 
 **Previous:** [Error Types](error-types.md)  
 **Next:** [Gotchas & Pitfalls](../advanced/gotchas.md)
+
+---
+
+## ~ (Smart-Cast)
+
+### `~List(val)`
+- **Module:** `casting`
+- **Signature:** `~List(val) -> list`
+- **Description:** Smart-casts `val` to a `list`, auto-casting string elements.
+
+### `~Set(val)`
+- **Module:** `casting`
+- **Signature:** `~Set(val) -> set`
+- **Description:** Smart-casts `val` to a `set`, auto-casting string elements.
+
+### `~Tuple(val)`
+- **Module:** `casting`
+- **Signature:** `~Tuple(val) -> tuple`
+- **Description:** Smart-casts `val` to a `tuple`, auto-casting string elements.
+
+### `~iSet(val)`
+- **Module:** `casting`
+- **Signature:** `~iSet(val) -> frozen_set`
+- **Description:** Smart-casts `val` to a `frozen_set`, auto-casting string elements.
+

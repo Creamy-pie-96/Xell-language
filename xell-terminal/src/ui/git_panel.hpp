@@ -19,10 +19,13 @@
 #include <unordered_map>
 #include <sstream>
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include "../terminal/types.hpp"
 #include "../theme/theme_loader.hpp"
+#include "../renderer/ui_renderer.hpp"
+#include "git_diff_engine.hpp"
 #include "panel.hpp"
 
 #ifdef _WIN32
@@ -32,16 +35,6 @@
 
 namespace xterm
 {
-
-    // ─── Diff line status ────────────────────────────────────────────────
-
-    enum class DiffLineStatus
-    {
-        UNCHANGED,
-        ADDED,
-        DELETED,
-        MODIFIED,
-    };
 
     // ─── File git status ─────────────────────────────────────────────────
 
@@ -111,6 +104,26 @@ namespace xterm
         return result;
     }
 
+    static inline int gitExec(const std::string &cmd, const std::string &workDir = "")
+    {
+        std::string fullCmd = cmd;
+        if (!workDir.empty() && cmd.substr(0, 4) == "git ")
+            fullCmd = "git -C \"" + workDir + "\" " + cmd.substr(4);
+#ifdef _WIN32
+        fullCmd += " >NUL 2>NUL";
+#else
+        fullCmd += " >/dev/null 2>/dev/null";
+#endif
+        FILE *fp = popen(fullCmd.c_str(), "r");
+        if (!fp)
+            return -1;
+        char buf[256];
+        while (fgets(buf, sizeof(buf), fp))
+        {
+        }
+        return pclose(fp);
+    }
+
     // =====================================================================
     // GitEngine — Core git operations
     // =====================================================================
@@ -131,7 +144,8 @@ namespace xterm
 
         std::string currentBranch()
         {
-            return gitCapture("git rev-parse --abbrev-ref HEAD", workDir_);
+            const std::string &cmdDir = gitRoot_.empty() ? workDir_ : gitRoot_;
+            return gitCapture("git rev-parse --abbrev-ref HEAD", cmdDir);
         }
 
         std::string shortHash()
@@ -144,7 +158,8 @@ namespace xterm
         std::vector<GitFileEntry> getStatus()
         {
             std::vector<GitFileEntry> files;
-            std::string output = gitCapture("git status --porcelain=v1", workDir_);
+            const std::string &cmdDir = gitRoot_.empty() ? workDir_ : gitRoot_;
+            std::string output = gitCapture("git status --porcelain=v1", cmdDir);
             if (output.empty())
                 return files;
 
@@ -278,6 +293,15 @@ namespace xterm
             return markers;
         }
 
+        std::string getHeadFileContent(const std::string &filePath)
+        {
+            std::string relPath = makeRelative(filePath);
+            if (relPath.empty())
+                return "";
+            return gitCapture("git show HEAD:\"" + relPath + "\" 2>/dev/null", workDir_);
+        }
+        const std::string &workDir() const { return workDir_; }
+
         // ── Full diff for inline view ────────────────────────────────
 
         std::vector<DiffHunk> getFileDiff(const std::string &filePath)
@@ -354,21 +378,26 @@ namespace xterm
 
         bool stageFile(const std::string &filePath)
         {
-            std::string relPath = makeRelative(filePath);
-            return gitCapture("git add -- \"" + relPath + "\"", workDir_).empty() ||
-                   true; // git add produces no output on success
+            const std::string &cmdDir = gitRoot_.empty() ? workDir_ : gitRoot_;
+            std::string relPath = (!filePath.empty() && filePath[0] == '/')
+                                      ? makeRelative(filePath)
+                                      : filePath;
+            return gitExec("git add -- \"" + relPath + "\"", cmdDir) == 0;
         }
 
         bool unstageFile(const std::string &filePath)
         {
-            std::string relPath = makeRelative(filePath);
-            gitCapture("git reset HEAD -- \"" + relPath + "\"", workDir_);
-            return true;
+            const std::string &cmdDir = gitRoot_.empty() ? workDir_ : gitRoot_;
+            std::string relPath = (!filePath.empty() && filePath[0] == '/')
+                                      ? makeRelative(filePath)
+                                      : filePath;
+            return gitExec("git reset HEAD -- \"" + relPath + "\"", cmdDir) == 0;
         }
 
         bool stageAll()
         {
-            gitCapture("git add -A", workDir_);
+            const std::string &cmdDir = gitRoot_.empty() ? workDir_ : gitRoot_;
+            gitCapture("git add -A", cmdDir);
             return true;
         }
 
@@ -378,6 +407,7 @@ namespace xterm
         {
             if (message.empty())
                 return false;
+            const std::string &cmdDir = gitRoot_.empty() ? workDir_ : gitRoot_;
             // Escape message for shell (platform-aware)
             std::string escaped;
 #ifdef _WIN32
@@ -400,7 +430,7 @@ namespace xterm
                 escaped += c;
             }
 #endif
-            std::string result = gitCapture("git commit -m \"" + escaped + "\"", workDir_);
+            std::string result = gitCapture("git commit -m \"" + escaped + "\"", cmdDir);
             return !result.empty();
         }
 
@@ -408,7 +438,8 @@ namespace xterm
 
         std::string push()
         {
-            return gitCapture("git push", workDir_);
+            const std::string &cmdDir = gitRoot_.empty() ? workDir_ : gitRoot_;
+            return gitCapture("git push", cmdDir);
         }
 
         std::string pull()
@@ -429,9 +460,10 @@ namespace xterm
         std::vector<LogEntry> getLog(int count = 20)
         {
             std::vector<LogEntry> entries;
+            const std::string &cmdDir = gitRoot_.empty() ? workDir_ : gitRoot_;
             std::string output = gitCapture(
                 "git log --oneline --format=\"%h|%an|%ar|%s\" -" + std::to_string(count),
-                workDir_);
+                cmdDir);
 
             std::istringstream iss(output);
             std::string line;
@@ -551,6 +583,23 @@ namespace xterm
         PanelType type() const override { return PanelType::Git; }
         std::string title() const override { return "Git"; }
 
+        void applyUITheme(const UITheme &t)
+        {
+            bgColor_ = t.surfaces.sidebarBg.withAlpha(255);
+            fgColor_ = t.text.primary;
+            selBgColor_ = t.controls.itemSelected.withAlpha(255);
+            branchColor_ = t.text.accent;
+            addedColor_ = t.status.gitAdded;
+            modifiedColor_ = t.status.gitModified;
+            deletedColor_ = t.status.gitDeleted;
+            untrackedColor_ = t.text.muted;
+        }
+
+        void setOnOpenDiff(std::function<void(const std::string &)> cb)
+        {
+            onOpenDiff_ = std::move(cb);
+        }
+
         void setEngine(GitEngine *engine) { engine_ = engine; }
 
         // ── Refresh status ──────────────────────────────────────────
@@ -563,29 +612,49 @@ namespace xterm
             branch_ = engine_->currentBranch();
             files_ = engine_->getStatus();
             log_ = engine_->getLog(15);
+            ensureVisible();
         }
 
         // ── Commit message editing ──────────────────────────────────
 
+        bool isEditingCommit() const { return editingCommit_; }
+
         void handleChar(char ch)
         {
+            if (skipNextTextInput_)
+            {
+                skipNextTextInput_ = false;
+                return;
+            }
+            if (!editingCommit_)
+                return;
             if (ch == '\n' || ch == '\r')
             {
                 if (!commitMsg_.empty() && engine_)
                 {
-                    engine_->commit(commitMsg_);
-                    commitMsg_.clear();
-                    msgCursor_ = 0;
-                    refresh();
-                    statusMessage_ = "Committed!";
+                    if (engine_->commit(commitMsg_))
+                    {
+                        commitMsg_.clear();
+                        msgCursor_ = 0;
+                        refresh();
+                        statusMessage_ = "Committed!";
+                    }
+                    else
+                    {
+                        statusMessage_ = "Commit failed";
+                    }
+                    editingCommit_ = false;
                 }
             }
             else if (ch == '\b' || ch == 127)
             {
                 if (msgCursor_ > 0)
                 {
-                    commitMsg_.erase(msgCursor_ - 1, 1);
-                    msgCursor_--;
+                    int prev = msgCursor_ - 1;
+                    while (prev > 0 && (static_cast<unsigned char>(commitMsg_[prev]) & 0xC0) == 0x80)
+                        prev--;
+                    commitMsg_.erase(prev, msgCursor_ - prev);
+                    msgCursor_ = prev;
                 }
             }
             else
@@ -593,6 +662,79 @@ namespace xterm
                 commitMsg_.insert(msgCursor_, 1, ch);
                 msgCursor_++;
             }
+        }
+
+        // ── Mouse ────────────────────────────────────────────────────
+
+        bool handleMouseWheel(int delta) override
+        {
+            int maxScroll = std::max(0, (int)files_.size() - visibleFileRows());
+            scrollTarget_ = std::clamp(scrollTarget_ - delta * 2.0f, 0.0f, (float)maxScroll);
+            return true;
+        }
+
+        bool tickSmoothScroll(float dt)
+        {
+            float diff = scrollTarget_ - smoothScroll_;
+            if (diff == 0.0f)
+                return false;
+            if (std::abs(diff) < 0.05f)
+                smoothScroll_ = scrollTarget_;
+            else
+                smoothScroll_ += diff * std::min(1.0f, dt * 18.0f);
+            int maxScroll = std::max(0, (int)files_.size() - visibleFileRows());
+            scrollOffset_ = std::clamp((int)std::round(smoothScroll_), 0, maxScroll);
+            return true;
+        }
+
+        bool hasActiveAnimation() const
+        {
+            return std::abs(scrollTarget_ - smoothScroll_) >= 0.05f;
+        }
+
+        bool handleMouseClick(int row, int col, bool shift) override
+        {
+            (void)shift;
+            if (!engine_ || !engine_->isGitRepo())
+                return false;
+
+            if (row == 0)
+            {
+                refresh();
+                statusMessage_ = "Refreshed";
+                return true;
+            }
+
+            if (row == rect_.h - 2)
+            {
+                editingCommit_ = true;
+                return true;
+            }
+
+            if (row >= 1 && row <= rect_.h - 3)
+            {
+                int idx = scrollOffset_ + (row - 1);
+                if (idx >= 0 && idx < (int)files_.size())
+                {
+                    editingCommit_ = false;
+                    if (col <= 4 || idx == selectedFile_)
+                    {
+                        std::string path = files_[idx].path;
+                        bool wasStaged = files_[idx].staged;
+                        if (wasStaged)
+                            engine_->unstageFile(path);
+                        else
+                            engine_->stageFile(path);
+                        refresh();
+                        statusMessage_ = (wasStaged ? "Unstaged: " : "Staged: ") + path;
+                    }
+                    selectedFile_ = idx;
+                    ensureVisible();
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         // ── Keyboard ────────────────────────────────────────────────
@@ -605,54 +747,117 @@ namespace xterm
             auto key = event.key.keysym;
             bool ctrl = (key.mod & KMOD_CTRL) != 0;
 
+            if (editingCommit_)
+            {
+                if (key.sym == SDLK_ESCAPE ||
+                    (ctrl && (key.sym == SDLK_g || key.sym == SDLK_LEFTBRACKET)))
+                {
+                    editingCommit_ = false;
+                    statusMessage_ = "Exited commit input";
+                    return true;
+                }
+
+                switch (key.sym)
+                {
+                case SDLK_RETURN:
+                case SDLK_KP_ENTER:
+                    handleChar('\n');
+                    return true;
+                case SDLK_BACKSPACE:
+                    handleChar('\b');
+                    return true;
+                default:
+                    // Consume plain typing keys so they don't bubble out; SDL_TEXTINPUT will insert them.
+                    return !ctrl && !(key.mod & KMOD_ALT);
+                }
+            }
+
             switch (key.sym)
             {
             case SDLK_UP:
                 if (selectedFile_ > 0)
                     selectedFile_--;
+                ensureVisible();
                 return true;
 
             case SDLK_DOWN:
                 if (selectedFile_ < (int)files_.size() - 1)
                     selectedFile_++;
+                ensureVisible();
                 return true;
 
             case SDLK_SPACE:
-                // Toggle stage/unstage
-                if (selectedFile_ >= 0 && selectedFile_ < (int)files_.size() && engine_)
+            case SDLK_s:
+                if (!ctrl)
                 {
-                    auto &f = files_[selectedFile_];
-                    if (f.staged)
-                        engine_->unstageFile(f.path);
-                    else
-                        engine_->stageFile(f.path);
-                    refresh();
+                    // Toggle stage/unstage
+                    if (selectedFile_ >= 0 && selectedFile_ < (int)files_.size() && engine_)
+                    {
+                        std::string path = files_[selectedFile_].path;
+                        bool wasStaged = files_[selectedFile_].staged;
+                        if (wasStaged)
+                            engine_->unstageFile(path);
+                        else
+                            engine_->stageFile(path);
+                        refresh();
+                        statusMessage_ = (wasStaged ? "Unstaged: " : "Staged: ") + path;
+                    }
+                    return true;
                 }
-                return true;
+                break;
+
+            case SDLK_c:
+                if (!ctrl && !(key.mod & KMOD_ALT))
+                {
+                    editingCommit_ = true;
+                    skipNextTextInput_ = true;
+                    statusMessage_ = "Commit mode (Esc / Ctrl+G to exit)";
+                    return true;
+                }
+                break;
+
+            case SDLK_r:
+                if (!ctrl)
+                {
+                    refresh();
+                    statusMessage_ = "Refreshed";
+                    return true;
+                }
+                break;
 
             case SDLK_a:
                 if (ctrl && engine_)
                 {
                     engine_->stageAll();
                     refresh();
+                    statusMessage_ = "Staged all";
+                    return true;
                 }
-                return true;
+                break;
 
             case SDLK_p:
-                if (ctrl && engine_)
+                if (engine_)
                 {
                     statusMessage_ = engine_->push();
+                    return true;
                 }
-                return true;
+                break;
 
             case SDLK_RETURN:
             case SDLK_KP_ENTER:
-                handleChar('\n');
+                if (!commitMsg_.empty())
+                    handleChar('\n');
+                else
+                    editingCommit_ = true;
                 return true;
 
             case SDLK_BACKSPACE:
-                handleChar('\b');
-                return true;
+                if (!commitMsg_.empty())
+                {
+                    handleChar('\b');
+                    return true;
+                }
+                break;
 
             default:
                 break;
@@ -663,10 +868,190 @@ namespace xterm
 
         // ── Rendering ────────────────────────────────────────────────
 
+        bool supportsPixelRender() const override { return true; }
+
+        void renderPixel(UIRenderer &ui, const PixelRect &r, const UITheme &theme) const override
+        {
+            if (r.empty())
+                return;
+            lastPixelHeight_ = r.h;
+            ui.pushClip(r);
+
+            ui.fillRect(r, theme.surfaces.sidebarBg.withAlpha(255));
+
+            const int hdrH = theme.metrics.panelHeaderHeight; // 32
+            const int rowH = theme.metrics.treeRowHeight;     // 24
+
+            int hty = r.y + (hdrH - ui.lineHeight(UIFontRole::UISmall)) / 2;
+            ui.drawText(r.x + 12, hty, "SOURCE CONTROL", UIFontRole::UISmall, theme.text.secondary, r.w - 20);
+            ui.drawHairlineH(r.x, r.y + hdrH - 1, r.w, theme.surfaces.borderSubtle);
+
+            if (!engine_ || !engine_->isGitRepo())
+            {
+                ui.drawText(r.x + 12, r.y + hdrH + 14, "Not a git repository", UIFontRole::UISmall, theme.text.muted, r.w - 24);
+                ui.popClip();
+                return;
+            }
+
+            // Branch summary row
+            int subY = r.y + hdrH;
+            float bcy = static_cast<float>(subY) + rowH * 0.5f;
+            int lx = r.x + 12;
+            ui.fillCircle(static_cast<float>(lx + 3), bcy - 3.5f, 1.8f, theme.text.accent);
+            ui.fillCircle(static_cast<float>(lx + 3), bcy + 3.5f, 1.8f, theme.text.accent);
+            ui.fillCircle(static_cast<float>(lx + 8), bcy - 1.0f, 1.8f, theme.text.accent);
+            ui.drawLineThick(static_cast<float>(lx + 3), bcy - 2.0f, static_cast<float>(lx + 3), bcy + 2.0f, 1.2f, theme.text.accent);
+            ui.drawLineThick(static_cast<float>(lx + 3), bcy + 1.5f, static_cast<float>(lx + 8), bcy - 0.5f, 1.2f, theme.text.accent);
+
+            std::string bText = branch_ + "  (" + std::to_string(files_.size()) + " changes)";
+            ui.drawText(lx + 16, subY + (rowH - ui.lineHeight(UIFontRole::UISmall)) / 2,
+                        bText, UIFontRole::UISmall, theme.text.primary, r.w - 36);
+            ui.drawHairlineH(r.x, subY + rowH - 1, r.w, theme.surfaces.borderSubtle);
+
+            const int listY = subY + rowH;
+            const int commitH = 44;
+            PixelRect listArea{r.x, listY, r.w, std::max(0, r.y + r.h - listY - commitH)};
+            ui.pushClip(listArea);
+
+            int visRows = std::max(1, listArea.h / rowH + 1);
+            int topIdx = std::clamp(scrollOffset_, 0, std::max(0, (int)files_.size() - 1));
+            const int textH = ui.lineHeight(UIFontRole::UIRegular);
+
+            for (int row = 0; row < visRows; ++row)
+            {
+                int idx = topIdx + row;
+                if (idx >= (int)files_.size())
+                    break;
+                const auto &f = files_[idx];
+                int ry = listArea.y + row * rowH;
+                if (ry >= listArea.y + listArea.h)
+                    break;
+
+                if (idx == selectedFile_)
+                {
+                    Color topG = Color::lerp(theme.controls.itemSelected, theme.text.accent, 0.22f);
+                    ui.fillRoundedRectGradient({listArea.x + 6, ry + 1, listArea.w - 12, rowH - 2}, 6.0f, topG, theme.controls.itemSelected);
+                }
+                else if (idx == pixelHoverIdx_)
+                    ui.fillRoundedRect({listArea.x + 6, ry + 1, listArea.w - 12, rowH - 2}, 6.0f, theme.controls.itemHover);
+
+                Color stCol = theme.text.secondary;
+                const char *badge = "M";
+                switch (f.status)
+                {
+                case GitFileStatus::MODIFIED: stCol = theme.status.gitModified; badge = "M"; break;
+                case GitFileStatus::ADDED: stCol = theme.status.gitAdded; badge = "A"; break;
+                case GitFileStatus::DELETED: stCol = theme.status.gitDeleted; badge = "D"; break;
+                case GitFileStatus::RENAMED: stCol = theme.text.accent; badge = "R"; break;
+                case GitFileStatus::UNTRACKED: stCol = theme.text.muted; badge = "U"; break;
+                case GitFileStatus::CONFLICT: stCol = theme.status.error; badge = "!"; break;
+                default: break;
+                }
+
+                ui.fillCircle(static_cast<float>(listArea.x + 15), static_cast<float>(ry + rowH / 2), 3.5f, stCol);
+                ui.drawText(listArea.x + 25, ry + (rowH - textH) / 2, f.path, UIFontRole::UIRegular,
+                            idx == selectedFile_ ? theme.text.primary : theme.text.secondary, listArea.w - 52);
+                ui.drawText(listArea.x + listArea.w - 22, ry + (rowH - ui.lineHeight(UIFontRole::UISmall)) / 2,
+                            badge, UIFontRole::UISmall, stCol);
+            }
+            int visCap = std::max(1, listArea.h / rowH);
+            if ((int)files_.size() > visCap)
+            {
+                int maxScr = std::max(1, (int)files_.size() - visCap);
+                float visRatio = static_cast<float>(visCap) / static_cast<float>(files_.size());
+                float scrRatio = static_cast<float>(topIdx) / static_cast<float>(maxScr);
+                ui.drawScrollbar({listArea.x + listArea.w - 8, listArea.y, 8, listArea.h}, visRatio, scrRatio, theme);
+            }
+            ui.popClip();
+
+            // Commit input box at bottom
+            PixelRect comp{r.x + 8, r.y + r.h - commitH + 6, r.w - 16, 30};
+            ui.fillRoundedRect(comp, 6.0f, theme.controls.inputBg);
+            ui.strokeRoundedRect(comp, 6.0f, editingCommit_ ? theme.controls.inputFocusBorder : theme.controls.inputBorder, 1.0f);
+            std::string cText = commitMsg_.empty() ? "Commit message..." : commitMsg_;
+            ui.drawText(comp.x + 8, comp.y + (comp.h - ui.lineHeight(UIFontRole::UISmall)) / 2,
+                        cText, UIFontRole::UISmall,
+                        commitMsg_.empty() ? theme.text.muted : theme.text.primary, comp.w - 16);
+
+            if (editingCommit_ && (SDL_GetTicks() / 530) % 2 == 0)
+            {
+                std::string beforeCaret = commitMsg_.substr(0, std::min(commitMsg_.size(), static_cast<size_t>(std::max(0, msgCursor_))));
+                int caretX = comp.x + 8 + ui.measureText(beforeCaret, UIFontRole::UISmall).first;
+                if (caretX < comp.x + comp.w - 6)
+                    ui.fillRect({caretX, comp.y + 6, 2, std::max(4, comp.h - 12)}, theme.editor.cursor);
+            }
+
+            ui.popClip();
+        }
+
+        bool handlePixelClick(int px, int py, bool shift) override
+        {
+            const int hdrH = 32;
+            const int rowH = 24;
+            const int listY = hdrH + rowH;
+            if (py >= lastPixelHeight_ - 44)
+            {
+                editingCommit_ = true;
+                return true;
+            }
+            if (py < listY)
+                return false;
+            editingCommit_ = false;
+            int idx = scrollOffset_ + (py - listY) / rowH;
+            if (idx >= 0 && idx < (int)files_.size())
+            {
+                (void)shift;
+                std::string path = files_[idx].path;
+                selectedFile_ = idx;
+                ensureVisible();
+                if (engine_ && px <= 26)
+                {
+                    bool wasStaged = files_[idx].staged;
+                    if (wasStaged)
+                        engine_->unstageFile(path);
+                    else
+                        engine_->stageFile(path);
+                    refresh();
+                    statusMessage_ = (wasStaged ? "Unstaged: " : "Staged: ") + path;
+                }
+                else if (onOpenDiff_)
+                {
+                    onOpenDiff_(path);
+                }
+                return true;
+            }
+            return false;
+        }
+
+        bool isPointInCommitBox(int /*localX*/, int localY) const
+        {
+            return localY >= lastPixelHeight_ - 44 && localY < lastPixelHeight_;
+        }
+
+        void handlePixelMotion(int /*px*/, int py)
+        {
+            const int listY = 32 + 24;
+            if (py < listY || py >= lastPixelHeight_ - 44)
+            {
+                pixelHoverIdx_ = -1;
+                return;
+            }
+            pixelHoverIdx_ = scrollOffset_ + (py - listY) / 24;
+        }
+
+        bool handlePixelWheel(int delta, int /*px*/, int /*py*/) override
+        {
+            int maxScroll = std::max(0, (int)files_.size() - std::max(1, (lastPixelHeight_ - 100) / 24));
+            scrollOffset_ = std::clamp(scrollOffset_ - delta, 0, maxScroll);
+            return true;
+        }
+
         std::vector<std::vector<Cell>> render() const override
         {
             int w = rect_.w;
             int h = rect_.h;
+            if (w <= 0 || h <= 0)
+                return {};
             std::vector<std::vector<Cell>> cells(h, std::vector<Cell>(w));
 
             for (int r = 0; r < h; r++)
@@ -689,11 +1074,13 @@ namespace xterm
             writeString(cells, 0, 0, branchInfo, branchColor_, w);
 
             // Rows 1..N: Changed files
-            int maxFileRows = std::min((int)files_.size(), h - 3);
+            int visRows = visibleFileRows();
+            int maxFileRows = std::min(std::max(0, (int)files_.size() - scrollOffset_), visRows);
             for (int i = 0; i < maxFileRows; i++)
             {
-                auto &f = files_[i];
-                bool selected = (i == selectedFile_);
+                int fileIdx = scrollOffset_ + i;
+                auto &f = files_[fileIdx];
+                bool selected = (fileIdx == selectedFile_);
 
                 Color bg = selected ? selBgColor_ : bgColor_;
                 for (int c = 0; c < w; c++)
@@ -734,13 +1121,19 @@ namespace xterm
 
                 // Staged indicator
                 char32_t stagedIcon = f.staged ? U'✓' : U' ';
-                cells[i + 1][1].ch = stagedIcon;
-                cells[i + 1][1].fg = addedColor_;
-                cells[i + 1][1].dirty = true;
+                if (w > 1)
+                {
+                    cells[i + 1][1].ch = stagedIcon;
+                    cells[i + 1][1].fg = addedColor_;
+                    cells[i + 1][1].dirty = true;
+                }
 
-                cells[i + 1][3].ch = icon;
-                cells[i + 1][3].fg = statusColor;
-                cells[i + 1][3].dirty = true;
+                if (w > 3)
+                {
+                    cells[i + 1][3].ch = icon;
+                    cells[i + 1][3].fg = statusColor;
+                    cells[i + 1][3].dirty = true;
+                }
 
                 // File path
                 writeString(cells, i + 1, 5, f.path, statusColor, w);
@@ -750,7 +1143,12 @@ namespace xterm
             int commitRow = h - 2;
             if (commitRow > 0 && commitRow < h)
             {
-                writeString(cells, commitRow, 0, " Commit: ", {128, 128, 128}, w);
+                if (editingCommit_)
+                {
+                    for (int c = 0; c < w; c++)
+                        cells[commitRow][c].bg = selBgColor_;
+                }
+                writeString(cells, commitRow, 0, " Commit: ", editingCommit_ ? branchColor_ : Color{128, 128, 128}, w);
                 {
                     size_t si = 0;
                     int col = 9;
@@ -761,6 +1159,12 @@ namespace xterm
                         cells[commitRow][col].dirty = true;
                         col++;
                     }
+                    if (editingCommit_ && col < w)
+                    {
+                        cells[commitRow][col].ch = U'_';
+                        cells[commitRow][col].fg = branchColor_;
+                        cells[commitRow][col].dirty = true;
+                    }
                 }
             }
 
@@ -768,8 +1172,10 @@ namespace xterm
             int helpRow = h - 1;
             if (helpRow > 0 && helpRow < h)
             {
-                std::string help = " Space:stage  Ctrl+A:stage all  Enter:commit  Ctrl+P:push";
-                if (!statusMessage_.empty())
+                std::string help = " s/Space:stage  c:commit  p:push  r:refresh";
+                if (editingCommit_)
+                    help = " Enter:commit  Esc / Ctrl+G:back";
+                else if (!statusMessage_.empty())
                     help = " " + statusMessage_;
                 writeString(cells, helpRow, 0, help, {100, 100, 100}, w);
             }
@@ -797,10 +1203,48 @@ namespace xterm
         mutable std::vector<GitFileEntry> files_;
         mutable std::vector<GitEngine::LogEntry> log_;
         mutable int selectedFile_ = 0;
+        mutable int scrollOffset_ = 0;
+        mutable float smoothScroll_ = 0.0f;
+        mutable float scrollTarget_ = 0.0f;
 
         mutable std::string commitMsg_;
         mutable int msgCursor_ = 0;
+        mutable bool editingCommit_ = false;
+        bool skipNextTextInput_ = false;
         mutable std::string statusMessage_;
+        std::function<void(const std::string &)> onOpenDiff_;
+
+        int visibleFileRows() const { return std::max(0, rect_.h - 3); }
+
+        void ensureVisible() const
+        {
+            if (files_.empty())
+            {
+                selectedFile_ = 0;
+                scrollOffset_ = 0;
+                smoothScroll_ = scrollTarget_ = 0.0f;
+                return;
+            }
+            if (selectedFile_ < 0)
+                selectedFile_ = 0;
+            if (selectedFile_ >= (int)files_.size())
+                selectedFile_ = (int)files_.size() - 1;
+
+            int vis = visibleFileRows();
+            if (vis > 0)
+            {
+                if (selectedFile_ < scrollOffset_)
+                    scrollOffset_ = selectedFile_;
+                if (selectedFile_ >= scrollOffset_ + vis)
+                    scrollOffset_ = selectedFile_ - vis + 1;
+            }
+            int maxScroll = std::max(0, (int)files_.size() - vis);
+            if (scrollOffset_ < 0)
+                scrollOffset_ = 0;
+            if (scrollOffset_ > maxScroll)
+                scrollOffset_ = maxScroll;
+            smoothScroll_ = scrollTarget_ = (float)scrollOffset_;
+        }
 
         // Colors
         Color bgColor_ = {24, 24, 24};
@@ -811,6 +1255,8 @@ namespace xterm
         Color modifiedColor_ = {229, 192, 123};
         Color deletedColor_ = {244, 71, 71};
         Color untrackedColor_ = {128, 128, 128};
+        mutable int lastPixelHeight_ = 400;
+        mutable int pixelHoverIdx_ = -1;
 
         void loadPanelColors()
         {

@@ -51,9 +51,26 @@ namespace xterm
             case State::OSC_String:
                 handle_osc_string(byte);
                 break;
+            case State::OSC_Escape:
+                if (byte == '\\')
+                    reset_to_ground();
+                else
+                {
+                    state_ = State::Escape;
+                    handle_escape(byte);
+                }
+                break;
             case State::DCS_Entry:
                 // Consume everything until ST (ESC \ or BEL)
-                if (ch == 0x1B || ch == 0x07)
+                if (ch == 0x07)
+                    reset_to_ground();
+                else if (ch == 0x1B)
+                    state_ = State::DCS_Escape;
+                break;
+            case State::DCS_Escape:
+                if (byte == '\\')
+                    reset_to_ground();
+                else if (ch != 0x1B)
                     reset_to_ground();
                 break;
             }
@@ -215,8 +232,7 @@ namespace xterm
             return;
 
         case '8': // Restore cursor (DECRC)
-            buffer_.cursor_row = buffer_.saved_cursor_row;
-            buffer_.cursor_col = buffer_.saved_cursor_col;
+            buffer_.move_cursor(buffer_.saved_cursor_row, buffer_.saved_cursor_col);
             reset_to_ground();
             return;
 
@@ -350,8 +366,7 @@ namespace xterm
 
         if (uch == 0x1B)
         {
-            // Could be start of ST (ESC \) — for simplicity, treat ESC as terminator
-            // (A more precise parser would enter a sub-state for the backslash.)
+            // Start of ST (ESC \) — process payload and wait for '\' in OSC_Escape
             auto semi = osc_string_.find(';');
             if (semi != std::string::npos)
             {
@@ -361,7 +376,7 @@ namespace xterm
                 if ((code == 0 || code == 2) && on_title_change)
                     on_title_change(payload);
             }
-            reset_to_ground();
+            state_ = State::OSC_Escape;
             return;
         }
 
@@ -391,53 +406,41 @@ namespace xterm
         {
         // --- Cursor movement ---
         case 'A': // CUU — Cursor Up
-            buffer_.cursor_row -= param(0);
-            buffer_.cursor_row = std::max(0, buffer_.cursor_row);
+            buffer_.move_cursor(buffer_.cursor_row - param(0), buffer_.cursor_col);
             break;
 
         case 'B': // CUD — Cursor Down
-            buffer_.cursor_row += param(0);
-            buffer_.cursor_row = std::min(buffer_.get_rows() - 1, buffer_.cursor_row);
+            buffer_.move_cursor(buffer_.cursor_row + param(0), buffer_.cursor_col);
             break;
 
         case 'C': // CUF — Cursor Forward (Right)
-            buffer_.cursor_col += param(0);
-            buffer_.cursor_col = std::min(buffer_.get_cols() - 1, buffer_.cursor_col);
+            buffer_.move_cursor(buffer_.cursor_row, buffer_.cursor_col + param(0));
             break;
 
         case 'D': // CUB — Cursor Backward (Left)
-            buffer_.cursor_col -= param(0);
-            buffer_.cursor_col = std::max(0, buffer_.cursor_col);
+            buffer_.move_cursor(buffer_.cursor_row, buffer_.cursor_col - param(0));
             break;
 
         case 'E': // CNL — Cursor Next Line
-            buffer_.cursor_row += param(0);
-            buffer_.cursor_col = 0;
-            buffer_.cursor_row = std::min(buffer_.get_rows() - 1, buffer_.cursor_row);
+            buffer_.move_cursor(buffer_.cursor_row + param(0), 0);
             break;
 
         case 'F': // CPL — Cursor Previous Line
-            buffer_.cursor_row -= param(0);
-            buffer_.cursor_col = 0;
-            buffer_.cursor_row = std::max(0, buffer_.cursor_row);
+            buffer_.move_cursor(buffer_.cursor_row - param(0), 0);
             break;
 
-        case 'G':                                 // CHA — Cursor Horizontal Absolute
-            buffer_.cursor_col = param(0, 1) - 1; // 1-based
-            buffer_.cursor_col = std::clamp(buffer_.cursor_col, 0, buffer_.get_cols() - 1);
+        case 'G': // CHA — Cursor Horizontal Absolute
+            buffer_.move_cursor(buffer_.cursor_row, param(0, 1) - 1);
             break;
 
-        case 'H':                                 // CUP — Cursor Position
-        case 'f':                                 // HVP — Horizontal Vertical Position (same as CUP)
-            buffer_.cursor_row = param(0, 1) - 1; // 1-based
-            buffer_.cursor_col = (params.size() >= 2 ? param(1, 1) : 1) - 1;
-            buffer_.cursor_row = std::clamp(buffer_.cursor_row, 0, buffer_.get_rows() - 1);
-            buffer_.cursor_col = std::clamp(buffer_.cursor_col, 0, buffer_.get_cols() - 1);
+        case 'H': // CUP — Cursor Position
+        case 'f': // HVP — Horizontal Vertical Position (same as CUP)
+            buffer_.move_cursor(param(0, 1) - 1,
+                                (params.size() >= 2 ? param(1, 1) : 1) - 1);
             break;
 
         case 'd': // VPA — Vertical Position Absolute
-            buffer_.cursor_row = param(0, 1) - 1;
-            buffer_.cursor_row = std::clamp(buffer_.cursor_row, 0, buffer_.get_rows() - 1);
+            buffer_.move_cursor(param(0, 1) - 1, buffer_.cursor_col);
             break;
 
         // --- Erase ---
@@ -496,22 +499,18 @@ namespace xterm
             // Only restore cursor for plain ESC[u, not ESC[>...u (kitty protocol)
             if (!is_private && csi_params_.empty())
             {
-                buffer_.cursor_row = buffer_.saved_cursor_row;
-                buffer_.cursor_col = buffer_.saved_cursor_col;
+                buffer_.move_cursor(buffer_.saved_cursor_row, buffer_.saved_cursor_col);
             }
             // ESC[>1u, ESC[<u, etc. are kitty keyboard protocol — silently consume
             break;
 
         // --- Insert/Delete lines ---
         case 'L': // IL — Insert Lines
-            // Insert N blank lines at cursor, pushing existing lines down
-            for (int i = 0; i < param(0); ++i)
-                buffer_.scroll_down(1);
+            buffer_.insert_lines_at_cursor(param(0));
             break;
 
         case 'M': // DL — Delete Lines
-            for (int i = 0; i < param(0); ++i)
-                buffer_.scroll_up(1);
+            buffer_.delete_lines_at_cursor(param(0));
             break;
 
         // --- Delete/Insert Characters ---
@@ -523,7 +522,7 @@ namespace xterm
             int cols = buffer_.get_cols();
             for (int i = c; i < cols - n; ++i)
                 buffer_.set_cell(r, i, buffer_.get_cell(r, i + n));
-            for (int i = cols - n; i < cols; ++i)
+            for (int i = std::max(c, cols - n); i < cols; ++i)
             {
                 Cell blank;
                 buffer_.set_cell(r, i, blank);

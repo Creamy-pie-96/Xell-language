@@ -6,11 +6,11 @@
 //
 // The ModuleRegistry knows which built-in function names belong to which
 // "module" and whether that module is Tier 1 (always available) or Tier 2
-// (requires `bring * from "module"`).
+// (requires `bring * of module`).
 //
 // Tier 1 — core scripting primitives, always in scope:
 //     io, math, type, collection, util, os, hash, string, list, map,
-//     bytes, generator, shell, (+ interpreter-level: map/filter/reduce/any/all)
+//     bytes, generator, shell, casting, (+ interpreter-level: map/filter/reduce/any/all)
 //
 // Tier 2 — specialized domains, need `bring`:
 //     datetime, regex, fs, textproc, process, sysmon, net, archive, json

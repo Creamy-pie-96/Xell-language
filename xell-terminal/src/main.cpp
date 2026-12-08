@@ -12,7 +12,11 @@
 #include "terminal/vt_parser.hpp"
 #include "terminal/input_handler.hpp"
 #include "renderer/renderer.hpp"
+#include "renderer/ui_renderer.hpp"
+#include "renderer/window_chrome.hpp"
+#include "theme/theme.hpp"
 #include "theme/theme_loader.hpp"
+#include "ui/ide_shell.hpp"
 #include "ui/layout_manager.hpp"
 
 #include <SDL2/SDL.h>
@@ -27,6 +31,7 @@
 #include <cstring>
 
 #ifndef _WIN32
+#include <csignal>
 #include <unistd.h>
 #include <sys/stat.h>
 #include <climits>
@@ -46,7 +51,7 @@ namespace fs = std::filesystem;
 
 static constexpr int DEFAULT_WINDOW_WIDTH = 1100;
 static constexpr int DEFAULT_WINDOW_HEIGHT = 650;
-static constexpr int DEFAULT_FONT_SIZE = 15;
+static constexpr int DEFAULT_FONT_SIZE = 13;
 
 // Path to the bundled font, relative to the executable (for build-dir runs)
 static const char *FONT_PATH = "assets/fonts/JetBrainsMonoNerdFont-Regular.ttf";
@@ -269,6 +274,44 @@ static bool file_exists(const std::string &path)
     return std::filesystem::exists(path) && std::filesystem::is_regular_file(path);
 }
 
+static std::string resolve_font_asset(const std::string &filename)
+{
+    std::vector<std::string> candidates;
+
+    char *base = SDL_GetBasePath();
+    std::string baseDir = base ? std::string(base) : "";
+    if (base)
+        SDL_free(base);
+
+    if (!baseDir.empty())
+    {
+        candidates.push_back(baseDir + "assets/fonts/" + filename);
+        candidates.push_back(baseDir + "../share/xell-terminal/fonts/" + filename);
+    }
+    candidates.push_back("/usr/local/share/xell-terminal/fonts/" + filename);
+    candidates.push_back("/usr/share/xell-terminal/fonts/" + filename);
+
+    const char *home = getenv("HOME");
+#ifdef _WIN32
+    if (!home)
+        home = getenv("USERPROFILE");
+    const char *localAppData = getenv("LOCALAPPDATA");
+    if (localAppData)
+        candidates.push_back(std::string(localAppData) + "\\xell-terminal\\fonts\\" + filename);
+#endif
+    if (home)
+        candidates.push_back(std::string(home) + "/.local/share/xell-terminal/fonts/" + filename);
+
+    candidates.push_back("assets/fonts/" + filename);
+
+    for (const auto &path : candidates)
+    {
+        if (file_exists(path))
+            return path;
+    }
+    return "";
+}
+
 static std::string resolve_font_path()
 {
     std::vector<std::string> candidates;
@@ -332,30 +375,66 @@ enum class AppMode
 
 int main(int argc, char *argv[])
 {
-    // --- Determine which shell to run ---
+#ifndef _WIN32
+    std::signal(SIGPIPE, SIG_IGN);
+#endif
+
+    // --- Parse CLI flags (--ide / --terminal) and optional shell/path ---
+    bool start_in_ide = false;
+    std::string ide_target_path;
     std::string shell_path;
     std::vector<std::string> shell_args;
     std::string found_via;
+    std::vector<std::string> posArgs;
 
-    if (argc >= 2)
+    for (int i = 1; i < argc; ++i)
     {
-        // User specified a shell/command explicitly
-        shell_path = argv[1];
-        found_via = "command line argument";
-        for (int i = 2; i < argc; ++i)
-            shell_args.push_back(argv[i]);
+        std::string arg = argv[i];
+        if (arg == "--ide")
+        {
+            start_in_ide = true;
+        }
+        else if (arg == "--terminal")
+        {
+            start_in_ide = false;
+        }
+        else
+        {
+            posArgs.push_back(arg);
+        }
+    }
+
+    if (start_in_ide)
+    {
+        if (!posArgs.empty())
+            ide_target_path = posArgs[0];
     }
     else
     {
-        // Auto-discover the Xell executable
+        for (size_t i = 0; i < posArgs.size(); ++i)
+        {
+            if (i == 0)
+            {
+                shell_path = posArgs[i];
+                found_via = "command line argument";
+            }
+            else
+            {
+                shell_args.push_back(posArgs[i]);
+            }
+        }
+    }
+
+    auto resolveShellPath = [&]() -> bool
+    {
+        if (!shell_path.empty())
+            return true;
         auto result = find_xell_path();
         shell_path = result.path;
         found_via = result.found_via;
-    }
+        if (!shell_path.empty())
+            return true;
 
-    // --- If Xell was not found, print a helpful error and exit ---
-    if (shell_path.empty())
-    {
         std::cerr << "\n";
         std::cerr << "  ╔══════════════════════════════════════════════════════╗\n";
         std::cerr << "  ║     Xell Terminal — Could not find 'xell'           ║\n";
@@ -375,11 +454,23 @@ int main(int argc, char *argv[])
         std::cerr << "    2. Set the path:          export XELL_PATH=/path/to/xell\n";
         std::cerr << "    3. Run another shell:     ./xell-terminal /bin/bash\n";
         std::cerr << "\n";
+        return false;
+    };
+
+    if (!start_in_ide && !resolveShellPath())
+    {
         return 1;
     }
 
-    std::cout << "[Xell Terminal] Launching: " << shell_path
-              << "  (found via " << found_via << ")" << std::endl;
+    if (start_in_ide)
+    {
+        std::cout << "[Xell IDE] Launching directly in IDE mode" << std::endl;
+    }
+    else
+    {
+        std::cout << "[Xell Terminal] Launching: " << shell_path
+                  << "  (found via " << found_via << ")" << std::endl;
+    }
 
     // --- Initialize renderer (SDL2) ---
     xterm::Renderer renderer;
@@ -394,19 +485,36 @@ int main(int argc, char *argv[])
         return 1;
     }
 
+    // --- Load theme & initialize UIRenderer + borderless WindowChrome ---
+    xterm::ThemeData ideTheme = xterm::loadDefaultTheme();
+    xterm::syncThemeRegistryFromThemeData(ideTheme);
+    const int topBarH = xterm::ThemeRegistry::instance().active().metrics.topBarHeight;
+    renderer.set_top_inset(topBarH);
+
+    xterm::UIRenderer uiRenderer;
+    std::string interRegPath = resolve_font_asset("Inter-Regular.ttf");
+    std::string interSemiPath = resolve_font_asset("Inter-SemiBold.ttf");
+    uiRenderer.init(renderer.get_window(), renderer.get_sdl_renderer(),
+                    font_path, interRegPath, interSemiPath, renderer.get_dpi_scale());
+
+    xterm::WindowChrome windowChrome;
+    windowChrome.setTitleBarHeight(topBarH);
+    windowChrome.attach(renderer.get_window());
+
     // --- Calculate initial terminal dimensions ---
     int term_rows, term_cols;
     renderer.get_terminal_size(DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT,
                                term_rows, term_cols);
 
-    // --- Create the screen buffer ---
+    // --- Create the screen buffers (separate IDE buffer so PTY never corrupts IDE) ---
     xterm::ScreenBuffer buffer(term_rows, term_cols);
+    xterm::ScreenBuffer ide_buffer(term_rows, term_cols);
 
     // --- Create the VT parser ---
     xterm::VTParser vt_parser(buffer);
 
     // Window title callback
-    std::string window_title = "Xell Terminal";
+    std::string window_title = start_in_ide ? "Xell IDE" : "Xell Terminal";
     std::mutex title_mutex;
     vt_parser.on_title_change = [&](const std::string &title)
     {
@@ -414,55 +522,72 @@ int main(int argc, char *argv[])
         window_title = title;
     };
 
-    // --- Spawn the PTY ---
-    xterm::PTY pty;
-    if (!pty.spawn(shell_path, term_rows, term_cols, shell_args))
-    {
-        std::cerr << "[Xell Terminal] Failed to spawn PTY with shell: "
-                  << shell_path << "\n";
-        renderer.shutdown();
-        return 1;
-    }
-
     // --- Shared state between threads ---
+    xterm::PTY pty;
     std::mutex buffer_mutex;
     std::atomic<bool> running{true};
     std::atomic<bool> has_new_data{false};
+    windowChrome.setCloseCallback([&]() { running.store(false); });
+    bool terminal_started = false;
+    std::thread reader_thread;
     // Custom user event to wake up event-driven main loop when PTY produces output
     static constexpr Uint32 SDL_USEREVENT_PTY_DATA = SDL_USEREVENT + 1;
 
-    // --- Background thread: read PTY output and feed to VT parser ---
-    std::thread reader_thread([&]()
-                              {
-        while (running.load()) {
-            std::string data = pty.read(100);
-            if (!data.empty()) {
-                {
-                    std::lock_guard<std::mutex> lock(buffer_mutex);
-                    vt_parser.feed(data);
-                    has_new_data.store(true);
+    auto ensureTerminalStarted = [&]() -> bool
+    {
+        if (terminal_started)
+            return true;
+
+        if (!resolveShellPath())
+            return false;
+
+        if (!pty.spawn(shell_path, term_rows, term_cols, shell_args))
+        {
+            std::cerr << "[Xell Terminal] Failed to spawn PTY with shell: "
+                      << shell_path << "\n";
+            return false;
+        }
+
+        terminal_started = true;
+        reader_thread = std::thread([&]()
+                                    {
+            while (running.load()) {
+                std::string data = pty.read(100);
+                if (!data.empty()) {
+                    {
+                        std::lock_guard<std::mutex> lock(buffer_mutex);
+                        vt_parser.feed(data);
+                        has_new_data.store(true);
+                    }
+                    SDL_Event event;
+                    event.type = SDL_USEREVENT_PTY_DATA;
+                    SDL_PushEvent(&event);
+                } else {
+                    // Check if child process exited
+                    if (!pty.is_alive()) {
+                        running.store(false);
+                        // Push a quit event so the main loop wakes up
+                        SDL_Event quit_event;
+                        quit_event.type = SDL_QUIT;
+                        SDL_PushEvent(&quit_event);
+                        break;
+                    }
                 }
-                SDL_Event event;
-                event.type = SDL_USEREVENT_PTY_DATA;
-                SDL_PushEvent(&event);
-            } else {
-                // Check if child process exited
-                if (!pty.is_alive()) {
-                    running.store(false);
-                    // Push a quit event so the main loop wakes up
-                    SDL_Event quit_event;
-                    quit_event.type = SDL_QUIT;
-                    SDL_PushEvent(&quit_event);
-                    break;
-                }
-            }
-        } });
+            } });
+
+        return true;
+    };
+
+    if (!start_in_ide && !ensureTerminalStarted())
+    {
+        renderer.shutdown();
+        return 1;
+    }
 
     // --- Application mode (switchable with :ide / :terminal) ---
     AppMode appMode = AppMode::TERMINAL;
 
     // Load theme for IDE mode (lazy — used when switching to IDE)
-    xterm::ThemeData ideTheme = xterm::loadDefaultTheme();
     std::unique_ptr<xterm::LayoutManager> layout;
 
     // Cell dimensions (needed before lambda definitions)
@@ -473,6 +598,50 @@ int main(int argc, char *argv[])
     bool needs_redraw = true;
     std::string last_window_title;
 
+    // Scrollback & text selection state (used by syncShellLayout)
+    int scroll_offset = 0; // 0 = live view, >0 = scrolled back
+    xterm::TextSelection selection;
+
+    // 5-zone pixel IDE shell
+    xterm::IDEShell ideShell;
+    auto syncShellLayout = [&]()
+    {
+        int win_w = 0, win_h = 0;
+        SDL_GetWindowSize(renderer.get_window(), &win_w, &win_h);
+        const auto &activeTheme = xterm::ThemeRegistry::instance().active();
+        ideShell.computeLayout(win_w, win_h, appMode == AppMode::IDE, activeTheme);
+        windowChrome.setInteractiveRects(ideShell.getTopBarInteractiveRects());
+        renderer.set_viewport(ideShell.layout().workspace);
+        renderer.set_backdrop_color(activeTheme.surfaces.windowBackdrop);
+
+        int new_rows = term_rows, new_cols = term_cols;
+        renderer.get_terminal_size(win_w, win_h, new_rows, new_cols);
+        if (new_rows != term_rows || new_cols != term_cols)
+        {
+            std::lock_guard<std::mutex> lock(buffer_mutex);
+            term_rows = new_rows;
+            term_cols = new_cols;
+            buffer.resize(term_rows, term_cols);
+            scroll_offset = std::min(scroll_offset, static_cast<int>(buffer.scrollback_size()));
+            ide_buffer.resize(term_rows, term_cols);
+            if (terminal_started)
+                pty.resize(term_rows, term_cols);
+            renderer.get_cell_size(cell_w, cell_h);
+            selection.clear();
+            if (layout)
+            {
+                layout->setCellSize(cell_w, cell_h);
+                layout->resize(term_cols, term_rows);
+            }
+        }
+        else if (layout)
+        {
+            layout->resize(term_cols, term_rows);
+        }
+        if (layout)
+            layout->setWorkspaceOrigin(ideShell.layout().workspace.x, ideShell.layout().workspace.y);
+    };
+
     // Input line buffer for detecting :ide / :terminal commands
     std::string commandBuffer;
 
@@ -480,10 +649,12 @@ int main(int argc, char *argv[])
     auto switchToIDE = [&]()
     {
         needs_redraw = true;
-        if (appMode == AppMode::IDE)
+        ide_buffer.mark_all_dirty();
+        if (appMode == AppMode::IDE && layout)
         {
-            // Already in IDE mode — tell user via PTY echo
-            pty.write("\r\n[Already in IDE mode. Type :terminal to switch.]\r\n");
+            // Already in IDE mode — tell user via PTY echo if terminal is running
+            if (terminal_started)
+                pty.write("\r\n[Already in IDE mode. Type :terminal to switch.]\r\n");
             return;
         }
         appMode = AppMode::IDE;
@@ -492,19 +663,39 @@ int main(int argc, char *argv[])
             layout = std::make_unique<xterm::LayoutManager>(ideTheme);
             layout->setCellSize(cell_w, cell_h);
             layout->resize(term_cols, term_rows);
-            // Resolve CWD from the PTY child shell (not the parent process)
+            // Resolve CWD from explicit --ide target, PTY child shell, or parent CWD
             std::string projectDir;
-            int pid = pty.childPid();
-            if (pid > 0)
+            std::string openTargetFile;
+
+            if (!ide_target_path.empty())
             {
-                // Read /proc/<pid>/cwd symlink to get child shell's working directory
-                char buf[4096] = {};
-                std::string procPath = "/proc/" + std::to_string(pid) + "/cwd";
-                ssize_t len = readlink(procPath.c_str(), buf, sizeof(buf) - 1);
-                if (len > 0)
+                std::error_code ec;
+                fs::path targetFs = fs::weakly_canonical(ide_target_path, ec);
+                if (!ec && fs::is_regular_file(targetFs, ec))
                 {
-                    buf[len] = '\0';
-                    projectDir = buf;
+                    openTargetFile = targetFs.string();
+                    projectDir = targetFs.parent_path().string();
+                }
+                else if (!ec && fs::is_directory(targetFs, ec))
+                {
+                    projectDir = targetFs.string();
+                }
+            }
+
+            if (projectDir.empty() && terminal_started)
+            {
+                int pid = pty.childPid();
+                if (pid > 0)
+                {
+                    // Read /proc/<pid>/cwd symlink to get child shell's working directory
+                    char buf[4096] = {};
+                    std::string procPath = "/proc/" + std::to_string(pid) + "/cwd";
+                    ssize_t len = readlink(procPath.c_str(), buf, sizeof(buf) - 1);
+                    if (len > 0)
+                    {
+                        buf[len] = '\0';
+                        projectDir = buf;
+                    }
                 }
             }
             if (projectDir.empty())
@@ -523,25 +714,32 @@ int main(int argc, char *argv[])
                 std::error_code ec;
                 fs::current_path(projectDir, ec);
             }
+            if (!openTargetFile.empty())
+            {
+                layout->openFile(openTargetFile);
+            }
         }
         else
         {
             layout->setCellSize(cell_w, cell_h);
             layout->resize(term_cols, term_rows);
             // Refresh project root from child shell CWD (may have changed)
-            int pid = pty.childPid();
-            if (pid > 0)
+            if (terminal_started)
             {
-                char buf[4096] = {};
-                std::string procPath = "/proc/" + std::to_string(pid) + "/cwd";
-                ssize_t len = readlink(procPath.c_str(), buf, sizeof(buf) - 1);
-                if (len > 0)
+                int pid = pty.childPid();
+                if (pid > 0)
                 {
-                    buf[len] = '\0';
-                    std::string cwd = std::string(buf);
-                    layout->setProjectRoot(cwd);
-                    std::error_code ec;
-                    fs::current_path(cwd, ec);
+                    char buf[4096] = {};
+                    std::string procPath = "/proc/" + std::to_string(pid) + "/cwd";
+                    ssize_t len = readlink(procPath.c_str(), buf, sizeof(buf) - 1);
+                    if (len > 0)
+                    {
+                        buf[len] = '\0';
+                        std::string cwd = std::string(buf);
+                        layout->setProjectRoot(cwd);
+                        std::error_code ec;
+                        fs::current_path(cwd, ec);
+                    }
                 }
             }
         }
@@ -549,6 +747,9 @@ int main(int argc, char *argv[])
             std::lock_guard<std::mutex> lock(title_mutex);
             window_title = "Xell IDE";
         }
+        if (layout)
+            layout->applyUITheme(xterm::ThemeRegistry::instance().active());
+        syncShellLayout();
     };
 
     // Helper: switch to terminal mode
@@ -556,10 +757,19 @@ int main(int argc, char *argv[])
     {
         if (appMode == AppMode::TERMINAL)
         {
-            pty.write("\r\n[Already in terminal mode. Type :ide to switch.]\r\n");
+            if (terminal_started)
+                pty.write("\r\n[Already in terminal mode. Type :ide to switch.]\r\n");
+            return;
+        }
+        if (!ensureTerminalStarted())
+        {
+            if (layout)
+                layout->editor().setStatusMessage("Cannot start terminal: xell binary not found");
+            needs_redraw = true;
             return;
         }
         appMode = AppMode::TERMINAL;
+        syncShellLayout();
         {
             std::lock_guard<std::mutex> lock(title_mutex);
             window_title = "Xell Terminal";
@@ -569,6 +779,7 @@ int main(int argc, char *argv[])
         {
             std::lock_guard<std::mutex> lock(buffer_mutex);
             buffer.clear();
+            buffer.mark_all_dirty();
         }
         // Tell the child process to redraw (clear screen + carriage return)
         pty.write("\x0c"); // Ctrl+L — clears the terminal and redraws prompt
@@ -577,16 +788,19 @@ int main(int argc, char *argv[])
         needs_redraw = true;
     };
 
-    // --- Scrollback state ---
-    int scroll_offset = 0; // 0 = live view, >0 = scrolled back
+    if (start_in_ide)
+    {
+        switchToIDE();
+    }
+    else
+    {
+        syncShellLayout();
+    }
 
     // --- Cursor blink state ---
     bool cursor_visible = true;
     auto last_blink = std::chrono::steady_clock::now();
     auto last_keypress = std::chrono::steady_clock::now();
-
-    // --- Text selection state ---
-    xterm::TextSelection selection;
 
     // --- Right-click context menu state ---
     struct ContextMenu
@@ -602,16 +816,16 @@ int main(int argc, char *argv[])
         std::vector<Item> items;
         int hover_index = -1;
 
-        void show(int mx, int my, bool has_sel)
+        void show(int mx, int my, bool has_sel, int win_w, int win_h)
         {
-            x = mx;
-            y = my;
             items.clear();
             if (has_sel)
                 items.push_back({"  Copy              Ctrl+C", xterm::InputAction::COPY});
             items.push_back({"  Paste             Ctrl+V", xterm::InputAction::PASTE});
             items.push_back({"  Select All  Ctrl+Shift+A", xterm::InputAction::SELECT_ALL});
             height = static_cast<int>(items.size()) * 28 + 8;
+            x = std::max(0, std::min(mx, win_w - width));
+            y = std::max(0, std::min(my, win_h - height));
             hover_index = -1;
             visible = true;
         }
@@ -631,6 +845,35 @@ int main(int argc, char *argv[])
 
     // --- Font zoom state ---
     int current_font_size = DEFAULT_FONT_SIZE;
+    auto applyZoom = [&](int new_size)
+    {
+        if (renderer.set_font_size(new_size))
+        {
+            current_font_size = new_size;
+            int w = 0, h = 0;
+            SDL_GetWindowSize(renderer.get_window(), &w, &h);
+            int new_rows = 0, new_cols = 0;
+            renderer.get_terminal_size(w, h, new_rows, new_cols);
+            renderer.get_cell_size(cell_w, cell_h);
+
+            std::lock_guard<std::mutex> lock(buffer_mutex);
+            term_rows = new_rows;
+            term_cols = new_cols;
+            buffer.resize(term_rows, term_cols);
+            scroll_offset = std::min(scroll_offset, static_cast<int>(buffer.scrollback_size()));
+            buffer.mark_all_dirty();
+            ide_buffer.resize(term_rows, term_cols);
+            ide_buffer.mark_all_dirty();
+            if (terminal_started)
+                pty.resize(term_rows, term_cols);
+            selection.clear();
+            if (layout)
+            {
+                layout->setCellSize(cell_w, cell_h);
+                layout->resize(term_cols, term_rows);
+            }
+        }
+    };
 
     // --- Double-click detection ---
     Uint32 last_click_time = 0;
@@ -679,33 +922,113 @@ int main(int argc, char *argv[])
             {
                 needs_redraw = true;
                 if (event.window.event == SDL_WINDOWEVENT_RESIZED ||
+                    event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
+                    event.window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED)
+                {
+                    renderer.update_dpi_scale();
+                    uiRenderer.setDpiScale(renderer.get_dpi_scale());
+                }
+                if (event.window.event == SDL_WINDOWEVENT_RESIZED ||
                     event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)
                 {
-                    int new_w = event.window.data1;
-                    int new_h = event.window.data2;
-
-                    int new_rows, new_cols;
-                    renderer.get_terminal_size(new_w, new_h, new_rows, new_cols);
-
-                    if (new_rows != term_rows || new_cols != term_cols)
-                    {
-                        std::lock_guard<std::mutex> lock(buffer_mutex);
-                        term_rows = new_rows;
-                        term_cols = new_cols;
-                        buffer.resize(term_rows, term_cols);
-                        pty.resize(term_rows, term_cols);
-                        renderer.get_cell_size(cell_w, cell_h);
-                        selection.clear();
-                        if (layout)
-                        {
-                            layout->setCellSize(cell_w, cell_h);
-                            layout->resize(term_cols, term_rows);
-                        }
-                    }
+                    syncShellLayout();
                 }
                 if (event.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
                     context_menu.hide();
+                if (event.window.event == SDL_WINDOWEVENT_LEAVE && appMode == AppMode::IDE && layout)
+                    layout->handleEvent(event);
                 continue;
+            }
+
+            if (windowChrome.handleEvent(event))
+            {
+                needs_redraw = true;
+                continue;
+            }
+
+            {
+                auto shellAction = ideShell.handleEvent(event, appMode == AppMode::IDE);
+                if (shellAction != xterm::ShellAction::None)
+                {
+                    needs_redraw = true;
+                    if (layout)
+                    {
+                        switch (shellAction)
+                        {
+                        case xterm::ShellAction::ToggleSidebar:
+                            layout->toggleSidebar();
+                            break;
+                        case xterm::ShellAction::ToggleBottom:
+                            layout->toggleBottomPanel();
+                            break;
+                        case xterm::ShellAction::ToggleDashboard:
+                            layout->toggleDashboard();
+                            break;
+                        case xterm::ShellAction::ActivateExplorer:
+                            if (layout->sidebarVisible() && layout->sidebarView() == xterm::SidebarView::Explorer)
+                                layout->toggleSidebar();
+                            else
+                                layout->setSidebarView(xterm::SidebarView::Explorer);
+                            break;
+                        case xterm::ShellAction::ActivateGit:
+                            if (layout->sidebarVisible() && layout->sidebarView() == xterm::SidebarView::Git)
+                                layout->toggleSidebar();
+                            else
+                                layout->setSidebarView(xterm::SidebarView::Git);
+                            break;
+                        case xterm::ShellAction::ActivateSearch:
+                            layout->openFindBar();
+                            break;
+                        case xterm::ShellAction::ActivateDebug:
+                            if (!layout->bottomPanelVisible())
+                                layout->toggleBottomPanel();
+                            break;
+                        case xterm::ShellAction::CycleTheme:
+                            xterm::ThemeRegistry::instance().cycleTheme();
+                            layout->applyUITheme(xterm::ThemeRegistry::instance().active());
+                            syncShellLayout();
+                            break;
+                        case xterm::ShellAction::ToggleAI:
+                        case xterm::ShellAction::LayoutChanged:
+                            syncShellLayout();
+                            break;
+                        default:
+                            break;
+                        }
+                    }
+                    else if (shellAction == xterm::ShellAction::ToggleAI ||
+                             shellAction == xterm::ShellAction::LayoutChanged ||
+                             shellAction == xterm::ShellAction::CycleTheme)
+                    {
+                        if (shellAction == xterm::ShellAction::CycleTheme)
+                            xterm::ThemeRegistry::instance().cycleTheme();
+                        syncShellLayout();
+                    }
+                    continue;
+                }
+            }
+
+            {
+                const auto &ws = ideShell.layout().workspace;
+                if (event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP)
+                {
+                    if (event.type == SDL_MOUSEBUTTONDOWN && !ws.contains(event.button.x, event.button.y))
+                        continue;
+                    event.button.x -= ws.x;
+                    event.button.y -= ws.y;
+                }
+                else if (event.type == SDL_MOUSEMOTION)
+                {
+                    if (appMode == AppMode::IDE && layout &&
+                        !ws.contains(event.motion.x, event.motion.y) &&
+                        !(event.motion.state & SDL_BUTTON_LMASK))
+                    {
+                        layout->clearHoverState();
+                        continue;
+                    }
+                    event.motion.x -= ws.x;
+                    event.motion.y -= ws.y;
+                }
             }
 
             // =================================================================
@@ -795,9 +1118,6 @@ int main(int argc, char *argv[])
                 // Dismiss context menu on any keypress
                 context_menu.hide();
 
-                // Any keypress returns to live view
-                scroll_offset = 0;
-
                 // Reset cursor blink (show cursor on keypress)
                 cursor_visible = true;
                 last_keypress = std::chrono::steady_clock::now();
@@ -838,6 +1158,7 @@ int main(int argc, char *argv[])
                 }
                 case xterm::InputAction::PASTE:
                 {
+                    scroll_offset = 0;
                     if (SDL_HasClipboardText())
                     {
                         char *clip = SDL_GetClipboardText();
@@ -862,33 +1183,24 @@ int main(int argc, char *argv[])
                 case xterm::InputAction::ZOOM_IN:
                 {
                     if (current_font_size < 48)
-                    {
-                        current_font_size += 2;
-                        renderer.shutdown();
-                        int w, h;
-                        SDL_GetWindowSize(renderer.get_window(), &w, &h);
-                        // Re-init will create new window — skip for now
-                        // TODO: proper font resize without recreating window
-                    }
+                        applyZoom(current_font_size + 2);
                     break;
                 }
                 case xterm::InputAction::ZOOM_OUT:
                 {
                     if (current_font_size > 8)
-                    {
-                        current_font_size -= 2;
-                        // TODO: proper font resize
-                    }
+                        applyZoom(current_font_size - 2);
                     break;
                 }
                 case xterm::InputAction::ZOOM_RESET:
                 {
-                    current_font_size = DEFAULT_FONT_SIZE;
-                    // TODO: proper font resize
+                    if (current_font_size != DEFAULT_FONT_SIZE)
+                        applyZoom(DEFAULT_FONT_SIZE);
                     break;
                 }
                 case xterm::InputAction::SEND_TO_PTY:
                 {
+                    scroll_offset = 0;
                     selection.clear(); // clear selection on typed input
                     if (!result.data.empty())
                     {
@@ -922,23 +1234,32 @@ int main(int argc, char *argv[])
                                 // Display help text via PTY
                                 std::string help =
                                     "\r\n"
-                                    "\x1b[1;36m╭─────────────────────────────────────────╮\x1b[0m\r\n"
-                                    "\x1b[1;36m│\x1b[0m  \x1b[1;33mXell Terminal — Quick Reference\x1b[0m        \x1b[1;36m│\x1b[0m\r\n"
-                                    "\x1b[1;36m├─────────────────────────────────────────┤\x1b[0m\r\n"
-                                    "\x1b[1;36m│\x1b[0m                                         \x1b[1;36m│\x1b[0m\r\n"
-                                    "\x1b[1;36m│\x1b[0m  \x1b[1;32m:ide\x1b[0m         Switch to IDE mode       \x1b[1;36m│\x1b[0m\r\n"
-                                    "\x1b[1;36m│\x1b[0m  \x1b[1;32m:terminal\x1b[0m    Switch to terminal mode   \x1b[1;36m│\x1b[0m\r\n"
-                                    "\x1b[1;36m│\x1b[0m  \x1b[1;32m:help\x1b[0m        Show this help           \x1b[1;36m│\x1b[0m\r\n"
-                                    "\x1b[1;36m│\x1b[0m                                         \x1b[1;36m│\x1b[0m\r\n"
-                                    "\x1b[1;36m│\x1b[0m  \x1b[1;35mIDE Shortcuts:\x1b[0m                        \x1b[1;36m│\x1b[0m\r\n"
-                                    "\x1b[1;36m│\x1b[0m  \x1b[33mCtrl+T\x1b[0m       Back to terminal          \x1b[1;36m│\x1b[0m\r\n"
-                                    "\x1b[1;36m│\x1b[0m  \x1b[33mCtrl+S\x1b[0m       Save file                 \x1b[1;36m│\x1b[0m\r\n"
-                                    "\x1b[1;36m│\x1b[0m  \x1b[33mCtrl+B\x1b[0m       Toggle sidebar            \x1b[1;36m│\x1b[0m\r\n"
-                                    "\x1b[1;36m│\x1b[0m  \x1b[33mCtrl+`\x1b[0m       Toggle bottom panel       \x1b[1;36m│\x1b[0m\r\n"
-                                    "\x1b[1;36m│\x1b[0m  \x1b[33mCtrl+N\x1b[0m       New file                  \x1b[1;36m│\x1b[0m\r\n"
-                                    "\x1b[1;36m│\x1b[0m  \x1b[33mCtrl+Enter\x1b[0m   Run selection in REPL     \x1b[1;36m│\x1b[0m\r\n"
-                                    "\x1b[1;36m│\x1b[0m                                         \x1b[1;36m│\x1b[0m\r\n"
-                                    "\x1b[1;36m╰─────────────────────────────────────────╯\x1b[0m\r\n";
+                                    "\x1b[1;36m╭──────────────────────────────────────────────────╮\x1b[0m\r\n"
+                                    "\x1b[1;36m│\x1b[0m  \x1b[1;33mXell Terminal — Quick Reference\x1b[0m                 \x1b[1;36m│\x1b[0m\r\n"
+                                    "\x1b[1;36m├──────────────────────────────────────────────────┤\x1b[0m\r\n"
+                                    "\x1b[1;36m│\x1b[0m                                                  \x1b[1;36m│\x1b[0m\r\n"
+                                    "\x1b[1;36m│\x1b[0m  \x1b[1;32m:ide\x1b[0m                    Switch to IDE mode      \x1b[1;36m│\x1b[0m\r\n"
+                                    "\x1b[1;36m│\x1b[0m  \x1b[1;32m:terminal\x1b[0m               Switch to terminal mode \x1b[1;36m│\x1b[0m\r\n"
+                                    "\x1b[1;36m│\x1b[0m  \x1b[1;32m:help\x1b[0m                   Show this help          \x1b[1;36m│\x1b[0m\r\n"
+                                    "\x1b[1;36m│\x1b[0m                                                  \x1b[1;36m│\x1b[0m\r\n"
+                                    "\x1b[1;36m│\x1b[0m  \x1b[1;35mIDE Shortcuts:\x1b[0m                                  \x1b[1;36m│\x1b[0m\r\n"
+                                    "\x1b[1;36m│\x1b[0m  \x1b[33mCtrl+T / Ctrl+Shift+`\x1b[0m  Switch to terminal      \x1b[1;36m│\x1b[0m\r\n"
+                                    "\x1b[1;36m│\x1b[0m  \x1b[33mCtrl+Q\x1b[0m                  Quit                    \x1b[1;36m│\x1b[0m\r\n"
+                                    "\x1b[1;36m│\x1b[0m  \x1b[33mCtrl+S\x1b[0m                  Save file               \x1b[1;36m│\x1b[0m\r\n"
+                                    "\x1b[1;36m│\x1b[0m  \x1b[33mCtrl+B\x1b[0m                  Toggle sidebar          \x1b[1;36m│\x1b[0m\r\n"
+                                    "\x1b[1;36m│\x1b[0m  \x1b[33mCtrl+Shift+G\x1b[0m            Toggle Git panel        \x1b[1;36m│\x1b[0m\r\n"
+                                    "\x1b[1;36m│\x1b[0m  \x1b[33mCtrl+Shift+D\x1b[0m            Toggle Dashboard        \x1b[1;36m│\x1b[0m\r\n"
+                                    "\x1b[1;36m│\x1b[0m  \x1b[33mCtrl+`\x1b[0m                  Toggle bottom panel     \x1b[1;36m│\x1b[0m\r\n"
+                                    "\x1b[1;36m│\x1b[0m  \x1b[33mCtrl+N\x1b[0m                  New file                \x1b[1;36m│\x1b[0m\r\n"
+                                    "\x1b[1;36m│\x1b[0m  \x1b[33mCtrl+Enter\x1b[0m              Quick run in REPL       \x1b[1;36m│\x1b[0m\r\n"
+                                    "\x1b[1;36m│\x1b[0m  \x1b[33mCtrl+R\x1b[0m                  Run file                \x1b[1;36m│\x1b[0m\r\n"
+                                    "\x1b[1;36m│\x1b[0m  \x1b[33mCtrl+Shift+R\x1b[0m            Debug run               \x1b[1;36m│\x1b[0m\r\n"
+                                    "\x1b[1;36m│\x1b[0m  \x1b[33mCtrl+D\x1b[0m                  Duplicate line          \x1b[1;36m│\x1b[0m\r\n"
+                                    "\x1b[1;36m│\x1b[0m  \x1b[33mCtrl+Shift+E\x1b[0m            Inline eval             \x1b[1;36m│\x1b[0m\r\n"
+                                    "\x1b[1;36m│\x1b[0m  \x1b[33mCtrl+PageUp/PageDown\x1b[0m    Switch bottom tabs      \x1b[1;36m│\x1b[0m\r\n"
+                                    "\x1b[1;36m│\x1b[0m  \x1b[33mCtrl+Tab\x1b[0m                Switch editor tabs      \x1b[1;36m│\x1b[0m\r\n"
+                                    "\x1b[1;36m│\x1b[0m                                                  \x1b[1;36m│\x1b[0m\r\n"
+                                    "\x1b[1;36m╰──────────────────────────────────────────────────╯\x1b[0m\r\n";
                                 // Write directly to the VT parser so it renders on screen
                                 {
                                     std::lock_guard<std::mutex> lock(buffer_mutex);
@@ -1084,8 +1405,8 @@ int main(int argc, char *argv[])
                     {
                         // Click on scrollbar: jump to position and start dragging
                         scrollbar_dragging = true;
-                        int total_lines = term_rows + sb_size;
-                        float click_ratio = 1.0f - (static_cast<float>(event.button.y) / win_h);
+                        int avail_h = std::max(1, win_h - topBarH);
+                        float click_ratio = 1.0f - (static_cast<float>(event.button.y) / avail_h);
                         scroll_offset = static_cast<int>(click_ratio * sb_size);
                         if (scroll_offset < 0)
                             scroll_offset = 0;
@@ -1094,8 +1415,8 @@ int main(int argc, char *argv[])
                         break;
                     }
 
-                    int col = event.button.x / cell_w;
-                    int row = event.button.y / cell_h;
+                    int col = std::clamp(event.button.x / cell_w, 0, std::max(0, term_cols - 1));
+                    int row = std::clamp(event.button.y / cell_h, 0, std::max(0, term_rows - 1));
 
                     // Double-click detection → select word
                     Uint32 now_tick = SDL_GetTicks();
@@ -1104,17 +1425,34 @@ int main(int argc, char *argv[])
                     {
                         // Double-click: select word under cursor
                         std::lock_guard<std::mutex> lock(buffer_mutex);
+                        auto get_visual_cell = [&](int vrow, int c) -> xterm::Cell
+                        {
+                            int abs_line = vrow - scroll_offset;
+                            if (abs_line < 0)
+                            {
+                                int sb_size = buffer.scrollback_size();
+                                int sb_idx = sb_size + abs_line;
+                                if (sb_idx >= 0 && sb_idx < sb_size)
+                                {
+                                    const auto &line = buffer.scrollback_line(sb_idx);
+                                    if (c >= 0 && c < static_cast<int>(line.size()))
+                                        return line[c];
+                                }
+                                return xterm::Cell{};
+                            }
+                            return buffer.get_cell(abs_line, c);
+                        };
                         int lo_col = col, hi_col = col;
                         while (lo_col > 0)
                         {
-                            xterm::Cell c = buffer.get_cell(row, lo_col - 1);
+                            xterm::Cell c = get_visual_cell(row, lo_col - 1);
                             if (c.ch == U' ' || c.ch == 0)
                                 break;
                             lo_col--;
                         }
                         while (hi_col < term_cols - 1)
                         {
-                            xterm::Cell c = buffer.get_cell(row, hi_col + 1);
+                            xterm::Cell c = get_visual_cell(row, hi_col + 1);
                             if (c.ch == U' ' || c.ch == 0)
                                 break;
                             hi_col++;
@@ -1140,8 +1478,10 @@ int main(int argc, char *argv[])
                 else if (event.button.button == SDL_BUTTON_RIGHT)
                 {
                     // Right-click: show context menu
+                    int win_w = 0, win_h = 0;
+                    SDL_GetWindowSize(SDL_GetWindowFromID(event.button.windowID), &win_w, &win_h);
                     context_menu.show(event.button.x, event.button.y,
-                                      selection.has_selection);
+                                      selection.has_selection, win_w, win_h);
                 }
                 break;
             }
@@ -1168,10 +1508,11 @@ int main(int argc, char *argv[])
                         std::lock_guard<std::mutex> lock(buffer_mutex);
                         sb_size = buffer.scrollback_size();
                     }
-                    if (sb_size > 0 && win_h > 0)
+                    if (sb_size > 0 && win_h > topBarH)
                     {
                         int old_offset = scroll_offset;
-                        float click_ratio = 1.0f - (static_cast<float>(event.motion.y) / win_h);
+                        int avail_h = std::max(1, win_h - topBarH);
+                        float click_ratio = 1.0f - (static_cast<float>(event.motion.y) / avail_h);
                         scroll_offset = static_cast<int>(click_ratio * sb_size);
                         if (scroll_offset < 0)
                             scroll_offset = 0;
@@ -1268,12 +1609,13 @@ int main(int argc, char *argv[])
         {
             needs_redraw = false;
 
+            renderer.set_bar_cursor(appMode == AppMode::IDE, xterm::ThemeRegistry::instance().active().editor.cursor);
+
             if (appMode == AppMode::IDE && layout)
             {
-                // IDE mode: render LayoutManager output into ScreenBuffer
+                // IDE mode: render LayoutManager output into dedicated ide_buffer
                 const auto &ideOutput = layout->render();
 
-                std::lock_guard<std::mutex> lock(buffer_mutex);
                 for (int r = 0; r < (int)ideOutput.cells.size() && r < term_rows; r++)
                 {
                     const auto &nextRow = ideOutput.cells[r];
@@ -1283,7 +1625,7 @@ int main(int argc, char *argv[])
                     bool rowChanged = false;
                     for (int c = 0; c < rowCols; c++)
                     {
-                        if (!buffer.cell_at(r, c).visual_equals(nextRow[c]))
+                        if (!ide_buffer.cell_at(r, c).visual_equals(nextRow[c]))
                         {
                             rowChanged = true;
                             break;
@@ -1297,7 +1639,7 @@ int main(int argc, char *argv[])
                     for (int c = 0; c < rowCols; c++)
                     {
                         const xterm::Cell &next = nextRow[c];
-                        const xterm::Cell &prev = buffer.cell_at(r, c);
+                        const xterm::Cell &prev = ide_buffer.cell_at(r, c);
 
                         // Skip redundant writes to preserve dirty-cell wins.
                         if (prev.visual_equals(next))
@@ -1305,18 +1647,19 @@ int main(int argc, char *argv[])
                             continue;
                         }
 
-                        buffer.set_cell(r, c, next);
+                        ide_buffer.set_cell(r, c, next);
                     }
                 }
 
                 // Position cursor from IDE
+                ide_buffer.cursor_visible = true;
                 bool showCursor = cursor_visible && ideOutput.cursorRow >= 0;
                 if (showCursor)
                 {
-                    buffer.cursor_row = ideOutput.cursorRow;
-                    buffer.cursor_col = ideOutput.cursorCol;
+                    ide_buffer.cursor_row = ideOutput.cursorRow;
+                    ide_buffer.cursor_col = ideOutput.cursorCol;
                 }
-                renderer.render(buffer, showCursor, 0, nullptr);
+                renderer.render(ide_buffer, showCursor, 0, nullptr);
             }
             else
             {
@@ -1348,20 +1691,62 @@ int main(int argc, char *argv[])
                 }
             }
 
+            // --- Draw borderless window chrome (top bar) & 5-zone IDE shell ---
+            {
+                int win_w = 0, win_h = 0;
+                SDL_GetWindowSize(renderer.get_window(), &win_w, &win_h);
+                const auto &activeTheme = xterm::ThemeRegistry::instance().active();
+
+                xterm::ShellState shellState;
+                shellState.ideMode = (appMode == AppMode::IDE);
+                shellState.aiVisible = ideShell.aiVisible();
+                if (layout)
+                {
+                    shellState.sidebarVisible = layout->sidebarVisible();
+                    shellState.bottomVisible = layout->bottomPanelVisible();
+                    shellState.dashboardVisible = layout->dashboardVisible();
+                    shellState.activeActivity = (layout->sidebarView() == xterm::SidebarView::Git) ? 2 : 0;
+                    shellState.status = layout->getShellStatusInfo();
+                }
+
+                std::string chromeTitle;
+                {
+                    std::lock_guard<std::mutex> lock(title_mutex);
+                    chromeTitle = window_title;
+                }
+                if (shellState.ideMode && !shellState.status.title.empty())
+                    chromeTitle = shellState.status.title + " — Xell IDE";
+
+                windowChrome.render(uiRenderer, win_w, chromeTitle, activeTheme);
+                if (shellState.ideMode && layout)
+                    layout->renderPixelChrome(uiRenderer, ideShell.layout().workspace, activeTheme);
+                ideShell.render(uiRenderer, shellState, activeTheme);
+                uiRenderer.drawHairlineH(0, 0, win_w, activeTheme.surfaces.borderSubtle);
+                uiRenderer.drawHairlineH(0, win_h - 1, win_w, activeTheme.surfaces.borderSubtle);
+                uiRenderer.drawHairlineV(0, 0, win_h, activeTheme.surfaces.borderSubtle);
+                uiRenderer.drawHairlineV(win_w - 1, 0, win_h, activeTheme.surfaces.borderSubtle);
+            }
+
             renderer.present();
         }
     }
 
     // --- Cleanup ---
     running.store(false);
-    pty.kill();
-
     if (reader_thread.joinable())
         reader_thread.join();
 
-    if (layout)
-        layout.reset();
+    if (terminal_started)
+        pty.kill();
 
+    if (layout)
+    {
+        layout->shutdownCursors();
+        layout.reset();
+    }
+
+    ideShell.shutdown();
+    uiRenderer.shutdown();
     renderer.shutdown();
 
     std::cout << "[Xell Terminal] Goodbye.\n";

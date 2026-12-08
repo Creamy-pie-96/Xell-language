@@ -19,7 +19,7 @@ namespace xell
                 throw ArityError("len", 1, (int)args.size(), line);
             auto &obj = args[0];
             if (obj.isString())
-                return XObject::makeInt((int64_t)obj.asString().size());
+                return XObject::makeInt(utf8Length(obj.asString()));
             if (obj.isList())
             {
                 auto lk = obj.lock();
@@ -39,7 +39,9 @@ namespace xell
                 auto lk = obj.lock();
                 return XObject::makeInt((int64_t)obj.asMap().size());
             }
-            throw TypeError("len() expects a string, list, tuple, set, frozen_set, or map", line);
+            if (obj.isBytes())
+                return XObject::makeInt((int64_t)obj.asBytes().data.size());
+            throw TypeError("len() expects a string, list, tuple, set, frozen_set, map, or bytes", line);
         };
 
         t["clone"] = [](std::vector<XObject> &args, int line) -> XObject
@@ -53,6 +55,8 @@ namespace xell
         {
             if (args.size() != 2)
                 throw ArityError("push", 2, (int)args.size(), line);
+            if (args[0].isTuple())
+                throw ImmutabilityError("cannot modify a tuple — tuples are immutable", line);
             if (args[0].isFrozenSet())
                 throw ImmutabilityError("cannot modify a frozen set — frozen sets are immutable", line);
             if (!args[0].isList())
@@ -66,6 +70,8 @@ namespace xell
         {
             if (args.size() != 1)
                 throw ArityError("pop", 1, (int)args.size(), line);
+            if (args[0].isTuple())
+                throw ImmutabilityError("cannot modify a tuple — tuples are immutable", line);
             if (args[0].isFrozenSet())
                 throw ImmutabilityError("cannot modify a frozen set — frozen sets are immutable", line);
             if (!args[0].isList())
@@ -156,7 +162,26 @@ namespace xell
             XList result;
             if (allInt)
             {
-                int64_t istart = (int64_t)start, iend = (int64_t)end, istep = (int64_t)step;
+                int64_t istart = 0, iend = 0, istep = 0;
+                if (args.size() == 1)
+                {
+                    iend = args[0].asInt();
+                }
+                else if (args.size() == 2)
+                {
+                    istart = args[0].asInt();
+                    iend = args[1].asInt();
+                }
+                else
+                {
+                    istart = args[0].asInt();
+                    iend = args[1].asInt();
+                    istep = args[2].asInt();
+                }
+                if (stepProvided && istep == 0)
+                    throw TypeError("range() step cannot be zero", line);
+                if (!stepProvided)
+                    istep = (istart <= iend) ? 1 : -1;
                 if (istep > 0)
                 {
                     for (int64_t i = istart; i < iend; i += istep)
@@ -194,9 +219,9 @@ namespace xell
                 throw ImmutabilityError("cannot modify a frozen set — frozen sets are immutable", line);
             if (args[0].isList())
             {
-                if (!args[1].isNumber())
-                    throw TypeError("list index must be a number", line);
-                int64_t idx = args[1].isInt() ? args[1].asInt() : static_cast<int64_t>(args[1].asNumber());
+                if (!args[1].isInt())
+                    throw TypeError("list index must be an integer", line);
+                int64_t idx = args[1].asInt();
                 auto lk = args[0].lock();
                 auto &list = args[0].asListMut();
                 int64_t sz = static_cast<int64_t>(list.size());
@@ -224,6 +249,12 @@ namespace xell
         {
             if (args.size() != 2)
                 throw ArityError("has", 2, (int)args.size(), line);
+            if (!args[0].isMap() && !args[0].isSet() && !args[0].isFrozenSet())
+                throw TypeError("has() expects a map, set, or frozen_set as first argument", line);
+            if (!isHashable(args[1]))
+                throw HashError("cannot hash mutable type '" +
+                                    std::string(xtype_name(args[1].type())) + "'",
+                                line);
             if (args[0].isMap())
             {
                 auto lk = args[0].lock();
@@ -234,9 +265,7 @@ namespace xell
                 auto lk = args[0].lock();
                 return XObject::makeBool(args[0].asSet().has(args[1]));
             }
-            if (args[0].isFrozenSet())
-                return XObject::makeBool(args[0].asFrozenSet().has(args[1]));
-            throw TypeError("has() expects a map, set, or frozen_set as first argument", line);
+            return XObject::makeBool(args[0].asFrozenSet().has(args[1]));
         };
 
         // ---- New collection builtins for set/tuple support ----
@@ -262,23 +291,33 @@ namespace xell
         {
             if (args.size() != 2)
                 throw ArityError("remove", 2, (int)args.size(), line);
+            if (args[0].isTuple())
+                throw ImmutabilityError("cannot modify a tuple — tuples are immutable", line);
             if (args[0].isFrozenSet())
                 throw ImmutabilityError("cannot modify a frozen set — frozen sets are immutable", line);
             if (args[0].isSet())
             {
+                if (!isHashable(args[1]))
+                    throw HashError("cannot hash mutable type '" +
+                                        std::string(xtype_name(args[1].type())) + "'",
+                                    line);
                 auto lk = args[0].lock();
                 return XObject::makeBool(args[0].asSetMut().remove(args[1]));
             }
             if (args[0].isMap())
             {
+                if (!isHashable(args[1]))
+                    throw HashError("cannot hash mutable type '" +
+                                        std::string(xtype_name(args[1].type())) + "'",
+                                    line);
                 auto lk = args[0].lock();
                 return XObject::makeBool(args[0].asMapMut().remove(args[1]));
             }
             if (args[0].isList())
             {
-                if (!args[1].isNumber())
-                    throw TypeError("remove() list index must be a number", line);
-                int64_t idx = args[1].isInt() ? args[1].asInt() : static_cast<int64_t>(args[1].asNumber());
+                if (!args[1].isInt())
+                    throw TypeError("remove() list index must be an integer", line);
+                int64_t idx = args[1].asInt();
                 auto lk = args[0].lock();
                 auto &list = args[0].asListMut();
                 int64_t sz = static_cast<int64_t>(list.size());
@@ -490,6 +529,96 @@ namespace xell
                     result.add(elem);
             }
             return XObject::makeSet(std::move(result));
+        };
+
+        auto getSetElems = [](const XObject &o, const char *fnName, int line) -> std::vector<XObject>
+        {
+            if (o.isSet())
+            {
+                auto lk = o.lock();
+                return o.asSet().elements();
+            }
+            if (o.isFrozenSet())
+                return o.asFrozenSet().elements();
+            throw TypeError(std::string(fnName) + "() expects sets or frozen_sets", line);
+        };
+        auto setHasElem = [](const XObject &o, const XObject &e) -> bool
+        {
+            if (o.isSet())
+            {
+                auto lk = o.lock();
+                return o.asSet().has(e);
+            }
+            if (o.isFrozenSet())
+                return o.asFrozenSet().has(e);
+            return false;
+        };
+
+        t["sym_diff"] = [getSetElems, setHasElem](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 2)
+                throw ArityError("sym_diff", 2, (int)args.size(), line);
+            auto e1 = getSetElems(args[0], "sym_diff", line);
+            auto e2 = getSetElems(args[1], "sym_diff", line);
+            XSet result;
+            for (const auto &elem : e1)
+                if (!setHasElem(args[1], elem))
+                    result.add(elem);
+            for (const auto &elem : e2)
+                if (!setHasElem(args[0], elem))
+                    result.add(elem);
+            return XObject::makeSet(std::move(result));
+        };
+
+        t["is_subset"] = [getSetElems, setHasElem](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 2)
+                throw ArityError("is_subset", 2, (int)args.size(), line);
+            auto e1 = getSetElems(args[0], "is_subset", line);
+            (void)getSetElems(args[1], "is_subset", line);
+            for (const auto &elem : e1)
+                if (!setHasElem(args[1], elem))
+                    return XObject::makeBool(false);
+            return XObject::makeBool(true);
+        };
+
+        t["is_superset"] = [getSetElems, setHasElem](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 2)
+                throw ArityError("is_superset", 2, (int)args.size(), line);
+            (void)getSetElems(args[0], "is_superset", line);
+            auto e2 = getSetElems(args[1], "is_superset", line);
+            for (const auto &elem : e2)
+                if (!setHasElem(args[0], elem))
+                    return XObject::makeBool(false);
+            return XObject::makeBool(true);
+        };
+
+        t["is_disjoint"] = [getSetElems, setHasElem](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 2)
+                throw ArityError("is_disjoint", 2, (int)args.size(), line);
+            auto e1 = getSetElems(args[0], "is_disjoint", line);
+            (void)getSetElems(args[1], "is_disjoint", line);
+            for (const auto &elem : e1)
+                if (setHasElem(args[1], elem))
+                    return XObject::makeBool(false);
+            return XObject::makeBool(true);
+        };
+
+        t["discard"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 2)
+                throw ArityError("discard", 2, (int)args.size(), line);
+            if (args[0].isFrozenSet())
+                throw ImmutabilityError("cannot modify a frozen set — frozen sets are immutable", line);
+            if (!args[0].isSet())
+                throw TypeError("discard() expects a set as first argument", line);
+            if (!isHashable(args[1]))
+                return XObject::makeNone();
+            auto lk = args[0].lock();
+            args[0].asSetMut().remove(args[1]);
+            return XObject::makeNone();
         };
     }
 

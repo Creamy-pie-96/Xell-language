@@ -8,7 +8,9 @@
 // =============================================================================
 
 #include "builtin_registry.hpp"
+#include <cctype>
 #include <cmath>
+#include <complex>
 #include <random>
 #include <sstream>
 #include <iomanip>
@@ -24,12 +26,90 @@ namespace xell
         return static_cast<int64_t>(d);
     }
 
+    inline int64_t parseStrictIntString(const std::string &s, const char *fnName, int line)
+    {
+        if (s.empty())
+            throw ConversionError(std::string(fnName) + "(): cannot convert '' to int", line);
+        size_t i = 0;
+        if (s[i] == '+' || s[i] == '-')
+            i++;
+        if (i >= s.size())
+            throw ConversionError(std::string(fnName) + "(): cannot convert '" + s + "' to int", line);
+        for (size_t j = i; j < s.size(); j++)
+        {
+            if (s[j] < '0' || s[j] > '9')
+                throw ConversionError(std::string(fnName) + "(): cannot convert '" + s + "' to int", line);
+        }
+        try
+        {
+            size_t pos = 0;
+            int64_t val = std::stoll(s, &pos, 10);
+            if (pos != s.size())
+                throw ConversionError(std::string(fnName) + "(): cannot convert '" + s + "' to int", line);
+            return val;
+        }
+        catch (const ConversionError &)
+        {
+            throw;
+        }
+        catch (...)
+        {
+            throw ConversionError(std::string(fnName) + "(): cannot convert '" + s + "' to int", line);
+        }
+    }
+
+    inline double parseStrictFloatString(const std::string &s, const char *fnName, int line)
+    {
+        if (s.empty())
+            throw ConversionError(std::string(fnName) + "(): cannot convert '' to float", line);
+        for (unsigned char c : s)
+        {
+            if (std::isspace(c))
+                throw ConversionError(std::string(fnName) + "(): cannot convert '" + s + "' to float", line);
+        }
+        size_t start = (s[0] == '+' || s[0] == '-') ? 1 : 0;
+        if (start >= s.size())
+            throw ConversionError(std::string(fnName) + "(): cannot convert '" + s + "' to float", line);
+        if (s.size() - start >= 2 && s[start] == '0' && (s[start + 1] == 'x' || s[start + 1] == 'X'))
+            throw ConversionError(std::string(fnName) + "(): cannot convert '" + s + "' to float", line);
+        std::string lower;
+        lower.reserve(s.size() - start);
+        for (size_t i = start; i < s.size(); i++)
+            lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(s[i]))));
+        if (lower == "inf" || lower == "infinity" || lower.rfind("nan", 0) == 0)
+            throw ConversionError(std::string(fnName) + "(): cannot convert '" + s + "' to float", line);
+        try
+        {
+            size_t pos = 0;
+            double val = std::stod(s, &pos);
+            if (pos != s.size() || !std::isfinite(val))
+                throw ConversionError(std::string(fnName) + "(): cannot convert '" + s + "' to float", line);
+            return val;
+        }
+        catch (const ConversionError &)
+        {
+            throw;
+        }
+        catch (...)
+        {
+            throw ConversionError(std::string(fnName) + "(): cannot convert '" + s + "' to float", line);
+        }
+    }
+
+    inline std::mt19937 &getMathRng()
+    {
+        static thread_local std::mt19937 rng(std::random_device{}());
+        return rng;
+    }
+
     inline void registerMathBuiltins(BuiltinTable &t)
     {
         t["floor"] = [](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() != 1)
                 throw ArityError("floor", 1, (int)args.size(), line);
+            if (args[0].isInt())
+                return args[0];
             if (!args[0].isNumber())
                 throw TypeError("floor() expects a number", line);
             return XObject::makeInt(safeDoubleToInt64(std::floor(args[0].asNumber()), "floor", line));
@@ -39,26 +119,44 @@ namespace xell
         {
             if (args.size() != 1)
                 throw ArityError("ceil", 1, (int)args.size(), line);
+            if (args[0].isInt())
+                return args[0];
             if (!args[0].isNumber())
                 throw TypeError("ceil() expects a number", line);
             return XObject::makeInt(safeDoubleToInt64(std::ceil(args[0].asNumber()), "ceil", line));
         };
 
-        // round(x) or round(x, n) — round to n decimal places
+        // round(x) or round(x, n) — round to n decimal places (half away from zero)
         t["round"] = [](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() < 1 || args.size() > 2)
-                throw ArityError("round", 1, (int)args.size(), line);
+                throw ArityError("round", args.size() > 2 ? 2 : 1, (int)args.size(), line);
             if (!args[0].isNumber())
                 throw TypeError("round() expects a number", line);
             if (args.size() == 1)
+            {
+                if (args[0].isInt())
+                    return args[0];
                 return XObject::makeInt(safeDoubleToInt64(std::round(args[0].asNumber()), "round", line));
+            }
             // round(x, n) — round to n decimal places
-            if (!args[1].isNumber())
-                throw TypeError("round() precision must be a number", line);
-            int n = (int)args[1].asNumber();
-            double factor = std::pow(10.0, n);
-            return XObject::makeFloat(std::round(args[0].asNumber() * factor) / factor);
+            if (!args[1].isInt())
+                throw TypeError("round() precision must be an integer", line);
+            int64_t n = args[1].asInt();
+            if (args[0].isInt() && n >= 0)
+                return args[0];
+            double val = args[0].asNumber();
+            if (!std::isfinite(val))
+                return args[0];
+            if (n > 300)
+                return args[0];
+            if (n < -300)
+                return args[0].isInt() ? XObject::makeInt(0) : XObject::makeFloat(0.0);
+            double factor = std::pow(10.0, static_cast<double>(n));
+            double scaled = val * factor;
+            if (!std::isfinite(scaled))
+                return XObject::makeFloat(val);
+            return XObject::makeFloat(std::round(scaled) / factor);
         };
 
         t["abs"] = [](std::vector<XObject> &args, int line) -> XObject
@@ -87,10 +185,13 @@ namespace xell
                 throw TypeError("mod() expects two numbers", line);
             if (args[0].isInt() && args[1].isInt())
             {
+                int64_t a = args[0].asInt();
                 int64_t b = args[1].asInt();
                 if (b == 0)
                     throw DivisionByZeroError(line);
-                return XObject::makeInt(args[0].asInt() % b);
+                if (b == -1)
+                    return XObject::makeInt(0);
+                return XObject::makeInt(a % b);
             }
             double b = args[1].asNumber();
             if (b == 0.0)
@@ -102,6 +203,20 @@ namespace xell
         {
             if (args.size() != 2)
                 throw ArityError("pow", 2, (int)args.size(), line);
+            if (args[0].isComplex() || args[1].isComplex())
+            {
+                if ((!args[0].isNumber() && !args[0].isComplex()) ||
+                    (!args[1].isNumber() && !args[1].isComplex()))
+                    throw TypeError("pow() expects two numbers or complex values", line);
+                auto toC = [](const XObject &o) -> std::complex<double>
+                {
+                    if (o.isComplex())
+                        return {o.asComplex().real, o.asComplex().imag};
+                    return {o.asNumber(), 0.0};
+                };
+                auto res = std::pow(toC(args[0]), toC(args[1]));
+                return XObject::makeComplex(res.real(), res.imag());
+            }
             if (!args[0].isNumber() || !args[1].isNumber())
                 throw TypeError("pow() expects two numbers", line);
             // If both are int and exponent >= 0, use exponentiation by squaring
@@ -145,6 +260,8 @@ namespace xell
             if (!args[0].isNumber())
                 throw TypeError("sqrt() expects a number", line);
             double val = args[0].asNumber();
+            if (std::isnan(val))
+                throw ValueError("sqrt() domain error: argument is NaN", line);
             if (val < 0.0)
                 return XObject::makeComplex(0.0, std::sqrt(-val));
             return XObject::makeFloat(std::sqrt(val));
@@ -158,8 +275,8 @@ namespace xell
             if (!args[0].isNumber())
                 throw TypeError("log() expects a number", line);
             double val = args[0].asNumber();
-            if (val <= 0.0)
-                throw TypeError("log() domain error: argument must be positive", line);
+            if (std::isnan(val) || val <= 0.0)
+                throw ValueError("log() domain error: argument must be positive", line);
             return XObject::makeFloat(std::log(val));
         };
 
@@ -171,8 +288,8 @@ namespace xell
             if (!args[0].isNumber())
                 throw TypeError("log10() expects a number", line);
             double val = args[0].asNumber();
-            if (val <= 0.0)
-                throw TypeError("log10() domain error: argument must be positive", line);
+            if (std::isnan(val) || val <= 0.0)
+                throw ValueError("log10() domain error: argument must be positive", line);
             return XObject::makeFloat(std::log10(val));
         };
 
@@ -257,8 +374,8 @@ namespace xell
             if (!args[0].isNumber())
                 throw TypeError("asin() expects a number", line);
             double val = args[0].asNumber();
-            if (val < -1.0 || val > 1.0)
-                throw TypeError("asin() domain error: argument must be in [-1, 1]", line);
+            if (std::isnan(val) || val < -1.0 || val > 1.0)
+                throw ValueError("asin() domain error: argument must be in [-1, 1]", line);
             return XObject::makeFloat(std::asin(val));
         };
 
@@ -270,8 +387,8 @@ namespace xell
             if (!args[0].isNumber())
                 throw TypeError("acos() expects a number", line);
             double val = args[0].asNumber();
-            if (val < -1.0 || val > 1.0)
-                throw TypeError("acos() domain error: argument must be in [-1, 1]", line);
+            if (std::isnan(val) || val < -1.0 || val > 1.0)
+                throw ValueError("acos() domain error: argument must be in [-1, 1]", line);
             return XObject::makeFloat(std::acos(val));
         };
 
@@ -316,8 +433,8 @@ namespace xell
             if (!args[0].isNumber())
                 throw TypeError("asec() expects a number", line);
             double val = args[0].asNumber();
-            if (val > -1.0 && val < 1.0)
-                throw TypeError("asec() domain error: |x| must be >= 1", line);
+            if (std::isnan(val) || (val > -1.0 && val < 1.0))
+                throw ValueError("asec() domain error: |x| must be >= 1", line);
             return XObject::makeFloat(std::acos(1.0 / val));
         };
 
@@ -329,8 +446,8 @@ namespace xell
             if (!args[0].isNumber())
                 throw TypeError("acsc() expects a number", line);
             double val = args[0].asNumber();
-            if (val > -1.0 && val < 1.0)
-                throw TypeError("acsc() domain error: |x| must be >= 1", line);
+            if (std::isnan(val) || (val > -1.0 && val < 1.0))
+                throw ValueError("acsc() domain error: |x| must be >= 1", line);
             return XObject::makeFloat(std::asin(1.0 / val));
         };
 
@@ -422,8 +539,8 @@ namespace xell
             if (!args[0].isNumber())
                 throw TypeError("acosh() expects a number", line);
             double val = args[0].asNumber();
-            if (val < 1.0)
-                throw TypeError("acosh() domain error: argument must be >= 1", line);
+            if (std::isnan(val) || val < 1.0)
+                throw ValueError("acosh() domain error: argument must be >= 1", line);
             return XObject::makeFloat(std::acosh(val));
         };
 
@@ -435,8 +552,8 @@ namespace xell
             if (!args[0].isNumber())
                 throw TypeError("atanh() expects a number", line);
             double val = args[0].asNumber();
-            if (val <= -1.0 || val >= 1.0)
-                throw TypeError("atanh() domain error: argument must be in (-1, 1)", line);
+            if (std::isnan(val) || val <= -1.0 || val >= 1.0)
+                throw ValueError("atanh() domain error: argument must be in (-1, 1)", line);
             return XObject::makeFloat(std::atanh(val));
         };
 
@@ -448,8 +565,8 @@ namespace xell
             if (!args[0].isNumber())
                 throw TypeError("acoth() expects a number", line);
             double val = args[0].asNumber();
-            if (val >= -1.0 && val <= 1.0)
-                throw TypeError("acoth() domain error: |x| must be > 1", line);
+            if (std::isnan(val) || (val >= -1.0 && val <= 1.0))
+                throw ValueError("acoth() domain error: |x| must be > 1", line);
             return XObject::makeFloat(std::atanh(1.0 / val));
         };
 
@@ -461,8 +578,8 @@ namespace xell
             if (!args[0].isNumber())
                 throw TypeError("asech() expects a number", line);
             double val = args[0].asNumber();
-            if (val <= 0.0 || val > 1.0)
-                throw TypeError("asech() domain error: argument must be in (0, 1]", line);
+            if (std::isnan(val) || val <= 0.0 || val > 1.0)
+                throw ValueError("asech() domain error: argument must be in (0, 1]", line);
             return XObject::makeFloat(std::acosh(1.0 / val));
         };
 
@@ -486,9 +603,26 @@ namespace xell
                 throw ArityError("clamp", 3, (int)args.size(), line);
             if (!args[0].isNumber() || !args[1].isNumber() || !args[2].isNumber())
                 throw TypeError("clamp() expects three numbers", line);
+            if (args[0].isInt() && args[1].isInt() && args[2].isInt())
+            {
+                int64_t x = args[0].asInt();
+                int64_t lo = args[1].asInt();
+                int64_t hi = args[2].asInt();
+                if (lo > hi)
+                    throw ValueError("clamp() lower bound must be <= upper bound", line);
+                if (x < lo)
+                    return args[1];
+                if (x > hi)
+                    return args[2];
+                return args[0];
+            }
             double x = args[0].asNumber();
             double lo = args[1].asNumber();
             double hi = args[2].asNumber();
+            if (std::isnan(x) || std::isnan(lo) || std::isnan(hi))
+                throw ValueError("clamp() cannot operate on NaN", line);
+            if (lo > hi)
+                throw ValueError("clamp() lower bound must be <= upper bound", line);
             if (x < lo)
                 return args[1];
             if (x > hi)
@@ -501,9 +635,8 @@ namespace xell
         {
             if (args.size() != 0)
                 throw ArityError("random", 0, (int)args.size(), line);
-            static thread_local std::mt19937 rng(std::random_device{}());
             std::uniform_real_distribution<double> dist(0.0, 1.0);
-            return XObject::makeFloat(dist(rng));
+            return XObject::makeFloat(dist(getMathRng()));
         };
 
         // random_int(a, b) → random integer between a and b (inclusive)
@@ -513,11 +646,10 @@ namespace xell
                 throw ArityError("random_int", 2, (int)args.size(), line);
             if (!args[0].isNumber() || !args[1].isNumber())
                 throw TypeError("random_int() expects two numbers", line);
-            static thread_local std::mt19937 rng(std::random_device{}());
-            int64_t a = (int64_t)args[0].asNumber();
-            int64_t b = (int64_t)args[1].asNumber();
+            int64_t a = args[0].isInt() ? args[0].asInt() : safeDoubleToInt64(args[0].asFloat(), "random_int", line);
+            int64_t b = args[1].isInt() ? args[1].asInt() : safeDoubleToInt64(args[1].asFloat(), "random_int", line);
             std::uniform_int_distribution<int64_t> dist(std::min(a, b), std::max(a, b));
-            return XObject::makeInt(dist(rng));
+            return XObject::makeInt(dist(getMathRng()));
         };
 
         // random_choice(list) → pick random item from list
@@ -530,9 +662,8 @@ namespace xell
             const auto &list = args[0].asList();
             if (list.empty())
                 throw IndexError("random_choice() on empty list", line);
-            static thread_local std::mt19937 rng(std::random_device{}());
             std::uniform_int_distribution<size_t> dist(0, list.size() - 1);
-            return list[dist(rng)];
+            return list[dist(getMathRng())];
         };
 
         // is_nan(x) → bool
@@ -567,18 +698,9 @@ namespace xell
             if (args[0].isInt())
                 return args[0];
             if (args[0].isFloat())
-                return XObject::makeInt(static_cast<int64_t>(args[0].asFloat()));
+                return XObject::makeInt(safeDoubleToInt64(args[0].asFloat(), "to_int", line));
             if (args[0].isString())
-            {
-                try
-                {
-                    return XObject::makeInt(std::stoll(args[0].asString()));
-                }
-                catch (...)
-                {
-                    throw ConversionError("cannot convert '" + args[0].asString() + "' to int", line);
-                }
-            }
+                return XObject::makeInt(parseStrictIntString(args[0].asString(), "to_int", line));
             if (args[0].isBool())
                 return XObject::makeInt(args[0].asBool() ? 1 : 0);
             throw ConversionError("cannot convert " + std::string(xtype_name(args[0].type())) + " to int", line);
@@ -594,38 +716,33 @@ namespace xell
             if (args[0].isInt())
                 return XObject::makeFloat(static_cast<double>(args[0].asInt()));
             if (args[0].isString())
-            {
-                try
-                {
-                    return XObject::makeFloat(std::stod(args[0].asString()));
-                }
-                catch (...)
-                {
-                    throw ConversionError("cannot convert '" + args[0].asString() + "' to float", line);
-                }
-            }
+                return XObject::makeFloat(parseStrictFloatString(args[0].asString(), "to_float", line));
             if (args[0].isBool())
                 return XObject::makeFloat(args[0].asBool() ? 1.0 : 0.0);
             throw ConversionError("cannot convert " + std::string(xtype_name(args[0].type())) + " to float", line);
         };
 
-        // hex(n) → string — integer to hex string (no prefix)
-        t["hex"] = [](std::vector<XObject> &args, int line) -> XObject
+        auto formatIntBase = [](int64_t val, std::ios_base &(*baseFmt)(std::ios_base &)) -> std::string
         {
-            if (args.size() != 1)
-                throw ArityError("hex", 1, (int)args.size(), line);
-            if (!args[0].isInt() && !args[0].isFloat())
-                throw TypeError("hex() expects an integer", line);
-            int64_t val = args[0].isInt() ? args[0].asInt() : safeDoubleToInt64(args[0].asNumber(), "hex", line);
             std::ostringstream oss;
             if (val < 0)
             {
                 uint64_t uval = -static_cast<uint64_t>(val);
-                oss << "-" << std::hex << uval;
+                oss << "-" << baseFmt << uval;
             }
             else
-                oss << std::hex << val;
-            return XObject::makeString(oss.str());
+                oss << baseFmt << val;
+            return oss.str();
+        };
+
+        // hex(n) → string — integer to hex string (no prefix)
+        t["hex"] = [formatIntBase](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 1)
+                throw ArityError("hex", 1, (int)args.size(), line);
+            if (!args[0].isInt())
+                throw TypeError("hex() expects an integer", line);
+            return XObject::makeString(formatIntBase(args[0].asInt(), std::hex));
         };
 
         // bin(n) → string — integer to binary string (no prefix)
@@ -633,9 +750,9 @@ namespace xell
         {
             if (args.size() != 1)
                 throw ArityError("bin", 1, (int)args.size(), line);
-            if (!args[0].isInt() && !args[0].isFloat())
+            if (!args[0].isInt())
                 throw TypeError("bin() expects an integer", line);
-            int64_t val = args[0].isInt() ? args[0].asInt() : safeDoubleToInt64(args[0].asNumber(), "bin", line);
+            int64_t val = args[0].asInt();
             if (val == 0)
                 return XObject::makeString("0");
             bool negative = val < 0;
@@ -659,7 +776,7 @@ namespace xell
             if (!args[0].isNumber())
                 throw TypeError("log2() expects a number", line);
             double val = args[0].asNumber();
-            if (val <= 0)
+            if (std::isnan(val) || val <= 0)
                 throw ValueError("log2() requires positive argument", line);
             return XObject::makeFloat(std::log2(val));
         };
@@ -669,9 +786,9 @@ namespace xell
         {
             if (args.size() != 1)
                 throw ArityError("factorial", 1, (int)args.size(), line);
-            if (!args[0].isNumber())
+            if (!args[0].isInt())
                 throw TypeError("factorial() expects an integer", line);
-            int64_t n = (int64_t)args[0].asNumber();
+            int64_t n = args[0].asInt();
             if (n < 0)
                 throw ValueError("factorial() requires non-negative argument", line);
             if (n > 20)
@@ -698,6 +815,8 @@ namespace xell
                 b = a % b;
                 a = temp;
             }
+            if (a > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()))
+                throw ValueError("gcd() integer overflow", line);
             return XObject::makeInt(static_cast<int64_t>(a));
         };
 
@@ -720,7 +839,154 @@ namespace xell
                 b = a % b;
                 a = temp;
             }
-            return XObject::makeInt(static_cast<int64_t>((orig_a / a) * orig_b));
+            uint64_t q = orig_a / a;
+            uint64_t prod = 0;
+            if (__builtin_mul_overflow(q, orig_b, &prod) || prod > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()))
+                throw ValueError("lcm() integer overflow", line);
+            return XObject::makeInt(static_cast<int64_t>(prod));
+        };
+
+        // exp(x) → e^x
+        t["exp"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 1)
+                throw ArityError("exp", 1, (int)args.size(), line);
+            if (!args[0].isNumber())
+                throw TypeError("exp() expects a number", line);
+            return XObject::makeFloat(std::exp(args[0].asNumber()));
+        };
+
+        // radians(deg) → degrees to radians
+        t["radians"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 1)
+                throw ArityError("radians", 1, (int)args.size(), line);
+            if (!args[0].isNumber())
+                throw TypeError("radians() expects a number", line);
+            constexpr double pi = 3.14159265358979323846;
+            return XObject::makeFloat(args[0].asNumber() * (pi / 180.0));
+        };
+
+        // degrees(rad) → radians to degrees
+        t["degrees"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 1)
+                throw ArityError("degrees", 1, (int)args.size(), line);
+            if (!args[0].isNumber())
+                throw TypeError("degrees() expects a number", line);
+            constexpr double pi = 3.14159265358979323846;
+            return XObject::makeFloat(args[0].asNumber() * (180.0 / pi));
+        };
+
+        // sign(x) → -1, 0, or 1
+        t["sign"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 1)
+                throw ArityError("sign", 1, (int)args.size(), line);
+            if (args[0].isInt())
+            {
+                int64_t v = args[0].asInt();
+                return XObject::makeInt(v > 0 ? 1 : (v < 0 ? -1 : 0));
+            }
+            if (args[0].isFloat())
+            {
+                double d = args[0].asFloat();
+                if (std::isnan(d))
+                    return XObject::makeFloat(d);
+                return XObject::makeFloat(d > 0.0 ? 1.0 : (d < 0.0 ? -1.0 : 0.0));
+            }
+            throw TypeError("sign() expects a number", line);
+        };
+
+        // trunc(x) → truncate toward zero as int
+        t["trunc"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 1)
+                throw ArityError("trunc", 1, (int)args.size(), line);
+            if (args[0].isInt())
+                return args[0];
+            if (!args[0].isNumber())
+                throw TypeError("trunc() expects a number", line);
+            return XObject::makeInt(safeDoubleToInt64(std::trunc(args[0].asNumber()), "trunc", line));
+        };
+
+        // hypot(x, y) → sqrt(x^2 + y^2) without intermediate overflow
+        t["hypot"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 2)
+                throw ArityError("hypot", 2, (int)args.size(), line);
+            if (!args[0].isNumber() || !args[1].isNumber())
+                throw TypeError("hypot() expects two numbers", line);
+            return XObject::makeFloat(std::hypot(args[0].asNumber(), args[1].asNumber()));
+        };
+
+        // is_finite(x) → bool
+        t["is_finite"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 1)
+                throw ArityError("is_finite", 1, (int)args.size(), line);
+            if (args[0].isInt())
+                return XObject::makeBool(true);
+            if (args[0].isFloat())
+                return XObject::makeBool(std::isfinite(args[0].asFloat()));
+            throw TypeError("is_finite() expects a number", line);
+        };
+
+        // oct(n) → octal string (no prefix, matches hex/bin)
+        t["oct"] = [formatIntBase](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 1)
+                throw ArityError("oct", 1, (int)args.size(), line);
+            if (!args[0].isInt())
+                throw TypeError("oct() expects an integer", line);
+            return XObject::makeString(formatIntBase(args[0].asInt(), std::oct));
+        };
+
+        // random_seed(s) → seed the RNG for current thread
+        t["random_seed"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 1)
+                throw ArityError("random_seed", 1, (int)args.size(), line);
+            if (!args[0].isInt())
+                throw TypeError("random_seed() expects an integer seed", line);
+            uint64_t s = static_cast<uint64_t>(args[0].asInt());
+            getMathRng().seed(static_cast<uint32_t>(s ^ (s >> 32)));
+            return XObject::makeNone();
+        };
+
+        // shuffle(list) → shuffle list in-place, returns none
+        t["shuffle"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 1)
+                throw ArityError("shuffle", 1, (int)args.size(), line);
+            if (!args[0].isList())
+                throw TypeError("shuffle() expects a list", line);
+            auto lk = args[0].lock();
+            auto &lst = args[0].asListMut();
+            std::shuffle(lst.begin(), lst.end(), getMathRng());
+            return XObject::makeNone();
+        };
+
+        // sample(list, k) → k unique random elements from list
+        t["sample"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 2)
+                throw ArityError("sample", 2, (int)args.size(), line);
+            if (!args[0].isList())
+                throw TypeError("sample() expects a list as first argument", line);
+            if (!args[1].isInt())
+                throw TypeError("sample() k must be an integer", line);
+            int64_t k = args[1].asInt();
+            XList copy;
+            {
+                auto lk = args[0].lock();
+                copy = args[0].asList();
+            }
+            if (k < 0 || static_cast<size_t>(k) > copy.size())
+                throw ValueError("sample() k out of range (0.." + std::to_string(copy.size()) + ")", line);
+            std::shuffle(copy.begin(), copy.end(), getMathRng());
+            copy.resize(static_cast<size_t>(k));
+            return XObject::makeList(std::move(copy));
         };
     }
 

@@ -36,39 +36,28 @@ Multi‑line comments can be placed anywhere whitespace is allowed.
 
 ---
 
-### Statement Termination
+### Block Termination and Newlines
 
-Xell uses **semicolons** (`;`) to end statements. This is explicit and unambiguous.
+Unlike Python, **newlines are not significant** for block structure — Xell uses explicit `:` and `;` delimiters to start and end blocks.  
+Statements are separated by newlines (including inside blocks, REPL, and stdin). Semicolons (`;`) terminate blocks (`:` … `;`), not individual statements.
 
 ```xell
-x = 10 ;          # statement ends here
-print(x) ;            # another statement
-if x > 0 : print("positive") ;  # semicolon after if body
+x = 10
+print(x)
+if x > 0 : print("positive") ;  # semicolon closes the if block
 ```
 
-A semicolon is required after every block body (`:` … `;`). It also separates top‑level statements.
-
----
-
-### Significant Newlines and Indentation
-
-Unlike Python, **newlines are not significant** for block structure — Xell uses explicit `:` and `;` delimiters.  
-However, newlines are still meaningful in the following ways:
-
-- They separate statements when a semicolon is omitted at the end of a line (the parser inserts an implicit semicolon at newline *if* the line is a complete statement).  
-- They are used as statement separators in the REPL and when reading from stdin.
-
-**Recommendation:** Always use explicit `;` to avoid ambiguity.
+A semicolon is required to close every block body (`:` … `;`).
 
 #### Block syntax
 
-A block starts with `:` and ends with `;`. It can contain multiple statements, each terminated by `;`.
+A block starts with `:` and ends with `;`. It can contain multiple statements, separated by newlines.
 
 ```xell
 if x > 0 :
-    print("positive") ;
-    y = x * 2 ;
-    print(y) ;
+    print("positive")
+    y = x * 2
+    print(y)
 ;   # end of if block
 ```
 
@@ -130,7 +119,7 @@ Xell has several literal forms:
 - **List**: `[1, 2, 3]`
 - **Tuple**: `(1, 2, 3)` or `(1,)` for single element.
 - **Set**: `{1, 2, 3}` (mutable)
-- **Frozen set**: `<1, 2, 3>` (immutable)
+- **Frozen set**: `~{1, 2, 3}` (immutable; `~{}` for empty)
 - **Map**: `{ "key": "value", "answer": 42 }`
 
 ---

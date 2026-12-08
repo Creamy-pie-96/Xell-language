@@ -961,6 +961,74 @@ print(r["nested"]["a"])
         XASSERT_EQ(out[0], "2");
         XASSERT_EQ(out[1], "true"); });
 
+    runTest("json/csv/toml/yaml audit fixes", []()
+            {
+        XASSERT(expectError<ValueError>("csv_parse(\"a,b\\n\\\"hello\\\"world,2\")"));
+        XASSERT(expectError<IOError>("json_read(\"" + g_tmpDir + "\")"));
+        XASSERT(expectError<TypeError>("csv_write(\"" + g_tmpDir + "/bad.csv\", [{\"a\": \"1\"}, \"bad\"])"));
+        XASSERT(expectError<ValueError>("json_pretty([1], -1)"));
+
+        auto tomlOut = runXell(
+            "write(\"" + g_tmpDir + "/audit.toml\", "
+            "\"a = 'foo#bar'\\n"
+            "m = \\\"\\\"\\\"line1\\nline2\\\"\\\"\\\"\\n"
+            "[[items]]\\nname = \\\"x\\\"\\n"
+            "[[items]]\\nname = \\\"y\\\"\\n\")\n"
+            "t = toml_read(\"" + g_tmpDir + "/audit.toml\")\n"
+            "print(t[\"a\"], t[\"m\"], len(t[\"items\"]), t[\"items\"][0][\"name\"], t[\"items\"][1][\"name\"])");
+        XASSERT_EQ(tomlOut[0], std::string("foo#bar line1\nline2 2 x y"));
+
+        auto yamlOut = runXell(
+            "write(\"" + g_tmpDir + "/audit.yaml\", "
+            "\"msg: \\\"it's # not a comment\\\"\\n"
+            "items:\\n  - \\\"a:b\\\"\\n"
+            "matrix: [[1, 2], [3, 4]]\\n\")\n"
+            "y = yaml_read(\"" + g_tmpDir + "/audit.yaml\")\n"
+            "print(y[\"msg\"], y[\"items\"][0], y[\"matrix\"][1][0])");
+        XASSERT_EQ(yamlOut[0], std::string("it's # not a comment a:b 3")); });
+
+    runTest("shell audit fixes: export_env error, source_file dir, alias in run", []()
+            {
+        XASSERT(expectError<IOError>("export_env(\"\", \"x\")"));
+        XASSERT(expectError<IOError>("set_env(\"\", \"x\")"));
+        XASSERT(expectError<IOError>("source_file(\"" + g_tmpDir + "\")"));
+        auto out = runXell(
+            "alias(\"myecho\", \"echo\")\n"
+            "r = run_capture(\"myecho aliased_ok\")\n"
+            "print(r[\"exit_code\"], trim(r[\"stdout\"]))");
+        XASSERT_EQ(out[0], std::string("0 aliased_ok")); });
+
+    runTest("phase 2 json/csv/toml/yaml stringify & parse builtins", []()
+            {
+        auto out = runXell(
+            "cs = csv_stringify([{\"a\": \"1\", \"b\": \"x,y\"}])\n"
+            "tp = toml_parse(\"k = 42\\n[sec]\\nv = \\\"hi\\\"\\n\")\n"
+            "ts = toml_stringify(tp)\n"
+            "toml_write(\"" + g_tmpDir + "/p2.toml\", tp)\n"
+            "tp2 = toml_read(\"" + g_tmpDir + "/p2.toml\")\n"
+            "yp = yaml_parse(\"name: xell\\nitems: [1, 2]\\n\")\n"
+            "ys = yaml_stringify(yp)\n"
+            "yaml_write(\"" + g_tmpDir + "/p2.yaml\", yp)\n"
+            "yp2 = yaml_read(\"" + g_tmpDir + "/p2.yaml\")\n"
+            "print(contains(cs, \"\\\"x,y\\\"\"), tp2[\"k\"], tp2[\"sec\"][\"v\"], yp2[\"name\"], yp2[\"items\"][1], contains(ts, \"[sec]\"), contains(ys, \"name:\"))");
+        XASSERT_EQ(out[0], std::string("true 42 hi xell 2 true true")); });
+
+    runTest("Stage 1 json/csv/toml/yaml stringify edge cases", []()
+            {
+        auto out = runXell(
+            "ys = yaml_stringify({a: [], b: {}, s: \"true\"})\n"
+            "yp = yaml_parse(ys)\n"
+            "ts = toml_stringify({\"a=b\": 1})\n"
+            "tp = toml_parse(ts)\n"
+            "cs = csv_stringify([{\"a\": \"\"}])\n"
+            "rows = csv_parse(cs)\n"
+            "print(type(yp[\"a\"]), len(yp[\"a\"]), type(yp[\"b\"]), len(yp[\"b\"]), type(yp[\"s\"]), yp[\"s\"])\n"
+            "print(tp[\"a=b\"], len(rows), rows[0][\"a\"] == \"\")");
+        XASSERT_EQ(out[0], std::string("list 0 map 0 string true"));
+        XASSERT_EQ(out[1], std::string("1 1 true"));
+        XASSERT(expectError<ValueError>("m = {}\nm[\"self\"] = m\ntoml_stringify(m)"));
+        XASSERT(expectError<ValueError>("m = {}\nm[\"self\"] = m\nyaml_stringify(m)")); });
+
     // ---- Cleanup ----
     cleanupTmpDir();
 

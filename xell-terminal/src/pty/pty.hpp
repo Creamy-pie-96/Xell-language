@@ -62,7 +62,7 @@ namespace xterm
         void *hProcess_ = nullptr; // HANDLE — child process
 #else
         int master_fd_ = -1;
-        int child_pid_ = -1;
+        mutable int child_pid_ = -1;
 #endif
     };
 

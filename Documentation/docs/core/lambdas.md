@@ -154,7 +154,7 @@ for op in operations:
 
 ## Common Lambda Patterns
 
-### Sorting with custom key
+### Filtering and transforming records
 
 ```xell
 people = [
@@ -163,7 +163,8 @@ people = [
     { "name": "Charlie", "age": 35 }
 ]
 
-sorted = sort(people, (a, b) => a["age"] < b["age"])
+seniors = filter(people, p => p["age"] >= 30)
+names = map(seniors, p => p["name"])   # ["Alice", "Charlie"]
 ```
 
 ### Event handlers
@@ -176,7 +177,7 @@ button->on_click(() => print("Button clicked!"))
 ### Lazy evaluation
 
 ```xell
-maybe_value = condition ? (() => compute_expensive()) : (() => "default")
+maybe_value = (() => compute_expensive()) if condition else (() => "default")
 result = maybe_value()
 ```
 

@@ -1280,12 +1280,14 @@ namespace xell
 
     bool XObject::equals(const XObject &other, VisitedEqualsSet &visited) const
     {
-        // For non-container collection types, same pointer implies equality
+        // For non-container, non-floating-point types, same pointer implies equality
+        // (FLOAT/COMPLEX must still check IEEE 754 NaN != NaN)
         if (data_ == other.data_)
         {
             if (type() != XType::LIST && type() != XType::TUPLE &&
                 type() != XType::MAP && type() != XType::SET &&
-                type() != XType::FROZEN_SET && type() != XType::INSTANCE)
+                type() != XType::FROZEN_SET && type() != XType::INSTANCE &&
+                type() != XType::FLOAT && type() != XType::COMPLEX)
             {
                 return true;
             }

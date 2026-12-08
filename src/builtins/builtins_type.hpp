@@ -5,6 +5,7 @@
 // =============================================================================
 
 #include "builtin_registry.hpp"
+#include "builtins_math.hpp"
 #include <cmath>
 
 namespace xell
@@ -45,34 +46,9 @@ namespace xell
             if (args[0].isInt())
                 return args[0];
             if (args[0].isFloat())
-            {
-                double d = args[0].asFloat();
-                if (!std::isfinite(d) || d < -9223372036854775808.0 || d >= 9223372036854775808.0)
-                    throw ConversionError("cannot convert out-of-range/non-finite float to int", line);
-                return XObject::makeInt(static_cast<int64_t>(d));
-            }
+                return XObject::makeInt(safeDoubleToInt64(args[0].asFloat(), "int", line));
             if (args[0].isString())
-            {
-                const std::string &s = args[0].asString();
-                try
-                {
-                    size_t pos = 0;
-                    int64_t i = std::stoll(s, &pos);
-                    while (pos < s.size() && std::isspace(static_cast<unsigned char>(s[pos])))
-                        ++pos;
-                    if (pos != s.size())
-                        throw ConversionError("cannot convert '" + s + "' to int", line);
-                    return XObject::makeInt(i);
-                }
-                catch (const ConversionError &)
-                {
-                    throw;
-                }
-                catch (...)
-                {
-                    throw ConversionError("cannot convert '" + s + "' to int", line);
-                }
-            }
+                return XObject::makeInt(parseStrictIntString(args[0].asString(), "int", line));
             if (args[0].isBool())
                 return XObject::makeInt(args[0].asBool() ? 1 : 0);
             throw ConversionError("cannot convert " + std::string(xtype_name(args[0].type())) + " to int", line);
@@ -88,27 +64,7 @@ namespace xell
             if (args[0].isInt())
                 return XObject::makeFloat(static_cast<double>(args[0].asInt()));
             if (args[0].isString())
-            {
-                const std::string &s = args[0].asString();
-                try
-                {
-                    size_t pos = 0;
-                    double d = std::stod(s, &pos);
-                    while (pos < s.size() && std::isspace(static_cast<unsigned char>(s[pos])))
-                        ++pos;
-                    if (pos != s.size())
-                        throw ConversionError("cannot convert '" + s + "' to float", line);
-                    return XObject::makeFloat(d);
-                }
-                catch (const ConversionError &)
-                {
-                    throw;
-                }
-                catch (...)
-                {
-                    throw ConversionError("cannot convert '" + s + "' to float", line);
-                }
-            }
+                return XObject::makeFloat(parseStrictFloatString(args[0].asString(), "float", line));
             if (args[0].isBool())
                 return XObject::makeFloat(args[0].asBool() ? 1.0 : 0.0);
             throw ConversionError("cannot convert " + std::string(xtype_name(args[0].type())) + " to float", line);
@@ -123,28 +79,14 @@ namespace xell
                 return args[0];
             if (args[0].isString())
             {
-                try
+                const std::string &s = args[0].asString();
+                if (s.find('.') == std::string::npos &&
+                    s.find('e') == std::string::npos &&
+                    s.find('E') == std::string::npos)
                 {
-                    const std::string &s = args[0].asString();
-                    // Try int first
-                    if (s.find('.') == std::string::npos)
-                    {
-                        try
-                        {
-                            int64_t i = std::stoll(s);
-                            return XObject::makeInt(i);
-                        }
-                        catch (...)
-                        {
-                        }
-                    }
-                    double d = std::stod(s);
-                    return XObject::makeFloat(d);
+                    return XObject::makeInt(parseStrictIntString(s, "num", line));
                 }
-                catch (...)
-                {
-                    throw ConversionError("cannot convert '" + args[0].asString() + "' to number", line);
-                }
+                return XObject::makeFloat(parseStrictFloatString(s, "num", line));
             }
             if (args[0].isBool())
                 return XObject::makeInt(args[0].asBool() ? 1 : 0);

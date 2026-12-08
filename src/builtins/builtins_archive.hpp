@@ -39,7 +39,13 @@ namespace xell
 #endif
 
     // Helper: run archive command via ShellRunner (direct argv, no shell)
-    static inline int runArchiveArgv(const std::vector<std::string> &argv, const std::string &cwd = "", int line = 0)
+    struct ArchiveRunResult
+    {
+        int exitCode = -1;
+        std::string stderrStr;
+    };
+
+    static inline ArchiveRunResult runArchiveArgv(const std::vector<std::string> &argv, const std::string &cwd = "", int line = 0)
     {
         ProcessOptions popts;
         popts.captureStdout = true;
@@ -50,39 +56,43 @@ namespace xell
         try
         {
             auto res = ShellRunner::run(argv, popts, line);
-            return res.exitCode;
+            std::string err = res.stderrStr;
+            while (!err.empty() && (err.back() == '\n' || err.back() == '\r' || err.back() == ' '))
+                err.pop_back();
+            return {res.exitCode, std::move(err)};
+        }
+        catch (const std::exception &e)
+        {
+            return {-1, e.what()};
         }
         catch (...)
         {
-            return -1;
+            return {-1, ""};
         }
     }
 
-    // Helper: check if a tool is available
-    static inline bool hasArchiveTool(const std::string &name)
+    static inline std::filesystem::path createDestDirTracked(const std::string &dest)
     {
-#ifdef _WIN32
-        std::string check = "where " + name + " >nul 2>&1";
-        return system(check.c_str()) == 0;
-#else
-        const char *pathEnv = std::getenv("PATH");
-        if (!pathEnv)
-            return false;
-        std::string paths(pathEnv);
-        size_t pos = 0;
-        while (pos < paths.size())
+        std::filesystem::path p(dest);
+        if (std::filesystem::exists(p))
+            return {};
+        std::filesystem::path topCreated = p;
+        for (std::filesystem::path cur = p; !cur.empty() && cur != cur.parent_path(); cur = cur.parent_path())
         {
-            size_t sep = paths.find(':', pos);
-            if (sep == std::string::npos)
-                sep = paths.size();
-            std::string dir = paths.substr(pos, sep - pos);
-            std::string full = dir + "/" + name;
-            if (access(full.c_str(), X_OK) == 0)
-                return true;
-            pos = sep + 1;
+            if (std::filesystem::exists(cur))
+                break;
+            topCreated = cur;
         }
-        return false;
-#endif
+        std::filesystem::create_directories(p);
+        return topCreated;
+    }
+
+    static inline void throwArchiveError(const char *fnName, const ArchiveRunResult &res, int line)
+    {
+        std::string msg = std::string(fnName) + "() failed (exit code " + std::to_string(res.exitCode) + ")";
+        if (!res.stderrStr.empty())
+            msg += ": " + res.stderrStr;
+        throw RuntimeError(msg, line);
     }
 
     static inline void registerArchiveBuiltins(BuiltinTable &t)
@@ -105,24 +115,25 @@ namespace xell
                 throw FileNotFoundError(src, line);
 
 #ifdef _WIN32
-            // Use PowerShell Compress-Archive
-            std::string cmd = "powershell -Command \"Compress-Archive -Path '" +
-                              src + "' -DestinationPath '" + dest + "' -Force\" 2>&1";
-            int ret = runArchiveCmd(cmd);
+            ArchiveRunResult res;
+            if (std::filesystem::is_directory(src))
+                res = runArchiveArgv({"powershell", "-NoProfile", "-Command", "Compress-Archive", "-Path", src, "-DestinationPath", dest, "-Force"}, "", line);
+            else
+                res = runArchiveArgv({"powershell", "-NoProfile", "-Command", "Compress-Archive", "-Path", src, "-DestinationPath", dest, "-Force"}, "", line);
 #else
-            int ret = 0;
+            ArchiveRunResult res;
             if (std::filesystem::is_directory(src))
             {
                 std::string absDest = std::filesystem::absolute(dest).string();
-                ret = runArchiveArgv({"zip", "-r", absDest, "."}, src, line);
+                res = runArchiveArgv({"zip", "-r", absDest, "."}, src, line);
             }
             else
             {
-                ret = runArchiveArgv({"zip", "-j", dest, "--", src}, "", line);
+                res = runArchiveArgv({"zip", "-j", dest, "--", src}, "", line);
             }
 #endif
-            if (ret != 0)
-                throw RuntimeError("zip_archive() failed (exit code " + std::to_string(ret) + ")", line);
+            if (res.exitCode != 0)
+                throwArchiveError("zip_archive", res, line);
             return XObject::makeBool(true);
         };
 
@@ -148,18 +159,22 @@ namespace xell
             if (!std::filesystem::exists(src))
                 throw FileNotFoundError(src, line);
 
-            // Create dest if it doesn't exist
-            std::filesystem::create_directories(dest);
+            std::filesystem::path createdRoot = createDestDirTracked(dest);
 
 #ifdef _WIN32
-            std::string cmd = "powershell -Command \"Expand-Archive -Path '" +
-                              src + "' -DestinationPath '" + dest + "' -Force\" 2>&1";
-            int ret = runArchiveCmd(cmd);
+            ArchiveRunResult res = runArchiveArgv({"powershell", "-NoProfile", "-Command", "Expand-Archive", "-Path", src, "-DestinationPath", dest, "-Force"}, "", line);
 #else
-            int ret = runArchiveArgv({"unzip", "-o", "--", src, "-d", dest}, "", line);
+            ArchiveRunResult res = runArchiveArgv({"unzip", "-o", "--", src, "-d", dest}, "", line);
 #endif
-            if (ret != 0)
-                throw RuntimeError("unzip_archive() failed (exit code " + std::to_string(ret) + ")", line);
+            if (res.exitCode != 0)
+            {
+                if (!createdRoot.empty())
+                {
+                    std::error_code ec;
+                    std::filesystem::remove_all(createdRoot, ec);
+                }
+                throwArchiveError("unzip_archive", res, line);
+            }
             return XObject::makeBool(true);
         };
 
@@ -193,15 +208,10 @@ namespace xell
                 flag = "J";
             // else plain .tar
 
-#ifdef _WIN32
-            std::string cmd = "tar -c" + flag + "f \"" + dest + "\" \"" + src + "\" 2>&1";
-            int ret = runArchiveCmd(cmd);
-#else
             std::string tarOpt = "-c" + flag + "f";
-            int ret = runArchiveArgv({"tar", tarOpt, dest, src}, "", line);
-#endif
-            if (ret != 0)
-                throw RuntimeError("tar_create() failed (exit code " + std::to_string(ret) + ")", line);
+            ArchiveRunResult res = runArchiveArgv({"tar", tarOpt, dest, "--", src}, "", line);
+            if (res.exitCode != 0)
+                throwArchiveError("tar_create", res, line);
             return XObject::makeBool(true);
         };
 
@@ -228,16 +238,18 @@ namespace xell
             if (!std::filesystem::exists(src))
                 throw FileNotFoundError(src, line);
 
-            std::filesystem::create_directories(dest);
+            std::filesystem::path createdRoot = createDestDirTracked(dest);
 
-#ifdef _WIN32
-            std::string cmd = "tar -xf \"" + src + "\" -C \"" + dest + "\" 2>&1";
-            int ret = runArchiveCmd(cmd);
-#else
-            int ret = runArchiveArgv({"tar", "-xf", src, "-C", dest}, "", line);
-#endif
-            if (ret != 0)
-                throw RuntimeError("tar_extract() failed (exit code " + std::to_string(ret) + ")", line);
+            ArchiveRunResult res = runArchiveArgv({"tar", "-xf", src, "-C", dest}, "", line);
+            if (res.exitCode != 0)
+            {
+                if (!createdRoot.empty())
+                {
+                    std::error_code ec;
+                    std::filesystem::remove_all(createdRoot, ec);
+                }
+                throwArchiveError("tar_extract", res, line);
+            }
             return XObject::makeBool(true);
         };
 
@@ -256,17 +268,9 @@ namespace xell
             if (!std::filesystem::exists(path))
                 throw FileNotFoundError(path, line);
 
-#ifdef _WIN32
-            // Windows: use tar with gzip or PowerShell
-            std::string cmd = "powershell -Command \"$bytes = [System.IO.File]::ReadAllBytes('" +
-                              path + "'); $ms = New-Object System.IO.MemoryStream; $gz = New-Object System.IO.Compression.GZipStream($ms, [System.IO.Compression.CompressionMode]::Compress); $gz.Write($bytes, 0, $bytes.Length); $gz.Close(); [System.IO.File]::WriteAllBytes('" +
-                              path + ".gz', $ms.ToArray())\" 2>&1";
-            int ret = runArchiveCmd(cmd);
-#else
-            int ret = runArchiveArgv({"gzip", "-f", "--", path}, "", line);
-#endif
-            if (ret != 0)
-                throw RuntimeError("gzip_compress() failed", line);
+            ArchiveRunResult res = runArchiveArgv({"gzip", "-f", "-k", "--", path}, "", line);
+            if (res.exitCode != 0)
+                throwArchiveError("gzip_compress", res, line);
             return XObject::makeString(path + ".gz");
         };
 
@@ -288,19 +292,16 @@ namespace xell
             std::string outPath = path;
             if (outPath.size() >= 3 && outPath.substr(outPath.size() - 3) == ".gz")
                 outPath = outPath.substr(0, outPath.size() - 3);
+            else if (outPath.size() >= 4 && outPath.substr(outPath.size() - 4) == ".tgz")
+                outPath = outPath.substr(0, outPath.size() - 4) + ".tar";
+            else if (outPath.size() >= 2 && (outPath.substr(outPath.size() - 2) == ".z" || outPath.substr(outPath.size() - 2) == ".Z"))
+                outPath = outPath.substr(0, outPath.size() - 2);
             else
                 outPath += ".out";
 
-#ifdef _WIN32
-            std::string cmd = "powershell -Command \"$fs = [System.IO.File]::OpenRead('" +
-                              path + "'); $gz = New-Object System.IO.Compression.GZipStream($fs, [System.IO.Compression.CompressionMode]::Decompress); $out = [System.IO.File]::Create('" +
-                              outPath + "'); $gz.CopyTo($out); $gz.Close(); $out.Close(); $fs.Close()\" 2>&1";
-            int ret = runArchiveCmd(cmd);
-#else
-            int ret = runArchiveArgv({"gunzip", "-f", "-k", "--", path}, "", line);
-#endif
-            if (ret != 0)
-                throw RuntimeError("gunzip_decompress() failed", line);
+            ArchiveRunResult res = runArchiveArgv({"gunzip", "-f", "-k", "--", path}, "", line);
+            if (res.exitCode != 0)
+                throwArchiveError("gunzip_decompress", res, line);
             return XObject::makeString(outPath);
         };
 
@@ -318,14 +319,10 @@ namespace xell
             if (!std::filesystem::exists(path))
                 throw FileNotFoundError(path, line);
 
-#ifdef _WIN32
-            throw RuntimeError("bzip2_compress() not available on Windows without bzip2", line);
-#else
-            int ret = runArchiveArgv({"bzip2", "-f", "-k", "--", path}, "", line);
-            if (ret != 0)
-                throw RuntimeError("bzip2_compress() failed", line);
+            ArchiveRunResult res = runArchiveArgv({"bzip2", "-f", "-k", "--", path}, "", line);
+            if (res.exitCode != 0)
+                throwArchiveError("bzip2_compress", res, line);
             return XObject::makeString(path + ".bz2");
-#endif
         };
 
         // =================================================================
@@ -348,14 +345,10 @@ namespace xell
             else
                 outPath += ".out";
 
-#ifdef _WIN32
-            throw RuntimeError("bunzip2_decompress() not available on Windows without bzip2", line);
-#else
-            int ret = runArchiveArgv({"bunzip2", "-f", "-k", "--", path}, "", line);
-            if (ret != 0)
-                throw RuntimeError("bunzip2_decompress() failed", line);
+            ArchiveRunResult res = runArchiveArgv({"bunzip2", "-f", "-k", "--", path}, "", line);
+            if (res.exitCode != 0)
+                throwArchiveError("bunzip2_decompress", res, line);
             return XObject::makeString(outPath);
-#endif
         };
 
         // =================================================================
@@ -372,14 +365,10 @@ namespace xell
             if (!std::filesystem::exists(path))
                 throw FileNotFoundError(path, line);
 
-#ifdef _WIN32
-            throw RuntimeError("xz_compress() not available on Windows without xz", line);
-#else
-            int ret = runArchiveArgv({"xz", "-f", "-k", "--", path}, "", line);
-            if (ret != 0)
-                throw RuntimeError("xz_compress() failed", line);
+            ArchiveRunResult res = runArchiveArgv({"xz", "-f", "-k", "--", path}, "", line);
+            if (res.exitCode != 0)
+                throwArchiveError("xz_compress", res, line);
             return XObject::makeString(path + ".xz");
-#endif
         };
 
         // =================================================================
@@ -402,14 +391,74 @@ namespace xell
             else
                 outPath += ".out";
 
-#ifdef _WIN32
-            throw RuntimeError("xz_decompress() not available on Windows without xz", line);
-#else
-            int ret = runArchiveArgv({"xz", "-d", "-f", "-k", "--", path}, "", line);
-            if (ret != 0)
-                throw RuntimeError("xz_decompress() failed", line);
+            ArchiveRunResult res = runArchiveArgv({"xz", "-d", "-f", "-k", "--", path}, "", line);
+            if (res.exitCode != 0)
+                throwArchiveError("xz_decompress", res, line);
             return XObject::makeString(outPath);
-#endif
+        };
+
+        // =================================================================
+        // zip_list(src) — list member paths in a zip archive
+        // =================================================================
+        t["zip_list"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 1)
+                throw ArityError("zip_list", 1, (int)args.size(), line);
+            if (!args[0].isString())
+                throw TypeError("zip_list() expects a string path", line);
+            std::string src = args[0].asString();
+            if (!std::filesystem::exists(src))
+                throw FileNotFoundError(src, line);
+            ProcessOptions popts;
+            popts.captureStdout = true;
+            popts.captureStderr = true;
+            popts.stdinMode = "closed";
+            auto res = ShellRunner::run({"unzip", "-Z1", "--", src}, popts, line);
+            if (res.exitCode != 0)
+                throwArchiveError("zip_list", {res.exitCode, res.stderrStr}, line);
+            std::vector<XObject> entries;
+            std::istringstream iss(res.stdoutStr);
+            std::string entry;
+            while (std::getline(iss, entry))
+            {
+                if (!entry.empty() && entry.back() == '\r')
+                    entry.pop_back();
+                if (!entry.empty())
+                    entries.push_back(XObject::makeString(entry));
+            }
+            return XObject::makeList(std::move(entries));
+        };
+
+        // =================================================================
+        // tar_list(src) — list member paths in a tar archive
+        // =================================================================
+        t["tar_list"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 1)
+                throw ArityError("tar_list", 1, (int)args.size(), line);
+            if (!args[0].isString())
+                throw TypeError("tar_list() expects a string path", line);
+            std::string src = args[0].asString();
+            if (!std::filesystem::exists(src))
+                throw FileNotFoundError(src, line);
+            ProcessOptions popts;
+            popts.captureStdout = true;
+            popts.captureStderr = true;
+            popts.stdinMode = "closed";
+            auto res = ShellRunner::run({"tar", "-tf", src}, popts, line);
+            if (res.exitCode != 0)
+                throwArchiveError("tar_list", {res.exitCode, res.stderrStr}, line);
+            std::vector<XObject> entries;
+            std::istringstream iss(res.stdoutStr);
+            std::string entry;
+            while (std::getline(iss, entry))
+            {
+                if (!entry.empty() && entry.back() == '\r')
+                    entry.pop_back();
+                if (!entry.empty())
+                    entries.push_back(XObject::makeString(entry));
+            }
+            return XObject::makeList(std::move(entries));
         };
     }
 

@@ -2,7 +2,7 @@
 
 // =============================================================================
 // Casting builtins — Int, Float, String, Complex, Bool, List, Tuple, Set,
-//                    iSet, ~List, ~Tuple, ~Set, ~iSet, number, auto_cast
+//                    iSet, ~List, ~Tuple, ~Set, ~iSet, number, auto
 // =============================================================================
 //
 // Provides type-casting functions for Xell. Regular versions convert values
@@ -35,20 +35,43 @@ namespace xell
         return s.substr(start, end - start + 1);
     }
 
-    /// Split a string by comma and fullstop separators
+    /// Split a string by comma separators, respecting nesting and quotes
     static inline std::vector<std::string> splitForContainer(const std::string &s)
     {
         std::vector<std::string> result;
         std::string current;
         int bracketDepth = 0; // track [] {} () <> nesting
+        char quote = '\0';
 
         for (size_t i = 0; i < s.size(); i++)
         {
             char c = s[i];
+            if (quote != '\0')
+            {
+                if (c == '\\' && i + 1 < s.size())
+                {
+                    current += c;
+                    current += s[++i];
+                    continue;
+                }
+                if (c == quote)
+                    quote = '\0';
+                current += c;
+                continue;
+            }
+            if (c == '"' || c == '\'')
+            {
+                quote = c;
+                current += c;
+                continue;
+            }
             if (c == '[' || c == '(' || c == '{' || c == '<')
                 bracketDepth++;
             else if (c == ']' || c == ')' || c == '}' || c == '>')
-                bracketDepth--;
+            {
+                if (bracketDepth > 0)
+                    bracketDepth--;
+            }
 
             // Only split on comma at top level (not inside nested structures)
             if ((c == ',') && bracketDepth == 0)
@@ -106,6 +129,8 @@ namespace xell
             return false;
         if (!hasSign && s.empty())
             return false;
+        if (digitsStart < s.size() && std::isspace(static_cast<unsigned char>(s[digitsStart])))
+            return false;
 
         try
         {
@@ -150,10 +175,15 @@ namespace xell
         }
     }
 
-    /// Parse complex forms like "3i", "2+3i", "2-3i", "10.11+2i".
+    /// Parse complex forms like "i", "3i", "2+3i", "2-3i", "10.11+2i".
     static inline bool parseComplexString(const std::string &raw, XComplex &out)
     {
         std::string s = trimStr(raw);
+        if (s == "i" || s == "I")
+        {
+            out = XComplex{0.0, 1.0};
+            return true;
+        }
         if (s.size() < 2)
             return false;
         char last = s.back();
@@ -248,7 +278,8 @@ namespace xell
             return XObject::makeNone();
 
         // Try int/float/complex
-        if (!value.empty() && (value[0] == '-' || value[0] == '+' || (value[0] >= '0' && value[0] <= '9')))
+        if (!value.empty() && (value[0] == '-' || value[0] == '+' || value[0] == '.' ||
+                               (value[0] >= '0' && value[0] <= '9') || value == "i" || value == "I"))
         {
             XObject numeric;
             if (parseNumericValue(value, numeric))
@@ -279,17 +310,70 @@ namespace xell
             return XObject::makeTuple(std::move(tup));
         }
 
-        // Try set: {1,2,3}
+        // Try map or set: {k: v, ...} or {1,2,3}
         if (value.size() >= 2 && value.front() == '{' && value.back() == '}')
         {
             std::string inner = value.substr(1, value.size() - 2);
             auto parts = splitForContainer(inner);
+            auto findTopColon = [](const std::string &p) -> size_t
+            {
+                int depth = 0;
+                char q = '\0';
+                for (size_t i = 0; i < p.size(); ++i)
+                {
+                    char c = p[i];
+                    if (q != '\0')
+                    {
+                        if (c == '\\' && i + 1 < p.size())
+                        {
+                            ++i;
+                            continue;
+                        }
+                        if (c == q)
+                            q = '\0';
+                        continue;
+                    }
+                    if (c == '"' || c == '\'')
+                        q = c;
+                    else if (c == '[' || c == '(' || c == '{')
+                        depth++;
+                    else if ((c == ']' || c == ')' || c == '}') && depth > 0)
+                        depth--;
+                    else if (c == ':' && depth == 0)
+                        return i;
+                }
+                return std::string::npos;
+            };
+            bool isMapSyntax = !parts.empty() && findTopColon(parts[0]) != std::string::npos;
+            if (isMapSyntax)
+            {
+                XMap map;
+                for (const auto &part : parts)
+                {
+                    size_t colonPos = findTopColon(part);
+                    if (colonPos == std::string::npos)
+                        throw ConversionError("auto(): invalid map entry '" + part + "'", line);
+                    std::string kStr = trimStr(part.substr(0, colonPos));
+                    std::string vStr = trimStr(part.substr(colonPos + 1));
+                    XObject k = autocastValue(kStr, line);
+                    XObject v = autocastValue(vStr, line);
+                    if (!isHashable(k))
+                        throw HashError("auto() map key must be hashable, got " +
+                                            std::string(xtype_name(k.type())),
+                                        line);
+                    map.set(k, v);
+                }
+                return XObject::makeMap(std::move(map));
+            }
             XSet set;
             for (const auto &part : parts)
             {
                 XObject val = autocastValue(part, line);
-                if (isHashable(val))
-                    set.add(val);
+                if (!isHashable(val))
+                    throw HashError("auto() set elements must be hashable, got " +
+                                        std::string(xtype_name(val.type())),
+                                    line);
+                set.add(val);
             }
             return XObject::makeSet(std::move(set));
         }
@@ -302,14 +386,20 @@ namespace xell
     static inline std::vector<XObject> toElementList(const XObject &obj, int line)
     {
         if (obj.isList())
+        {
+            auto lk = obj.lock();
             return obj.asList();
+        }
         if (obj.isTuple())
         {
             auto &tup = obj.asTuple();
             return std::vector<XObject>(tup.begin(), tup.end());
         }
         if (obj.isSet())
+        {
+            auto lk = obj.lock();
             return obj.asSet().elements();
+        }
         if (obj.isFrozenSet())
             return obj.asFrozenSet().elements();
         if (obj.isString())
@@ -318,6 +408,20 @@ namespace xell
             std::vector<XObject> result;
             for (const auto &p : parts)
                 result.push_back(XObject::makeString(p));
+            return result;
+        }
+        if (obj.isGenerator())
+        {
+            auto &gen = const_cast<XObject &>(obj).asGeneratorMut();
+            std::vector<XObject> result;
+            std::vector<std::string> dummyOut;
+            while (true)
+            {
+                XObject val = XObject::makeNone();
+                if (gen.state->advance(dummyOut, val))
+                    break;
+                result.push_back(std::move(val));
+            }
             return result;
         }
         // Single value → wrap in a single-element vector
@@ -666,6 +770,67 @@ namespace xell
                 s.add(elem);
             }
             return XObject::makeFrozenSet(std::move(s));
+        };
+
+        // Map() — convert to map (from map or list/tuple of [k, v] pairs)
+        t["Map"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() == 0)
+                return XObject::makeMap();
+            if (args.size() != 1)
+                throw ArityError("Map", 1, (int)args.size(), line);
+            if (args[0].isMap())
+            {
+                auto lk = args[0].lock();
+                XMap copy;
+                for (auto it = args[0].asMap().begin(); it.valid(); it.next())
+                    copy.set(it.key(), it.value());
+                return XObject::makeMap(std::move(copy));
+            }
+            if (args[0].isString())
+            {
+                if (trimStr(args[0].asString()) == "{}")
+                    return XObject::makeMap();
+                XObject parsed = autocastValue(args[0].asString(), line);
+                if (parsed.isMap())
+                    return parsed;
+                throw ConversionError("cannot convert '" + args[0].asString() + "' to Map", line);
+            }
+            if (args[0].isList() || args[0].isTuple())
+            {
+                auto items = toElementList(args[0], line);
+                XMap result;
+                for (const auto &item : items)
+                {
+                    XObject k, v;
+                    if (item.isList())
+                    {
+                        auto lk = item.lock();
+                        if (item.asList().size() != 2)
+                            throw ConversionError("Map() each entry must be a 2-element pair", line);
+                        k = item.asList()[0];
+                        v = item.asList()[1];
+                    }
+                    else if (item.isTuple())
+                    {
+                        if (item.asTuple().size() != 2)
+                            throw ConversionError("Map() each entry must be a 2-element pair", line);
+                        k = item.asTuple()[0];
+                        v = item.asTuple()[1];
+                    }
+                    else
+                    {
+                        throw ConversionError("Map() expects a list of [key, value] pairs", line);
+                    }
+                    if (!isHashable(k))
+                        throw HashError("Map() key must be hashable, got " +
+                                            std::string(xtype_name(k.type())),
+                                        line);
+                    result.set(k, v);
+                }
+                return XObject::makeMap(std::move(result));
+            }
+            throw TypeError("Map() expects a map, string, or list of pairs", line);
         };
     }
 

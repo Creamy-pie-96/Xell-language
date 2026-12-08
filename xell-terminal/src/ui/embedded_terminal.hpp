@@ -55,6 +55,13 @@ namespace xterm
             if (running_.load())
                 return true; // already running
 
+            if (readerThread_.joinable())
+            {
+                running_.store(false);
+                readerThread_.join();
+                pty_.kill();
+            }
+
             std::string xellBin = findXellBinary();
             if (xellBin.empty())
                 return false;
@@ -74,9 +81,9 @@ namespace xterm
         void stop()
         {
             running_.store(false);
-            pty_.kill();
             if (readerThread_.joinable())
                 readerThread_.join();
+            pty_.kill();
         }
 
         bool isRunning() const { return running_.load(); }
@@ -107,6 +114,17 @@ namespace xterm
             // Reset scroll offset on any key press (snap to bottom)
             scrollOffset_ = 0;
             auto result = InputHandler::translate(event, false);
+            if (result.action == InputAction::PASTE)
+            {
+                char *clip = SDL_GetClipboardText();
+                if (clip)
+                {
+                    if (clip[0] != '\0')
+                        pty_.write(clip);
+                    SDL_free(clip);
+                }
+                return;
+            }
             if (!result.data.empty())
                 pty_.write(result.data);
         }

@@ -591,6 +591,59 @@ static void testIntegration()
             "ts2 = timestamp()\n"
             "print(ts2 >= ts1)");
         XASSERT_EQ(out[0], "true"); });
+
+    runTest("parse_date and format_date audit fixes", []()
+            {
+        auto out = runXell(
+            "d = parse_date(\"14:30:00\", \"%H:%M:%S\")\n"
+            "print(d[\"day\"], format_date(now(), \"\"))");
+        XASSERT_EQ(out[0], std::string("1 "));
+        XASSERT(expectError<ValueError>("parse_date(\"2025-02-29\", \"%Y-%m-%d\")"));
+        XASSERT(expectError<ValueError>("parse_date(\"2026-12-01garbage\", \"%Y-%m-%d\")"));
+        XASSERT(expectError<TypeError>("format_date({year: \"abc\"}, \"%Y\")"));
+        XASSERT(expectError<ValueError>("sleep(-1)")); });
+
+    runTest("regex_split trailing empty and regex_groups unmatched none", []()
+            {
+        auto out = runXell(
+            "print(regex_split(\"a,b,\", \",\"))\n"
+            "print(regex_groups(\"a\", \"(a)(b)?\"))");
+        XASSERT_EQ(out[0], std::string("[\"a\", \"b\", \"\"]"));
+        XASSERT_EQ(out[1], std::string("[\"a\", none]")); });
+
+    runTest("phase 2 datetime & regex_escape builtins", []()
+            {
+        auto out = runXell(
+            "u = utc_now()\n"
+            "d = {\"year\": 2024, \"month\": 2, \"day\": 28, \"hour\": 0, \"minute\": 0, \"second\": 0}\n"
+            "d2 = add_days(d, 2)\n"
+            "ts1 = to_timestamp(d)\n"
+            "ts2 = to_timestamp(d2)\n"
+            "print(has(u, \"year\"), d2[\"month\"], d2[\"day\"], date_diff(d2, d), ts2 > ts1)\n"
+            "print(is_leap_year(2024), is_leap_year(1900), is_leap_year(2000))\n"
+            "print(regex_escape(\"a.b+c[0]\"))");
+        XASSERT_EQ(out[0], std::string("true 3 1 2 true"));
+        XASSERT_EQ(out[1], std::string("true false true"));
+        XASSERT_EQ(out[2], std::string("a\\.b\\+c\\[0\\]"));
+        XASSERT(expectError<TypeError>("is_leap_year(\"2024\")")); });
+
+    runTest("Stage 1 datetime fixes: utc_now consistency, DST date_diff, pre-epoch parse_date, add_days overflow", []()
+            {
+        auto out = runXell(
+            "t1 = to_timestamp(utc_now())\n"
+            "t2 = timestamp()\n"
+            "print(t1 >= t2 - 2 and t1 <= t2 + 2)\n"
+            "d1 = parse_date(\"2024-03-10\", \"%Y-%m-%d\")\n"
+            "d2 = parse_date(\"2024-03-11\", \"%Y-%m-%d\")\n"
+            "print(date_diff(d2, d1))\n"
+            "d3 = parse_date(\"1969-12-31 23:59:59\", \"%Y-%m-%d %H:%M:%S\")\n"
+            "print(d3[\"year\"], d3[\"month\"], d3[\"day\"], d3[\"hour\"], d3[\"minute\"], d3[\"second\"])");
+        XASSERT_EQ(out[0], std::string("true"));
+        XASSERT_EQ(out[1], std::string("1"));
+        XASSERT_EQ(out[2], std::string("1969 12 31 23 59 59"));
+        XASSERT(expectError<ValueError>(
+            "d = {\"year\": 2024, \"month\": 1, \"day\": 1, \"hour\": 0, \"minute\": 0, \"second\": 0}\n"
+            "add_days(d, 9223372036854775807)")); });
 }
 
 // ============================================================================

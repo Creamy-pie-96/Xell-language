@@ -10,10 +10,10 @@
 namespace xell
 {
 
-    inline void registerGeneratorBuiltins(BuiltinTable &t, std::vector<std::string> &output)
+    inline void registerGeneratorBuiltins(BuiltinTable &t, std::vector<std::string> &output, bool &streamOutput)
     {
         // next(generator) — resume generator, return next yielded value
-        t["next"] = [&output](std::vector<XObject> &args, int line) -> XObject
+        t["next"] = [&output, &streamOutput](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() != 1)
                 throw ArityError("next", 1, (int)args.size(), line);
@@ -24,7 +24,7 @@ namespace xell
 
             auto &gen = args[0].asGeneratorMut();
             XObject val = XObject::makeNone();
-            bool done = gen.state->advance(output, val);
+            bool done = gen.state->advance(output, val, streamOutput);
             if (done)
                 throw RuntimeError("next() called on exhausted generator", line);
             return val;
@@ -46,7 +46,7 @@ namespace xell
         };
 
         // gen_collect(generator) — exhaust generator, return list of all yielded values
-        t["gen_collect"] = [&output](std::vector<XObject> &args, int line) -> XObject
+        t["gen_collect"] = [&output, &streamOutput](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() != 1)
                 throw ArityError("gen_collect", 1, (int)args.size(), line);
@@ -62,7 +62,7 @@ namespace xell
             while (true)
             {
                 XObject val = XObject::makeNone();
-                bool done = state->advance(output, val);
+                bool done = state->advance(output, val, streamOutput);
                 if (done)
                     break;
                 results.push_back(std::move(val));
@@ -72,10 +72,17 @@ namespace xell
         };
     }
 
+    inline void registerGeneratorBuiltins(BuiltinTable &t, std::vector<std::string> &output)
+    {
+        static bool dummyStream = false;
+        registerGeneratorBuiltins(t, output, dummyStream);
+    }
+
     inline void registerGeneratorBuiltins(BuiltinTable &t)
     {
         static std::vector<std::string> dummyOutput;
-        registerGeneratorBuiltins(t, dummyOutput);
+        static bool dummyStream = false;
+        registerGeneratorBuiltins(t, dummyOutput, dummyStream);
     }
 
 } // namespace xell

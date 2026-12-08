@@ -13,7 +13,7 @@ Xell provides a set of functions for interacting with the operating system's env
 
 | Function | What it does | Example |
 |----------|--------------|---------|
-| `env_get(name)` | Gets an environment variable (throws if missing) | `env_get("HOME")` → `"/home/alice"` |
+| `env_get(name)` | Gets an environment variable (`""` if missing) | `env_get("HOME")` → `"/home/alice"` |
 | `env_set(name, value)` | Sets an environment variable | `env_set("DEBUG", "true")` |
 | `env_unset(name)` | Unsets an environment variable | `env_unset("TEMP")` |
 | `env_has(name)` | Checks if an environment variable exists | `env_has("PATH")` → `true` |
@@ -29,7 +29,7 @@ Xell provides a set of functions for interacting with the operating system's env
 
 ### `env_get(name)`
 
-Returns the value of an environment variable. Throws `EnvError` if the variable is not set.
+Returns the value of an environment variable, or `""` (empty string) if the variable is not set.
 
 ```xell
 home = env_get("HOME")
@@ -180,12 +180,13 @@ These are automatically injected by the interpreter.
 
 # Read environment variable for mode, fallback to CLI arg
 mode = printenv("APP_MODE")
-if mode is none:
+if mode is none and __args__ != none:
     # Check for --env flag
     for i in range(len(__args__)):
         if __args__[i] == "--env" and i + 1 < len(__args__):
             mode = __args__[i + 1]
             break
+        ;
     ;
 ;
 
@@ -231,10 +232,12 @@ DB_URL = postgres://prod:5432/db
 
 ## What NOT to Do
 
-### 1. Using `env_get()` Without Catching Missing Variables
+### 1. Using `env_get()` Without Checking Whether the Variable Exists
+
+`env_get()` returns `""` when a variable is unset, so it cannot distinguish an unset variable from one set to `""`.
 
 ```xell
-temp = env_get("TEMP")   # ❌ EnvError if TEMP is not set
+temp = env_get("TEMP")   # "" if TEMP is not set
 ```
 
 **Fix:** Use `env_has()` to check first, or use `printenv()` which returns `none` for missing variables.

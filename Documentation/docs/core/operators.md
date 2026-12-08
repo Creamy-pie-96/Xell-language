@@ -106,7 +106,7 @@ Chained comparisons are evaluated left‑to‑right with short‑circuit semanti
 **`is` – instance check:**
 
 ```xell
-class Animal ; class Dog inherits Animal ;
+class Animal : ; class Dog inherits Animal : ;
 
 d = Dog()
 d is Dog      # true
@@ -153,7 +153,7 @@ x < 0 or print("zero or negative")   # prints "zero or negative"
 
 - `none` → `false`
 - `0`, `0.0`, `0+0i` → `false`
-- Empty containers (`[]`, `""`, `{}`, `< >`) → `false`
+- Empty containers (`[]`, `""`, `{}`, `~{}`) → `false`
 - Everything else → `true`
 
 ---

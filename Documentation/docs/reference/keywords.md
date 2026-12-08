@@ -37,7 +37,7 @@ This page lists every reserved keyword in Xell, organised by category. Keywords 
 | `fn` | Defines a function | `fn square(x): give x * x ;` |
 | `give` | Returns a value from a function | `give x * x` |
 | `async` | Marks a function as asynchronous | `async fn fetch(): give await data ;` |
-| `await` | Waits for a generator to finish | `let result = await generator()` |
+| `await` | Waits for a generator to finish | `result = await generator()` |
 | `yield` | Produces a value from a generator | `yield i` |
 
 ---
@@ -46,8 +46,8 @@ This page lists every reserved keyword in Xell, organised by category. Keywords 
 
 | Keyword | Description | Example |
 |---------|-------------|---------|
-| `let` | Creates a mutable variable | `let x = 10` |
-| `be` | Binds a resource in a `let … be` statement | `let f be file = File("data.txt") : ... ;` |
+| `let` | Binds a resource in a RAII `let … be` block | `let File("data.txt") be f : ... ;` |
+| `be` | Binds the resource's `__enter__` result in a `let … be` statement | `let File("data.txt") be f : ... ;` |
 | `immutable` | Creates an immutable binding | `immutable PI = 3.14159` |
 
 ---
@@ -86,9 +86,9 @@ This page lists every reserved keyword in Xell, organised by category. Keywords 
 | `inherits` | Declares parent classes | `class Dog inherits Animal` |
 | `implements` | Declares implemented interfaces | `class Circle implements Drawable` |
 | `with` | Composes mixins into a class | `class User with Loggable` |
-| `public` | Access control – accessible everywhere | `public: let name = "" ;` |
-| `protected` | Access control – class and subclasses | `protected: let id = 0 ;` |
-| `private` | Access control – class only | `private: let secret = "" ;` |
+| `public` | Access control – accessible everywhere | `public: name = ""` |
+| `protected` | Access control – class and subclasses | `protected: id = 0` |
+| `private` | Access control – class only | `private: secret = ""` |
 | `static` | Declares a static member | `static count = 0` |
 | `get` | Defines a property getter *(contextual, not reserved)* | `get area(self): give w * h ;` |
 | `set` | Defines a property setter *(contextual, not reserved)* | `set area(self, val): ... ;` |
@@ -131,8 +131,8 @@ This page lists every reserved keyword in Xell, organised by category. Keywords 
 
 | Keyword | Description | Example |
 |---------|-------------|---------|
-| `let` | Acquires a resource | `let f be file = File("data.txt") : ... ;` |
-| `be` | Binds the resource's `__enter__` result | `let f be file = ...` |
+| `let` | Acquires a resource | `let File("data.txt") be f : ... ;` |
+| `be` | Binds the resource's `__enter__` result | `let File("data.txt") be f : ... ;` |
 
 ---
 
@@ -194,7 +194,7 @@ This page lists every reserved keyword in Xell, organised by category. Keywords 
 All keywords are **reserved** – they cannot be used as variable, function, or module names.
 
 ```xell
-let if = 10   # ❌ syntax error – 'if' is a keyword
+if = 10   # ❌ syntax error – 'if' is a keyword
 ```
 
 **Exception:** Keywords can appear inside strings and comments without restriction.

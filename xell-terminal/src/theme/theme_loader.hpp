@@ -19,6 +19,7 @@
 #include <iostream>
 #include <filesystem>
 #include <algorithm>
+#include <SDL2/SDL.h>
 #include "../terminal/types.hpp"
 
 namespace fs = std::filesystem;
@@ -433,4 +434,20 @@ namespace xterm
         return {Color::default_fg(), false, false};
     }
 
+    // Forward declaration from theme.hpp
+    class ThemeRegistry;
+
+    /// Bridge ThemeData overrides into ThemeRegistry::instance().
+    inline void syncThemeRegistryFromThemeData(const ThemeData &data);
+
+} // namespace xterm
+
+#include "theme.hpp"
+
+namespace xterm
+{
+    inline void syncThemeRegistryFromThemeData(const ThemeData &data)
+    {
+        ThemeRegistry::instance().applyThemeDataOverrides(data);
+    }
 } // namespace xterm

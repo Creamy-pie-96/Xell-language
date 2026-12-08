@@ -18,7 +18,7 @@ This page documents Xell's **subtle behaviours, footguns, and edge cases** – t
 ```xell
 # ❌ Error – break VALUE in statement-mode loop
 for i in [1,2,3]:
-    if i == 2 : break "found"   # ❌ RuntimeError
+    if i == 2 : break "found" ;   # ❌ RuntimeError
 ;
 ```
 
@@ -27,8 +27,8 @@ for i in [1,2,3]:
 **Fix:** Use expression‑mode syntax:
 
 ```xell
-let result = for i in [1,2,3]:
-    if i == 2 : break "found"
+result = for i in [1,2,3]:
+    if i == 2 : break "found" ;
 ;
 ```
 
@@ -55,9 +55,9 @@ loop :
 **The Gotcha:** In a `while` loop, `continue` jumps to the next iteration **without** re‑evaluating the condition. This can lead to infinite loops if you're not careful.
 
 ```xell
-let x = 5
+x = 5
 while x > 0:
-    if x % 2 == 0 : continue   # ❌ infinite loop – never decrements x
+    if x % 2 == 0 : continue ;   # ❌ infinite loop – never decrements x
     x = x - 1
 ;
 ```
@@ -73,14 +73,14 @@ while x > 0:
 **The Gotcha:** In `incase`, `belong TypeName` checks **exact type name** matching. It does **not** consider inheritance.
 
 ```xell
-class Animal ;
-class Dog inherits Animal ;
+class Animal : ;
+class Dog inherits Animal : ;
 
-let d = Dog()
+d = Dog()
 
 incase d :
-    belong Animal : print("animal")   # ❌ does NOT match
-    belong Dog : print("dog")         # ✅ matches
+    belong Animal : print("animal") ;   # ❌ does NOT match
+    belong Dog : print("dog") ;         # ✅ matches
 ;
 ```
 
@@ -89,7 +89,7 @@ incase d :
 **Fix:** Use the `is` operator for polymorphic checks:
 
 ```xell
-if d is Animal : print("animal")   # ✅ works
+if d is Animal : print("animal") ;   # ✅ works
 ```
 
 ---
@@ -100,8 +100,8 @@ if d is Animal : print("animal")   # ✅ works
 
 ```xell
 incase x :
-    bind n if n > 0 : print("positive")   # ✅ n is bound before guard
-    bind n : print("zero or negative")    # catches the rest
+    bind n if n > 0 : print("positive") ;   # ✅ n is bound before guard
+    bind n : print("zero or negative") ;    # catches the rest
 ;
 ```
 
@@ -129,13 +129,13 @@ list = []       # ❌ error – cannot reassign immutable binding
 
 ---
 
-### 7. `let` Variables Are Block‑Scoped, But Not Hoisted
+### 7. Variables Are Not Hoisted
 
-**The Gotcha:** Variables defined with `let` are block‑scoped and **not** hoisted. They exist only from the point of definition to the end of the block.
+**The Gotcha:** Variables in Xell are **not** hoisted. They exist only from the point of assignment onward.
 
 ```xell
-print(x)   # ❌ error – x is not defined
-let x = 10
+print(x)   # ❌ UndefinedVariable – x is not defined
+x = 10
 ```
 
 **Why:** This is the same as Python and modern JavaScript. Variables are not hoisted.
@@ -151,8 +151,11 @@ let x = 10
 **The Gotcha:** Closures capture variables **by reference**, not by value. If a variable changes after the closure is created, the closure sees the new value.
 
 ```xell
-let count = 0
-let inc = () => count += 1
+count = 0
+fn inc():
+    count += 1
+    give count
+;
 count = 10
 print(inc())   # 11 (not 1)
 ```
@@ -188,17 +191,19 @@ fn add(a: int, b: int): give a + b ;   # ❌ error – can't add typed overload
 ```xell
 class A :
     fn greet(self): print("A") ;
+;
 
 class B inherits A :
     fn greet(self):
         print("B")
-        parent->greet(self)   # always calls A::greet()
+        parent->greet()   # always calls A::greet()
     ;
+;
 
 class C inherits B :   # no own greet()
-    ;
+;
 
-let c = C()
+c = C()
 c->greet()   # B, A
 ```
 
@@ -226,11 +231,11 @@ class Child inherits Parent :
     ;
 ;
 
-let c = Child("Alice", 30)
+c = Child("Alice", 30)
 print(c->name)   # "" (never set)
 ```
 
-**Fix:** Always call `parent->__init__(self, ...)` in your subclass constructors.
+**Fix:** Always call `parent->__init__(...)` in your subclass constructors.
 
 ---
 
@@ -270,14 +275,14 @@ struct ColoredPoint inherits Point : color = "red" ;   # ❌ error – structs d
 **The Gotcha:** You cannot call `new` or `ClassName()` on an interface, abstract class, or mixin.
 
 ```xell
-interface Drawable ;
-let d = Drawable()   # ❌ TypeError – cannot instantiate interface
+interface Drawable : ;
+d = Drawable()   # ❌ TypeError – cannot instantiate interface
 
-abstract Shape ;
-let s = Shape()      # ❌ TypeError – cannot instantiate abstract class
+abstract Shape : ;
+s = Shape()      # ❌ TypeError – cannot instantiate abstract class
 
-mixin Loggable ;
-let l = Loggable()   # ❌ TypeError – cannot instantiate mixin
+mixin Loggable : ;
+l = Loggable()   # ❌ TypeError – cannot instantiate mixin
 ```
 
 **Why:** These are not complete types. They are contracts or partial implementations.
@@ -316,7 +321,7 @@ class Config :
     ;
 ;
 
-let c = Config("https://api.example.com")
+c = Config("https://api.example.com")
 c->url = "new"   # ❌ ImmutabilityError – frozen after __init__
 ```
 
@@ -333,7 +338,7 @@ class Mutable :
     value = 0
 ;
 
-let m = ~Mutable({ value: 10 })   # frozen instance
+m = ~Mutable(10)   # frozen instance
 m->value = 20   # ❌ ImmutabilityError
 ```
 
@@ -353,7 +358,7 @@ class Parent :
         secret = 42
 ;
 
-let p = Parent()
+p = Parent()
 p->secret   # ❌ AccessError – protected
 ```
 
@@ -386,7 +391,7 @@ class Child inherits Parent :
 
 ```xell
 # file.xel
-let helper = 42
+helper = 42
 export fn process(x): give x * 2 ;
 
 # main.xel
@@ -490,7 +495,7 @@ for i in range(1000):
 ```xell
 $ls -la   # prints output directly
 
-let lines = $ls   # returns list of lines
+lines = $ls   # returns list of lines
 ```
 
 **Why:** This is intentional – statement mode is for side effects, expression mode is for capturing data.
@@ -538,7 +543,7 @@ fn x:... ;   # ❌ if "fn" is not a command, this is a syntax error
 **The Gotcha:** Without the `f` prefix, `{...}` is treated as literal text.
 
 ```xell
-let name = "Xell"
+name = "Xell"
 print("{name}")   # ❌ prints "{name}", not "Xell"
 ```
 
@@ -551,7 +556,7 @@ print("{name}")   # ❌ prints "{name}", not "Xell"
 **The Gotcha:** You cannot combine `f` and `r` prefixes. `fr"..."` is not valid.
 
 ```xell
-let s = fr"hello {name}"   # ❌ syntax error
+s = fr"hello {name}"   # ❌ error – fr is not a valid string prefix
 ```
 
 **Fix:** Use `f"..."` for interpolation. Raw strings do not support interpolation.
@@ -577,8 +582,8 @@ print(f"{1\n2}")   # ❌ syntax error
 **The Gotcha:** Lists are mutable, but tuples are immutable. This affects what you can use as map keys and set elements.
 
 ```xell
-let t = (1, 2, 3)
-t[1] = 99   # ❌ ImmutabilityError – tuple is immutable
+t = (1, 2, 3)
+t[1] = 99   # ❌ TypeError – index assignment not supported on tuple
 ```
 
 ---
@@ -588,10 +593,10 @@ t[1] = 99   # ❌ ImmutabilityError – tuple is immutable
 **The Gotcha:** Unlike many languages, Xell's `map` keys can be **any hashable value** – integers, floats, tuples, frozen sets, etc.
 
 ```xell
-let m = {}
+m = {}
 set(m, (1, 2), "tuple key")
 set(m, 42, "integer key")
-set(m, <1,2>, "frozen set key")
+set(m, ~{1, 2}, "frozen set key")
 ```
 
 **Why:** This is by design – maps support arbitrary hashable keys.
@@ -605,10 +610,10 @@ set(m, <1,2>, "frozen set key")
 **The Gotcha:** `frozen_set` is a **different type** from `set`. It is immutable and hashable, but `set` is mutable and non‑hashable.
 
 ```xell
-let s = set([1,2,3])        # mutable set
-let fs = frozen_set([1,2,3]) # immutable set
-let m = {}
-set(m, s, "value")   # ❌ error – set is not hashable
+s = {1, 2, 3}        # mutable set
+fs = ~{1, 2, 3}      # immutable frozen_set
+m = {}
+set(m, s, "value")   # ❌ HashError – set is not hashable
 set(m, fs, "value")  # ✅ works – frozen_set is hashable
 ```
 
@@ -623,6 +628,7 @@ set(m, fs, "value")  # ✅ works – frozen_set is hashable
 ```xell
 try :
     throw "error"
+;
 catch e :
     throw   # ❌ RuntimeError – bare throw not supported
 ;
@@ -634,17 +640,15 @@ catch e :
 
 ---
 
-### 36. `throw` with a Map Uses the `"type"` Key for Dispatch
+### 36. `throw` with a Map Throws `RuntimeError`
 
-**The Gotcha:** When you `throw` a map, the `"type"` key determines which C++ error class is thrown.
+**The Gotcha:** When you `throw` a map, Xell extracts its `"message"` field and throws a `RuntimeError` (it does **not** dispatch to `ValueError` or other subclasses via `"type"`).
 
 ```xell
-throw { "message": "Invalid input", "type": "ValueError" }   # throws ValueError
+throw { "message": "Invalid input", "type": "ValueError" }   # throws RuntimeError
 ```
 
-**Why:** This allows structured errors that map to the error hierarchy.
-
-**Fix:** Use the correct `"type"` value (`"TypeError"`, `"IndexError"`, etc.), or use an instance of the error class.
+**Fix:** To throw a specific error type, construct it directly with `throw ValueError("Invalid input")`.
 
 ---
 
@@ -653,6 +657,9 @@ throw { "message": "Invalid input", "type": "ValueError" }   # throws ValueError
 **The Gotcha:** `catch e is TypeError` matches errors whose `type` field is `"TypeError"`. It also matches `"Error"` (the base class).
 
 ```xell
+try :
+    throw ValueError("bad input")
+;
 catch e is Error :   # ✅ matches any error
     print("Any error caught")
 ;
@@ -669,7 +676,7 @@ catch e is Error :   # ✅ matches any error
 **The Gotcha:** The GC runs only when the allocation threshold (700 container allocations) is reached. A cycle may persist for a while before collection.
 
 ```xell
-let a = []
+a = []
 push(a, a)   # cycle
 # a may not be collected immediately
 ```
@@ -686,9 +693,9 @@ push(a, a)   # cycle
 
 ```xell
 # These are never tracked by the GC
-let x = 42
-let s = "hello"
-let b = b"data"
+x = 42
+s = "hello"
+b = b"data"
 ```
 
 **Why:** They cannot reference other objects, so they cannot participate in cycles.
@@ -702,8 +709,8 @@ let b = b"data"
 **The Gotcha:** Standard Xell (`layout = "xell"`) uses `:` and `;` for block delimiters, not indentation. However, newlines still separate statements. If you use the PEG frontend (`--peg` or `@grammar`) with a `.xesy` dialect that sets `layout = "indent"`, `LayoutPreprocessor` converts indentation changes into synthetic `INDENT` (`\x1E`) and `DEDENT` (`\x1F`) markers, making indentation significant. (`.xesy` also supports `layout = "brace"`.)
 
 ```xell
-let x = 10   # statement ends at newline
-let y = 20   # new line means new statement
+x = 10   # statement ends at newline
+y = 20   # new line means new statement
 ```
 
 **Why:** This is a design choice to avoid indentation sensitivity while keeping the code readable.
@@ -727,16 +734,16 @@ let y = 20   # new line means new statement
 
 ---
 
-### 42. `E` Is Euler's Number, Not Scientific Notation
+### 42. Standalone `E` Is Euler's Number; Both `e` and `E` Work in Scientific Notation
 
-**The Gotcha:** Floating‑point literals use **uppercase `E`** for scientific notation. Lowercase `e` is **not** allowed and is instead treated as Euler's number.
+**The Gotcha:** Standalone uppercase `E` is the built‑in constant for Euler's number (`2.71828...`), while standalone `e` is undefined. Inside floating‑point literals, both `e` and `E` work for scientific notation.
 
 ```xell
-let a = 1.2E10   # ✅ scientific notation
-let b = 1.2e10   # ❌ error – 'e' is not recognized here
+a = 1.2E10   # ✅ scientific notation (12000000000)
+b = 1.2e10   # ✅ also valid scientific notation (12000000000)
+print(E)     # ✅ 2.71828
+print(e)     # ❌ UndefinedVariable – 'e' is not defined
 ```
-
-**Why:** Lowercase `e` is reserved for Euler's number.
 
 ---
 
@@ -745,7 +752,7 @@ let b = 1.2e10   # ❌ error – 'e' is not recognized here
 **The Gotcha:** `_` is a valid identifier and is used as a discard variable in destructuring and `let ... be`.
 
 ```xell
-let [_, value] = [1, 2]   # _ discards the first value
+_, value = [1, 2]   # _ discards the first value
 ```
 
 **Be careful:** `_` can be reassigned and used like a normal variable, but it is conventionally used for discarding.
@@ -754,9 +761,9 @@ let [_, value] = [1, 2]   # _ discards the first value
 
 ## Performance
 
-### 44. Recursion Depth Is Limited to 512
+### 44. Recursion Depth Is Limited to 1000
 
-**The Gotcha:** The maximum call depth is **512**. Exceeding this throws `RecursionError`.
+**The Gotcha:** The maximum call depth is **1000**. Exceeding this throws `RecursionError`.
 
 ```xell
 fn infinite(): infinite() ;

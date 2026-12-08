@@ -119,7 +119,7 @@ namespace xell
         /// Get the trace collector (may be nullptr when debug is off)
         TraceCollector *traceCollector() const { return trace_; }
 
-        /// Programmatically load a built-in module (same as `bring * from "mod"`)
+        /// Programmatically load a built-in module (same as `bring * of mod`)
         /// Useful for C++ tests and embedding — avoids modifying Xell source strings.
         void loadModule(const std::string &moduleName);
 
@@ -152,6 +152,7 @@ namespace xell
         std::vector<std::string> output_;
         BuiltinTable builtins_;    // Tier 1: always-available builtins
         BuiltinTable allBuiltins_; // ALL builtins (Tier 1 + Tier 2)
+        std::unordered_map<std::string, XObject> builtinFnCache_; // cached first-class builtin wrappers
         ModuleRegistry moduleRegistry_;
         ModuleResolver moduleResolver_;
         module::ModuleLinker moduleLinker_;

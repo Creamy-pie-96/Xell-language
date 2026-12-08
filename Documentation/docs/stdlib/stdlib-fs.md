@@ -5,7 +5,7 @@
 
 ---
 
-Xell provides comprehensive filesystem operations for working with files and directories. The core functions are always available (Tier 1), while extended operations (symlinks, permissions, tree, find, etc.) are available in the `fs` module (Tier 2, requires `bring * from "fs"`).
+Xell provides comprehensive filesystem operations for working with files and directories. The core functions are always available (Tier 1), while extended operations (symlinks, permissions, tree, find, etc.) are available in the `fs` module (Tier 2, requires `bring * of fs`).
 
 ---
 
@@ -23,6 +23,9 @@ Xell provides comprehensive filesystem operations for working with files and dir
 | `ls(path)` | Tier 1 | Lists directory contents | `ls(".")` → `["a.txt", "data/"]` |
 | `read(path)` | Tier 1 | Reads file contents as string | `read("data.txt")` → `"hello"` |
 | `write(path, content)` | Tier 1 | Writes string to file | `write("out.txt", "hello")` |
+| `read_bytes(path)` | Tier 1 | Reads raw file contents as `bytes` | `read_bytes("bin.dat")` |
+| `write_bytes(path, data)` | Tier 1 | Writes `bytes` to a file | `write_bytes("bin.dat", bytes([1,2]))` |
+| `mktemp([prefix])` | Tier 1 | Creates a unique temporary file, returns path | `mktemp("tmp_")` |
 | `append(path, content)` | Tier 1 | Appends to file | `append("log.txt", "entry")` |
 | `file_size(path)` | Tier 1 | Returns file size in bytes | `file_size("data.txt")` → `1024` |
 | `ls_all(path)` | Tier 2 (fs) | Lists including hidden files | `ls_all(".")` → `[".hidden", "data.txt"]` |
@@ -52,6 +55,8 @@ Xell provides comprehensive filesystem operations for working with files and dir
 | `disk_free(path)` | Tier 2 (fs) | Free disk space | `disk_free(".")` → `123456789` |
 | `xxd(path)` | Tier 2 (fs) | Hex dump of file | `xxd("binary.dat")` |
 | `strings(path[, min_len])` | Tier 2 (fs) | Extract printable strings | `strings("binary.dat", 4)` |
+| `expand_user(path)` | Tier 2 (fs) | Expands leading `~` to user home directory | `expand_user("~/docs")` |
+| `same_file(p1, p2)` | Tier 2 (fs) | Checks if two paths refer to the same file | `same_file("a", "b")` |
 
 ---
 
@@ -77,7 +82,7 @@ rm("temp.txt")        # removes file
 rm("data/")           # removes directory and all contents
 ```
 
-**Throws:** `FileNotFoundError` if the path doesn't exist; `IOError` on other failures.
+**Throws:** `FileNotFound` if the path doesn't exist; `IOError` on other failures.
 
 ### `cp(src, dst)`
 
@@ -88,7 +93,7 @@ cp("source.txt", "backup.txt")
 cp("data/", "backup/")   # copies entire directory recursively
 ```
 
-**Throws:** `FileNotFoundError` if `src` doesn't exist; `IOError` on other failures.
+**Throws:** `FileNotFound` if `src` doesn't exist; `IOError` on other failures.
 
 ### `mv(src, dst)`
 
@@ -99,7 +104,7 @@ mv("old.txt", "new.txt")
 mv("data/", "archive/")   # moves directory
 ```
 
-**Throws:** `FileNotFoundError` if `src` doesn't exist; `IOError` on other failures.
+**Throws:** `FileNotFound` if `src` doesn't exist; `IOError` on other failures.
 
 ### `exists(path)`
 
@@ -158,7 +163,7 @@ content = read("data.txt")
 print(content)   # contents of data.txt
 ```
 
-**Throws:** `FileNotFoundError` if the file doesn't exist; `IOError` on other failures.
+**Throws:** `FileNotFound` if the file doesn't exist; `IOError` on other failures.
 
 ### `write(path, content)`
 
@@ -189,21 +194,19 @@ size = file_size("data.txt")
 print("File size: " + str(size) + " bytes")
 ```
 
-**Throws:** `FileNotFoundError` if the file doesn't exist; `IOError` on other failures.
+**Throws:** `FileNotFound` if the file doesn't exist; `IOError` on other failures.
 
 ---
 
-## Tier 2 – Extended Filesystem Operations (`bring * from "fs"`)
+## Tier 2 – Extended Filesystem Operations (`bring * of fs`)
 
 ### Listing Files
 
-#### `pwd()`
+#### `pwd()` (Tier 1)
 
-Returns the current working directory as a string.
+Returns the current working directory as a string (Tier 1 alias for `cwd()` — does not require `bring * of fs`).
 
 ```xell
-bring * from "fs"
-
 print(pwd())
 ```
 
@@ -212,7 +215,7 @@ print(pwd())
 Lists directory contents including hidden files (those starting with `.` on Unix, or all files on Windows).
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 all = ls_all(".")
 print(all)   # [".config", "data.txt", ".hidden"]
@@ -223,7 +226,7 @@ print(all)   # [".config", "data.txt", ".hidden"]
 Prints a directory tree as a string. Optionally limits depth.
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 tree_str = tree(".")
 print(tree_str)
@@ -247,7 +250,7 @@ print(tree_str)
 Creates an empty file or updates its modification timestamp.
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 touch("newfile.txt")   # creates empty file
 touch("existing.txt")  # updates timestamp
@@ -258,7 +261,7 @@ touch("existing.txt")  # updates timestamp
 Returns the file content as a list of lines (without newline characters).
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 lines = read_lines("data.txt")
 for line in lines:
@@ -271,7 +274,7 @@ for line in lines:
 Writes a list of strings to a file, each on a new line.
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 write_lines("out.txt", ["line1", "line2", "line3"])
 ```
@@ -281,7 +284,7 @@ write_lines("out.txt", ["line1", "line2", "line3"])
 Alias for `read()` – returns file contents as a string. Named for shell users.
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 content = cat("data.txt")
 ```
@@ -293,7 +296,7 @@ content = cat("data.txt")
 Creates a symbolic link (symlink). On Windows, requires admin privileges or developer mode.
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 symlink("/usr/bin/python", "python")
 ```
@@ -303,7 +306,7 @@ symlink("/usr/bin/python", "python")
 Creates a hard link (same inode, multiple names).
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 hardlink("data.txt", "backup.txt")
 ```
@@ -313,7 +316,7 @@ hardlink("data.txt", "backup.txt")
 Creates a link – soft (symlink) by default, or hard if `soft = false`.
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 ln("data.txt", "link.txt")        # soft link
 ln("data.txt", "hard.txt", false) # hard link
@@ -324,7 +327,7 @@ ln("data.txt", "hard.txt", false) # hard link
 Resolves a symbolic link to its target path.
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 target = readlink("link.txt")
 print(target)   # "data.txt"
@@ -337,7 +340,7 @@ print(target)   # "data.txt"
 Changes file permissions. `mode` is an integer (e.g., `755` for `rwxr-xr-x`).
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 chmod("script.sh", 755)
 chmod("config.xel", 644)
@@ -350,7 +353,7 @@ chmod("config.xel", 644)
 Changes file owner and group (Unix only). On Windows, this is a no‑op.
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 chown("data.txt", "alice", "staff")
 ```
@@ -360,7 +363,7 @@ chown("data.txt", "alice", "staff")
 Changes file group (Unix only). On Windows, this is a no‑op.
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 chgrp("data.txt", "staff")
 ```
@@ -383,7 +386,7 @@ Returns a map with full file metadata:
 | `type` | string | `"file"`, `"directory"`, `"symlink"`, etc. |
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 info = stat("data.txt")
 print("Type: " + info["type"])
@@ -396,7 +399,7 @@ print("Modified: " + str(info["modified_time"]))
 Returns the last modification timestamp as a Unix timestamp (seconds since epoch).
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 mtime = modified_time("data.txt")
 print("Last modified: " + str(mtime))
@@ -407,7 +410,7 @@ print("Last modified: " + str(mtime))
 Returns the creation timestamp as a Unix timestamp (seconds since epoch). On some systems, this may fall back to `modified_time` if creation time is not available.
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 ctime = created_time("data.txt")
 print("Created: " + str(ctime))
@@ -420,7 +423,7 @@ print("Created: " + str(ctime))
 Recursively finds files whose names match a glob pattern.
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 xel_files = find(".", "*.xel")
 for f in xel_files:
@@ -433,7 +436,7 @@ for f in xel_files:
 Recursively finds files whose names match a regex pattern.
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 files = find_regex(".", "[a-z]+_test\.xel")
 print(files)
@@ -444,7 +447,7 @@ print(files)
 Finds files by exact name, searching recursively from the current working directory.
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 results = locate("config.xel")
 if not is_empty(results):
@@ -459,7 +462,7 @@ else:
 Expands a glob pattern relative to the current working directory. Returns a list of matching paths.
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 files = glob("*.txt")
 print(files)   # ["a.txt", "b.txt"]
@@ -475,7 +478,7 @@ Returns a list of diff entries: lines that differ between two files. Each entry 
 - `"~N: -old +new"` – changed line
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 diff = file_diff("old.txt", "new.txt")
 for entry in diff:
@@ -490,7 +493,7 @@ for entry in diff:
 Returns the total size of a file or directory in bytes.
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 total = disk_usage(".")
 print("Total size: " + str(total) + " bytes")
@@ -501,7 +504,7 @@ print("Total size: " + str(total) + " bytes")
 Returns the free disk space on the volume containing `path`.
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 free = disk_free(".")
 print("Free space: " + str(free) + " bytes")
@@ -514,7 +517,7 @@ print("Free space: " + str(free) + " bytes")
 Returns a hex dump of a file as a string.
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 hexdump = xxd("binary.dat")
 print(hexdump)
@@ -530,7 +533,7 @@ print(hexdump)
 Extracts printable ASCII strings from a binary file. Returns a list of strings. The `min_len` parameter defaults to `4`.
 
 ```xell
-bring * from "fs"
+bring * of fs
 
 strings_found = strings("binary.dat", 4)
 for s in strings_found:
@@ -544,7 +547,7 @@ for s in strings_found:
 
 ```xell
 # Clean up old log files and backup old data
-bring * from "fs"
+bring * of fs
 
 # Check if temp directory exists
 temp_dir = "temp"
@@ -591,7 +594,7 @@ Log size: 42 bytes
 ### 1. Using `rm` Without Checking if the Path Exists
 
 ```xell
-rm("nonexistent.txt")   # ❌ FileNotFoundError
+rm("nonexistent.txt")   # ❌ FileNotFound
 ```
 
 **Fix:** Use `exists()` to check first, or wrap in `try`/`catch`.
@@ -602,13 +605,15 @@ rm("nonexistent.txt")   # ❌ FileNotFoundError
 read("data/")   # ❌ IOError – cannot read a directory as a file
 ```
 
-### 3. Using `write` Without a Parent Directory
+### 3. Expecting `write` to Fail on Missing Parent Directories
+
+`write()` automatically creates any missing parent directories before writing the file:
 
 ```xell
-write("newdir/file.txt", "content")   # ❌ IOError if newdir doesn't exist
+write("newdir/file.txt", "content")   # ✅ creates newdir/ and writes file.txt
 ```
 
-**Fix:** Ensure parent directories exist first with `mkdir`.
+If you want to avoid accidentally creating directories, check `is_dir("newdir")` first.
 
 ### 4. Assuming `ls` Returns Full Paths
 
@@ -624,7 +629,7 @@ ls(".")   # ["a.txt", "b.txt"] – not ["./a.txt", "./b.txt"]
 stat("data.txt")   # ❌ error – stat is not defined
 ```
 
-**Fix:** `bring * from "fs"` first.
+**Fix:** `bring * of fs` first.
 
 ### 6. Using `chmod` with Decimal Instead of Octal
 

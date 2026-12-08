@@ -39,6 +39,10 @@ set(TERMINAL_SOURCES
     src/terminal/vt_parser.cpp
     src/terminal/input_handler.cpp
     src/renderer/renderer.cpp
+    src/renderer/ui_renderer.cpp
+    src/renderer/window_chrome.cpp
+    src/ui/ide_shell.cpp
+    src/theme/theme.cpp
     ${XELL_CORE_SOURCES}
 )
 
@@ -81,11 +85,17 @@ endif()
 
 set(FONT_SRC "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/JetBrainsMonoNerdFont-Regular.ttf")
 set(FONT_DST "${CMAKE_CURRENT_BINARY_DIR}/assets/fonts/JetBrainsMonoNerdFont-Regular.ttf")
+set(INTER_REG_SRC "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/Inter-Regular.ttf")
+set(INTER_REG_DST "${CMAKE_CURRENT_BINARY_DIR}/assets/fonts/Inter-Regular.ttf")
+set(INTER_SEMI_SRC "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/Inter-SemiBold.ttf")
+set(INTER_SEMI_DST "${CMAKE_CURRENT_BINARY_DIR}/assets/fonts/Inter-SemiBold.ttf")
 
 add_custom_command(TARGET xell-terminal POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/assets/fonts"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${FONT_SRC}" "${FONT_DST}"
-    COMMENT "Copying font to build directory"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${INTER_REG_SRC}" "${INTER_REG_DST}"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${INTER_SEMI_SRC}" "${INTER_SEMI_DST}"
+    COMMENT "Copying fonts to build directory"
 )
 
 # ---- Copy terminal_colors.json to build directory ----------------------------

@@ -449,6 +449,7 @@ The Git panel provides basic Git operations.
    fn factorial(n):
        if n <= 1:
            give 1
+       ;
        give n * factorial(n - 1)
    ;
    ```

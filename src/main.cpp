@@ -11,7 +11,7 @@
 //   xell --dump-lang-meta [file]       Dump canonical or file-resolved language metadata as JSON
 //   xell --gen_xesy [output.xesy]      Generate template mapping file
 //   xell --terminal       Launch the Xell Terminal (SDL2 GUI)
-//   xell --ide             Alias for --terminal
+//   xell --ide [path]     Launch the Xell IDE directly (SDL2 GUI)
 //   xell --customize      Launch the color customizer web app
 //   xell --kernel          Run as a JSON kernel for notebook integration
 //   xell --version        Print version information
@@ -82,7 +82,7 @@ static void printHelp()
     std::cout << "  xell --make_module --update <path> ...\n";
     std::cout << "                        Update changed modules from hash & build .xell_meta + cache\n";
     std::cout << "  xell --terminal       Launch Xell Terminal (SDL2 GUI)\n";
-    std::cout << "  xell --ide            Alias for --terminal\n";
+    std::cout << "  xell --ide [path]     Launch Xell IDE directly (SDL2 GUI)\n";
     std::cout << "  xell --customize      Launch color customizer\n";
     std::cout << "  xell --kernel         Run as notebook kernel\n";
     std::cout << "  xell --version        Show version\n";
@@ -420,6 +420,10 @@ static int executeFile(const std::string &path, const std::vector<std::string> &
         // print() already wrote to stdout in real time, no drain needed.
 
         return 0;
+    }
+    catch (const xell::ExitSignal &e)
+    {
+        return e.code;
     }
     catch (const xell::XellError &e)
     {
@@ -787,9 +791,9 @@ static int launchCustomizer()
     return std::system(cmd.c_str());
 }
 
-// ---- Launch the Xell Terminal (SDL2 GUI) -----------------------------------
+// ---- Launch the Xell Terminal / IDE (SDL2 GUI) -----------------------------
 
-static int launchTerminal()
+static int launchTerminal(bool ideMode = false, const std::string &targetPath = "")
 {
     // Search for the xell-terminal binary in known locations
     std::vector<std::string> searchPaths;
@@ -838,11 +842,18 @@ static int launchTerminal()
         return 1;
     }
 
-    std::cout << "🖥️  Launching Xell Terminal...\n";
+    std::cout << (ideMode ? "🖥️  Launching Xell IDE...\n" : "🖥️  Launching Xell Terminal...\n");
     std::cout << "   Binary: " << terminalPath << "\n";
 
-    // Launch the terminal (replace current process or run as child)
-    return std::system(("\"" + terminalPath + "\"").c_str());
+    std::string cmd = "\"" + terminalPath + "\"";
+    if (ideMode)
+    {
+        cmd += " --ide";
+        if (!targetPath.empty())
+            cmd += " \"" + targetPath + "\"";
+    }
+
+    return std::system(cmd.c_str());
 }
 
 // ---- JSON Kernel mode (for notebook integration) ---------------------------
@@ -1329,9 +1340,16 @@ int main(int argc, char *argv[])
     if (argc == 1)
     {
         // No arguments — start REPL
-        xell::Repl repl;
-        repl.run();
-        return 0;
+        try
+        {
+            xell::Repl repl;
+            repl.run();
+            return 0;
+        }
+        catch (const xell::ExitSignal &e)
+        {
+            return e.code;
+        }
     }
 
     std::string arg1 = argv[1];
@@ -1405,9 +1423,15 @@ int main(int argc, char *argv[])
         return launchCustomizer();
     }
 
-    if (arg1 == "--terminal" || arg1 == "-t" || arg1 == "--ide")
+    if (arg1 == "--terminal" || arg1 == "-t")
     {
-        return launchTerminal();
+        return launchTerminal(false);
+    }
+
+    if (arg1 == "--ide")
+    {
+        std::string target = (argc >= 3) ? argv[2] : "";
+        return launchTerminal(true, target);
     }
 
     if (arg1 == "--kernel")
@@ -1443,6 +1467,10 @@ int main(int argc, char *argv[])
                 code, xell::CompileOptions{"<eval>", "", false, 1, &interpreter.sourceMap()});
             interpreter.run(program);
             return 0;
+        }
+        catch (const xell::ExitSignal &e)
+        {
+            return e.code;
         }
         catch (const xell::XellError &e)
         {

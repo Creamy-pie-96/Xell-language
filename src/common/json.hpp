@@ -725,8 +725,9 @@ namespace json
                 }
                 out += '[';
                 if (indent > 0) out += '\n';
-                std::string pad(indent > 0 ? (depth + 1) * indent : 0, ' ');
-                std::string closePad(indent > 0 ? depth * indent : 0, ' ');
+                int safeIndent = indent > 32 ? 32 : indent;
+                std::string pad(safeIndent > 0 ? static_cast<size_t>(depth + 1) * static_cast<size_t>(safeIndent) : 0, ' ');
+                std::string closePad(safeIndent > 0 ? static_cast<size_t>(depth) * static_cast<size_t>(safeIndent) : 0, ' ');
                 for (size_t i = 0; i < arr.size(); ++i)
                 {
                     if (i > 0)
@@ -755,8 +756,9 @@ namespace json
                 }
                 out += '{';
                 if (indent > 0) out += '\n';
-                std::string pad(indent > 0 ? (depth + 1) * indent : 0, ' ');
-                std::string closePad(indent > 0 ? depth * indent : 0, ' ');
+                int safeIndent = indent > 32 ? 32 : indent;
+                std::string pad(safeIndent > 0 ? static_cast<size_t>(depth + 1) * static_cast<size_t>(safeIndent) : 0, ' ');
+                std::string closePad(safeIndent > 0 ? static_cast<size_t>(depth) * static_cast<size_t>(safeIndent) : 0, ' ');
                 bool first = true;
                 // std::map is automatically sorted by key!
                 for (const auto &[k, v] : obj)

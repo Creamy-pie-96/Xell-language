@@ -25,6 +25,10 @@ namespace xell
                 throw ArityError("delete_key", 2, (int)args.size(), line);
             if (!args[0].isMap())
                 throw TypeError("delete_key() expects a map as first argument", line);
+            if (!isHashable(args[1]))
+                throw HashError("cannot hash mutable type '" +
+                                    std::string(xtype_name(args[1].type())) + "'",
+                                line);
             auto lk = args[0].lock();
             auto &map = args[0].asMapMut();
             const XObject *val = map.get(args[1]);
@@ -37,9 +41,13 @@ namespace xell
         t["get"] = [](std::vector<XObject> &args, int line) -> XObject
         {
             if (args.size() < 2 || args.size() > 3)
-                throw ArityError("get", 2, (int)args.size(), line);
+                throw ArityError("get", args.size() > 3 ? 3 : 2, (int)args.size(), line);
             if (!args[0].isMap())
                 throw TypeError("get() expects a map as first argument", line);
+            if (!isHashable(args[1]))
+                throw HashError("cannot hash mutable type '" +
+                                    std::string(xtype_name(args[1].type())) + "'",
+                                line);
             auto lk = args[0].lock();
             const auto &map = args[0].asMap();
             const XObject *val = map.get(args[1]);
@@ -98,19 +106,83 @@ namespace xell
                 throw ArityError("from_entries", 1, (int)args.size(), line);
             if (!args[0].isList())
                 throw TypeError("from_entries() expects a list of [key, value] pairs", line);
-            XMap result;
-            for (const auto &item : args[0].asList())
+            XList items;
             {
-                if (!item.isList() || item.asList().size() != 2)
+                auto lk = args[0].lock();
+                items = args[0].asList();
+            }
+            XMap result;
+            for (const auto &item : items)
+            {
+                XObject k, v;
+                if (item.isList())
+                {
+                    auto lk2 = item.lock();
+                    const auto &pair = item.asList();
+                    if (pair.size() != 2)
+                        throw TypeError("from_entries() each element must be a [key, value] pair", line);
+                    k = pair[0];
+                    v = pair[1];
+                }
+                else if (item.isTuple())
+                {
+                    const auto &pair = item.asTuple();
+                    if (pair.size() != 2)
+                        throw TypeError("from_entries() each element must be a [key, value] pair", line);
+                    k = pair[0];
+                    v = pair[1];
+                }
+                else
+                {
                     throw TypeError("from_entries() each element must be a [key, value] pair", line);
-                const auto &pair = item.asList();
-                if (!isHashable(pair[0]))
+                }
+                if (!isHashable(k))
                     throw HashError("map key must be hashable, got " +
-                                        std::string(xtype_name(pair[0].type())),
+                                        std::string(xtype_name(k.type())),
                                     line);
-                result.set(pair[0], pair[1]);
+                result.set(k, v);
             }
             return XObject::makeMap(std::move(result));
+        };
+
+        // update(map1, map2) → merge map2 into map1 in-place, returns none
+        t["update"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() != 2)
+                throw ArityError("update", 2, (int)args.size(), line);
+            if (!args[0].isMap() || !args[1].isMap())
+                throw TypeError("update() expects two maps", line);
+            std::vector<std::pair<XObject, XObject>> e2;
+            {
+                auto lk2 = args[1].lock();
+                e2 = args[1].asMap().entries();
+            }
+            auto lk1 = args[0].lock();
+            auto &m1 = args[0].asMapMut();
+            for (const auto &kv : e2)
+                m1.set(kv.first, kv.second);
+            return XObject::makeNone();
+        };
+
+        // set_default(map, key[, default]) → get key if present, else set to default (none) and return it
+        t["set_default"] = [](std::vector<XObject> &args, int line) -> XObject
+        {
+            if (args.size() < 2 || args.size() > 3)
+                throw ArityError("set_default", args.size() > 3 ? 3 : 2, (int)args.size(), line);
+            if (!args[0].isMap())
+                throw TypeError("set_default() expects a map as first argument", line);
+            if (!isHashable(args[1]))
+                throw HashError("map key must be hashable, got " +
+                                    std::string(xtype_name(args[1].type())),
+                                line);
+            XObject defVal = (args.size() == 3) ? args[2] : XObject::makeNone();
+            auto lk = args[0].lock();
+            auto &m = args[0].asMapMut();
+            const XObject *existing = m.get(args[1]);
+            if (existing)
+                return *existing;
+            m.set(args[1], defVal);
+            return defVal;
         };
     }
 

@@ -104,7 +104,7 @@ namespace xell
         }
         XComplex operator-() const { return {-real, -imag}; }
         XComplex conjugate() const { return {real, -imag}; }
-        double magnitude() const { return std::sqrt(real * real + imag * imag); }
+        double magnitude() const { return std::hypot(real, imag); }
         bool operator==(const XComplex &o) const { return real == o.real && imag == o.imag; }
         bool operator!=(const XComplex &o) const { return !(*this == o); }
     };

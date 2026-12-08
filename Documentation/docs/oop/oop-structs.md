@@ -5,7 +5,7 @@
 
 ---
 
-Structs are Xell's **value types** – lightweight data containers that group related fields together. Unlike classes, structs are **not** reference types and do **not** support inheritance. They are ideal for simple data aggregates where you want value semantics (copies are independent) and minimal overhead.
+Structs are Xell's lightweight data containers that group related fields together. Unlike classes, structs do **not** support inheritance, `__init__`, access control, or magic methods. They are ideal for simple data aggregates with minimal overhead.
 
 ---
 
@@ -17,7 +17,7 @@ Structs are Xell's **value types** – lightweight data containers that group re
 | `field = expr` | Defines a field with a default value | `x = 0` |
 | `fn method(...) : ... ;` | Defines a method on the struct | `fn distance(self) : give sqrt(self->x**2 + self->y**2) ;` |
 | `Name(args...)` | Constructs an instance (positional) | `Point(10, 20)` |
-| `Name({ field: value, ... })` | Constructs an instance (named) | `Point({ x: 10, y: 20 })` |
+| `Name(field: value, ...)` | Constructs an instance (named) | `Point(x: 10, y: 20)` |
 | `obj->field` | Accesses a field | `p->x` |
 | `obj->method(args)` | Calls a method | `p->distance()` |
 
@@ -55,16 +55,16 @@ struct Rectangle :
 **Field access:**
 
 ```xell
-let r = Rectangle()
-print(r->width)     # 1.0
-print(r->color)     # "black"
+r = Rectangle()
+print(r->width)     # 1
+print(r->color)     # black
 ```
 
 Fields can be accessed and modified:
 
 ```xell
 r->width = 5.0
-print(r->width)     # 5.0
+print(r->width)     # 5
 ```
 
 ---
@@ -92,9 +92,9 @@ struct Rectangle :
 **Calling methods:**
 
 ```xell
-let r = Rectangle()
+r = Rectangle()
 r->scale(2.0)
-print(r->area())   # 4.0
+print(r->area())   # 4
 ```
 
 ---
@@ -106,7 +106,7 @@ print(r->area())   # 4.0
 Arguments are matched to fields in declaration order.
 
 ```xell
-let p = Point(10, 20)
+p = Point(10, 20)
 print(p->x)   # 10
 print(p->y)   # 20
 ```
@@ -114,31 +114,25 @@ print(p->y)   # 20
 If you provide fewer arguments than fields, the remaining fields keep their default values:
 
 ```xell
-let p = Point(5)      # y defaults to 0
+p = Point(5)      # y defaults to 0
 print(p->x)   # 5
 print(p->y)   # 0
 ```
 
 ### Named Construction
 
-Use a map literal with field names and values. This is more explicit and order‑independent.
+Pass `field: value` pairs inside the constructor call. This is more explicit and order‑independent.
 
 ```xell
-let p = Point({ x: 10, y: 20 })
-let p2 = Point({ y: 30 })   # x defaults to 0
+p = Point(x: 10, y: 20)
+p2 = Point(y: 30)   # x defaults to 0
 ```
 
 You can mix positional and named arguments (positional first, then named):
 
 ```xell
-let p = Point(10, { y: 20 })   # x=10, y=20
+p = Point(10, y: 20)   # x=10, y=20
 ```
-
-> **Note:** Named construction uses a map literal, but the parser handles it specially – you don't need to call it as `Point({ x: 10 })`; the braces are optional inside the call parentheses. However, both forms work:
-> ```xell
-> let p = Point({ x: 10, y: 20 })   # explicit map
-> let p = Point(x: 10, y: 20)       # shorthand
-> ```
 
 ---
 
@@ -170,9 +164,9 @@ fn scale(self, factor):
 ```
 
 ```xell
-let r = Rectangle(2.0, 3.0)
+r = Rectangle(2.0, 3.0)
 r->scale(2.0)
-print(r->area())   # 24.0
+print(r->area())   # 24
 ```
 
 ---
@@ -187,14 +181,17 @@ struct BankAccount :
     fn deposit(self, amount):
         if amount <= 0 :
             throw ValueError("Deposit amount must be positive")
+        ;
         self->balance += amount
     ;
 
     fn withdraw(self, amount):
         if amount <= 0 :
             throw ValueError("Withdrawal amount must be positive")
+        ;
         if amount > self->balance :
             throw RuntimeError("Insufficient funds")
+        ;
         self->balance -= amount
     ;
 
@@ -203,20 +200,20 @@ struct BankAccount :
     ;
 ;
 
-let acc = BankAccount({ owner: "Alice", balance: 100.0 })
+acc = BankAccount(owner: "Alice", balance: 100.0)
 acc->deposit(50.0)
-print(acc->get_balance())   # 150.0
+print(acc->get_balance())   # 150
 
 try :
     acc->withdraw(200.0)
-catch e :
+; catch e :
     print("Error: " + e->message)   # Error: Insufficient funds
 ;
 ```
 
 **Expected output:**
 ```
-150.0
+150
 Error: Insufficient funds
 ```
 
@@ -226,23 +223,23 @@ Error: Insufficient funds
 
 | Feature | Struct | Class |
 |---------|--------|-------|
-| Type | Value type (copies are independent) | Reference type (shared) |
+| Type | Reference type (shared) | Reference type (shared) |
 | Inheritance | ❌ Not supported | ✅ Supported |
 | `__init__` | ❌ No constructor method | ✅ Supports `__init__` |
 | `__str__`, `__print__` | ❌ Not supported | ✅ Supported |
 | Access control | ❌ All fields public | ✅ `public`/`protected`/`private` |
 | Methods | ✅ Supported | ✅ Supported |
 | Default fields | ✅ Required | ✅ Optional (via `__init__`) |
-| Use case | Data containers, value objects | Complex objects with behavior and identity |
+| Use case | Data containers | Complex objects with behavior and inheritance |
 
 **When to use structs:**
 - Simple data aggregates (e.g., `Point`, `Rectangle`, `Config`)
-- Where value semantics are desirable (copies don't affect each other)
+- Where you want lightweight field declarations with positional/named construction
 - Where you don't need inheritance or polymorphism
 
 **When to use classes:**
 - When you need inheritance, mixins, or interfaces
-- When you need reference semantics (shared state)
+- When you need access control or properties
 - When you need `__init__` logic or `__str__`/`__print__` customization
 
 ---
@@ -251,29 +248,27 @@ Error: Insufficient funds
 
 ### 1. Default Values Are Evaluated at Definition Time
 
-Default values are evaluated **once** when the struct is defined, not per instance:
+Default values are evaluated **once** when the struct is defined, and earlier fields are not in scope for later defaults:
 
 ```xell
 struct Counter :
     value = 0
-    next = value + 1   # ❌ next = 1 for all instances
+    next = value + 1   # ❌ UndefinedVariable: 'value' is not defined
 ;
 ```
 
 If you need per‑instance computed defaults, use a factory function or class with `__init__`.
 
-### 2. Structs Are Not Clonable Automatically
+### 2. Structs Share References on Assignment
 
-When you assign a struct to a new variable, it is **copied**:
+When you assign a struct instance to a new variable, both variables refer to the same instance:
 
 ```xell
-let a = Point(10, 20)
-let b = a
+a = Point(10, 20)
+b = a
 b->x = 99
-print(a->x)   # 10 (unchanged)
+print(a->x)   # 99
 ```
-
-This is value semantics – each variable holds its own independent copy.
 
 ### 3. Methods Cannot Be Added After Definition
 
@@ -329,14 +324,15 @@ struct Math :
 
 **Why it fails:** All struct methods must have `self` as the first parameter. If you don't need `self`, define a standalone function instead.
 
-### 5. Expecting `self` to be mutable in immutable bindings
+### 5. Expecting `immutable` to freeze struct fields
 
 ```xell
 immutable p = Point(10, 20)
-p->x = 30   # ❌ p is immutable – cannot modify fields
+p->x = 30   # works: immutable only prevents reassigning p, not mutating its fields
+p = Point(1, 2)   # ❌ error: cannot reassign an immutable variable
 ```
 
-**Why it fails:** `immutable` applies to the binding – you cannot modify the struct through an immutable binding. Use `let` if you need mutability.
+**Why:** `immutable` prevents rebinding the variable `p` itself, not mutating the struct's fields. Use `~Point(10, 20)` if you want to freeze the instance's fields.
 
 ---
 

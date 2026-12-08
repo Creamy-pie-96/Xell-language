@@ -26,12 +26,15 @@
 #include <memory>
 #include <sstream>
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <atomic>
 #include <thread>
 #include <mutex>
 #include "../terminal/types.hpp"
 #include "../theme/theme_loader.hpp"
+#include "../renderer/ui_renderer.hpp"
 #include "panel.hpp"
 #include "embedded_terminal.hpp"
 
@@ -45,6 +48,7 @@
 #include <unistd.h>
 #include <signal.h>
 #include <fcntl.h>
+#include <poll.h>
 #endif
 
 namespace xterm
@@ -102,15 +106,15 @@ namespace xterm
     static inline std::atomic<pid_t> runningChildPid_{0};
 
     // Stdin write fd for the running child process (for interactive input).
-    // -1 when no process is running. Set during captureCommand, used by sendInput().
+    // -1 when no process is running. Set during runCommandStreaming, used by sendInput().
     static inline std::atomic<int> childStdinFd_{-1};
+    static inline std::mutex stdinMutex_;
 
     static inline std::string captureCommand(const std::string &cmd, int &exitCode)
     {
         std::string result;
-        // Use fork/exec so we can track PID for emergency kill
         int pipeOut[2];
-        int pipeIn[2]; // stdin pipe: parent writes, child reads
+        int pipeIn[2]; // stdin pipe: parent closes write end immediately
         if (pipe(pipeOut) != 0)
         {
             exitCode = -1;
@@ -126,6 +130,10 @@ namespace xterm
         pid_t pid = fork();
         if (pid < 0)
         {
+            close(pipeOut[0]);
+            close(pipeOut[1]);
+            close(pipeIn[0]);
+            close(pipeIn[1]);
             exitCode = -1;
             return "[failed to fork]";
         }
@@ -143,11 +151,10 @@ namespace xterm
             execl("/bin/sh", "sh", "-c", cmd.c_str(), nullptr);
             _exit(127);
         }
-        // Parent
+        // Parent (non-interactive helper: do not touch global runningChildPid_ / childStdinFd_)
         close(pipeOut[1]);
-        close(pipeIn[0]); // close read end of stdin pipe
-        runningChildPid_.store(pid);
-        childStdinFd_.store(pipeIn[1]); // expose write end for interactive input
+        close(pipeIn[0]);
+        close(pipeIn[1]);
 
         char buf[4096];
         ssize_t n;
@@ -157,11 +164,6 @@ namespace xterm
 
         int status = 0;
         waitpid(pid, &status, 0);
-        runningChildPid_.store(0);
-        // Close stdin pipe write end
-        int stdinFd = childStdinFd_.exchange(-1);
-        if (stdinFd >= 0)
-            close(stdinFd);
         exitCode = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 
         // Strip trailing newline
@@ -174,6 +176,7 @@ namespace xterm
     /// Returns true if input was sent, false if no process is running.
     static inline bool sendInput(const std::string &input)
     {
+        std::lock_guard<std::mutex> lock(stdinMutex_);
         int fd = childStdinFd_.load();
         if (fd < 0)
             return false;
@@ -212,16 +215,26 @@ namespace xterm
         const std::string &cmd, const std::string &input, int &exitCode)
     {
         std::string result;
-        // Use pipe + fork to write to stdin and read from stdout+stderr
         int pipeIn[2], pipeOut[2];
-        if (pipe(pipeIn) != 0 || pipe(pipeOut) != 0)
+        if (pipe(pipeIn) != 0)
         {
+            exitCode = -1;
+            return "[failed to create pipes]";
+        }
+        if (pipe(pipeOut) != 0)
+        {
+            close(pipeIn[0]);
+            close(pipeIn[1]);
             exitCode = -1;
             return "[failed to create pipes]";
         }
         pid_t pid = fork();
         if (pid < 0)
         {
+            close(pipeIn[0]);
+            close(pipeIn[1]);
+            close(pipeOut[0]);
+            close(pipeOut[1]);
             exitCode = -1;
             return "[failed to fork]";
         }
@@ -238,36 +251,123 @@ namespace xterm
             execl("/bin/sh", "sh", "-c", cmd.c_str(), nullptr);
             _exit(127);
         }
-        // Parent: write input to child's stdin, then read output
+        // Parent: multiplex writing input and reading output via poll() to avoid pipe deadlock
         close(pipeIn[0]);
         close(pipeOut[1]);
 
-        // Write all input
-        const char *data = input.data();
-        size_t remaining = input.size();
-        while (remaining > 0)
-        {
-            ssize_t n = write(pipeIn[1], data, remaining);
-            if (n <= 0)
-                break;
-            data += n;
-            remaining -= n;
-        }
-        close(pipeIn[1]); // signal EOF
+        int inFlags = fcntl(pipeIn[1], F_GETFL, 0);
+        if (inFlags >= 0)
+            fcntl(pipeIn[1], F_SETFL, inFlags | O_NONBLOCK);
+        int outFlags = fcntl(pipeOut[0], F_GETFL, 0);
+        if (outFlags >= 0)
+            fcntl(pipeOut[0], F_SETFL, outFlags | O_NONBLOCK);
 
-        // Read all output
+        size_t sent = 0;
+        bool inOpen = !input.empty();
+        if (!inOpen)
+            close(pipeIn[1]);
+        bool outOpen = true;
         char buf[4096];
-        ssize_t n;
-        while ((n = read(pipeOut[0], buf, sizeof(buf))) > 0)
-            result.append(buf, n);
-        close(pipeOut[0]);
 
-        // Wait for child
+        while (inOpen || outOpen)
+        {
+            struct pollfd pfds[2]{};
+            nfds_t nfds = 0;
+            if (inOpen)
+            {
+                pfds[nfds].fd = pipeIn[1];
+                pfds[nfds].events = POLLOUT;
+                nfds++;
+            }
+            if (outOpen)
+            {
+                pfds[nfds].fd = pipeOut[0];
+                pfds[nfds].events = POLLIN;
+                nfds++;
+            }
+            int ret = ::poll(pfds, nfds, -1);
+            if (ret < 0)
+            {
+                if (errno == EINTR)
+                    continue;
+                break;
+            }
+            for (nfds_t i = 0; i < nfds; i++)
+            {
+                if (inOpen && pfds[i].fd == pipeIn[1])
+                {
+                    if (pfds[i].revents & (POLLERR | POLLHUP | POLLNVAL))
+                    {
+                        close(pipeIn[1]);
+                        inOpen = false;
+                    }
+                    else if (pfds[i].revents & POLLOUT)
+                    {
+                        ssize_t n = write(pipeIn[1], input.data() + sent, input.size() - sent);
+                        if (n > 0)
+                        {
+                            sent += (size_t)n;
+                            if (sent >= input.size())
+                            {
+                                close(pipeIn[1]);
+                                inOpen = false;
+                            }
+                        }
+                        else if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR))
+                        {
+                            // try again on next poll
+                        }
+                        else
+                        {
+                            close(pipeIn[1]);
+                            inOpen = false;
+                        }
+                    }
+                }
+                else if (outOpen && pfds[i].fd == pipeOut[0])
+                {
+                    if (pfds[i].revents & (POLLIN | POLLHUP))
+                    {
+                        while (true)
+                        {
+                            ssize_t n = read(pipeOut[0], buf, sizeof(buf));
+                            if (n > 0)
+                                result.append(buf, n);
+                            else if (n == 0)
+                            {
+                                close(pipeOut[0]);
+                                outOpen = false;
+                                break;
+                            }
+                            else if (errno == EAGAIN || errno == EWOULDBLOCK)
+                                break;
+                            else if (errno == EINTR)
+                                continue;
+                            else
+                            {
+                                close(pipeOut[0]);
+                                outOpen = false;
+                                break;
+                            }
+                        }
+                    }
+                    else if (pfds[i].revents & (POLLERR | POLLNVAL))
+                    {
+                        close(pipeOut[0]);
+                        outOpen = false;
+                    }
+                }
+            }
+        }
+        if (inOpen)
+            close(pipeIn[1]);
+        if (outOpen)
+            close(pipeOut[0]);
+
         int status = 0;
         waitpid(pid, &status, 0);
         exitCode = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 
-        // Strip trailing newline
         while (!result.empty() && (result.back() == '\n' || result.back() == '\r'))
             result.pop_back();
         return result;
@@ -283,14 +383,36 @@ namespace xterm
         stdoutStr.clear();
         stderrStr.clear();
         int pipeIn[2], pipeOut[2], pipeErr[2];
-        if (pipe(pipeIn) != 0 || pipe(pipeOut) != 0 || pipe(pipeErr) != 0)
+        if (pipe(pipeIn) != 0)
         {
+            exitCode = -1;
+            return "[failed to create pipes]";
+        }
+        if (pipe(pipeOut) != 0)
+        {
+            close(pipeIn[0]);
+            close(pipeIn[1]);
+            exitCode = -1;
+            return "[failed to create pipes]";
+        }
+        if (pipe(pipeErr) != 0)
+        {
+            close(pipeIn[0]);
+            close(pipeIn[1]);
+            close(pipeOut[0]);
+            close(pipeOut[1]);
             exitCode = -1;
             return "[failed to create pipes]";
         }
         pid_t pid = fork();
         if (pid < 0)
         {
+            close(pipeIn[0]);
+            close(pipeIn[1]);
+            close(pipeOut[0]);
+            close(pipeOut[1]);
+            close(pipeErr[0]);
+            close(pipeErr[1]);
             exitCode = -1;
             return "[failed to fork]";
         }
@@ -309,63 +431,142 @@ namespace xterm
             execl("/bin/sh", "sh", "-c", cmd.c_str(), nullptr);
             _exit(127);
         }
-        // Parent
+        // Parent: multiplex stdin write with stdout/stderr reads via poll()
         close(pipeIn[0]);
         close(pipeOut[1]);
         close(pipeErr[1]);
 
-        // Write input
-        const char *data = input.data();
-        size_t remaining = input.size();
-        while (remaining > 0)
-        {
-            ssize_t n = write(pipeIn[1], data, remaining);
-            if (n <= 0)
-                break;
-            data += n;
-            remaining -= n;
-        }
-        close(pipeIn[1]);
+        int inFlags = fcntl(pipeIn[1], F_GETFL, 0);
+        if (inFlags >= 0)
+            fcntl(pipeIn[1], F_SETFL, inFlags | O_NONBLOCK);
+        int outFlags = fcntl(pipeOut[0], F_GETFL, 0);
+        if (outFlags >= 0)
+            fcntl(pipeOut[0], F_SETFL, outFlags | O_NONBLOCK);
+        int errFlags = fcntl(pipeErr[0], F_GETFL, 0);
+        if (errFlags >= 0)
+            fcntl(pipeErr[0], F_SETFL, errFlags | O_NONBLOCK);
 
-        // Read stdout and stderr (use select to avoid blocking)
-        char buf[4096];
+        size_t sent = 0;
+        bool inOpen = !input.empty();
+        if (!inOpen)
+            close(pipeIn[1]);
         bool outOpen = true, errOpen = true;
-        while (outOpen || errOpen)
+        char buf[4096];
+
+        auto drainFd = [&](int fd, std::string &dst, bool &isOpen)
         {
-            fd_set fds;
-            FD_ZERO(&fds);
-            int maxFd = 0;
+            while (true)
+            {
+                ssize_t n = read(fd, buf, sizeof(buf));
+                if (n > 0)
+                    dst.append(buf, n);
+                else if (n == 0)
+                {
+                    close(fd);
+                    isOpen = false;
+                    break;
+                }
+                else if (errno == EAGAIN || errno == EWOULDBLOCK)
+                    break;
+                else if (errno == EINTR)
+                    continue;
+                else
+                {
+                    close(fd);
+                    isOpen = false;
+                    break;
+                }
+            }
+        };
+
+        while (inOpen || outOpen || errOpen)
+        {
+            struct pollfd pfds[3]{};
+            nfds_t nfds = 0;
+            if (inOpen)
+            {
+                pfds[nfds].fd = pipeIn[1];
+                pfds[nfds].events = POLLOUT;
+                nfds++;
+            }
             if (outOpen)
             {
-                FD_SET(pipeOut[0], &fds);
-                maxFd = std::max(maxFd, pipeOut[0]);
+                pfds[nfds].fd = pipeOut[0];
+                pfds[nfds].events = POLLIN;
+                nfds++;
             }
             if (errOpen)
             {
-                FD_SET(pipeErr[0], &fds);
-                maxFd = std::max(maxFd, pipeErr[0]);
+                pfds[nfds].fd = pipeErr[0];
+                pfds[nfds].events = POLLIN;
+                nfds++;
             }
-            if (select(maxFd + 1, &fds, nullptr, nullptr, nullptr) <= 0)
+            int ret = ::poll(pfds, nfds, -1);
+            if (ret < 0)
+            {
+                if (errno == EINTR)
+                    continue;
                 break;
-            if (outOpen && FD_ISSET(pipeOut[0], &fds))
-            {
-                ssize_t n = read(pipeOut[0], buf, sizeof(buf));
-                if (n > 0)
-                    stdoutStr.append(buf, n);
-                else
-                    outOpen = false;
             }
-            if (errOpen && FD_ISSET(pipeErr[0], &fds))
+            for (nfds_t i = 0; i < nfds; i++)
             {
-                ssize_t n = read(pipeErr[0], buf, sizeof(buf));
-                if (n > 0)
-                    stderrStr.append(buf, n);
-                else
-                    errOpen = false;
+                if (inOpen && pfds[i].fd == pipeIn[1])
+                {
+                    if (pfds[i].revents & (POLLERR | POLLHUP | POLLNVAL))
+                    {
+                        close(pipeIn[1]);
+                        inOpen = false;
+                    }
+                    else if (pfds[i].revents & POLLOUT)
+                    {
+                        ssize_t n = write(pipeIn[1], input.data() + sent, input.size() - sent);
+                        if (n > 0)
+                        {
+                            sent += (size_t)n;
+                            if (sent >= input.size())
+                            {
+                                close(pipeIn[1]);
+                                inOpen = false;
+                            }
+                        }
+                        else if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR))
+                        {
+                        }
+                        else
+                        {
+                            close(pipeIn[1]);
+                            inOpen = false;
+                        }
+                    }
+                }
+                else if (outOpen && pfds[i].fd == pipeOut[0])
+                {
+                    if (pfds[i].revents & (POLLIN | POLLHUP))
+                        drainFd(pipeOut[0], stdoutStr, outOpen);
+                    else if (pfds[i].revents & (POLLERR | POLLNVAL))
+                    {
+                        close(pipeOut[0]);
+                        outOpen = false;
+                    }
+                }
+                else if (errOpen && pfds[i].fd == pipeErr[0])
+                {
+                    if (pfds[i].revents & (POLLIN | POLLHUP))
+                        drainFd(pipeErr[0], stderrStr, errOpen);
+                    else if (pfds[i].revents & (POLLERR | POLLNVAL))
+                    {
+                        close(pipeErr[0]);
+                        errOpen = false;
+                    }
+                }
             }
         }
-        close(pipeOut[0]);
-        close(pipeErr[0]);
+        if (inOpen)
+            close(pipeIn[1]);
+        if (outOpen)
+            close(pipeOut[0]);
+        if (errOpen)
+            close(pipeErr[0]);
 
         int status = 0;
         waitpid(pid, &status, 0);
@@ -384,24 +585,78 @@ namespace xterm
 
     static inline std::string findXellBinary()
     {
-        std::vector<std::string> candidates = {
-            "./build/xell",
-            "../build/xell",
-            "./xell",
-            "./build_release/xell",
-            "../build_release/xell",
-            "/usr/local/bin/xell",
-#ifdef _WIN32
-            ".\\build\\xell.exe",
-            "..\\build\\xell.exe",
-            ".\\xell.exe",
-            ".\\build_release\\xell.exe",
-            "..\\build_release\\xell.exe",
-#endif
+        auto toAbsolute = [](const std::filesystem::path &p) -> std::string
+        {
+            std::error_code ec;
+            if (std::filesystem::exists(p, ec) && !std::filesystem::is_directory(p, ec))
+            {
+                auto abs = std::filesystem::weakly_canonical(p, ec);
+                if (!ec && !abs.empty())
+                    return abs.string();
+                return p.string();
+            }
+            return {};
         };
-        for (auto &c : candidates)
-            if (std::filesystem::exists(c))
-                return c;
+
+        // 1. Explicit XELL_PATH environment variable
+        if (const char *envPath = std::getenv("XELL_PATH"))
+        {
+            if (envPath[0] != '\0')
+            {
+                std::string resolved = toAbsolute(envPath);
+                if (!resolved.empty())
+                    return resolved;
+            }
+        }
+
+        std::vector<std::string> candidates;
+
+        // 2. Siblings of the running executable & relative build dir
+        if (char *base = SDL_GetBasePath())
+        {
+            std::string baseDir(base);
+            SDL_free(base);
+            candidates.push_back(baseDir + "xell");
+            candidates.push_back(baseDir + "../xell");
+            candidates.push_back(baseDir + "../../build/xell");
+            candidates.push_back(baseDir + "../../build_release/xell");
+#ifdef _WIN32
+            candidates.push_back(baseDir + "xell.exe");
+            candidates.push_back(baseDir + "..\\xell.exe");
+            candidates.push_back(baseDir + "..\\..\\build\\xell.exe");
+#endif
+        }
+
+        // 3. Common relative build paths
+        candidates.push_back("./build/xell");
+        candidates.push_back("../build/xell");
+        candidates.push_back("./xell");
+        candidates.push_back("./build_release/xell");
+        candidates.push_back("../build_release/xell");
+
+        // 4. User and system install paths
+        if (const char *home = std::getenv("HOME"))
+        {
+            if (home[0] != '\0')
+                candidates.push_back(std::string(home) + "/.local/bin/xell");
+        }
+        candidates.push_back("/usr/local/bin/xell");
+        candidates.push_back("/usr/bin/xell");
+
+#ifdef _WIN32
+        candidates.push_back(".\\build\\xell.exe");
+        candidates.push_back("..\\build\\xell.exe");
+        candidates.push_back(".\\xell.exe");
+        candidates.push_back(".\\build_release\\xell.exe");
+        candidates.push_back("..\\build_release\\xell.exe");
+#endif
+
+        for (const auto &c : candidates)
+        {
+            std::string resolved = toAbsolute(c);
+            if (!resolved.empty())
+                return resolved;
+        }
 #ifdef _WIN32
         return "xell.exe"; // fallback to PATH
 #else
@@ -747,10 +1002,686 @@ namespace xterm
         PanelType type() const override { return PanelType::REPL; }
         std::string title() const override { return "REPL"; }
 
+        void applyUITheme(const UITheme &t)
+        {
+            tabBarBg_ = t.surfaces.titleBarBg.withAlpha(255);
+            tabActiveFg_ = t.text.primary;
+            tabInactiveFg_ = t.text.muted;
+            contentBg_ = t.surfaces.terminalBg.withAlpha(255);
+            contentFg_ = t.terminal.fg;
+            inputBg_ = t.controls.inputBg.withAlpha(255);
+            promptColor_ = t.text.accent;
+            outputColor_ = t.terminal.fg;
+            errorColor_ = t.status.error;
+            infoColor_ = t.status.info;
+            borderColor_ = t.surfaces.borderSubtle;
+        }
+
+        bool usesPixelContent() const { return activeTab_ != BottomTab::TERMINAL; }
+
+        void scrollPixelTabBar(int deltaPx)
+        {
+            int maxScroll = std::max(0, totalPixelTabsW_ - std::max(1, lastPixelTabBarW_ - 40));
+            pixelTabScrollX_ = std::clamp(pixelTabScrollX_ + deltaPx, 0, maxScroll);
+        }
+
+        void renderPixelTabBar(UIRenderer &ui, const PixelRect &barRect, const UITheme &theme) const
+        {
+            if (barRect.empty())
+                return;
+
+            lastPixelTabBarW_ = barRect.w;
+            ui.pushClip(barRect);
+            ui.fillRect(barRect, theme.surfaces.titleBarBg.withAlpha(255));
+            ui.drawHairlineH(barRect.x, barRect.y + barRect.h - 1, barRect.w, theme.surfaces.borderSubtle);
+
+            struct TabDef
+            {
+                BottomTab tab;
+                const char *label;
+            };
+            static constexpr TabDef kTabs[] = {
+                {BottomTab::TERMINAL, "TERMINAL"},
+                {BottomTab::OUTPUT, "OUTPUT"},
+                {BottomTab::DIAGNOSTICS, "DIAGNOSTICS"},
+                {BottomTab::VARIABLES, "VARIABLES"},
+                {BottomTab::OBJECTS, "OBJECTS"},
+                {BottomTab::LIFECYCLE, "LIFECYCLE"},
+                {BottomTab::TIMELINE, "TIMELINE"},
+                {BottomTab::CALLSTACK, "CALL STACK"},
+                {BottomTab::HELP, "HELP"},
+            };
+            constexpr size_t kCount = sizeof(kTabs) / sizeof(kTabs[0]);
+            bottomTabRects_.resize(kCount);
+
+            int totalW = 16;
+            std::array<int, kCount> widths{};
+            for (size_t i = 0; i < kCount; ++i)
+            {
+                widths[i] = ui.measureText(kTabs[i].label, UIFontRole::UISmall).first + 16;
+                totalW += widths[i] + 4;
+            }
+            totalPixelTabsW_ = totalW;
+
+            int maxScroll = std::max(0, totalPixelTabsW_ - std::max(1, barRect.w - 40));
+            pixelTabScrollX_ = std::clamp(pixelTabScrollX_, 0, maxScroll);
+
+            const bool canScrollLeft = (pixelTabScrollX_ > 0);
+            const bool canScrollRight = (pixelTabScrollX_ < maxScroll);
+            const int leftPad = canScrollLeft ? 22 : 8;
+            const int rightPad = canScrollRight ? 22 : 8;
+
+            PixelRect tabsClip{barRect.x + leftPad, barRect.y, std::max(0, barRect.w - leftPad - rightPad), barRect.h};
+            ui.pushClip(tabsClip);
+
+            int x = barRect.x + leftPad - pixelTabScrollX_;
+            const int textH = ui.lineHeight(UIFontRole::UISmall);
+            const int tabH = std::max(16, barRect.h - 4);
+            const int tabY = barRect.y + 2;
+
+            for (size_t i = 0; i < kCount; ++i)
+            {
+                int tw = widths[i];
+                PixelRect tr{x, tabY, tw, tabH};
+                if (tr.x + tr.w <= tabsClip.x || tr.x >= tabsClip.x + tabsClip.w)
+                    bottomTabRects_[i] = {};
+                else
+                    bottomTabRects_[i] = {tr.x - barRect.x, tr.y - barRect.y, tr.w, tr.h};
+
+                const bool active = (activeTab_ == kTabs[i].tab);
+                const bool hovered = (hoveredBottomTab_ == static_cast<int>(i));
+
+                if (active)
+                {
+                    Color topGrad = Color::lerp(theme.controls.itemSelected, theme.text.accent, 0.22f);
+                    ui.fillRoundedRectGradient(tr, 6.0f, topGrad, theme.controls.itemSelected);
+                    ui.strokeRoundedRect(tr, 6.0f, theme.text.accent.withAlpha(75), 1.0f);
+                }
+                else if (hovered)
+                {
+                    ui.fillRoundedRect(tr, 6.0f, theme.controls.itemHover);
+                }
+
+                Color col = active ? theme.text.primary : (hovered ? theme.text.secondary : theme.text.muted);
+                ui.drawText(tr.x + 8, tr.y + (tr.h - textH) / 2, kTabs[i].label, UIFontRole::UISmall, col);
+
+                x += tw + 4;
+            }
+            ui.popClip();
+
+            tabScrollLeftRect_ = canScrollLeft ? PixelRect{2, 2, 18, barRect.h - 4} : PixelRect{};
+            tabScrollRightRect_ = canScrollRight ? PixelRect{barRect.w - 20, 2, 18, barRect.h - 4} : PixelRect{};
+
+            if (canScrollLeft)
+            {
+                PixelRect lr{barRect.x + tabScrollLeftRect_.x, barRect.y + tabScrollLeftRect_.y, tabScrollLeftRect_.w, tabScrollLeftRect_.h};
+                ui.fillRoundedRect(lr, 4.0f, theme.controls.itemHover);
+                float cy = lr.y + lr.h * 0.5f;
+                float cx = lr.x + lr.w * 0.5f;
+                ui.drawLineThick(cx + 2.0f, cy - 3.5f, cx - 2.0f, cy, 1.3f, theme.text.secondary);
+                ui.drawLineThick(cx - 2.0f, cy, cx + 2.0f, cy + 3.5f, 1.3f, theme.text.secondary);
+            }
+            if (canScrollRight)
+            {
+                PixelRect rr{barRect.x + tabScrollRightRect_.x, barRect.y + tabScrollRightRect_.y, tabScrollRightRect_.w, tabScrollRightRect_.h};
+                ui.fillRoundedRect(rr, 4.0f, theme.controls.itemHover);
+                float cy = rr.y + rr.h * 0.5f;
+                float cx = rr.x + rr.w * 0.5f;
+                ui.drawLineThick(cx - 2.0f, cy - 3.5f, cx + 2.0f, cy, 1.3f, theme.text.secondary);
+                ui.drawLineThick(cx + 2.0f, cy, cx - 2.0f, cy + 3.5f, 1.3f, theme.text.secondary);
+            }
+
+            ui.popClip();
+        }
+
+        bool handlePixelTabClick(int localX, int localY)
+        {
+            if (!tabScrollLeftRect_.empty() && tabScrollLeftRect_.contains(localX, localY))
+            {
+                scrollPixelTabBar(-90);
+                return true;
+            }
+            if (!tabScrollRightRect_.empty() && tabScrollRightRect_.contains(localX, localY))
+            {
+                scrollPixelTabBar(90);
+                return true;
+            }
+            static constexpr BottomTab kOrder[] = {
+                BottomTab::TERMINAL,
+                BottomTab::OUTPUT,
+                BottomTab::DIAGNOSTICS,
+                BottomTab::VARIABLES,
+                BottomTab::OBJECTS,
+                BottomTab::LIFECYCLE,
+                BottomTab::TIMELINE,
+                BottomTab::CALLSTACK,
+                BottomTab::HELP,
+            };
+            for (size_t i = 0; i < bottomTabRects_.size() && i < 9; ++i)
+            {
+                if (!bottomTabRects_[i].empty() && bottomTabRects_[i].contains(localX, localY))
+                {
+                    setActiveTab(kOrder[i]);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        void handlePixelTabMotion(int localX, int localY)
+        {
+            hoveredBottomTab_ = -1;
+            if (localX < 0 || localY < 0)
+                return;
+            for (size_t i = 0; i < bottomTabRects_.size(); ++i)
+            {
+                if (!bottomTabRects_[i].empty() && bottomTabRects_[i].contains(localX, localY))
+                {
+                    hoveredBottomTab_ = static_cast<int>(i);
+                    break;
+                }
+            }
+        }
+
+        void renderPixelContent(UIRenderer &ui, const PixelRect &contentRect, const UITheme &theme) const
+        {
+            if (contentRect.empty() || !usesPixelContent())
+                return;
+
+            lastPixelContentRect_ = contentRect;
+            ui.pushClip(contentRect);
+            ui.fillRect(contentRect, theme.surfaces.terminalBg.withAlpha(255));
+
+            const int rowH = 22;
+            const int textH = ui.lineHeight(UIFontRole::UIRegular);
+            const int smallH = ui.lineHeight(UIFontRole::UISmall);
+            const int semiH = ui.lineHeight(UIFontRole::UISemiBold);
+            const int padX = contentRect.x + 12;
+            const int maxW = std::max(40, contentRect.w - 30);
+
+            const bool showStdin = (activeTab_ == BottomTab::OUTPUT && isExecuting_.load() && childStdinFd_.load() >= 0);
+            const int stdinBarH = showStdin ? 28 : 0;
+            const bool hasTableHeader = (activeTab_ == BottomTab::VARIABLES && !variables_.empty()) ||
+                                        (activeTab_ == BottomTab::OBJECTS && !staticSymbols_.empty());
+            const int tableHdrH = hasTableHeader ? 24 : 0;
+            const int bodyTop = contentRect.y + 4 + tableHdrH;
+            const int bodyH = std::max(1, contentRect.h - 8 - tableHdrH - stdinBarH);
+            const int visCap = std::max(1, bodyH / rowH);
+            lastPixelVisCap_ = visCap;
+
+            auto drawRowText = [&](int rowIdx, const std::string &text, Color col, Color dotCol = Color{0, 0, 0, 0})
+            {
+                int ry = bodyTop + rowIdx * rowH;
+                if (ry >= bodyTop + bodyH)
+                    return;
+                int x = padX;
+                if (dotCol.a > 0)
+                {
+                    ui.fillCircle(static_cast<float>(x + 4), static_cast<float>(ry + rowH / 2), 3.5f, dotCol);
+                    x += 14;
+                }
+                ui.drawText(x, ry + (rowH - textH) / 2, text, UIFontRole::UIRegular, col, maxW - (x - padX));
+            };
+
+            int totalLines = 0;
+            int scrollOff = 0;
+
+            if (activeTab_ == BottomTab::DIAGNOSTICS)
+            {
+                totalLines = (int)diagnosticLines_.size();
+                if (totalLines == 0)
+                {
+                    drawRowText(0, "No diagnostics.", theme.text.muted);
+                }
+                else
+                {
+                    int maxScr = std::max(0, totalLines - visCap);
+                    scrollOff = std::clamp(diagScrollOffset_, 0, maxScr);
+                    for (int r = 0; r < visCap && scrollOff + r < totalLines; ++r)
+                    {
+                        int idx = scrollOff + r;
+                        int ry = bodyTop + r * rowH;
+                        if (idx == pixelContentHoverRow_)
+                            ui.fillRoundedRect({contentRect.x + 6, ry + 1, contentRect.w - 18, rowH - 2}, 5.0f, theme.controls.itemHover);
+                        const std::string &line = diagnosticLines_[idx];
+                        Color dot = theme.status.info;
+                        Color col = theme.text.primary;
+                        if (line.find("No errors found") != std::string::npos)
+                        {
+                            dot = theme.status.success;
+                            col = theme.status.success;
+                        }
+                        else if (line.find("WARNING") != std::string::npos || line.find("warning") != std::string::npos)
+                        {
+                            dot = theme.status.warning;
+                        }
+                        else if (line.find("ERROR") != std::string::npos || line.find("error") != std::string::npos)
+                        {
+                            dot = theme.status.error;
+                        }
+                        drawRowText(r, line, col, dot);
+                    }
+                }
+            }
+            else if (activeTab_ == BottomTab::OUTPUT)
+            {
+                std::vector<REPLLine> snap;
+                {
+                    std::lock_guard<std::mutex> lock(outputMutex_);
+                    snap = fileOutputLog_;
+                }
+                totalLines = (int)snap.size();
+                if (totalLines == 0)
+                {
+                    drawRowText(0, "No output yet. Press Ctrl+R or Ctrl+Shift+B to run.", theme.text.muted);
+                }
+                else
+                {
+                    int maxScr = std::max(0, totalLines - visCap);
+                    scrollOff = std::clamp(fileScrollOffset_, 0, maxScr);
+                    for (int r = 0; r < visCap && scrollOff + r < totalLines; ++r)
+                    {
+                        const auto &ln = snap[scrollOff + r];
+                        Color col = theme.terminal.fg;
+                        if (ln.kind == REPLLine::ERROR)
+                            col = theme.status.error;
+                        else if (ln.kind == REPLLine::INFO)
+                            col = theme.status.info;
+                        else if (ln.kind == REPLLine::INPUT)
+                            col = theme.text.accent;
+                        drawRowText(r, ln.text, col);
+                    }
+                }
+
+                if (showStdin)
+                {
+                    PixelRect inp{contentRect.x + 8, contentRect.y + contentRect.h - stdinBarH + 2,
+                                  contentRect.w - 20, stdinBarH - 4};
+                    ui.fillRoundedRect(inp, 5.0f, theme.controls.inputBg);
+                    ui.strokeRoundedRect(inp, 5.0f, theme.controls.inputFocusBorder, 1.0f);
+                    std::string pStr = ">> " + stdinInputBuffer_;
+                    ui.drawText(inp.x + 8, inp.y + (inp.h - textH) / 2, pStr, UIFontRole::UIRegular, theme.text.primary, inp.w - 16);
+
+                    if ((SDL_GetTicks() / 530) % 2 == 0)
+                    {
+                        std::string beforeCaret = ">> " + stdinInputBuffer_.substr(0, std::min(stdinInputBuffer_.size(), static_cast<size_t>(std::max(0, stdinCursor_))));
+                        int caretX = inp.x + 8 + ui.measureText(beforeCaret, UIFontRole::UIRegular).first;
+                        if (caretX < inp.x + inp.w - 6)
+                            ui.fillRect({caretX, inp.y + 4, 2, std::max(4, inp.h - 8)}, theme.editor.cursor);
+                    }
+                }
+            }
+            else if (activeTab_ == BottomTab::VARIABLES)
+            {
+                if (variables_.empty())
+                {
+                    drawRowText(0, "No variables in scope. Use Ctrl+R to run a file and inspect variables.", theme.text.muted);
+                }
+                else
+                {
+                    const int tw = std::max(100, contentRect.w - 28);
+                    const int xName = padX;
+                    const int wName = std::max(50, tw * 20 / 100);
+                    const int xType = xName + wName;
+                    const int wType = std::max(40, tw * 12 / 100);
+                    const int xVal = xType + wType;
+                    const int wVal = std::max(60, tw * 38 / 100);
+                    const int xScope = xVal + wVal;
+                    const int wScope = std::max(45, tw * 18 / 100);
+                    const int xLines = xScope + wScope;
+                    const int wLines = std::max(30, padX + tw - xLines);
+
+                    int hdrY = contentRect.y + 4;
+                    int hty = hdrY + (tableHdrH - smallH) / 2;
+                    ui.drawText(xName, hty, "NAME", UIFontRole::UISmall, theme.text.muted, wName - 6);
+                    ui.drawText(xType, hty, "TYPE", UIFontRole::UISmall, theme.text.muted, wType - 6);
+                    ui.drawText(xVal, hty, "VALUE", UIFontRole::UISmall, theme.text.muted, wVal - 6);
+                    ui.drawText(xScope, hty, "SCOPE", UIFontRole::UISmall, theme.text.muted, wScope - 6);
+                    ui.drawText(xLines, hty, "LINES", UIFontRole::UISmall, theme.text.muted, wLines);
+                    ui.drawHairlineH(contentRect.x + 8, hdrY + tableHdrH - 1, contentRect.w - 20, theme.surfaces.borderSubtle);
+
+                    auto displayRows = buildVarDisplayRows();
+                    totalLines = (int)displayRows.size();
+                    int maxScr = std::max(0, totalLines - visCap);
+                    scrollOff = std::clamp(varScrollOffset_, 0, maxScr);
+
+                    for (int r = 0; r < visCap && scrollOff + r < totalLines; ++r)
+                    {
+                        int idx = scrollOff + r;
+                        int ry = bodyTop + r * rowH;
+                        if (idx == pixelContentHoverRow_)
+                            ui.fillRoundedRect({contentRect.x + 6, ry + 1, contentRect.w - 18, rowH - 2}, 5.0f, theme.controls.itemHover);
+
+                        const auto &dr = displayRows[idx];
+                        const auto &v = *dr.var;
+                        int ty = ry + (rowH - textH) / 2;
+                        if (dr.lifecycleIdx >= 0)
+                        {
+                            const std::string &evt = v.lifecycleCache[dr.lifecycleIdx];
+                            Color dot = theme.status.info;
+                            if (evt.find("BORN") != std::string::npos)
+                                dot = theme.status.success;
+                            else if (evt.find("CHANGED") != std::string::npos)
+                                dot = theme.status.warning;
+                            else if (evt.find("DIED") != std::string::npos)
+                                dot = theme.status.error;
+                            ui.fillCircle(static_cast<float>(xName + 14), static_cast<float>(ry + rowH / 2), 3.0f, dot);
+                            ui.drawText(xName + 24, ty, evt, UIFontRole::UISmall, theme.text.secondary, tw - 28);
+                        }
+                        else
+                        {
+                            Color typeCol = colorForType(v.type);
+                            ui.drawText(xName, ty, v.name, UIFontRole::UIRegular, varNameColor_, wName - 8);
+                            ui.drawText(xType, ty, v.type, UIFontRole::UISmall, typeCol, wType - 8);
+                            ui.drawText(xVal, ty, v.value, UIFontRole::UIRegular, varValueColor_, wVal - 8);
+                            ui.drawText(xScope, ty, v.scope, UIFontRole::UISmall, varScopeColor_, wScope - 8);
+                            ui.drawText(xLines, ty, v.lines, UIFontRole::UISmall, theme.text.muted, wLines);
+                        }
+                    }
+                }
+            }
+            else if (activeTab_ == BottomTab::OBJECTS)
+            {
+                if (staticSymbols_.empty())
+                {
+                    drawRowText(0, "No symbols detected. Open a .xel file to see code symbols.", theme.text.muted);
+                }
+                else
+                {
+                    const int tw = std::max(100, contentRect.w - 28);
+                    const int xName = padX;
+                    const int wName = std::max(60, tw * 30 / 100);
+                    const int xKind = xName + wName;
+                    const int wKind = std::max(45, tw * 12 / 100);
+                    const int xType = xKind + wKind;
+                    const int wType = std::max(45, tw * 14 / 100);
+                    const int xScope = xType + wType;
+                    const int wScope = std::max(50, tw * 22 / 100);
+                    const int xLines = xScope + wScope;
+                    const int wLines = std::max(30, padX + tw - xLines);
+
+                    int hdrY = contentRect.y + 4;
+                    int hty = hdrY + (tableHdrH - smallH) / 2;
+                    ui.drawText(xName, hty, "NAME", UIFontRole::UISmall, theme.text.muted, wName - 6);
+                    ui.drawText(xKind, hty, "KIND", UIFontRole::UISmall, theme.text.muted, wKind - 6);
+                    ui.drawText(xType, hty, "TYPE", UIFontRole::UISmall, theme.text.muted, wType - 6);
+                    ui.drawText(xScope, hty, "SCOPE", UIFontRole::UISmall, theme.text.muted, wScope - 6);
+                    ui.drawText(xLines, hty, "LINES", UIFontRole::UISmall, theme.text.muted, wLines);
+                    ui.drawHairlineH(contentRect.x + 8, hdrY + tableHdrH - 1, contentRect.w - 20, theme.surfaces.borderSubtle);
+
+                    totalLines = (int)staticSymbols_.size();
+                    int maxScr = std::max(0, totalLines - visCap);
+                    scrollOff = std::clamp(objScrollOffset_, 0, maxScr);
+
+                    for (int r = 0; r < visCap && scrollOff + r < totalLines; ++r)
+                    {
+                        int idx = scrollOff + r;
+                        int ry = bodyTop + r * rowH;
+                        if (idx == pixelContentHoverRow_)
+                            ui.fillRoundedRect({contentRect.x + 6, ry + 1, contentRect.w - 18, rowH - 2}, 5.0f, theme.controls.itemHover);
+
+                        const auto &s = staticSymbols_[idx];
+                        auto kindColor = [&](const std::string &k) -> Color
+                        {
+                            if (k == "function" || k == "method")
+                                return theme.dashboard.symbolFunction;
+                            if (k == "class" || k == "struct" || k == "module")
+                                return theme.dashboard.symbolClass;
+                            if (k == "import")
+                                return theme.dashboard.symbolImport;
+                            if (k == "variable" || k == "parameter")
+                                return theme.dashboard.symbolVariable;
+                            return theme.text.secondary;
+                        };
+                        Color kindCol = kindColor(s.kind);
+                        Color typeCol = colorForType(s.type);
+                        int ty = ry + (rowH - textH) / 2;
+
+                        if (s.kind == "class" || s.kind == "struct" || s.kind == "module")
+                            ui.strokeRoundedRect({xName, ry + rowH / 2 - 4, 8, 8}, 2.0f, kindCol, 1.3f);
+                        else
+                            ui.fillCircle(static_cast<float>(xName + 4), static_cast<float>(ry + rowH / 2), 3.5f, kindCol);
+
+                        ui.drawText(xName + 14, ty, s.name, UIFontRole::UIRegular, theme.text.primary, wName - 20);
+                        ui.drawText(xKind, ty, s.kind, UIFontRole::UISmall, kindCol, wKind - 8);
+                        ui.drawText(xType, ty, s.type, UIFontRole::UISmall, typeCol, wType - 8);
+                        ui.drawText(xScope, ty, s.scope, UIFontRole::UISmall, varScopeColor_, wScope - 8);
+                        ui.drawText(xLines, ty, s.lines, UIFontRole::UISmall, theme.text.muted, wLines);
+                    }
+                }
+            }
+            else if (activeTab_ == BottomTab::LIFECYCLE)
+            {
+                totalLines = (int)lifecycleEvents_.size();
+                if (totalLines == 0)
+                {
+                    drawRowText(0, "No lifecycle events recorded.", theme.text.muted);
+                }
+                else
+                {
+                    int maxScr = std::max(0, totalLines - visCap);
+                    scrollOff = std::clamp(lifecycleScrollOffset_, 0, maxScr);
+                    for (int r = 0; r < visCap && scrollOff + r < totalLines; ++r)
+                    {
+                        const std::string &evt = lifecycleEvents_[scrollOff + r];
+                        Color dot = theme.status.warning;
+                        if (evt.find("BORN") != std::string::npos)
+                            dot = theme.status.success;
+                        else if (evt.find("DIED") != std::string::npos)
+                            dot = theme.status.error;
+                        drawRowText(r, evt, theme.text.primary, dot);
+                    }
+                }
+            }
+            else if (activeTab_ == BottomTab::TIMELINE)
+            {
+                totalLines = (int)timelineEvents_.size();
+                if (totalLines == 0)
+                {
+                    drawRowText(0, "No timeline events yet.", theme.text.muted);
+                }
+                else
+                {
+                    int maxScr = std::max(0, totalLines - visCap);
+                    scrollOff = std::clamp(timelineScrollOffset_, 0, maxScr);
+                    for (int r = 0; r < visCap && scrollOff + r < totalLines; ++r)
+                        drawRowText(r, timelineEvents_[scrollOff + r], theme.text.secondary, theme.text.accent);
+                }
+            }
+            else if (activeTab_ == BottomTab::CALLSTACK)
+            {
+                totalLines = (int)callstackFrames_.size();
+                if (totalLines == 0)
+                {
+                    drawRowText(0, "No call stack. Start a debug session with F5.", theme.text.muted);
+                }
+                else
+                {
+                    int maxScr = std::max(0, totalLines - visCap);
+                    scrollOff = std::clamp(callstackScrollOffset_, 0, maxScr);
+                    for (int r = 0; r < visCap && scrollOff + r < totalLines; ++r)
+                    {
+                        int idx = scrollOff + r;
+                        int ry = bodyTop + r * rowH;
+                        if (idx == callstackSelectedFrame_)
+                        {
+                            ui.fillRoundedRect({contentRect.x + 6, ry + 1, contentRect.w - 18, rowH - 2}, 5.0f, theme.controls.itemSelected);
+                            float cy = ry + rowH * 0.5f;
+                            ui.fillTriangle({static_cast<float>(padX), cy - 4.0f},
+                                            {static_cast<float>(padX), cy + 4.0f},
+                                            {static_cast<float>(padX + 6), cy}, theme.text.accent);
+                        }
+                        else if (idx == pixelContentHoverRow_)
+                        {
+                            ui.fillRoundedRect({contentRect.x + 6, ry + 1, contentRect.w - 18, rowH - 2}, 5.0f, theme.controls.itemHover);
+                        }
+                        ui.drawText(padX + 14, ry + (rowH - textH) / 2, callstackFrames_[idx],
+                                    UIFontRole::UIRegular, idx == callstackSelectedFrame_ ? theme.text.primary : theme.text.secondary, maxW - 14);
+                    }
+                }
+            }
+            else if (activeTab_ == BottomTab::HELP)
+            {
+                const auto &entries = helpEntries();
+                totalLines = (int)entries.size();
+                int maxScr = std::max(0, totalLines - visCap);
+                scrollOff = std::clamp(helpScrollOffset_, 0, maxScr);
+                for (int r = 0; r < visCap && scrollOff + r < totalLines; ++r)
+                {
+                    const auto &he = entries[scrollOff + r];
+                    int ry = bodyTop + r * rowH;
+                    if (he.first.empty())
+                    {
+                        if (!he.second.empty())
+                        {
+                            ui.drawText(padX, ry + (rowH - semiH) / 2, he.second, UIFontRole::UISemiBold, theme.text.accent, maxW);
+                            ui.drawHairlineH(padX, ry + rowH - 1, std::min(maxW, 280), theme.surfaces.borderSubtle);
+                        }
+                    }
+                    else
+                    {
+                        ui.drawText(padX, ry + (rowH - textH) / 2, he.first, UIFontRole::UISemiBold, theme.text.primary, 190);
+                        ui.drawText(padX + 200, ry + (rowH - textH) / 2, he.second, UIFontRole::UIRegular, theme.text.secondary, std::max(40, maxW - 200));
+                    }
+                }
+            }
+
+            lastPixelTotalLines_ = totalLines;
+            if (totalLines > visCap)
+            {
+                int maxScr = std::max(1, totalLines - visCap);
+                float visRatio = static_cast<float>(visCap) / static_cast<float>(totalLines);
+                float scrRatio = static_cast<float>(scrollOff) / static_cast<float>(maxScr);
+                ui.drawScrollbar({contentRect.x + contentRect.w - 10, contentRect.y, 10, contentRect.h},
+                                 visRatio, scrRatio, theme, draggingPixelScrollbar_ || hoveringPixelScrollbar_);
+            }
+
+            ui.popClip();
+        }
+
+        bool handlePixelContentClick(int localX, int localY)
+        {
+            if (!usesPixelContent() || lastPixelContentRect_.empty())
+                return false;
+
+            if (localX >= lastPixelContentRect_.w - 12 && lastPixelTotalLines_ > lastPixelVisCap_)
+            {
+                draggingPixelScrollbar_ = true;
+                handlePixelContentDrag(localX, localY);
+                return true;
+            }
+
+            const int rowH = 22;
+            const bool hasTableHeader = (activeTab_ == BottomTab::VARIABLES && !variables_.empty()) ||
+                                        (activeTab_ == BottomTab::OBJECTS && !staticSymbols_.empty());
+            const int headerOffset = 4 + (hasTableHeader ? 24 : 0);
+            if (localY < headerOffset)
+                return false;
+
+            int row = (localY - headerOffset) / rowH;
+            if (activeTab_ == BottomTab::VARIABLES && !variables_.empty())
+            {
+                auto displayRows = buildVarDisplayRows();
+                int idx = varScrollOffset_ + row;
+                if (idx >= 0 && idx < (int)displayRows.size() && displayRows[idx].lifecycleIdx < 0)
+                {
+                    const auto *targetVar = displayRows[idx].var;
+                    for (auto &v : variables_)
+                    {
+                        if (&v == targetVar)
+                        {
+                            v.expanded = !v.expanded;
+                            return true;
+                        }
+                    }
+                }
+            }
+            else if (activeTab_ == BottomTab::OBJECTS && !staticSymbols_.empty())
+            {
+                int idx = objScrollOffset_ + row;
+                if (idx >= 0 && idx < (int)staticSymbols_.size())
+                {
+                    const auto &s = staticSymbols_[idx];
+                    if (!s.lines.empty())
+                    {
+                        try
+                        {
+                            int ln = std::stoi(s.lines);
+                            if (ln > 0 && onJumpToLine_)
+                                onJumpToLine_(ln);
+                        }
+                        catch (...)
+                        {
+                        }
+                    }
+                    return true;
+                }
+            }
+            else if (activeTab_ == BottomTab::CALLSTACK && !callstackFrames_.empty())
+            {
+                int idx = callstackScrollOffset_ + row;
+                if (idx >= 0 && idx < (int)callstackFrames_.size())
+                {
+                    callstackSelectedFrame_ = idx;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        bool handlePixelContentDrag(int /*localX*/, int localY)
+        {
+            if (!draggingPixelScrollbar_ || lastPixelContentRect_.h <= 0 || lastPixelTotalLines_ <= lastPixelVisCap_)
+                return false;
+
+            int maxScr = std::max(0, lastPixelTotalLines_ - lastPixelVisCap_);
+            float ratio = std::clamp(static_cast<float>(localY) / static_cast<float>(lastPixelContentRect_.h), 0.0f, 1.0f);
+            activeScrollOffset() = static_cast<int>(std::lround(ratio * maxScr));
+            return true;
+        }
+
+        void handlePixelContentRelease()
+        {
+            draggingPixelScrollbar_ = false;
+        }
+
+        bool isPointInStdinBox(int /*localX*/, int localY) const
+        {
+            return activeTab_ == BottomTab::OUTPUT &&
+                   isExecuting_.load() && childStdinFd_.load() >= 0 &&
+                   !lastPixelContentRect_.empty() &&
+                   localY >= lastPixelContentRect_.h - 28 && localY < lastPixelContentRect_.h;
+        }
+
+        void handlePixelContentMotion(int localX, int localY)
+        {
+            if (localX < 0 || localY < 0 || lastPixelContentRect_.empty())
+            {
+                pixelContentHoverRow_ = -1;
+                hoveringPixelScrollbar_ = false;
+                return;
+            }
+            hoveringPixelScrollbar_ = (localX >= lastPixelContentRect_.w - 12 && lastPixelTotalLines_ > lastPixelVisCap_);
+            const int rowH = 22;
+            const bool hasTableHeader = (activeTab_ == BottomTab::VARIABLES && !variables_.empty()) ||
+                                        (activeTab_ == BottomTab::OBJECTS && !staticSymbols_.empty());
+            const int headerOffset = 4 + (hasTableHeader ? 24 : 0);
+            if (localY < headerOffset)
+            {
+                pixelContentHoverRow_ = -1;
+                return;
+            }
+            pixelContentHoverRow_ = activeScrollOffset() + (localY - headerOffset) / rowH;
+        }
+
         // ── Tab management ──────────────────────────────────────────
 
         BottomTab activeTab() const { return activeTab_; }
-        void setActiveTab(BottomTab tab) { activeTab_ = tab; }
+        void setActiveTab(BottomTab tab)
+        {
+            activeTab_ = tab;
+            syncSmoothScrollToTab();
+        }
         void setHoverCol(int col) { hoverCol_ = col; }
         void setHoverRow(int row) { hoverRow_ = row; }
         void handleTabBarClick(int localCol)
@@ -777,6 +1708,7 @@ namespace xterm
                 if (virtualCol >= col && virtualCol < tabEnd)
                 {
                     activeTab_ = tab;
+                    syncSmoothScrollToTab();
                     return;
                 }
                 col = tabEnd + 1; // +1 for separator
@@ -793,14 +1725,29 @@ namespace xterm
             int t = static_cast<int>(activeTab_);
             t = (t + 1) % 9;
             activeTab_ = static_cast<BottomTab>(t);
+            syncSmoothScrollToTab();
+        }
+
+        void cycleTabPrev()
+        {
+            int t = static_cast<int>(activeTab_);
+            t = (t + 8) % 9;
+            activeTab_ = static_cast<BottomTab>(t);
+            syncSmoothScrollToTab();
         }
 
         // Clear output log
         void clearOutput()
         {
+            std::lock_guard<std::mutex> lock(outputMutex_);
             fileOutputLog_.clear();
             maxOutputLineWidth_ = 0;
             fileScrollOffset_ = 0;
+            if (smoothScrollTab_ == BottomTab::OUTPUT)
+            {
+                smoothScrollPos_ = 0.0f;
+                smoothScrollTarget_ = 0.0f;
+            }
         }
 
         // ── Streaming command execution ─────────────────────────────────
@@ -854,7 +1801,10 @@ namespace xterm
             close(pipeOut[1]);
             close(pipeIn[0]);
             runningChildPid_.store(pid);
-            childStdinFd_.store(pipeIn[1]);
+            {
+                std::lock_guard<std::mutex> lock(stdinMutex_);
+                childStdinFd_.store(pipeIn[1]);
+            }
 
             // Make stdout pipe non-blocking so we can poll
             int flags = fcntl(pipeOut[0], F_GETFL, 0);
@@ -985,9 +1935,12 @@ namespace xterm
 
             close(pipeOut[0]);
             runningChildPid_.store(0);
-            int stdinFd = childStdinFd_.exchange(-1);
-            if (stdinFd >= 0)
-                close(stdinFd);
+            {
+                std::lock_guard<std::mutex> lock(stdinMutex_);
+                int stdinFd = childStdinFd_.exchange(-1);
+                if (stdinFd >= 0)
+                    close(stdinFd);
+            }
 
             // If we haven't reaped yet (shouldn't happen but just in case)
             if (!childDone)
@@ -1254,7 +2207,10 @@ namespace xterm
             REPLLine line;
             line.text = text;
             line.kind = kind;
+            std::lock_guard<std::mutex> lock(outputMutex_);
             fileOutputLog_.push_back(line);
+            if ((int)line.text.size() > maxOutputLineWidth_)
+                maxOutputLineWidth_ = (int)line.text.size();
             fileScrollOffset_ = std::max(0, (int)fileOutputLog_.size() - contentHeight());
         }
 
@@ -1425,10 +2381,14 @@ namespace xterm
                 int colScope = colValue + valueW;
                 int scopeW = std::max(6, w * 18 / 100);
 
+                auto displayRows = buildVarDisplayRows();
                 int idx = varScrollOffset_ + (row - 2);
-                if (idx >= 0 && idx < (int)variables_.size())
+                if (idx >= 0 && idx < (int)displayRows.size())
                 {
-                    auto &v = variables_[idx];
+                    const auto &dr = displayRows[idx];
+                    if (dr.lifecycleIdx >= 0)
+                        return true;
+                    const auto &v = *dr.var;
 
                     // Click on NAME column → lifecycle tab + jump to definition
                     if (col >= colName && col < colName + nameW)
@@ -1522,9 +2482,18 @@ namespace xterm
                     int trackH = rect_.h - 1;
                     int clickPos = row - 1; // relative to track
                     int maxScroll = std::max(1, totalLines - visibleH);
-                    int &offset = activeScrollOffset();
-                    offset = clickPos * maxScroll / std::max(1, trackH);
-                    offset = std::max(0, std::min(offset, maxScroll));
+                    int newOff = std::clamp(clickPos * maxScroll / std::max(1, trackH), 0, maxScroll);
+                    if (activeTab_ == BottomTab::OUTPUT)
+                    {
+                        std::lock_guard<std::mutex> lock(outputMutex_);
+                        fileScrollOffset_ = newOff;
+                    }
+                    else
+                    {
+                        activeScrollOffset() = newOff;
+                    }
+                    smoothScrollPos_ = smoothScrollTarget_ = (float)newOff;
+                    smoothScrollTab_ = activeTab_;
                 }
                 return true;
             }
@@ -1569,13 +2538,50 @@ namespace xterm
                 }
                 return true;
             }
-            // All other tabs use the generic vertical scroll system
-            int &offset = activeScrollOffset();
-            offset -= delta * 3;
-            offset = std::max(0, offset);
-            int maxScroll = std::max(0, activeContentLines() - contentHeight());
-            offset = std::min(offset, maxScroll);
+            // All other tabs use smooth vertical scroll
+            if (smoothScrollTab_ != activeTab_)
+                syncSmoothScrollToTab();
+            int maxScroll = usesPixelContent()
+                                ? std::max(0, lastPixelTotalLines_ - lastPixelVisCap_)
+                                : std::max(0, activeContentLines() - contentHeight());
+            float step = (activeTab_ == BottomTab::HELP) ? 1.5f : 2.0f;
+            smoothScrollTarget_ = std::clamp(smoothScrollTarget_ - delta * step, 0.0f, (float)maxScroll);
             return true;
+        }
+
+        bool tickSmoothScroll(float dt)
+        {
+            if (activeTab_ == BottomTab::TERMINAL || smoothScrollTab_ != activeTab_)
+                return false;
+            float diff = smoothScrollTarget_ - smoothScrollPos_;
+            if (diff == 0.0f)
+                return false;
+            if (std::abs(diff) < 0.05f)
+                smoothScrollPos_ = smoothScrollTarget_;
+            else
+                smoothScrollPos_ += diff * std::min(1.0f, dt * 18.0f);
+
+            int maxScroll = usesPixelContent()
+                                ? std::max(0, lastPixelTotalLines_ - lastPixelVisCap_)
+                                : std::max(0, activeContentLines() - contentHeight());
+            int snapped = std::clamp((int)std::round(smoothScrollPos_), 0, maxScroll);
+            if (activeTab_ == BottomTab::OUTPUT)
+            {
+                std::lock_guard<std::mutex> lock(outputMutex_);
+                fileScrollOffset_ = snapped;
+            }
+            else
+            {
+                activeScrollOffset() = snapped;
+            }
+            return true;
+        }
+
+        bool hasActiveAnimation() const
+        {
+            return activeTab_ != BottomTab::TERMINAL &&
+                   smoothScrollTab_ == activeTab_ &&
+                   std::abs(smoothScrollTarget_ - smoothScrollPos_) >= 0.05f;
         }
 
         // Horizontal scroll (from Shift+wheel or touchpad X-axis swipe)
@@ -1634,9 +2640,18 @@ namespace xterm
                     int trackH = rect_.h - 1;
                     int clickPos = localRow - 1;
                     int maxScroll = std::max(1, totalLines - visibleH);
-                    int &offset = activeScrollOffset();
-                    offset = clickPos * maxScroll / std::max(1, trackH);
-                    offset = std::max(0, std::min(offset, maxScroll));
+                    int newOff = std::clamp(clickPos * maxScroll / std::max(1, trackH), 0, maxScroll);
+                    if (activeTab_ == BottomTab::OUTPUT)
+                    {
+                        std::lock_guard<std::mutex> lock(outputMutex_);
+                        fileScrollOffset_ = newOff;
+                    }
+                    else
+                    {
+                        activeScrollOffset() = newOff;
+                    }
+                    smoothScrollPos_ = smoothScrollTarget_ = (float)newOff;
+                    smoothScrollTab_ = activeTab_;
                 }
             }
         }
@@ -1674,10 +2689,15 @@ namespace xterm
             bool ctrl = (key.mod & KMOD_CTRL) != 0;
             (void)ctrl;
 
-            // Tab cycling works for all tabs
-            if (key.sym == SDLK_TAB && ctrl)
+            // Ctrl+PageDown / Ctrl+PageUp cycles bottom tabs across all tabs
+            if (ctrl && key.sym == SDLK_PAGEDOWN)
             {
                 cycleTab();
+                return true;
+            }
+            if (ctrl && key.sym == SDLK_PAGEUP)
+            {
+                cycleTabPrev();
                 return true;
             }
 
@@ -1809,6 +2829,8 @@ namespace xterm
         {
             int w = rect_.w;
             int h = rect_.h;
+            if (w <= 0 || h <= 0)
+                return {};
             std::vector<std::vector<Cell>> cells(h, std::vector<Cell>(w));
 
             // Fill background
@@ -1822,50 +2844,28 @@ namespace xterm
                 }
 
             // Tab bar (row 0)
-            renderTabBar(cells[0], w);
-
-            // Content area
-            switch (activeTab_)
+            if (pixelTabBar_)
             {
-            case BottomTab::TERMINAL:
+                for (int c = 0; c < w; ++c)
+                {
+                    cells[0][c].ch = U' ';
+                    cells[0][c].bg = tabBarBg_;
+                    cells[0][c].fg = tabInactiveFg_;
+                    cells[0][c].dirty = true;
+                }
+            }
+            else
+            {
+                renderTabBar(cells[0], w);
+            }
+
+            // Content area (skip cell-grid drawing for non-terminal pixel tabs)
+            if (!usesPixelContent())
+            {
                 renderREPL(cells, w, h);
-                break;
-            case BottomTab::OUTPUT:
-                renderOutput(cells, w, h);
-                break;
-            case BottomTab::DIAGNOSTICS:
-                renderDiagnostics(cells, w, h);
-                break;
-            case BottomTab::VARIABLES:
-                renderVariables(cells, w, h);
-                break;
-            case BottomTab::OBJECTS:
-                renderObjects(cells, w, h);
-                break;
-            case BottomTab::LIFECYCLE:
-                renderLifecycle(cells, w, h);
-                break;
-            case BottomTab::TIMELINE:
-                renderTimeline(cells, w, h);
-                break;
-            case BottomTab::CALLSTACK:
-                renderCallStack(cells, w, h);
-                break;
-            case BottomTab::HELP:
-                renderHelp(cells, w, h);
-                break;
+                if (embeddedTerm_)
+                    renderTerminalScrollbar(cells, w, h);
             }
-
-            // Scrollbar for non-terminal tabs
-            if (activeTab_ != BottomTab::TERMINAL)
-            {
-                renderScrollbar(cells, w, h);           // vertical
-                renderHorizontalScrollbar(cells, w, h); // horizontal (independent)
-            }
-
-            // Scrollbar for terminal (based on scrollback)
-            if (activeTab_ == BottomTab::TERMINAL && embeddedTerm_)
-                renderTerminalScrollbar(cells, w, h);
 
             return cells;
         }
@@ -1978,25 +2978,61 @@ namespace xterm
                             pos++;
                         }
                     }
+                    else if (pos < objEnd && json[pos] == '{')
+                    {
+                        // Skip nested object
+                        int depth = 1;
+                        pos++;
+                        bool inString = false;
+                        bool escaped = false;
+                        while (pos < objEnd && depth > 0)
+                        {
+                            char ch = json[pos];
+                            if (escaped)
+                                escaped = false;
+                            else if (ch == '\\' && inString)
+                                escaped = true;
+                            else if (ch == '"')
+                                inString = !inString;
+                            else if (!inString)
+                            {
+                                if (ch == '{')
+                                    depth++;
+                                else if (ch == '}')
+                                    depth--;
+                            }
+                            pos++;
+                        }
+                    }
+                    else if (pos < objEnd && json.compare(pos, 4, "null") == 0)
+                    {
+                        pos += 4;
+                    }
                     else if (pos < objEnd && (json[pos] == 't' || json[pos] == 'f'))
                     {
                         // boolean
-                        if (json.substr(pos, 4) == "true")
+                        if (json.compare(pos, 4, "true") == 0)
                             pos += 4;
-                        else if (json.substr(pos, 5) == "false")
+                        else if (json.compare(pos, 5, "false") == 0)
                             pos += 5;
+                        else
+                            pos++;
                     }
-                    else if (pos < objEnd && (isdigit(json[pos]) || json[pos] == '-'))
+                    else if (pos < objEnd && (isdigit(static_cast<unsigned char>(json[pos])) || json[pos] == '-'))
                     {
                         // number — extract for line/lineEnd
                         size_t numStart = pos;
-                        while (pos < objEnd && (isdigit(json[pos]) || json[pos] == '-' || json[pos] == '.'))
+                        while (pos < objEnd && (isdigit(static_cast<unsigned char>(json[pos])) || json[pos] == '-' || json[pos] == '.'))
                             pos++;
                         std::string numStr = json.substr(numStart, pos - numStart);
                         if (key == "line")
                             entry.lines = numStr;
                         else if (key == "lineEnd")
                             lineEnd = numStr;
+                    }
+                    else if (pos < objEnd)
+                    {
+                        pos++;
                     }
                 }
                 pos = objEnd + 1; // skip full object
@@ -2249,6 +3285,11 @@ namespace xterm
         // Help tab scroll
         mutable int helpScrollOffset_ = 0;
 
+        // Smooth vertical scroll state (non-terminal tabs)
+        mutable float smoothScrollPos_ = 0.0f;
+        mutable float smoothScrollTarget_ = 0.0f;
+        mutable BottomTab smoothScrollTab_ = BottomTab::TERMINAL;
+
         // Ghost text
         mutable GhostText ghostText_;
 
@@ -2271,6 +3312,20 @@ namespace xterm
         Color varLinesColor_ = {128, 128, 128}; // dim gray
         Color dimColor_ = {100, 100, 100};      // dim for expand arrows
         Color borderColor_ = {51, 51, 51};
+        bool pixelTabBar_ = true;
+        mutable std::vector<PixelRect> bottomTabRects_;
+        mutable int hoveredBottomTab_ = -1;
+        mutable int pixelTabScrollX_ = 0;
+        mutable int totalPixelTabsW_ = 0;
+        mutable int lastPixelTabBarW_ = 400;
+        mutable PixelRect tabScrollLeftRect_{};
+        mutable PixelRect tabScrollRightRect_{};
+        mutable PixelRect lastPixelContentRect_{};
+        mutable int lastPixelTotalLines_ = 0;
+        mutable int lastPixelVisCap_ = 1;
+        mutable int pixelContentHoverRow_ = -1;
+        mutable bool hoveringPixelScrollbar_ = false;
+        bool draggingPixelScrollbar_ = false;
 
         int tabBarTotalWidth() const
         {
@@ -2350,11 +3405,14 @@ namespace xterm
             switch (activeTab_)
             {
             case BottomTab::OUTPUT:
+            {
+                std::lock_guard<std::mutex> lock(outputMutex_);
                 return (int)fileOutputLog_.size();
+            }
             case BottomTab::DIAGNOSTICS:
                 return (int)diagnosticLines_.size();
             case BottomTab::VARIABLES:
-                return variables_.empty() ? 2 : (int)variables_.size() + 1; // +1 for header
+                return variables_.empty() ? 2 : (int)buildVarDisplayRows().size() + 1; // +1 for header
             case BottomTab::OBJECTS:
                 return staticSymbols_.empty() ? 2 : (int)staticSymbols_.size() + 1;
             case BottomTab::LIFECYCLE:
@@ -2364,7 +3422,7 @@ namespace xterm
             case BottomTab::CALLSTACK:
                 return callstackFrames_.empty() ? 2 : (int)callstackFrames_.size() + 1;
             case BottomTab::HELP:
-                return 30; // approximate help lines
+                return (int)helpEntries().size() + 2;
             default:
                 return 0; // TERMINAL uses embedded terminal scrollback
             }
@@ -2375,19 +3433,57 @@ namespace xterm
             return horizontalScrollOffset_;
         }
 
+        void syncSmoothScrollToTab() const
+        {
+            int cur = 0;
+            if (activeTab_ == BottomTab::OUTPUT)
+            {
+                std::lock_guard<std::mutex> lock(outputMutex_);
+                cur = fileScrollOffset_;
+            }
+            else
+            {
+                cur = activeScrollOffset();
+            }
+            smoothScrollPos_ = smoothScrollTarget_ = (float)cur;
+            smoothScrollTab_ = activeTab_;
+        }
+
         void scrollUp()
         {
+            if (activeTab_ == BottomTab::OUTPUT)
+            {
+                std::lock_guard<std::mutex> lock(outputMutex_);
+                if (fileScrollOffset_ > 0)
+                    fileScrollOffset_--;
+                if (smoothScrollTab_ == BottomTab::OUTPUT)
+                    smoothScrollPos_ = smoothScrollTarget_ = (float)fileScrollOffset_;
+                return;
+            }
             int &offset = activeScrollOffset();
             if (offset > 0)
                 offset--;
+            if (smoothScrollTab_ == activeTab_)
+                smoothScrollPos_ = smoothScrollTarget_ = (float)offset;
         }
 
         void scrollDown()
         {
-            int &offset = activeScrollOffset();
             int maxScroll = std::max(0, activeContentLines() - contentHeight());
+            if (activeTab_ == BottomTab::OUTPUT)
+            {
+                std::lock_guard<std::mutex> lock(outputMutex_);
+                if (fileScrollOffset_ < maxScroll)
+                    fileScrollOffset_++;
+                if (smoothScrollTab_ == BottomTab::OUTPUT)
+                    smoothScrollPos_ = smoothScrollTarget_ = (float)fileScrollOffset_;
+                return;
+            }
+            int &offset = activeScrollOffset();
             if (offset < maxScroll)
                 offset++;
+            if (smoothScrollTab_ == activeTab_)
+                smoothScrollPos_ = smoothScrollTarget_ = (float)offset;
         }
 
         void scrollToBottom()
@@ -2494,6 +3590,8 @@ namespace xterm
 
         void renderREPL(std::vector<std::vector<Cell>> &cells, int w, int h) const
         {
+            if (h < 2 || w <= 0)
+                return;
             // Use the embedded terminal
             ensureTerminalStarted();
             if (embeddedTerm_)
@@ -2530,6 +3628,8 @@ namespace xterm
 
         void renderOutput(std::vector<std::vector<Cell>> &cells, int w, int h) const
         {
+            if (h < 2 || w <= 0)
+                return;
             int contentH = h - 1; // row 0 = tabs
             bool showInputBar = isExecuting_.load() && childStdinFd_.load() >= 0;
             int outputH = showInputBar ? contentH - 1 : contentH; // reserve last row for input
@@ -2626,6 +3726,8 @@ namespace xterm
 
         void renderDiagnostics(std::vector<std::vector<Cell>> &cells, int w, int h) const
         {
+            if (h < 2 || w <= 0)
+                return;
             int contentH = h - 1;
 
             if (diagnosticLines_.empty())
@@ -2679,8 +3781,31 @@ namespace xterm
 
         // ── Variables content ────────────────────────────────────────
 
+        struct VarDisplayRow
+        {
+            const VarEntry *var;
+            int lifecycleIdx; // -1 = variable row, >=0 = lifecycle event index
+        };
+
+        std::vector<VarDisplayRow> buildVarDisplayRows() const
+        {
+            std::vector<VarDisplayRow> rows;
+            for (const auto &v : variables_)
+            {
+                rows.push_back({&v, -1});
+                if (v.expanded && !v.lifecycleCache.empty())
+                {
+                    for (int li = 0; li < (int)v.lifecycleCache.size(); li++)
+                        rows.push_back({&v, li});
+                }
+            }
+            return rows;
+        }
+
         void renderVariables(std::vector<std::vector<Cell>> &cells, int w, int h) const
         {
+            if (h < 2 || w <= 0)
+                return;
             int contentH = h - 1;
 
             if (variables_.empty())
@@ -2748,21 +3873,7 @@ namespace xterm
             writeHdr(colLines, linesW, "LINES");
 
             // Build flat display rows: variable rows + lifecycle sub-rows when expanded
-            struct DisplayRow
-            {
-                const VarEntry *var;
-                int lifecycleIdx; // -1 = variable row, >=0 = lifecycle event index
-            };
-            std::vector<DisplayRow> displayRows;
-            for (auto &v : variables_)
-            {
-                displayRows.push_back({&v, -1});
-                if (v.expanded && !v.lifecycleCache.empty())
-                {
-                    for (int li = 0; li < (int)v.lifecycleCache.size(); li++)
-                        displayRows.push_back({&v, li});
-                }
-            }
+            auto displayRows = buildVarDisplayRows();
 
             // Data rows
             int varStart = varScrollOffset_;
@@ -2917,6 +4028,8 @@ namespace xterm
 
         void renderObjects(std::vector<std::vector<Cell>> &cells, int w, int h) const
         {
+            if (h < 2 || w <= 0)
+                return;
             int contentH = h - 1;
 
             if (staticSymbols_.empty())
@@ -3130,6 +4243,8 @@ namespace xterm
 
         void renderLifecycle(std::vector<std::vector<Cell>> &cells, int w, int h) const
         {
+            if (h < 2 || w <= 0)
+                return;
             int contentH = h - 1;
             int hOff = std::max(0, activeHorizontalScrollOffset());
             Color bornClr = {78, 201, 176};    // teal
@@ -3263,10 +4378,11 @@ namespace xterm
 
         void renderTimeline(std::vector<std::vector<Cell>> &cells, int w, int h) const
         {
-            int contentH = h; // all rows available
+            if (h < 2 || w <= 0)
+                return;
             int hOff = std::max(0, activeHorizontalScrollOffset());
 
-            // Row 0: header
+            // Row 1: header (row 0 is the tab bar)
             {
                 std::string hdr = " TIMELINE ";
                 if (!timelineEvents_.empty())
@@ -3280,10 +4396,10 @@ namespace xterm
                         continue;
                     if (c >= w)
                         break;
-                    cells[0][c].ch = static_cast<char32_t>(static_cast<unsigned char>(ch));
-                    cells[0][c].fg = hdrFg;
-                    cells[0][c].bold = true;
-                    cells[0][c].dirty = true;
+                    cells[1][c].ch = static_cast<char32_t>(static_cast<unsigned char>(ch));
+                    cells[1][c].fg = hdrFg;
+                    cells[1][c].bold = true;
+                    cells[1][c].dirty = true;
                     c++;
                 }
             }
@@ -3292,7 +4408,7 @@ namespace xterm
             {
                 // Empty state
                 std::string msg = "  No timeline events. Use F5 to start a debug session.";
-                if (contentH > 1)
+                if (h > 2)
                 {
                     int c = 0;
                     int logicalCol = 0;
@@ -3302,9 +4418,9 @@ namespace xterm
                             continue;
                         if (c >= w)
                             break;
-                        cells[1][c].ch = static_cast<char32_t>(static_cast<unsigned char>(ch));
-                        cells[1][c].fg = {128, 128, 128};
-                        cells[1][c].dirty = true;
+                        cells[2][c].ch = static_cast<char32_t>(static_cast<unsigned char>(ch));
+                        cells[2][c].fg = {128, 128, 128};
+                        cells[2][c].dirty = true;
                         c++;
                     }
                 }
@@ -3312,7 +4428,7 @@ namespace xterm
             }
 
             // Data rows
-            int startRow = 1;
+            int startRow = 2;
             int startIdx = timelineScrollOffset_;
             for (int i = startIdx; i < (int)timelineEvents_.size() && startRow + (i - startIdx) < h; i++)
             {
@@ -3347,8 +4463,10 @@ namespace xterm
 
         void renderCallStack(std::vector<std::vector<Cell>> &cells, int w, int h) const
         {
+            if (h < 2 || w <= 0)
+                return;
             int hOff = std::max(0, activeHorizontalScrollOffset());
-            // Row 0: header
+            // Row 1: header (row 0 is the tab bar)
             {
                 std::string hdr = " CALL STACK";
                 Color hdrFg = {86, 156, 214};
@@ -3360,10 +4478,10 @@ namespace xterm
                         continue;
                     if (c >= w)
                         break;
-                    cells[0][c].ch = static_cast<char32_t>(static_cast<unsigned char>(ch));
-                    cells[0][c].fg = hdrFg;
-                    cells[0][c].bold = true;
-                    cells[0][c].dirty = true;
+                    cells[1][c].ch = static_cast<char32_t>(static_cast<unsigned char>(ch));
+                    cells[1][c].fg = hdrFg;
+                    cells[1][c].bold = true;
+                    cells[1][c].dirty = true;
                     c++;
                 }
             }
@@ -3371,7 +4489,7 @@ namespace xterm
             if (callstackFrames_.empty())
             {
                 std::string msg = "  No call stack. Start a debug session with F5.";
-                if (h > 1)
+                if (h > 2)
                 {
                     int c = 0;
                     int logicalCol = 0;
@@ -3381,9 +4499,9 @@ namespace xterm
                             continue;
                         if (c >= w)
                             break;
-                        cells[1][c].ch = static_cast<char32_t>(static_cast<unsigned char>(ch));
-                        cells[1][c].fg = {128, 128, 128};
-                        cells[1][c].dirty = true;
+                        cells[2][c].ch = static_cast<char32_t>(static_cast<unsigned char>(ch));
+                        cells[2][c].fg = {128, 128, 128};
+                        cells[2][c].dirty = true;
                         c++;
                     }
                 }
@@ -3391,7 +4509,7 @@ namespace xterm
             }
 
             // Frame rows
-            int startRow = 1;
+            int startRow = 2;
             int startIdx = callstackScrollOffset_;
             for (int i = startIdx; i < (int)callstackFrames_.size() && startRow + (i - startIdx) < h; i++)
             {
@@ -3426,54 +4544,60 @@ namespace xterm
 
         // ── Help content ─────────────────────────────────────────────
 
-        void renderHelp(std::vector<std::vector<Cell>> &cells, int w, int h) const
+        static const std::vector<std::pair<std::string, std::string>> &helpEntries()
         {
-            static const std::vector<std::pair<std::string, std::string>> helpItems = {
-                {"", "── Execution Modes ──────────────────────"},
+            static const std::vector<std::pair<std::string, std::string>> entries = {
+                {"", "Execution"},
                 {"Ctrl+Enter", "Quick Run: selection or top-to-cursor"},
                 {"Ctrl+R", "Normal Run: run the current file"},
-                {"Ctrl+D", "Debug Run: like Ctrl+Enter + lifecycle"},
-                {"", "  Quick/Normal: Vars, Objects, Dashboard"},
-                {"", "  Debug: + Lifecycle, @breakpoint, @watch"},
+                {"Ctrl+Shift+R", "Debug Run (with lifecycle)"},
+                {"Ctrl+Shift+E", "Inline Eval (ghost text)"},
                 {"", ""},
-                {"", "── Live Debugging ──────────────────────"},
-                {"F5", "Start debug / Continue execution"},
-                {"F9", "Toggle breakpoint on current line"},
+                {"", "Debugging"},
+                {"F5", "Start/Continue debug session"},
+                {"F9", "Toggle Breakpoint on current line"},
                 {"F10", "Step Over"},
                 {"F11", "Step Into"},
                 {"Shift+F11", "Step Out"},
-                {"F12", "Stop debug session"},
+                {"F12", "Stop Debug"},
                 {"", ""},
-                {"", "── General ─────────────────────────────"},
-                {"Ctrl+Shift+K/Q", "Emergency stop running program"},
+                {"", "Editor & Navigation"},
                 {"Ctrl+S", "Save current file"},
                 {"Ctrl+N", "New file"},
-                {"Ctrl+W", "Close current tab"},
-                {"Ctrl+B", "Toggle sidebar"},
-                {"Ctrl+Shift+D", "Toggle dashboard (right panel)"},
-                {"Ctrl+`", "Toggle bottom panel"},
-                {"Ctrl+T", "Switch to terminal mode"},
+                {"Ctrl+W", "Close tab"},
+                {"Ctrl+D", "Duplicate line"},
+                {"Ctrl+L", "Delete line (Editor) / Clear Output (Output tab)"},
+                {"Ctrl+Space", "Autocomplete"},
                 {"Ctrl+F", "Find (regex)"},
                 {"Ctrl+H", "Find & Replace (regex)"},
-                {"Ctrl+G", "Go to line number"},
-                {"Ctrl+Tab", "Next editor tab"},
-                {"Ctrl+Shift+Tab", "Previous editor tab"},
-                {"Ctrl+L", "Clear output (in OUTPUT tab)"},
-                {"Tab", "Cycle bottom panel tabs"},
-                {"F3 / Shift+F3", "Next / Previous match (in Find)"},
-                {"Escape", "Close dialog / cancel"},
-                {"↑/↓", "Scroll content"},
-                {"Mouse wheel", "Scroll content"},
-                {"Click scrollbar", "Jump to position"},
-                {"Double-click border", "Toggle panel size"},
-                {"Right-click", "Context menu"},
+                {"Ctrl+G", "Go to line"},
+                {"Ctrl+Z / Ctrl+Y", "Undo / Redo"},
+                {"Ctrl+Tab / Ctrl+Shift+Tab", "Next / Prev editor tab"},
                 {"", ""},
-                {"", "── Commands ────────────────────────────"},
+                {"", "Panels & Modes"},
+                {"Ctrl+B", "Toggle Sidebar"},
+                {"Ctrl+Shift+G", "Toggle Git Panel"},
+                {"Ctrl+Shift+D", "Toggle Dashboard"},
+                {"Ctrl+`", "Toggle Bottom Panel"},
+                {"Ctrl+PageDown / Ctrl+PageUp", "Next / Prev bottom tab"},
+                {"Ctrl+T / Ctrl+Shift+`", "Switch to Terminal"},
+                {"Ctrl+Shift+K", "Emergency Stop"},
+                {"Ctrl+Q", "Quit Xell"},
+                {"", ""},
+                {"", "Commands"},
                 {":ide", "Switch to IDE mode"},
                 {":terminal", "Switch to terminal mode"},
                 {":help", "Show help in terminal mode"},
                 {":quit", "Exit Xell"},
             };
+            return entries;
+        }
+
+        void renderHelp(std::vector<std::vector<Cell>> &cells, int w, int h) const
+        {
+            if (h < 2 || w <= 0)
+                return;
+            const auto &helpItems = helpEntries();
 
             int contentH = h - 1;
             int hOff = std::max(0, activeHorizontalScrollOffset());
@@ -3521,12 +4645,12 @@ namespace xterm
                     break;
 
                 int col = 1;
-                // Key (padded to 20 chars)
+                // Key (padded to 28 chars)
                 {
                     size_t si = 0;
                     int logicalCol = 0;
                     int count = 0;
-                    while (si < key.size() && col < w && count < 20)
+                    while (si < key.size() && col < w && count < 28)
                     {
                         char32_t cp = utf8Decode(key, si);
                         if (logicalCol++ < hOff)
@@ -3538,7 +4662,7 @@ namespace xterm
                         count++;
                     }
                 }
-                while (col < 22 && col < w)
+                while (col < 30 && col < w)
                 {
                     cells[row][col].dirty = true;
                     col++;
@@ -3659,20 +4783,52 @@ namespace xterm
             if (trackH < 2)
                 return;
 
-            int offset = activeScrollOffset();
+            int offset = 0;
+            if (activeTab_ == BottomTab::OUTPUT)
+            {
+                std::lock_guard<std::mutex> lock(outputMutex_);
+                offset = fileScrollOffset_;
+            }
+            else
+            {
+                offset = activeScrollOffset();
+            }
             int maxScroll = std::max(1, totalLines - visibleH);
 
-            // Thumb size and position
-            int thumbH = std::max(1, trackH * visibleH / totalLines);
-            int thumbStart = (trackH - thumbH) * offset / maxScroll;
+            float pos = (smoothScrollTab_ == activeTab_) ? smoothScrollPos_ : (float)offset;
+            float frac = std::clamp(pos / (float)maxScroll, 0.0f, 1.0f);
+
+            // Floating-point thumb range for sub-cell half-block interpolation
+            float thumbHF = std::max(1.0f, (float)trackH * (float)visibleH / (float)totalLines);
+            float thumbStartF = ((float)trackH - thumbHF) * frac;
+            float thumbEndF = thumbStartF + thumbHF;
 
             for (int r = 0; r < trackH; r++)
             {
                 int row = r + 1; // skip tab bar
                 if (row >= h)
                     break;
-                bool isThumb = (r >= thumbStart && r < thumbStart + thumbH);
-                cells[row][scrollCol].ch = isThumb ? U'█' : U'░';
+                float cellTop = (float)r;
+                float cellBot = (float)(r + 1);
+                char32_t ch = U'░';
+                bool isThumb = false;
+
+                if (thumbEndF > cellTop + 0.15f && thumbStartF < cellBot - 0.15f)
+                {
+                    isThumb = true;
+                    bool coversTop = (thumbStartF <= cellTop + 0.25f);
+                    bool coversBot = (thumbEndF >= cellBot - 0.25f);
+                    if (coversTop && coversBot)
+                        ch = U'█';
+                    else if (!coversTop && coversBot)
+                        ch = U'▄';
+                    else if (coversTop && !coversBot)
+                        ch = U'▀';
+                    else
+                        ch = U'█';
+                }
+
+                cells[row][scrollCol].ch = ch;
                 cells[row][scrollCol].fg = isThumb ? Color{120, 120, 120} : Color{50, 50, 50};
                 cells[row][scrollCol].bg = contentBg_;
                 cells[row][scrollCol].dirty = true;

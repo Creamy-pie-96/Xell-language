@@ -106,7 +106,7 @@ shell {
 ```
 
 - The block body is read by the lexer as a **sequence of `ShellSegment`s** — each either raw text or an interpolated expression (`ShellSegment::isExpr`).
-- The interpolated expressions are parsed by the **active grammar** (`subExprParser`) so any valid Xell expression works: `@{list->len()}`, `@{if ok : "yes" else : "no" ;}`, `@{a + b * c}`.
+- The interpolated expressions are parsed by the **active grammar** (`subExprParser`) so any valid Xell expression works: `@{list->len()}`, `@{"yes" if ok else "no"}`, `@{a + b * c}`.
 - Balances braces automatically — `{` / `}` inside strings or nested interpolations are handled, and unbalanced braces raise `LexerError: Unclosed shell block`.
 
 ### Three syntactic forms
@@ -176,7 +176,7 @@ shell {
 
 ```xell
 shell {
-    echo @{ if a > b : "greater" else : "less" ; }
+    echo @{ "greater" if a > b else "less" }
     echo @{ list->len() + 1 }
 }
 ```
@@ -237,7 +237,7 @@ Note the **difference** from `os::run`: `os::run` returns `-S` (negative) for si
 
 | Field          | Meaning                                                                                                                               |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `exitOnError`  | `set_e()` / `set_plus_e()` flag stored in `ShellState`                                                                                |
+| `exitOnError`  | `set_e()` / `unset_e()` flag stored in `ShellState`                                                                                |
 | `lastExitCode` | Last exit code field in `ShellState` (updated by `builtins_os.hpp` helpers, not by `evalShellCmd`)                                    |
 
 ---
@@ -303,7 +303,7 @@ Notes:
 
 ## Shell Helper Builtins
 
-`builtins_shell.hpp` registers a set of convenience functions in the `shell` builtin module (Tier 1 — always in scope after `bring`). Categories:
+`builtins_shell.hpp` registers a set of convenience functions in the `shell` builtin module (Tier 1 — always in scope without `bring`). Categories:
 
 ### Terminal / diagnostics
 
@@ -449,7 +449,7 @@ $echo hello              # prints "hello"
 
 ```xell
 out = $echo hello
-for line in out : print(line) ; ;
+for line in out : print(line) ;
 ```
 
 ### 2. Assuming `$cmd` produces a clean argv — it does not
@@ -519,7 +519,7 @@ print(p->name)               # AttributeError — p is a string, not an object
 
 ```xell
 p = which("git")
-if p : print("found at", p) ; ;   # p is a string
+if p : print("found at", p) ;   # p is a string
 ```
 
 ### 7. Using `logout()` casually
@@ -548,7 +548,7 @@ print(len(out->split("\n"))) # 100
 **Why it differs:** `yes_cmd` returns a bounded `string` (default 100 repetitions), because building an infinite string in a memory-managed runtime would OOM immediately. If you need an unbounded stream, loop:
 
 ```xell
-for i in 1..1000000 :
+for i in range(1000000) :
     print("y")
 ;
 ```

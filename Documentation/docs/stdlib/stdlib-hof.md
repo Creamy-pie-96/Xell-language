@@ -5,7 +5,7 @@
 
 ---
 
-Higher‑order functions are functions that take other functions as arguments or return them as results. Xell provides five core higher‑order functions for working with lists: `map`, `filter`, `reduce`, `any`, and `all`. These are always available (Tier 1) and are essential for functional‑style programming.
+Higher‑order functions are functions that take other functions as arguments or return them as results. Xell provides five core higher‑order functions: `map`, `filter`, `reduce`, `any`, and `all`. They accept `list`, `tuple`, `set`, `frozen_set`, `string` (per codepoint), or `map` (over keys), and work with both user functions/lambdas and built‑in functions. These are always available (Tier 1).
 
 ---
 
@@ -13,11 +13,11 @@ Higher‑order functions are functions that take other functions as arguments or
 
 | Function | What it does | Example |
 |----------|--------------|---------|
-| `map(list, fn)` | Applies `fn` to each element, returns a new list | `map([1,2,3], x => x*2)` → `[2,4,6]` |
-| `filter(list, fn)` | Returns elements where `fn` returns `true` | `filter([1,2,3,4], x => x%2==0)` → `[2,4]` |
-| `reduce(list, fn, initial)` | Reduces to a single value | `reduce([1,2,3], (acc,x)=>acc+x, 0)` → `6` |
-| `any(list, fn)` | `true` if any element matches | `any([1,2,3], x=>x>2)` → `true` |
-| `all(list, fn)` | `true` if all elements match | `all([1,2,3], x=>x>0)` → `true` |
+| `map(iterable, fn)` | Applies `fn` to each element, returns a new list | `map([1,2,3], x => x*2)` → `[2,4,6]` |
+| `filter(iterable, fn)` | Returns elements where `fn` returns `true` | `filter([1,2,3,4], x => x%2==0)` → `[2,4]` |
+| `reduce(iterable, fn[, initial])` | Reduces to a single value (first element is initial if omitted) | `reduce([1,2,3], (acc,x)=>acc+x)` → `6` |
+| `any(iterable, fn)` | `true` if any element matches | `any([1,2,3], x=>x>2)` → `true` |
+| `all(iterable, fn)` | `true` if all elements match | `all([1,2,3], x=>x>0)` → `true` |
 
 ---
 
@@ -217,13 +217,17 @@ print(max_val)   # 5
 
 ```xell
 pairs = [["a", 1], ["b", 2], ["c", 3]]
-m = reduce(pairs, (acc, pair) => { acc[pair[0]] = pair[1]; give acc }, {})
-print(m)   # {"a": 1, "b": 2, "c": 3}
+fn add_pair(acc, pair):
+    acc[pair[0]] = pair[1]
+    give acc
+;
+m = reduce(pairs, add_pair, {})
+print(m)   # {a: 1, b: 2, c: 3}
 ```
 
 **Output:**
 ```
-{"a": 1, "b": 2, "c": 3}
+{a: 1, b: 2, c: 3}
 ```
 
 ### Edge Cases
@@ -411,33 +415,33 @@ All passed? true
 
 ## What NOT to Do
 
-### 1. Passing a Non‑List to `map`, `filter`, `reduce`, `any`, or `all`
+### 1. Passing a Non‑Iterable to `map`, `filter`, `reduce`, `any`, or `all`
 
 ```xell
-map(42, x => x * 2)   # ❌ TypeError – expects a list
+map(42, x => x * 2)   # ❌ TypeError – expects an iterable
 ```
 
-**Why it fails:** These functions work only on lists. Convert other collections with `to_list` first.
+**Why it fails:** These functions expect an iterable (`list`, `tuple`, `set`, `frozen_set`, `string`, or `map`), not a scalar value like `int`.
 
-### 2. Using `reduce` Without an Initial Value
+### 2. Using `reduce` on an Empty Iterable Without an Initial Value
 
-Xell's `reduce` requires an `initial` argument; it does not have a no‑initial version (unlike Python's `functools.reduce`). Always provide an initial value.
+`reduce` supports an optional `initial` value: when omitted on a non-empty iterable, the first element is used as the initial accumulator. On an **empty** iterable without `initial`, it throws `ValueError`.
 
 ```xell
-reduce([1, 2, 3], (acc, x) => acc + x)   # ❌ ArityError – missing third argument
+reduce([], (acc, x) => acc + x)      # ❌ ValueError – empty iterable with no initial value
+reduce([], (acc, x) => acc + x, 0)   # ✅ 0
 ```
 
-### 3. Assuming `any` or `all` Work on Non‑List Collections
+### 3. Assuming `map` on a Map Iterates Over `[key, value]` Pairs
+
+When passed a `map`, `map`, `filter`, `reduce`, `any`, and `all` iterate over the **keys** of the map (not `[key, value]` pairs):
 
 ```xell
-any({1, 2, 3}, x => x > 0)   # ❌ TypeError – expects a list
+scores = {"alice": 10, "bob": 20}
+map(scores, k => k)   # ["alice", "bob"] (keys only)
 ```
 
-**Fix:** Convert with `to_list`:
-
-```xell
-any(to_list({1, 2, 3}), x => x > 0)
-```
+**Fix:** Use `entries(scores)` if you need `[key, value]` pairs.
 
 ### 4. Expecting `map` or `filter` to Modify the Original List
 

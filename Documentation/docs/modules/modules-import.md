@@ -21,7 +21,7 @@ Think of `bring` as your **gateway to code reuse** – it lets you pull in funct
 | `bring X, Y of Module` | Imports multiple items | `bring square, cube of Math` |
 | `bring Name as Alias` | Imports with a custom alias | `bring Math as M` |
 | `bring X of Module as Alias` | Imports an item with an alias | `bring square of Math as sq` |
-| `bring X from "file.xel"` | Imports from a file | `bring square from "math.xel"` |
+| `bring X from "file.xel"` | Imports a top-level name from a file | `bring Math from "math.xel"` |
 | `bring X of Module->Path` | Imports from a nested module path | `bring parse of lib->JSON` |
 | `bring X of A and Y of B` | Chains multiple imports | `bring square of A and cube of B` |
 | `from "dir" bring ...` | Specifies a search directory | `from "lib" bring Math` |
@@ -81,7 +81,7 @@ Use `bring * of Module` to import everything the module exports.
 module Math :
     export fn square(x): give x * x ;
     export fn cube(x): give x * x * x ;
-    export let PI = 3.14159 ;
+    export PI = 3.14159
 ;
 
 bring * of Math
@@ -92,7 +92,7 @@ print(PI)          # 3.14159
 **Name collisions:** If an imported name already exists in the current scope, a `BringError` is thrown.
 
 ```xell
-let square = 10
+square = 10
 bring * of Math   # ❌ error – 'square' already exists in scope
 ```
 
@@ -126,7 +126,7 @@ print(sq(5))   # 25
 ### Multiple Aliases
 
 ```xell
-bring square of Math as sq, cube of Math as cb
+bring square, cube of Math as sq, cb
 print(sq(5))   # 25
 print(cb(3))   # 27
 ```
@@ -142,7 +142,7 @@ print(M->square(5))   # 25
 
 ## Importing from Files
 
-Use `bring X from "file.xel"` to import from a specific file.
+Use `bring X from "file.xel"` to import top-level definitions (such as a `module`, function, or variable) from a specific file.
 
 ```xell
 # File: lib/math.xel
@@ -151,13 +151,13 @@ module Math :
 ;
 
 # Main file:
-bring square from "lib/math.xel"
-print(square(5))   # 25
+bring Math from "lib/math.xel"
+print(Math->square(5))   # 25
 ```
 
 - The file is parsed and executed once.
-- All exported names from all modules in the file become available.
-- If the file contains multiple modules, you can import from any of them.
+- Top-level names defined in the file's global environment (such as `Math` or top-level functions) can be imported by name.
+- If the file contains multiple modules, you can import any of them.
 
 ### Importing All Names from a File
 
@@ -169,8 +169,8 @@ This imports all names from the file's global environment into the current scope
 
 ```xell
 # File: utils.xel
-fn helper(x): give x * 2
-fn process(x): give helper(x) + 1
+fn helper(x): give x * 2 ;
+fn process(x): give helper(x) + 1 ;
 
 # Main file:
 bring * from "utils.xel"
@@ -245,10 +245,10 @@ All items in a `from` clause are resolved in the specified directory.
 ### `from` with File Imports
 
 ```xell
-from "vendor" bring square from "math.xel"
+from "vendor" bring Math from "math.xel"
 ```
 
-This looks for `vendor/math.xel`.
+This looks for `vendor/math.xel` and imports the top-level `Math` binding from it.
 
 ---
 
@@ -269,30 +269,23 @@ bring square of Math and cube of Math
 bring square of Math and parse of JSON
 ```
 
-**With aliases:**
-
-```xell
-bring square of Math as sq and cube of Math as cb
-```
-
 **With `from`:**
 
+Multiple `from` clauses cannot be chained with `and` — use separate `bring` statements instead:
+
 ```xell
-from "lib" bring Math and from "vendor" bring JSON
+from "lib" bring Math
+from "vendor" bring JSON
 ```
 
 ### `from` and `and` Chaining
 
 ```xell
-from "lib" bring Math and Parser and from "utils" bring Helper
-```
-
-This is equivalent to:
-```xell
-from "lib" bring Math
-from "lib" bring Parser
+from "lib" bring Math and Parser
 from "utils" bring Helper
 ```
+
+(Note: `and` chaining also cannot be combined with `as` item aliases; use comma-separated lists like `bring square, cube of Math as sq, cb` or separate `bring` statements.)
 
 ---
 
@@ -332,8 +325,8 @@ If a circular import is detected, a `BringError` is thrown with a helpful messag
 Some modules are built into the interpreter – they don't require files.
 
 ```xell
-bring * from "threading"
-thread_spawn(fn() -> print("hello"))
+bring * of threading
+thread_spawn(() => print("hello"))
 ```
 
 See [Built‑in Modules](modules-builtins.md) for the full list.
@@ -363,19 +356,18 @@ For `bring X from "file"`:
 # File: lib/geometry.xel
 module Geometry :
     export module Point :
-        export x = 0
-        export y = 0
+        export fn make(x, y):
+            give { "x": x, "y": y }
+        ;
 
         export fn distance(p1, p2):
-            give sqrt((p2->x - p1->x)**2 + (p2->y - p1->y)**2)
+            give sqrt((p2["x"] - p1["x"])**2 + (p2["y"] - p1["y"])**2)
         ;
     ;
 
     export module Circle :
-        radius = 0
-
-        export fn area(self):
-            give PI * self->radius ** 2
+        export fn area(radius):
+            give PI * radius ** 2
         ;
     ;
 ;
@@ -383,22 +375,21 @@ module Geometry :
 # File: main.xel
 from "lib" bring Geometry as G
 
-let p1 = G->Point({ x: 0, y: 0 })
-let p2 = G->Point({ x: 3, y: 4 })
-print(G->Point->distance(p1, p2))   # 5.0
+p1 = G->Point->make(0, 0)
+p2 = G->Point->make(3, 4)
+print(G->Point->distance(p1, p2))   # 5
 
-# Or import specific items:
+# Or import specific submodules:
 bring Point, Circle of G
 
-let p = Point({ x: 10, y: 10 })
-let c = Circle({ radius: 5 })
-print(c->area())   # 78.5398...
+p = Point->make(10, 10)
+print(Circle->area(5))              # 78.5398
 ```
 
 **Expected output:**
 ```
-5.0
-78.5398...
+5
+78.5398
 ```
 
 ---
@@ -409,9 +400,9 @@ print(c->area())   # 78.5398...
 
 ```xell
 # File: data.xel
-let secret = 42
-fn helper(x): give x * 2
-export fn process(x): give helper(x) + secret
+secret = 42
+fn helper(x): give x * 2 ;
+export fn process(x): give helper(x) + secret ;
 
 # Main file:
 bring * from "data.xel"
@@ -428,12 +419,12 @@ bring Math from "math.xel"   # loads and caches
 bring Math from "math.xel"   # uses cache – file not re‑executed
 ```
 
-### 3. Aliases Don't Affect the Original Module
+### 3. Aliases Bind Only the Alias Name
 
 ```xell
 bring Math as M
 print(M->square(5))   # 25
-print(Math->square(5)) # 25 (Math is still available)
+# Math is NOT bound unless it was already defined in the current scope
 ```
 
 ### 4. `from` Directory Is Resolved Relative to Current File
@@ -525,9 +516,9 @@ bring * from "setup.xel"   # ❌ may execute code with side effects unexpectedly
 
 ```xell
 # File: data.xel
-let config = { "mode": "debug" }
-fn helper(x): give x * 2
-export fn process(x): give helper(x)
+config = { "mode": "debug" }
+fn helper(x): give x * 2 ;
+export fn process(x): give helper(x) ;
 
 # Main file:
 bring * from "data.xel"
@@ -575,7 +566,7 @@ bring NonExistent   # ❌ error – module not found
 - [Defining Modules](modules-definition.md) – how to create modules
 - [Module Resolution](modules-resolution.md) – how modules are found
 - [Built‑in Modules](modules-builtins.md) – standard library modules
-- [Bring Statement](#) – detailed `bring` syntax
+- [Bring Statement](#quick-reference) – detailed `bring` syntax
 
 ---
 

@@ -474,6 +474,46 @@ static void testCommandStyle()
         XASSERT_EQ(out[0], "string"); });
 }
 
+static void testProcessSysmonAuditFixes()
+{
+    std::cout << "\n[Process & Sysmon Audit Fixes]\n";
+
+    runTest("run_timeout captures stdout", []()
+            {
+        auto out = runXell("r = run_timeout(\"echo hello_timeout\", 2000)\nprint(r[\"exit_code\"], r[\"timed_out\"], trim(r[\"stdout\"]))");
+        XASSERT_EQ(out[0], std::string("0 false hello_timeout")); });
+
+    runTest("spawn and jobs integration, wait_pid invalid pid", []()
+            {
+        auto out = runXell(
+            "p = spawn(\"sleep 0.2\")\n"
+            "j = jobs()\n"
+            "print(p > 0, contains(j, \"sleep\"))\n"
+            "wait_pid(p)");
+        XASSERT_EQ(out[0], std::string("true true"));
+        XASSERT(expectError<ValueError>("wait_pid(0)"));
+        XASSERT(expectError<ValueError>("wait_pid(-1)")); });
+
+    runTest("optional arg type validation on pstree, watch, cal, journalctl", []()
+            {
+        XASSERT(expectError<TypeError>("pstree(\"bad\")"));
+        XASSERT(expectError<TypeError>("watch(\"echo hi\", \"bad\", 1)"));
+        XASSERT(expectError<TypeError>("cal(\"bad\")"));
+        XASSERT(expectError<TypeError>("journalctl(\"bad\")")); });
+
+    runTest("phase 2 sysmon loadavg", []()
+            {
+        auto out = runXell(
+            "la = loadavg()\n"
+            "print(type(la), len(la), type(la[0]), la[0] >= 0.0)");
+        XASSERT_EQ(out[0], std::string("list 3 float true")); });
+
+    runTest("Stage 1 process fixes: fg(0) and run_timeout negative timeout", []()
+            {
+        XASSERT(expectError<ValueError>("fg(0)"));
+        XASSERT(expectError<ValueError>("run_timeout(\"sleep 1\", -1)")); });
+}
+
 // ============================================================================
 // Main
 // ============================================================================
@@ -491,6 +531,7 @@ int main()
     testSysMonMisc();
     testErrors();
     testCommandStyle();
+    testProcessSysmonAuditFixes();
 
     std::cout << "\n===== Results: " << g_passed << " passed, "
               << g_failed << " failed =====\n";
