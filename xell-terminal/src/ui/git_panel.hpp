@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 #include <unordered_map>
+#include <unordered_set>
 #include <sstream>
 #include <algorithm>
 #include <cmath>
@@ -173,7 +174,15 @@ namespace xterm
                 GitFileEntry entry;
                 char index = line[0];
                 char worktree = line[1];
-                entry.path = line.substr(3);
+                std::string rawPath = line.substr(3);
+                // Handle renamed entries ("old -> new")
+                auto arrowPos = rawPath.find(" -> ");
+                if (arrowPos != std::string::npos)
+                    rawPath = rawPath.substr(arrowPos + 4);
+                // Strip surrounding double quotes if git quoted a path with spaces
+                if (rawPath.size() >= 2 && rawPath.front() == '"' && rawPath.back() == '"')
+                    rawPath = rawPath.substr(1, rawPath.size() - 2);
+                entry.path = rawPath;
 
                 // Determine status
                 if (index == '?' || worktree == '?')
@@ -401,6 +410,41 @@ namespace xterm
             return true;
         }
 
+        bool unstageAll()
+        {
+            const std::string &cmdDir = gitRoot_.empty() ? workDir_ : gitRoot_;
+            return gitExec("git reset HEAD", cmdDir) == 0;
+        }
+
+        bool discardFile(const std::string &filePath, GitFileStatus status)
+        {
+            const std::string &cmdDir = gitRoot_.empty() ? workDir_ : gitRoot_;
+            std::string relPath = (!filePath.empty() && filePath[0] == '/')
+                                      ? makeRelative(filePath)
+                                      : filePath;
+            if (relPath.empty())
+                return false;
+
+            if (status == GitFileStatus::UNTRACKED)
+                return gitExec("git clean -fd -- \"" + relPath + "\"", cmdDir) == 0;
+
+            if (status == GitFileStatus::ADDED)
+            {
+                gitExec("git reset HEAD -- \"" + relPath + "\"", cmdDir);
+                return gitExec("git clean -fd -- \"" + relPath + "\"", cmdDir) == 0;
+            }
+
+            if (gitExec("git checkout HEAD -- \"" + relPath + "\"", cmdDir) == 0)
+                return true;
+            return gitExec("git checkout -- \"" + relPath + "\"", cmdDir) == 0;
+        }
+
+        bool discardAll()
+        {
+            const std::string &cmdDir = gitRoot_.empty() ? workDir_ : gitRoot_;
+            return gitExec("git checkout -- .", cmdDir) == 0;
+        }
+
         // ── Commit ───────────────────────────────────────────────────
 
         bool commit(const std::string &message)
@@ -408,29 +452,28 @@ namespace xterm
             if (message.empty())
                 return false;
             const std::string &cmdDir = gitRoot_.empty() ? workDir_ : gitRoot_;
-            // Escape message for shell (platform-aware)
-            std::string escaped;
-#ifdef _WIN32
-            // Windows cmd.exe: escape double quotes and caret
-            for (char c : message)
-            {
-                if (c == '"')
-                    escaped += "\\\"";
-                else if (c == '%')
-                    escaped += "%%";
-                else
-                    escaped += c;
-            }
-#else
-            // Unix: escape shell metacharacters inside double quotes
-            for (char c : message)
-            {
-                if (c == '"' || c == '\\' || c == '$' || c == '`')
-                    escaped += '\\';
-                escaped += c;
-            }
-#endif
+            std::string escaped = escapeDoubleQuoted(message);
             std::string result = gitCapture("git commit -m \"" + escaped + "\"", cmdDir);
+            return !result.empty();
+        }
+
+        bool commitFiles(const std::string &message, const std::vector<std::string> &paths)
+        {
+            if (message.empty() || paths.empty())
+                return false;
+            const std::string &cmdDir = gitRoot_.empty() ? workDir_ : gitRoot_;
+            std::string pathArgs;
+            for (const auto &p : paths)
+            {
+                stageFile(p);
+                std::string relPath = (!p.empty() && p[0] == '/') ? makeRelative(p) : p;
+                if (!relPath.empty())
+                    pathArgs += " \"" + escapeDoubleQuoted(relPath) + "\"";
+            }
+            if (pathArgs.empty())
+                return false;
+            std::string escapedMsg = escapeDoubleQuoted(message);
+            std::string result = gitCapture("git commit -m \"" + escapedMsg + "\" --" + pathArgs, cmdDir);
             return !result.empty();
         }
 
@@ -444,7 +487,8 @@ namespace xterm
 
         std::string pull()
         {
-            return gitCapture("git pull", workDir_);
+            const std::string &cmdDir = gitRoot_.empty() ? workDir_ : gitRoot_;
+            return gitCapture("git pull", cmdDir);
         }
 
         // ── Log ──────────────────────────────────────────────────────
@@ -490,6 +534,31 @@ namespace xterm
     private:
         std::string workDir_;
         std::string gitRoot_;
+
+        static std::string escapeDoubleQuoted(const std::string &s)
+        {
+            std::string escaped;
+            escaped.reserve(s.size() + 8);
+#ifdef _WIN32
+            for (char c : s)
+            {
+                if (c == '"')
+                    escaped += "\\\"";
+                else if (c == '%')
+                    escaped += "%%";
+                else
+                    escaped += c;
+            }
+#else
+            for (char c : s)
+            {
+                if (c == '"' || c == '\\' || c == '$' || c == '`')
+                    escaped += '\\';
+                escaped += c;
+            }
+#endif
+            return escaped;
+        }
 
         void detectGitRoot()
         {
@@ -599,12 +668,43 @@ namespace xterm
             branch_ = engine_->currentBranch();
             files_ = engine_->getStatus();
             log_ = engine_->getLog(15);
+
+            // Prune selectedPaths_ that no longer exist in files_
+            if (!selectedPaths_.empty())
+            {
+                std::unordered_set<std::string> present;
+                present.reserve(files_.size());
+                for (const auto &f : files_)
+                    present.insert(f.path);
+                for (auto it = selectedPaths_.begin(); it != selectedPaths_.end();)
+                {
+                    if (present.find(*it) == present.end())
+                        it = selectedPaths_.erase(it);
+                    else
+                        ++it;
+                }
+            }
+
             ensureVisible();
         }
 
         // ── Commit message editing ──────────────────────────────────
 
         bool isEditingCommit() const { return editingCommit_; }
+
+        void beginCommit(std::vector<std::string> targetPaths = {})
+        {
+            commitTargetPaths_ = std::move(targetPaths);
+            editingCommit_ = true;
+            skipNextTextInput_ = false;
+            msgCursor_ = static_cast<int>(commitMsg_.size());
+        }
+
+        void cancelCommit()
+        {
+            editingCommit_ = false;
+            commitTargetPaths_.clear();
+        }
 
         void handleChar(char ch)
         {
@@ -619,18 +719,32 @@ namespace xterm
             {
                 if (!commitMsg_.empty() && engine_)
                 {
-                    if (engine_->commit(commitMsg_))
+                    bool ok = false;
+                    if (!commitTargetPaths_.empty())
+                        ok = engine_->commitFiles(commitMsg_, commitTargetPaths_);
+                    else
+                        ok = engine_->commit(commitMsg_);
+
+                    if (ok)
                     {
                         commitMsg_.clear();
                         msgCursor_ = 0;
+                        commitTargetPaths_.clear();
+                        selectedPaths_.clear();
+                        editingCommit_ = false;
                         refresh();
-                        statusMessage_ = "Committed!";
+                        setStatus("Committed!");
                     }
                     else
                     {
-                        statusMessage_ = "Commit failed";
+                        setStatus("Commit failed (nothing staged?)");
+                        editingCommit_ = false;
+                        commitTargetPaths_.clear();
                     }
-                    editingCommit_ = false;
+                }
+                else
+                {
+                    cancelCommit();
                 }
             }
             else if (ch == '\b' || ch == 127)
@@ -685,8 +799,8 @@ namespace xterm
                 if (key.key == SDLK_ESCAPE ||
                     (ctrl && (key.key == SDLK_G || key.key == SDLK_LEFTBRACKET)))
                 {
-                    editingCommit_ = false;
-                    statusMessage_ = "Exited commit input";
+                    cancelCommit();
+                    setStatus("Exited commit input");
                     return true;
                 }
 
@@ -733,7 +847,7 @@ namespace xterm
                         else
                             engine_->stageFile(path);
                         refresh();
-                        statusMessage_ = (wasStaged ? "Unstaged: " : "Staged: ") + path;
+                        setStatus(std::string(wasStaged ? "Unstaged: " : "Staged: ") + path);
                     }
                     return true;
                 }
@@ -742,9 +856,9 @@ namespace xterm
             case SDLK_C:
                 if (!ctrl && !(key.mod & SDL_KMOD_ALT))
                 {
-                    editingCommit_ = true;
+                    beginCommit({});
                     skipNextTextInput_ = true;
-                    statusMessage_ = "Commit mode (Esc / Ctrl+G to exit)";
+                    setStatus("Commit mode (Esc / Ctrl+G to exit)");
                     return true;
                 }
                 break;
@@ -753,7 +867,7 @@ namespace xterm
                 if (!ctrl)
                 {
                     refresh();
-                    statusMessage_ = "Refreshed";
+                    setStatus("Refreshed");
                     return true;
                 }
                 break;
@@ -763,7 +877,7 @@ namespace xterm
                 {
                     engine_->stageAll();
                     refresh();
-                    statusMessage_ = "Staged all";
+                    setStatus("Staged all");
                     return true;
                 }
                 break;
@@ -771,7 +885,8 @@ namespace xterm
             case SDLK_P:
                 if (engine_)
                 {
-                    statusMessage_ = engine_->push();
+                    std::string out = engine_->push();
+                    setStatus(out.empty() ? "Pushed" : out);
                     return true;
                 }
                 break;
@@ -781,7 +896,7 @@ namespace xterm
                 if (!commitMsg_.empty())
                     handleChar('\n');
                 else
-                    editingCommit_ = true;
+                    beginCommit({});
                 return true;
 
             case SDLK_BACKSPACE:
@@ -808,6 +923,7 @@ namespace xterm
             if (r.empty())
                 return;
             lastPixelHeight_ = r.h;
+            lastPanelW_ = r.w;
             ui.pushClip(r);
 
             ui.fillSurface(r, theme.surfaces.sidebarBg);
@@ -817,8 +933,45 @@ namespace xterm
             const int rowH = std::max(theme.metrics.treeRowHeight, ui.lineHeight(UIFontRole::UIRegular) + 8);
             lastRowH_ = rowH;
 
+            // Header bar: title + sleek Actions button
+            PixelRect actBtn = topActionButtonRect(r.x, r.y, r.w, hdrH);
             int hty = r.y + (hdrH - ui.lineHeight(UIFontRole::UISmall)) / 2;
-            ui.drawText(r.x + 12, hty, "SOURCE CONTROL", UIFontRole::UISmall, theme.text.secondary, r.w - 20);
+            int titleMaxW = std::max(0, actBtn.x - (r.x + 12) - 6);
+            ui.drawText(r.x + 12, hty, "SOURCE CONTROL", UIFontRole::UISmall, theme.text.secondary, titleMaxW);
+
+            if (engine_ && engine_->isGitRepo())
+            {
+                bool active = menuOpen_ && menuFromTopBtn_;
+                Color btnBg = active ? theme.controls.itemSelected
+                                     : (hoverTopActionBtn_ ? theme.controls.buttonHover : theme.controls.buttonBg);
+                Color btnBorder = active ? theme.text.accent.withAlpha(160)
+                                         : (hoverTopActionBtn_ ? theme.text.accent.withAlpha(120) : theme.surfaces.borderSubtle);
+                Color btnFg = (active || hoverTopActionBtn_) ? theme.text.primary : theme.text.secondary;
+
+                ui.fillRoundedRect(actBtn, 5.0f, btnBg);
+                ui.strokeRoundedRect(actBtn, 5.0f, btnBorder, 1.0f);
+
+                if (actBtn.w >= 60)
+                {
+                    int smallH = ui.lineHeight(UIFontRole::UISmall);
+                    ui.drawText(actBtn.x + 8, actBtn.y + (actBtn.h - smallH) / 2, "Actions", UIFontRole::UISmall, btnFg);
+                    // Vector down-chevron on right
+                    float cx = static_cast<float>(actBtn.x + actBtn.w - 11);
+                    float cy = static_cast<float>(actBtn.y) + actBtn.h * 0.5f;
+                    ui.drawLineThick(cx - 3.2f, cy - 1.5f, cx, cy + 1.8f, 1.4f, btnFg);
+                    ui.drawLineThick(cx, cy + 1.8f, cx + 3.2f, cy - 1.5f, 1.4f, btnFg);
+                }
+                else
+                {
+                    // Compact 3-dot icon when sidebar is very narrow
+                    float cy = static_cast<float>(actBtn.y) + actBtn.h * 0.5f;
+                    float cx = static_cast<float>(actBtn.x) + actBtn.w * 0.5f;
+                    ui.fillCircle(cx - 4.5f, cy, 1.4f, btnFg);
+                    ui.fillCircle(cx, cy, 1.4f, btnFg);
+                    ui.fillCircle(cx + 4.5f, cy, 1.4f, btnFg);
+                }
+            }
+
             ui.drawHairlineH(r.x, r.y + hdrH - 1, r.w, theme.surfaces.borderSubtle);
 
             if (!engine_ || !engine_->isGitRepo())
@@ -839,13 +992,16 @@ namespace xterm
             ui.drawLineThick(static_cast<float>(lx + 3), bcy + 1.5f, static_cast<float>(lx + 8), bcy - 0.5f, 1.2f, theme.text.accent);
 
             std::string bText = branch_ + "  (" + std::to_string(files_.size()) + " changes)";
+            if (selectedPaths_.size() > 1)
+                bText += " · " + std::to_string(selectedPaths_.size()) + " sel";
             ui.drawText(lx + 16, subY + (rowH - ui.lineHeight(UIFontRole::UIRegular)) / 2,
                         bText, UIFontRole::UIRegular, theme.text.primary, r.w - 36);
             ui.drawHairlineH(r.x, subY + rowH - 1, r.w, theme.surfaces.borderSubtle);
 
             const int listY = subY + rowH;
-            const int commitH = 44;
-            PixelRect listArea{r.x, listY, r.w, std::max(0, r.y + r.h - listY - commitH)};
+            const int commitH = activeCommitHeight();
+            const int footerH = activeStatusFooterHeight();
+            PixelRect listArea{r.x, listY, r.w, std::max(0, r.y + r.h - listY - commitH - footerH)};
             ui.pushClip(listArea);
 
             int visRows = std::max(1, listArea.h / rowH + 1);
@@ -864,14 +1020,16 @@ namespace xterm
                 if (ry >= listArea.y + listArea.h)
                     break;
 
-                if (idx == selectedFile_)
+                bool isSel = isPathSelected(f.path);
+                bool isHov = (idx == pixelHoverIdx_);
+                if (isSel)
                 {
                     Color selTop = Color::lerp(theme.surfaces.sidebarBg, theme.text.accent, 0.16f).withAlpha(215);
                     Color selBot = Color::lerp(theme.surfaces.sidebarBg, theme.text.accent, 0.06f).withAlpha(190);
                     ui.fillRoundedRectGradient({listArea.x + 4, ry + 1, listArea.w - 8, rowH - 2}, 3.0f, selTop, selBot);
                     ui.fillRect({listArea.x + 4, ry + 4, 2, rowH - 8}, theme.text.accent.withAlpha(220));
                 }
-                else if (idx == pixelHoverIdx_)
+                else if (isHov)
                     ui.fillRoundedRect({listArea.x + 4, ry + 1, listArea.w - 8, rowH - 2}, 3.0f, theme.controls.itemHover);
 
                 Color stCol = theme.text.secondary;
@@ -887,9 +1045,34 @@ namespace xterm
                 default: break;
                 }
 
-                ui.fillCircle(static_cast<float>(listArea.x + 15), static_cast<float>(ry + rowH / 2), 3.5f, stCol);
+                float dotCx = static_cast<float>(listArea.x + 15);
+                float dotCy = static_cast<float>(ry + rowH / 2);
+                if (f.staged)
+                    ui.fillCircle(dotCx, dotCy, 5.2f, theme.status.gitAdded.withAlpha(80));
+                ui.fillCircle(dotCx, dotCy, 3.5f, stCol);
+
+                int pathMaxW = isHov ? std::max(24, listArea.w - 76) : std::max(24, listArea.w - 52);
                 ui.drawText(listArea.x + 25, ry + (rowH - textH) / 2, f.path, UIFontRole::UIRegular,
-                            idx == selectedFile_ ? theme.text.primary : theme.text.secondary, listArea.w - 52);
+                            isSel ? theme.text.primary : theme.text.secondary, pathMaxW);
+
+                // Hover + / - Quick Action Icon button (vector, unified theme)
+                if (isHov)
+                {
+                    PixelRect qBtn = rowQuickActionRect(listArea.x, listArea.w, ry, rowH);
+                    Color qBg = hoverRowActionBtn_ ? theme.controls.buttonHover : theme.controls.buttonBg;
+                    Color qBorder = hoverRowActionBtn_ ? theme.text.accent.withAlpha(150) : theme.surfaces.borderSubtle;
+                    Color qIcon = hoverRowActionBtn_ ? theme.text.primary : theme.text.secondary;
+                    ui.fillRoundedRect(qBtn, 4.0f, qBg);
+                    ui.strokeRoundedRect(qBtn, 4.0f, qBorder, 1.0f);
+
+                    float qcx = static_cast<float>(qBtn.x) + qBtn.w * 0.5f;
+                    float qcy = static_cast<float>(qBtn.y) + qBtn.h * 0.5f;
+                    float arm = 3.8f;
+                    ui.drawLineThick(qcx - arm, qcy, qcx + arm, qcy, 1.6f, qIcon);
+                    if (!f.staged)
+                        ui.drawLineThick(qcx, qcy - arm, qcx, qcy + arm, 1.6f, qIcon);
+                }
+
                 ui.drawText(listArea.x + listArea.w - 22, ry + (rowH - ui.lineHeight(UIFontRole::UISmall)) / 2,
                             badge, UIFontRole::UISmall, stCol);
             }
@@ -903,84 +1086,523 @@ namespace xterm
             }
             ui.popClip();
 
-            // Commit input box at bottom
-            PixelRect comp{r.x + 8, r.y + r.h - commitH + 6, r.w - 16, 30};
-            ui.fillRoundedRect(comp, 6.0f, theme.controls.inputBg);
-            ui.strokeRoundedRect(comp, 6.0f, editingCommit_ ? theme.controls.inputFocusBorder : theme.controls.inputBorder, 1.0f);
-            std::string cText = commitMsg_.empty() ? "Commit message..." : commitMsg_;
-            ui.drawText(comp.x + 8, comp.y + (comp.h - ui.lineHeight(UIFontRole::UIRegular)) / 2,
-                        cText, UIFontRole::UIRegular,
-                        commitMsg_.empty() ? theme.text.muted : theme.text.primary, comp.w - 16);
-
-            if (editingCommit_ && (SDL_GetTicks() / 530) % 2 == 0)
+            // Compact status footer (auto-fades after 5s)
+            if (footerH > 0)
             {
-                std::string beforeCaret = commitMsg_.substr(0, std::min(commitMsg_.size(), static_cast<size_t>(std::max(0, msgCursor_))));
-                int caretX = comp.x + 8 + ui.measureText(beforeCaret, UIFontRole::UIRegular).first;
-                if (caretX < comp.x + comp.w - 6)
-                    ui.fillRect({caretX, comp.y + 6, 2, std::max(4, comp.h - 12)}, theme.editor.cursor);
+                int fy = r.y + r.h - commitH - footerH;
+                ui.drawHairlineH(r.x, fy, r.w, theme.surfaces.borderSubtle);
+                ui.drawText(r.x + 10, fy + (footerH - ui.lineHeight(UIFontRole::UISmall)) / 2,
+                            statusMessage_, UIFontRole::UISmall, theme.text.secondary, r.w - 20);
+            }
+
+            // Conditional commit input box at bottom (only rendered when Commit is active)
+            if (editingCommit_)
+            {
+                PixelRect comp{r.x + 8, r.y + r.h - commitH + 6, r.w - 16, 30};
+                ui.fillRoundedRect(comp, 6.0f, theme.controls.inputBg);
+                ui.strokeRoundedRect(comp, 6.0f, theme.controls.inputFocusBorder, 1.0f);
+                std::string placeholder = commitTargetPaths_.empty()
+                                              ? "Commit message..."
+                                              : ("Commit " + std::to_string(commitTargetPaths_.size()) + " file(s)...");
+                std::string cText = commitMsg_.empty() ? placeholder : commitMsg_;
+                ui.drawText(comp.x + 8, comp.y + (comp.h - ui.lineHeight(UIFontRole::UIRegular)) / 2,
+                            cText, UIFontRole::UIRegular,
+                            commitMsg_.empty() ? theme.text.muted : theme.text.primary, comp.w - 16);
+
+                if ((SDL_GetTicks() / 530) % 2 == 0)
+                {
+                    std::string beforeCaret = commitMsg_.substr(0, std::min(commitMsg_.size(), static_cast<size_t>(std::max(0, msgCursor_))));
+                    int caretX = comp.x + 8 + ui.measureText(beforeCaret, UIFontRole::UIRegular).first;
+                    if (caretX < comp.x + comp.w - 6)
+                        ui.fillRect({caretX, comp.y + 6, 2, std::max(4, comp.h - 12)}, theme.editor.cursor);
+                }
             }
 
             ui.popClip();
         }
 
+        // ── Floating Popup Menu Overlay (Top Actions & Right-Click) ─
+
+        bool isMenuOpen() const { return menuOpen_; }
+
+        void closeMenu()
+        {
+            menuOpen_ = false;
+            menuHoverIdx_ = -1;
+        }
+
+        void openTopActionsMenu()
+        {
+            if (!engine_ || !engine_->isGitRepo())
+                return;
+
+            auto sel = selectedEntries();
+            int selCount = static_cast<int>(sel.size());
+            int selUnstaged = 0, selStaged = 0;
+            for (const auto &e : sel)
+            {
+                if (e.staged)
+                    selStaged++;
+                else
+                    selUnstaged++;
+            }
+
+            int totalUnstaged = 0, totalStaged = 0;
+            for (const auto &f : files_)
+            {
+                if (f.staged)
+                    totalStaged++;
+                else
+                    totalUnstaged++;
+            }
+            int totalFiles = static_cast<int>(files_.size());
+
+            menuItems_.clear();
+            if (selUnstaged > 0)
+                menuItems_.push_back({"stage_selected", "Stage Selected (" + std::to_string(selUnstaged) + ")", "", true});
+            menuItems_.push_back({"stage_all", "Stage All", "Ctrl+A", totalUnstaged > 0});
+            if (selStaged > 0)
+                menuItems_.push_back({"unstage_selected", "Unstage Selected (" + std::to_string(selStaged) + ")", "", true});
+            menuItems_.push_back({"unstage_all", "Unstage All", "", totalStaged > 0});
+            menuItems_.push_back({"sep1", "", "", false, true});
+            menuItems_.push_back({"commit", "Commit...", "C", totalStaged > 0});
+            if (selCount > 0)
+                menuItems_.push_back({"commit_selected", "Commit Selected (" + std::to_string(selCount) + ")...", "", true});
+            menuItems_.push_back({"push", "Push", "P", true});
+            menuItems_.push_back({"pull", "Pull", "", true});
+            menuItems_.push_back({"sep2", "", "", false, true});
+            if (selCount > 0)
+                menuItems_.push_back({"discard_selected", "Discard Selected (" + std::to_string(selCount) + ")", "", true, false, true});
+            menuItems_.push_back({"discard_all", "Discard All Changes", "", totalFiles > 0, false, true});
+            menuItems_.push_back({"sep3", "", "", false, true});
+            menuItems_.push_back({"refresh", "Refresh", "R", true});
+
+            PixelRect btn = topActionButtonRect(0, 0, lastPanelW_, lastHdrH_);
+            menuAnchorX_ = btn.x;
+            menuAnchorY_ = btn.y + btn.h + 4;
+            menuOpen_ = true;
+            menuFromTopBtn_ = true;
+            menuHoverIdx_ = -1;
+        }
+
+        bool handlePixelRightClick(int px, int py)
+        {
+            if (!engine_ || !engine_->isGitRepo())
+                return false;
+
+            const int listY = lastHdrH_ + lastRowH_;
+            const int listBottom = lastPixelHeight_ - activeCommitHeight() - activeStatusFooterHeight();
+            if (py >= listY && py < listBottom)
+            {
+                int idx = lastTopIdx_ + (py - listY) / lastRowH_;
+                if (idx >= 0 && idx < (int)files_.size())
+                {
+                    // Preserve multi-selection if right-clicking an already-selected row
+                    if (!isPathSelected(files_[idx].path))
+                    {
+                        selectedPaths_.clear();
+                        selectedPaths_.insert(files_[idx].path);
+                        selectedFile_ = idx;
+                        anchorFile_ = idx;
+                    }
+
+                    auto sel = selectedEntries();
+                    int n = static_cast<int>(sel.size());
+                    int unstagedCount = 0, stagedCount = 0;
+                    for (const auto &e : sel)
+                    {
+                        if (e.staged)
+                            stagedCount++;
+                        else
+                            unstagedCount++;
+                    }
+
+                    menuItems_.clear();
+                    if (unstagedCount > 0)
+                        menuItems_.push_back({"stage_selected",
+                                              n > 1 ? ("Stage Selected (" + std::to_string(unstagedCount) + ")") : "Stage File",
+                                              "", true});
+                    if (stagedCount > 0)
+                        menuItems_.push_back({"unstage_selected",
+                                              n > 1 ? ("Unstage Selected (" + std::to_string(stagedCount) + ")") : "Unstage File",
+                                              "", true});
+                    menuItems_.push_back({"commit_selected",
+                                          n > 1 ? ("Commit Selected (" + std::to_string(n) + ")...") : "Commit File...",
+                                          "", true});
+                    menuItems_.push_back({"sep1", "", "", false, true});
+                    if (n == 1)
+                        menuItems_.push_back({"open_diff", "Open Diff", "", true});
+                    menuItems_.push_back({"discard_selected",
+                                          n > 1 ? ("Discard Selected (" + std::to_string(n) + ")") : "Discard Changes",
+                                          "", true, false, true});
+
+                    menuAnchorX_ = px;
+                    menuAnchorY_ = py;
+                    menuOpen_ = true;
+                    menuFromTopBtn_ = false;
+                    menuHoverIdx_ = -1;
+                    return true;
+                }
+            }
+
+            // Empty area right-click: open general git actions menu at cursor
+            openTopActionsMenu();
+            menuAnchorX_ = px;
+            menuAnchorY_ = py;
+            menuFromTopBtn_ = false;
+            return true;
+        }
+
+        bool handleMenuMotion(int mx, int my)
+        {
+            if (!menuOpen_)
+                return false;
+            int idx = menuItemIndexAt(mx, my);
+            if (idx >= 0 && idx < (int)menuItems_.size() && !menuItems_[idx].separator && menuItems_[idx].enabled)
+            {
+                menuHoverIdx_ = idx;
+                return true;
+            }
+            menuHoverIdx_ = -1;
+            return false;
+        }
+
+        bool handleMenuClick(int mx, int my)
+        {
+            if (!menuOpen_)
+                return false;
+            int idx = menuItemIndexAt(mx, my);
+            if (idx >= 0 && idx < (int)menuItems_.size() && !menuItems_[idx].separator && menuItems_[idx].enabled)
+            {
+                std::string actionId = menuItems_[idx].id;
+                closeMenu();
+                executeMenuAction(actionId);
+                return true;
+            }
+            closeMenu();
+            return true;
+        }
+
+        void executeMenuAction(const std::string &id)
+        {
+            if (!engine_)
+                return;
+
+            if (id == "stage_selected")
+            {
+                auto sel = selectedEntries();
+                int count = 0;
+                for (const auto &e : sel)
+                {
+                    if (!e.staged && engine_->stageFile(e.path))
+                        count++;
+                }
+                refresh();
+                setStatus("Staged " + std::to_string(count) + " file(s)");
+            }
+            else if (id == "stage_all")
+            {
+                engine_->stageAll();
+                refresh();
+                setStatus("Staged all");
+            }
+            else if (id == "unstage_selected")
+            {
+                auto sel = selectedEntries();
+                int count = 0;
+                for (const auto &e : sel)
+                {
+                    if (e.staged && engine_->unstageFile(e.path))
+                        count++;
+                }
+                refresh();
+                setStatus("Unstaged " + std::to_string(count) + " file(s)");
+            }
+            else if (id == "unstage_all")
+            {
+                engine_->unstageAll();
+                refresh();
+                setStatus("Unstaged all");
+            }
+            else if (id == "commit")
+            {
+                beginCommit({});
+                setStatus("Enter commit message (Enter to commit, Esc to cancel)");
+            }
+            else if (id == "commit_selected")
+            {
+                auto sel = selectedEntries();
+                std::vector<std::string> paths;
+                paths.reserve(sel.size());
+                for (const auto &e : sel)
+                    paths.push_back(e.path);
+                if (!paths.empty())
+                {
+                    beginCommit(std::move(paths));
+                    setStatus("Commit " + std::to_string(commitTargetPaths_.size()) + " file(s) (Enter to commit)");
+                }
+            }
+            else if (id == "open_diff")
+            {
+                auto sel = selectedEntries();
+                if (sel.size() == 1 && onOpenDiff_)
+                    onOpenDiff_(sel[0].path);
+            }
+            else if (id == "push")
+            {
+                std::string out = engine_->push();
+                setStatus(out.empty() ? "Pushed" : out);
+            }
+            else if (id == "pull")
+            {
+                std::string out = engine_->pull();
+                refresh();
+                setStatus(out.empty() ? "Pulled" : out);
+            }
+            else if (id == "discard_selected")
+            {
+                auto sel = selectedEntries();
+                int count = 0;
+                for (const auto &e : sel)
+                {
+                    if (engine_->discardFile(e.path, e.status))
+                        count++;
+                }
+                selectedPaths_.clear();
+                refresh();
+                setStatus("Discarded " + std::to_string(count) + " file(s)");
+            }
+            else if (id == "discard_all")
+            {
+                engine_->discardAll();
+                selectedPaths_.clear();
+                refresh();
+                setStatus("Discarded all changes");
+            }
+            else if (id == "refresh")
+            {
+                refresh();
+                setStatus("Refreshed");
+            }
+        }
+
+        void renderPixelOverlay(UIRenderer &ui, const PixelRect &ws, const UITheme &theme) const
+        {
+            if (!menuOpen_ || menuItems_.empty())
+                return;
+
+            const int menuW = 224;
+            const int padY = 6;
+            const int itemH = 26;
+            const int sepH = 9;
+
+            int menuH = padY * 2;
+            for (const auto &it : menuItems_)
+                menuH += it.separator ? sepH : itemH;
+
+            int mx = std::clamp(menuAnchorX_, 4, std::max(4, ws.w - menuW - 4));
+            int my = std::clamp(menuAnchorY_, 4, std::max(4, ws.h - menuH - 4));
+            lastMenuRect_ = {mx, my, menuW, menuH};
+
+            PixelRect sr{ws.x + mx, ws.y + my, menuW, menuH};
+            ui.drawShadow(sr, 8.0f, 8, 110);
+            ui.fillRoundedRect(sr, 8.0f, theme.surfaces.elevatedBg.withAlpha(250));
+            ui.strokeRoundedRect(sr, 8.0f, theme.surfaces.borderStrong, 1.0f);
+
+            int cy = sr.y + padY;
+            int smallH = ui.lineHeight(UIFontRole::UISmall);
+            int regH = ui.lineHeight(UIFontRole::UIRegular);
+
+            for (size_t i = 0; i < menuItems_.size(); ++i)
+            {
+                const auto &item = menuItems_[i];
+                if (item.separator)
+                {
+                    ui.drawHairlineH(sr.x + 8, cy + sepH / 2, sr.w - 16, theme.surfaces.borderSubtle);
+                    cy += sepH;
+                    continue;
+                }
+
+                bool hovered = (static_cast<int>(i) == menuHoverIdx_ && item.enabled);
+                if (hovered)
+                {
+                    Color hovCol = item.danger ? theme.status.error.withAlpha(45) : theme.controls.buttonHover;
+                    ui.fillRoundedRect({sr.x + 4, cy + 1, sr.w - 8, itemH - 2}, 5.0f, hovCol);
+                }
+
+                Color fg = !item.enabled ? theme.text.disabled
+                                         : (item.danger ? theme.status.error : theme.text.primary);
+                int shortcutW = item.shortcut.empty() ? 0 : ui.measureText(item.shortcut, UIFontRole::UISmall).first + 10;
+                ui.drawText(sr.x + 12, cy + (itemH - regH) / 2, item.label, UIFontRole::UIRegular,
+                            fg, std::max(40, sr.w - 24 - shortcutW));
+
+                if (!item.shortcut.empty())
+                {
+                    int sw = ui.measureText(item.shortcut, UIFontRole::UISmall).first;
+                    ui.drawText(sr.x + sr.w - 12 - sw, cy + (itemH - smallH) / 2,
+                                item.shortcut, UIFontRole::UISmall,
+                                item.enabled ? theme.text.muted : theme.text.disabled);
+                }
+
+                cy += itemH;
+            }
+        }
+
+        // ── Mouse Interaction ───────────────────────────────────────
+
         bool handlePixelClick(int px, int py, bool shift) override
+        {
+            return handlePixelClick(px, py, shift, false);
+        }
+
+        bool handlePixelClick(int px, int py, bool shift, bool ctrl)
         {
             const int hdrH = lastHdrH_;
             const int rowH = lastRowH_;
-            const int listY = hdrH + rowH;
-            if (py >= lastPixelHeight_ - 44)
+
+            // 1. Top Actions button
+            if (engine_ && engine_->isGitRepo() &&
+                topActionButtonRect(0, 0, lastPanelW_, hdrH).contains(px, py))
+            {
+                if (menuOpen_ && menuFromTopBtn_)
+                    closeMenu();
+                else
+                    openTopActionsMenu();
+                return true;
+            }
+
+            // 2. Commit input box (when active)
+            if (editingCommit_ && isPointInCommitBox(px, py))
             {
                 editingCommit_ = true;
                 return true;
             }
-            if (py < listY)
+            if (editingCommit_)
+                cancelCommit();
+
+            // 3. File list
+            const int listY = hdrH + rowH;
+            const int listBottom = lastPixelHeight_ - activeCommitHeight() - activeStatusFooterHeight();
+            if (py < listY || py >= listBottom)
                 return false;
-            editingCommit_ = false;
+
             int idx = lastTopIdx_ + (py - listY) / rowH;
-            if (idx >= 0 && idx < (int)files_.size())
+            if (idx < 0 || idx >= (int)files_.size())
+                return false;
+
+            int rowY = listY + (idx - lastTopIdx_) * rowH;
+
+            // 3a. Hover + / - Quick Action button hit-test FIRST (does not open diff)
+            if (engine_ && rowQuickActionRect(0, lastPanelW_, rowY, rowH).contains(px, py))
             {
-                (void)shift;
                 std::string path = files_[idx].path;
-                selectedFile_ = idx;
-                ensureVisible();
-                if (engine_ && px <= 26)
-                {
-                    bool wasStaged = files_[idx].staged;
-                    if (wasStaged)
-                        engine_->unstageFile(path);
-                    else
-                        engine_->stageFile(path);
-                    refresh();
-                    statusMessage_ = (wasStaged ? "Unstaged: " : "Staged: ") + path;
-                }
-                else if (onOpenDiff_)
-                {
-                    onOpenDiff_(path);
-                }
+                bool wasStaged = files_[idx].staged;
+                if (wasStaged)
+                    engine_->unstageFile(path);
+                else
+                    engine_->stageFile(path);
+                refresh();
+                setStatus(std::string(wasStaged ? "Unstaged: " : "Staged: ") + path);
                 return true;
             }
-            return false;
+
+            // 3b. Ctrl + Left-Click: multi-select toggle (does not open diff)
+            if (ctrl)
+            {
+                const std::string &path = files_[idx].path;
+                if (selectedPaths_.count(path))
+                    selectedPaths_.erase(path);
+                else
+                    selectedPaths_.insert(path);
+                selectedFile_ = idx;
+                anchorFile_ = idx;
+                ensureVisible();
+                return true;
+            }
+
+            // 3c. Shift + Left-Click: contiguous range select (does not open diff)
+            if (shift)
+            {
+                if (anchorFile_ < 0 || anchorFile_ >= (int)files_.size())
+                    anchorFile_ = selectedFile_;
+                int lo = std::clamp(std::min(anchorFile_, idx), 0, (int)files_.size() - 1);
+                int hi = std::clamp(std::max(anchorFile_, idx), 0, (int)files_.size() - 1);
+                selectedPaths_.clear();
+                for (int i = lo; i <= hi; ++i)
+                    selectedPaths_.insert(files_[i].path);
+                selectedFile_ = idx;
+                ensureVisible();
+                return true;
+            }
+
+            // 3d. Plain Single Left-Click: select single file + open side-by-side diff
+            selectedPaths_.clear();
+            selectedPaths_.insert(files_[idx].path);
+            selectedFile_ = idx;
+            anchorFile_ = idx;
+            ensureVisible();
+            if (onOpenDiff_)
+                onOpenDiff_(files_[idx].path);
+            return true;
         }
 
         bool isPointInCommitBox(int /*localX*/, int localY) const
         {
-            return localY >= lastPixelHeight_ - 44 && localY < lastPixelHeight_;
+            if (!editingCommit_)
+                return false;
+            return localY >= lastPixelHeight_ - activeCommitHeight() && localY < lastPixelHeight_;
         }
 
-        void handlePixelMotion(int /*px*/, int py)
+        bool isPointInInteractiveControl(int px, int py) const
         {
-            const int listY = lastHdrH_ + lastRowH_;
-            if (py < listY || py >= lastPixelHeight_ - 44)
+            if (engine_ && engine_->isGitRepo() &&
+                topActionButtonRect(0, 0, lastPanelW_, lastHdrH_).contains(px, py))
+                return true;
+            if (pixelHoverIdx_ >= 0 && pixelHoverIdx_ < (int)files_.size() && hoverRowActionBtn_)
+                return true;
+            return false;
+        }
+
+        void handlePixelMotion(int px, int py)
+        {
+            if (px < 0 || py < 0)
             {
                 pixelHoverIdx_ = -1;
+                hoverTopActionBtn_ = false;
+                hoverRowActionBtn_ = false;
                 return;
             }
-            pixelHoverIdx_ = lastTopIdx_ + (py - listY) / lastRowH_;
+
+            hoverTopActionBtn_ = (engine_ && engine_->isGitRepo() &&
+                                  topActionButtonRect(0, 0, lastPanelW_, lastHdrH_).contains(px, py));
+
+            const int listY = lastHdrH_ + lastRowH_;
+            const int listBottom = lastPixelHeight_ - activeCommitHeight() - activeStatusFooterHeight();
+            if (py < listY || py >= listBottom)
+            {
+                pixelHoverIdx_ = -1;
+                hoverRowActionBtn_ = false;
+                return;
+            }
+
+            int idx = lastTopIdx_ + (py - listY) / lastRowH_;
+            if (idx >= 0 && idx < (int)files_.size())
+            {
+                pixelHoverIdx_ = idx;
+                int rowY = listY + (idx - lastTopIdx_) * lastRowH_;
+                hoverRowActionBtn_ = rowQuickActionRect(0, lastPanelW_, rowY, lastRowH_).contains(px, py);
+            }
+            else
+            {
+                pixelHoverIdx_ = -1;
+                hoverRowActionBtn_ = false;
+            }
         }
 
         bool handlePixelWheel(int delta, int /*px*/, int /*py*/) override
         {
-            int maxScroll = std::max(0, (int)files_.size() - std::max(1, (lastPixelHeight_ - 100) / lastRowH_));
+            int listH = std::max(lastRowH_, lastPixelHeight_ - lastHdrH_ - lastRowH_ - activeCommitHeight() - activeStatusFooterHeight());
+            int maxScroll = std::max(0, (int)files_.size() - std::max(1, listH / lastRowH_));
             scrollOffset_ = std::clamp(std::min(scrollOffset_, maxScroll) - delta, 0, maxScroll);
             lastTopIdx_ = scrollOffset_;
             return true;
@@ -997,8 +1619,19 @@ namespace xterm
 
         int changedFileCount() const { return (int)files_.size(); }
         const std::vector<GitFileEntry> &changedFiles() const { return files_; }
+        const std::unordered_set<std::string> &selectedPaths() const { return selectedPaths_; }
 
     private:
+        struct GitMenuItem
+        {
+            std::string id;
+            std::string label;
+            std::string shortcut;
+            bool enabled = true;
+            bool separator = false;
+            bool danger = false;
+        };
+
         const ThemeData &theme_;
         GitEngine *engine_ = nullptr;
 
@@ -1006,6 +1639,9 @@ namespace xterm
         mutable std::vector<GitFileEntry> files_;
         mutable std::vector<GitEngine::LogEntry> log_;
         mutable int selectedFile_ = 0;
+        mutable int anchorFile_ = -1;
+        mutable std::unordered_set<std::string> selectedPaths_;
+        mutable std::vector<std::string> commitTargetPaths_;
         mutable int scrollOffset_ = 0;
         mutable float smoothScroll_ = 0.0f;
         mutable float scrollTarget_ = 0.0f;
@@ -1015,7 +1651,85 @@ namespace xterm
         mutable bool editingCommit_ = false;
         bool skipNextTextInput_ = false;
         mutable std::string statusMessage_;
+        mutable Uint64 statusMessageTimeMs_ = 0;
         std::function<void(const std::string &)> onOpenDiff_;
+
+        // Popup menu state
+        bool menuOpen_ = false;
+        bool menuFromTopBtn_ = false;
+        int menuAnchorX_ = 0;
+        int menuAnchorY_ = 0;
+        mutable PixelRect lastMenuRect_{};
+        int menuHoverIdx_ = -1;
+        std::vector<GitMenuItem> menuItems_;
+
+        void setStatus(const std::string &msg) const
+        {
+            statusMessage_ = msg;
+            statusMessageTimeMs_ = SDL_GetTicks();
+        }
+
+        int activeCommitHeight() const { return editingCommit_ ? 44 : 0; }
+
+        int activeStatusFooterHeight() const
+        {
+            if (statusMessage_.empty())
+                return 0;
+            if ((SDL_GetTicks() - statusMessageTimeMs_) >= 5000)
+                return 0;
+            return 22;
+        }
+
+        bool isPathSelected(const std::string &path) const
+        {
+            return selectedPaths_.find(path) != selectedPaths_.end();
+        }
+
+        std::vector<GitFileEntry> selectedEntries() const
+        {
+            std::vector<GitFileEntry> out;
+            for (const auto &f : files_)
+            {
+                if (isPathSelected(f.path))
+                    out.push_back(f);
+            }
+            return out;
+        }
+
+        PixelRect topActionButtonRect(int panelX, int panelY, int panelW, int hdrH) const
+        {
+            int btnH = std::min(22, std::max(18, hdrH - 10));
+            int btnW = (panelW >= 185) ? 74 : 26;
+            int bx = panelX + std::max(4, panelW - btnW - 8);
+            int by = panelY + (hdrH - btnH) / 2;
+            return {bx, by, btnW, btnH};
+        }
+
+        PixelRect rowQuickActionRect(int listX, int listW, int rowY, int rowH) const
+        {
+            int sz = std::clamp(rowH - 6, 16, 20);
+            int bx = listX + std::max(28, listW - 24 - sz - 4);
+            int by = rowY + (rowH - sz) / 2;
+            return {bx, by, sz, sz};
+        }
+
+        int menuItemIndexAt(int mx, int my) const
+        {
+            if (!menuOpen_ || !lastMenuRect_.contains(mx, my))
+                return -1;
+            const int padY = 6;
+            const int itemH = 26;
+            const int sepH = 9;
+            int cy = lastMenuRect_.y + padY;
+            for (size_t i = 0; i < menuItems_.size(); ++i)
+            {
+                int h = menuItems_[i].separator ? sepH : itemH;
+                if (my >= cy && my < cy + h)
+                    return static_cast<int>(i);
+                cy += h;
+            }
+            return -1;
+        }
 
         int visibleFileRows() const { return std::max(0, rect_.h - 3); }
 
@@ -1050,10 +1764,13 @@ namespace xterm
         }
 
         mutable int lastPixelHeight_ = 400;
+        mutable int lastPanelW_ = 240;
         mutable int lastRowH_ = 24;
         mutable int lastTopIdx_ = 0;
         mutable int lastHdrH_ = 32;
         mutable int pixelHoverIdx_ = -1;
+        mutable bool hoverTopActionBtn_ = false;
+        mutable bool hoverRowActionBtn_ = false;
 
     };
 

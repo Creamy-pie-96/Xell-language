@@ -73,8 +73,6 @@ namespace xterm
         explicit EditorWidget(const ThemeData &theme)
             : theme_(theme)
         {
-            loadThemeColors();
-            applyUITheme(ThemeRegistry::instance().active());
             // Start with no tabs — user opens files from file tree
         }
 
@@ -97,8 +95,6 @@ namespace xterm
             if (buf->loadFromFile(path))
             {
                 auto view = std::make_unique<EditorView>(*buf, theme_);
-                if (hasUITheme_)
-                    view->applyUITheme(currentUITheme_);
                 view->setRect(editorRect());
 
                 tabs_.push_back({std::move(buf), std::move(view), path});
@@ -116,8 +112,6 @@ namespace xterm
         {
             auto buf = std::make_unique<TextBuffer>();
             auto view = std::make_unique<EditorView>(*buf, theme_);
-            if (hasUITheme_)
-                view->applyUITheme(currentUITheme_);
             view->setRect(editorRect());
 
             tabs_.push_back({std::move(buf), std::move(view), ""});
@@ -144,8 +138,6 @@ namespace xterm
             auto buf = std::make_unique<TextBuffer>();
             buf->loadFromString(content, syntaxHintPath);
             auto view = std::make_unique<EditorView>(*buf, theme_);
-            if (hasUITheme_)
-                view->applyUITheme(currentUITheme_);
             view->setReadOnly(true);
             view->setRect(editorRect());
 
@@ -203,7 +195,6 @@ namespace xterm
                 input_ = std::make_unique<EditorInput>(*activeView());
             else
                 input_.reset();
-            clampTabScroll();
         }
 
         void closeTabByPath(const std::string &path)
@@ -221,8 +212,7 @@ namespace xterm
                         input_ = std::make_unique<EditorInput>(*activeView());
                     else
                         input_.reset();
-                    clampTabScroll();
-                    return;
+                            return;
                 }
             }
         }
@@ -240,7 +230,6 @@ namespace xterm
                 input_ = std::make_unique<EditorInput>(*activeView());
             else
                 input_.reset();
-            clampTabScroll();
         }
 
         void moveTab(int fromIdx, int toIdx)
@@ -273,7 +262,6 @@ namespace xterm
                 input_ = std::make_unique<EditorInput>(*activeView());
             else
                 input_.reset();
-            clampTabScroll();
             return tab;
         }
 
@@ -285,7 +273,6 @@ namespace xterm
             tabs_.push_back(std::move(tab));
             activeTab_ = (int)tabs_.size() - 1;
             input_ = std::make_unique<EditorInput>(*activeView());
-            clampTabScroll();
         }
 
         std::string tabLabelAt(int index) const
@@ -329,7 +316,6 @@ namespace xterm
             auto rect = editorRect();
             for (auto &tab : tabs_)
                 tab.view->setRect(rect);
-            clampTabScroll();
         }
 
         // ── Event handling ──────────────────────────────────────────
@@ -395,10 +381,7 @@ namespace xterm
             // cellRow/cellCol are already in editor-local cell coordinates
             // Row 0 = tab bar, optional row 1 = breadcrumb, then code
             if (showTabBar_ && cellRow == 0)
-            {
-                handleTabBarClick(cellCol);
                 return EditorAction::HANDLED;
-            }
             if (showBreadcrumbBar() && cellRow == 1)
                 return EditorAction::HANDLED;
 
@@ -600,38 +583,19 @@ namespace xterm
         void renderInto(std::vector<std::vector<Cell>> &target, int originX, int originY,
                         int &cursorScreenRow, int &cursorScreenCol)
         {
-            // ── Tab bar (row 0) ──────────────────────────────────────
-            if (showTabBar_ && originY >= 0 && originY < (int)target.size())
-            {
-                if (pixelTabBar_)
-                {
-                    int maxCols = std::min(totalCols_, (int)target[originY].size() - originX);
-                    for (int c = 0; c < maxCols; ++c)
-                    {
-                        auto &cell = target[originY][originX + c];
-                        cell.ch = U' ';
-                        cell.bg = tabBarBg_;
-                        cell.fg = tabInactiveFg_;
-                        cell.underline = false;
-                        cell.dirty = true;
-                    }
-                }
-                else
-                {
-                    renderTabBar(target[originY], originX);
-                }
-            }
-
             // ── Breadcrumb bar (row 1 when enabled) ───────────────────
             if (showBreadcrumbBar() && originY + 1 >= 0 && originY + 1 < (int)target.size())
             {
+                const auto &activeT = ThemeRegistry::instance().active();
+                const Color bcBg = activeT.surfaces.editorBg.withAlpha(255);
+                const Color bcFg = activeT.text.secondary;
                 int maxCols = std::min(totalCols_, (int)target[originY + 1].size() - originX);
                 for (int c = 0; c < maxCols; ++c)
                 {
                     auto &cell = target[originY + 1][originX + c];
                     cell.ch = U' ';
-                    cell.bg = tabBarBg_;
-                    cell.fg = tabInactiveFg_;
+                    cell.bg = bcBg;
+                    cell.fg = bcFg;
                     cell.underline = false;
                     cell.dirty = true;
                 }
@@ -662,8 +626,9 @@ namespace xterm
                 cursorScreenRow = -1;
                 cursorScreenCol = -1;
                 int startRow = topChromeRows();
-                int endRow = totalRows_ - (showStatusBar_ ? 1 : 0);
-                Color blankBg = hasUITheme_ ? currentUITheme_.surfaces.editorBg.withAlpha(255) : Color::fromHex(0x0B111CFF);
+                int endRow = totalRows_;
+                const auto &activeT = ThemeRegistry::instance().active();
+                Color blankBg = activeT.surfaces.editorBg.withAlpha(255);
                 for (int r = startRow; r < endRow; ++r)
                 {
                     int tr = originY + r;
@@ -675,7 +640,7 @@ namespace xterm
                         auto &cell = target[tr][originX + c];
                         cell.ch = U' ';
                         cell.bg = blankBg;
-                        cell.fg = tabActiveFg_;
+                        cell.fg = activeT.text.primary;
                         cell.bold = false;
                         cell.italic = false;
                         cell.underline = false;
@@ -684,13 +649,6 @@ namespace xterm
                 }
             }
 
-            // ── Status bar (last row, disabled when IDE shell renders status bar) ──
-            if (showStatusBar_)
-            {
-                int statusRow = originY + totalRows_ - 1;
-                if (statusRow >= 0 && statusRow < (int)target.size())
-                    renderStatusBar(target[statusRow], originX);
-            }
         }
 
         FullRenderOutput render()
@@ -748,7 +706,6 @@ namespace xterm
         }
 
         void setShowTabBar(bool show) { showTabBar_ = show; }
-        bool pixelTabBarEnabled() const { return pixelTabBar_; }
         bool showBreadcrumbBar() const { return showTabBar_ && !tabs_.empty() && totalRows_ >= 4; }
         int topChromeRows() const { return (showTabBar_ ? 1 : 0) + (showBreadcrumbBar() ? 1 : 0); }
 
@@ -1102,17 +1059,6 @@ namespace xterm
 
         void applyUITheme(const UITheme &t)
         {
-            currentUITheme_ = t;
-            hasUITheme_ = true;
-            tabBarBg_ = t.surfaces.titleBarBg.withAlpha(255);
-            tabActiveBg_ = t.controls.tabActiveBg.withAlpha(255);
-            tabInactiveBg_ = t.controls.tabInactiveBg.withAlpha(255);
-            tabActiveFg_ = t.text.primary;
-            tabInactiveFg_ = t.text.secondary;
-            tabBorder_ = t.surfaces.borderSubtle;
-            tabHoverBg_ = Color::lerp(tabBarBg_, Color::white(), 0.06f);
-            statusBarBg_ = t.surfaces.titleBarBg.withAlpha(255);
-            statusBarFg_ = t.text.secondary;
             for (auto &tab : tabs_)
             {
                 if (tab.view)
@@ -1261,72 +1207,6 @@ namespace xterm
                 return false;
             return view->setScrollbarVisibility(showV || draggingVScroll_, showH || draggingHScroll_);
         }
-        void scrollTabBar(int delta)
-        {
-            tabScrollOffset_ += delta;
-            clampTabScroll();
-        }
-        int tabIndexAtCol(int col, bool *isCloseBtn = nullptr,
-                          bool *isLeftArrow = nullptr, bool *isRightArrow = nullptr) const
-        {
-            if (isCloseBtn)
-                *isCloseBtn = false;
-            if (isLeftArrow)
-                *isLeftArrow = false;
-            if (isRightArrow)
-                *isRightArrow = false;
-            if (!showTabBar_ || col < 0 || col >= totalCols_)
-                return -1;
-
-            int totalW = computeTabBarTotalWidth();
-            bool hasLeft = (tabScrollOffset_ > 0);
-            bool hasRight = (totalW - tabScrollOffset_ > totalCols_);
-
-            if (hasLeft && col == 0)
-            {
-                if (isLeftArrow)
-                    *isLeftArrow = true;
-                return -1;
-            }
-            if (hasRight && col == totalCols_ - 1)
-            {
-                if (isRightArrow)
-                    *isRightArrow = true;
-                return -1;
-            }
-
-            int c = -tabScrollOffset_;
-            for (int i = 0; i < (int)tabs_.size(); i++)
-            {
-                int labelLen = utf8Len(formatTabLabel(i));
-                int tabEnd = c + labelLen;
-                if (col >= c && col < tabEnd)
-                {
-                    if (isCloseBtn)
-                        *isCloseBtn = (col >= tabEnd - 3);
-                    return i;
-                }
-                c = tabEnd + 1; // +1 for separator │
-            }
-            return -1;
-        }
-
-        int insertIndexAtCol(int col) const
-        {
-            if (!showTabBar_)
-                return (int)tabs_.size();
-            int c = -tabScrollOffset_;
-            for (int i = 0; i < (int)tabs_.size(); i++)
-            {
-                int labelLen = utf8Len(formatTabLabel(i));
-                int mid = c + labelLen / 2;
-                if (col < mid)
-                    return i;
-                c += labelLen + 1; // +1 for separator │
-            }
-            return (int)tabs_.size();
-        }
-
         int pixelInsertIndexAt(int localX) const
         {
             if (!showTabBar_)
@@ -1349,19 +1229,13 @@ namespace xterm
             tabDragCursorX_ = cursorLocalX;
             if (sourceIdx >= 0 && sourceIdx < (int)tabs_.size())
             {
-                tabDragLabel_ = formatTabLabel(sourceIdx);
                 const std::string &fp = tabs_[sourceIdx].filePath;
                 tabDragRawLabel_ = fp.empty() ? "Untitled" : std::filesystem::path(fp).filename().string();
             }
             else
             {
-                std::string name = filename.empty() ? "Untitled" : std::filesystem::path(filename).filename().string();
-                tabDragRawLabel_ = name;
-                tabDragLabel_ = " " + fileIconForName(name, false) + " " + name + " \xC3\x97 ";
+                tabDragRawLabel_ = filename.empty() ? "Untitled" : std::filesystem::path(filename).filename().string();
             }
-            tabDragWidth_ = utf8Len(tabDragLabel_) + 1; // +1 for separator │
-            if (tabAnimOffset_.size() != tabs_.size())
-                tabAnimOffset_.assign(tabs_.size(), 0.0f);
         }
 
         void clearTabDragPreview()
@@ -1375,11 +1249,6 @@ namespace xterm
 
         bool hasActiveAnimation() const
         {
-            for (int i = 0; i < (int)tabs_.size() && i < (int)tabAnimOffset_.size(); i++)
-            {
-                if (std::abs(tabAnimTarget(i) - tabAnimOffset_[i]) >= 0.05f)
-                    return true;
-            }
             auto *view = activeView();
             return view && view->hasActiveAnimation();
         }
@@ -1387,31 +1256,6 @@ namespace xterm
         bool tickAnimations(float dt)
         {
             bool active = false;
-            if (tabAnimOffset_.size() != tabs_.size())
-                tabAnimOffset_.resize(tabs_.size(), 0.0f);
-
-            if (dt > 0.0f)
-            {
-                float alpha = 1.0f - std::exp(-20.0f * dt);
-                for (int i = 0; i < (int)tabs_.size(); i++)
-                {
-                    float target = tabAnimTarget(i);
-                    float diff = target - tabAnimOffset_[i];
-                    if (std::abs(diff) >= 0.05f)
-                    {
-                        tabAnimOffset_[i] += diff * alpha;
-                        if (std::abs(target - tabAnimOffset_[i]) < 0.05f)
-                            tabAnimOffset_[i] = target;
-                        active = true;
-                    }
-                    else if (tabAnimOffset_[i] != target)
-                    {
-                        tabAnimOffset_[i] = target;
-                        active = true;
-                    }
-                }
-            }
-
             auto *view = activeView();
             if (view && view->tickSmoothScroll(dt))
                 active = true;
@@ -1528,9 +1372,6 @@ namespace xterm
             }
             return result;
         }
-
-        // Hover support for tab bar
-        void setHoverCol(int col) { hoverCol_ = col; }
 
         // ── Inline diagnostics ──────────────────────────────────────
 
@@ -1685,32 +1526,6 @@ namespace xterm
 
         // ── Tab bar click ────────────────────────────────────────
 
-        void handleTabBarClick(int col)
-        {
-            bool isClose = false;
-            bool isLeft = false;
-            bool isRight = false;
-            int idx = tabIndexAtCol(col, &isClose, &isLeft, &isRight);
-            if (isLeft)
-            {
-                scrollTabBar(-12);
-                return;
-            }
-            if (isRight)
-            {
-                scrollTabBar(12);
-                return;
-            }
-            if (idx >= 0)
-            {
-                if (isClose)
-                    closeTabByIndex(idx);
-                else
-                    switchTab(idx);
-            }
-        }
-
-    private:
         const ThemeData &theme_;
 
         std::vector<EditorTab> tabs_;
@@ -1720,41 +1535,22 @@ namespace xterm
         int totalCols_ = 80;
         int totalRows_ = 24;
         bool showTabBar_ = true;
-        int tabScrollOffset_ = 0;
         bool isFocusedPane_ = true;
         bool draggingVScroll_ = false;
         bool draggingHScroll_ = false;
         bool draggingMinimap_ = false;
         std::string statusMessage_;
-        int hoverCol_ = -1;
 
         // Live sliding tab-bar drag preview state
         bool tabDragActive_ = false;
         int tabDragSourceIdx_ = -1;
         int tabDragInsertIdx_ = -1;
         int tabDragCursorX_ = -1;
-        std::string tabDragLabel_;
         std::string tabDragRawLabel_;
-        int tabDragWidth_ = 0;
-        std::vector<float> tabAnimOffset_;
 
         // Breakpoint toggle notification: set by gutter click, consumed by layout manager
         int lastToggledBreakpointLine_ = -1;
 
-        // Theme colors
-        Color tabBarBg_ = {30, 30, 30};
-        Color tabActiveBg_ = {38, 38, 38};
-        Color tabInactiveBg_ = {24, 24, 24};
-        Color tabActiveFg_ = {230, 230, 230};
-        Color tabInactiveFg_ = {128, 128, 128};
-        Color tabBorder_ = {51, 51, 51};
-        Color tabHoverBg_ = {45, 45, 45};
-        Color statusBarBg_ = {0, 122, 204};
-        Color statusBarFg_ = {255, 255, 255};
-        UITheme currentUITheme_{};
-        bool hasUITheme_ = false;
-        bool showStatusBar_ = false;
-        bool pixelTabBar_ = true;
         mutable std::vector<PixelRect> tabHitRects_;
         mutable std::vector<PixelRect> tabCloseRects_;
         mutable int hoveredTabIdx_ = -1;
@@ -1774,18 +1570,6 @@ namespace xterm
         mutable int mdCopiedBlockIdx_ = -1;
         mutable Uint64 mdCopiedUntilMs_ = 0;
 
-        void loadThemeColors()
-        {
-            tabBarBg_ = getUIColor(theme_, "tab_bar_bg", tabBarBg_);
-            tabActiveBg_ = getUIColor(theme_, "tab_active_bg", tabActiveBg_);
-            tabInactiveBg_ = getUIColor(theme_, "tab_inactive_bg", tabInactiveBg_);
-            tabActiveFg_ = getUIColor(theme_, "tab_active_fg", tabActiveFg_);
-            tabInactiveFg_ = getUIColor(theme_, "tab_inactive_fg", tabInactiveFg_);
-            tabBorder_ = getUIColor(theme_, "tab_border", tabBorder_);
-            statusBarBg_ = getUIColor(theme_, "statusbar_bg", statusBarBg_);
-            statusBarFg_ = getUIColor(theme_, "statusbar_fg", statusBarFg_);
-        }
-
         EditorView *activeView() const
         {
             if (activeTab_ >= 0 && activeTab_ < (int)tabs_.size())
@@ -1796,293 +1580,10 @@ namespace xterm
         Rect editorRect() const
         {
             int startRow = topChromeRows();
-            int statusRows = showStatusBar_ ? 1 : 0;
-            int height = totalRows_ - startRow - statusRows;
+            int height = totalRows_ - startRow;
             return {0, startRow, totalCols_, std::max(1, height)};
         }
 
-        std::string formatTabLabel(int index) const
-        {
-            const auto &tab = tabs_[index];
-            std::string label = " ";
-            std::string filename;
-            if (tab.filePath.empty())
-                filename = "Untitled";
-            else
-                filename = std::filesystem::path(tab.filePath).filename().string();
-            label += fileIconForName(filename, false) + " " + filename;
-            if (tab.buffer->isModified())
-                label += " \xE2\x97\x8F"; // ●
-            label += " \xC3\x97 ";        // ×
-            return label;
-        }
-
-        int computeTabBarTotalWidth() const
-        {
-            int w = 0;
-            for (int i = 0; i < (int)tabs_.size(); i++)
-                w += utf8Len(formatTabLabel(i)) + 1; // +1 for separator │
-            return w;
-        }
-
-        void clampTabScroll()
-        {
-            int maxScroll = std::max(0, computeTabBarTotalWidth() - totalCols_);
-            tabScrollOffset_ = std::clamp(tabScrollOffset_, 0, maxScroll);
-        }
-
-        static Color blendColor(Color a, Color b, float t)
-        {
-            float inv = 1.0f - t;
-            return {
-                static_cast<uint8_t>(std::clamp(a.r * inv + b.r * t, 0.0f, 255.0f)),
-                static_cast<uint8_t>(std::clamp(a.g * inv + b.g * t, 0.0f, 255.0f)),
-                static_cast<uint8_t>(std::clamp(a.b * inv + b.b * t, 0.0f, 255.0f))};
-        }
-
-        float tabAnimTarget(int i) const
-        {
-            if (!tabDragActive_)
-                return 0.0f;
-            if (tabDragSourceIdx_ < 0)
-                return (i >= tabDragInsertIdx_) ? static_cast<float>(tabDragWidth_) : 0.0f;
-            if (i == tabDragSourceIdx_)
-                return 0.0f;
-            if (tabDragInsertIdx_ <= tabDragSourceIdx_)
-                return (i >= tabDragInsertIdx_ && i < tabDragSourceIdx_) ? static_cast<float>(tabDragWidth_) : 0.0f;
-            return (i > tabDragSourceIdx_ && i < tabDragInsertIdx_) ? -static_cast<float>(tabDragWidth_) : 0.0f;
-        }
-
-        // ── Tab bar rendering ────────────────────────────────────────
-
-        void renderTabBar(std::vector<Cell> &row, int originX = 0) const
-        {
-            int maxCols = std::min(totalCols_, (int)row.size() - originX);
-            if (maxCols <= 0) return;
-
-            // Fill background
-            for (int c = 0; c < maxCols; c++)
-            {
-                auto &cell = row[originX + c];
-                cell.ch = U' ';
-                cell.bg = tabBarBg_;
-                cell.fg = tabInactiveFg_;
-                cell.underline = false;
-                cell.dirty = true;
-            }
-
-            // Render each non-dragged tab shifted by its animated offset
-            int baseCol = -tabScrollOffset_;
-            for (int i = 0; i < (int)tabs_.size(); i++)
-            {
-                std::string label = formatTabLabel(i);
-                int labelLen = utf8Len(label);
-
-                if (tabDragActive_ && i == tabDragSourceIdx_)
-                {
-                    baseCol += labelLen + 1;
-                    continue;
-                }
-
-                int shift = (i < (int)tabAnimOffset_.size()) ? static_cast<int>(std::lround(tabAnimOffset_[i])) : 0;
-                int col = baseCol + shift;
-                baseCol += labelLen + 1;
-
-                if (col >= maxCols)
-                    continue;
-
-                bool active = (i == activeTab_);
-                Color fg = active ? tabActiveFg_ : tabInactiveFg_;
-                Color bg = active ? tabActiveBg_ : tabInactiveBg_;
-
-                // Check if hover is on the × close button (last 3 display cols: "× ")
-                bool hoverOnClose = (!tabDragActive_ && hoverCol_ >= col + labelLen - 3 && hoverCol_ < col + labelLen);
-
-                if (!tabDragActive_ && !active && hoverCol_ >= col && hoverCol_ < col + labelLen && !hoverOnClose)
-                    bg = tabHoverBg_;
-
-                // Write label with per-character color override for × hover, clipped to [0, maxCols)
-                {
-                    size_t si = 0;
-                    int c = col;
-                    int charIdx = 0;
-                    while (si < label.size() && c < maxCols)
-                    {
-                        char32_t ch = utf8Decode(label, si);
-                        if (c >= 0)
-                        {
-                            auto &cell = row[originX + c];
-                            cell.ch = ch;
-                            cell.fg = fg;
-                            cell.bg = bg;
-                            cell.underline = false;
-                            // If hovering on × region, make those chars red bg
-                            if (hoverOnClose && charIdx >= labelLen - 3)
-                            {
-                                cell.bg = {180, 40, 40};
-                                cell.fg = {255, 255, 255};
-                            }
-                            cell.dirty = true;
-                        }
-                        c++;
-                        charIdx++;
-                    }
-                    col = c;
-                }
-
-                // Tab separator
-                if (col >= 0 && col < maxCols)
-                {
-                    auto &cell = row[originX + col];
-                    cell.ch = U'│';
-                    cell.fg = tabBorder_;
-                    cell.bg = tabBarBg_;
-                    cell.underline = false;
-                    cell.dirty = true;
-                }
-            }
-
-            // Render dragged tab preview cleanly inside the opened gap
-            if (tabDragActive_ && tabDragInsertIdx_ >= 0)
-            {
-                int gapCol = -tabScrollOffset_;
-                int limit = std::min(tabDragInsertIdx_, (int)tabs_.size());
-                for (int i = 0; i < limit; i++)
-                    gapCol += utf8Len(formatTabLabel(i)) + 1;
-                if (tabDragSourceIdx_ >= 0 && tabDragInsertIdx_ > tabDragSourceIdx_)
-                    gapCol -= tabDragWidth_;
-
-                Color previewBg = blendColor(tabActiveBg_, statusBarBg_, 0.35f);
-                size_t si = 0;
-                int c = gapCol;
-                while (si < tabDragLabel_.size() && c < maxCols)
-                {
-                    char32_t ch = utf8Decode(tabDragLabel_, si);
-                    if (c >= 0)
-                    {
-                        auto &cell = row[originX + c];
-                        cell.ch = ch;
-                        cell.fg = tabActiveFg_;
-                        cell.bg = previewBg;
-                        cell.underline = true;
-                        cell.dirty = true;
-                    }
-                    c++;
-                }
-                if (c >= 0 && c < maxCols)
-                {
-                    auto &cell = row[originX + c];
-                    cell.ch = U'│';
-                    cell.fg = statusBarBg_;
-                    cell.bg = tabBarBg_;
-                    cell.underline = false;
-                    cell.dirty = true;
-                }
-            }
-
-            // Scroll indicators when tabs overflow
-            if (tabScrollOffset_ > 0 && maxCols > 0)
-            {
-                auto &cell = row[originX];
-                cell.ch = U'\u25C0'; // ◀
-                cell.fg = tabActiveFg_;
-                cell.bg = tabBarBg_;
-                cell.dirty = true;
-            }
-            int totalW = computeTabBarTotalWidth();
-            if (totalW - tabScrollOffset_ > maxCols && maxCols > 1)
-            {
-                auto &cell = row[originX + maxCols - 1];
-                cell.ch = U'\u25B6'; // ▶
-                cell.fg = tabActiveFg_;
-                cell.bg = tabBarBg_;
-                cell.dirty = true;
-            }
-        }
-
-        // ── Status bar rendering ─────────────────────────────────────
-
-        void renderStatusBar(std::vector<Cell> &row, int originX = 0) const
-        {
-            int maxCols = std::min(totalCols_, (int)row.size() - originX);
-            if (maxCols <= 0) return;
-
-            Color barBg = Color::fromHex(0x0E1522FF);
-            Color barFg = Color::fromHex(0x8B9BB4FF);
-            if (!isFocusedPane_)
-            {
-                barBg = Color::fromHex(0x0B111CFF);
-                barFg = Color::fromHex(0x5A6B85FF);
-            }
-
-            // Fill background
-            for (int c = 0; c < maxCols; c++)
-            {
-                auto &cell = row[originX + c];
-                cell.ch = U' ';
-                cell.bg = barBg;
-                cell.fg = barFg;
-                cell.dirty = true;
-            }
-
-            // Left side: mode + file info
-            std::string left = " EDIT";
-            if (activeTab_ >= 0)
-            {
-                auto info = getStatusInfo();
-                left += " │ " + info.filename;
-                if (info.modified)
-                    left += " [+]";
-            }
-
-            // Right side: cursor position + language
-            std::string right;
-            if (activeTab_ >= 0)
-            {
-                auto info = getStatusInfo();
-                right = "Ln " + std::to_string(info.cursorRow) +
-                        ", Col " + std::to_string(info.cursorCol) +
-                        " │ " + info.language +
-                        " │ " + info.encoding + " ";
-            }
-
-            // Write left (UTF-8 aware)
-            utf8Write(row, originX, left, barFg, barBg);
-
-            // Write right (right-aligned, UTF-8 aware)
-            int rightLen = utf8Len(right);
-            int rightStart = originX + maxCols - rightLen;
-            if (rightStart >= originX)
-                utf8Write(row, rightStart, right, barFg, barBg);
-
-            // Center: transient message (truncate so it never overlaps right-side info)
-            if (!statusMessage_.empty())
-            {
-                int leftLen = utf8Len(left);
-                int msgLen = utf8Len(statusMessage_);
-                int msgStart = originX + (maxCols - msgLen) / 2;
-                if (msgStart < originX + leftLen + 2)
-                    msgStart = originX + leftLen + 2;
-                int avail = (rightStart > originX ? rightStart : originX + maxCols) - msgStart - 2;
-                if (avail > 0 && msgStart < originX + maxCols)
-                {
-                    std::string msg = statusMessage_;
-                    if (utf8Len(msg) > avail)
-                    {
-                        // Truncate by codepoints to fit avail
-                        size_t si = 0;
-                        int count = 0;
-                        while (si < msg.size() && count < avail)
-                        {
-                            utf8Decode(msg, si);
-                            count++;
-                        }
-                        msg.resize(si);
-                    }
-                    utf8Write(row, msgStart, msg, statusBarFg_, barBg);
-                }
-            }
-        }
     };
 
 } // namespace xterm

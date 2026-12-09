@@ -720,7 +720,13 @@ namespace xterm
 
         LayoutAction handleEvent(const SDL_Event &event)
         {
-            // ── Goto-line dialog intercept ───────────────────────────
+            // ── Git popup menu Escape intercept ─────────────────────
+            if (gitPanel_.isMenuOpen() && event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE)
+            {
+                gitPanel_.closeMenu();
+                return LayoutAction::HANDLED;
+            }
+
             // ── Goto-line dialog intercept ───────────────────────────
             if (showGotoLine_)
             {
@@ -1259,6 +1265,15 @@ namespace xterm
                         }
                     }
 
+                    // Git popup menu takes priority if shown
+                    if (gitPanel_.isMenuOpen())
+                    {
+                        gitPanel_.handleMenuClick(static_cast<int>(event.button.x), static_cast<int>(event.button.y));
+                        if (gitPanel_.isEditingCommit())
+                            setFocus(FocusRegion::Sidebar);
+                        return LayoutAction::HANDLED;
+                    }
+
                     // Context menu takes priority if shown
                     if (showFileContextMenu_)
                     {
@@ -1277,6 +1292,10 @@ namespace xterm
                     if (fileTree_.isEditing() && !(showSidebar_ && clickCol < sidebarWidth_))
                     {
                         fileTree_.cancelEdit();
+                    }
+                    if (gitPanel_.isEditingCommit() && !(showSidebar_ && sidebarView_ == SidebarView::Git && clickCol < sidebarWidth_))
+                    {
+                        gitPanel_.cancelCommit();
                     }
 
                     // If sidebar is hidden, double-click at col 0 to reopen
@@ -1319,7 +1338,10 @@ namespace xterm
                         setFocus(FocusRegion::Sidebar);
                         if (sidebarView_ == SidebarView::Git)
                         {
-                            gitPanel_.handlePixelClick(event.button.x, event.button.y, false);
+                            SDL_Keymod mods = SDL_GetModState();
+                            bool shift = (mods & SDL_KMOD_SHIFT) != 0;
+                            bool ctrl = (mods & SDL_KMOD_CTRL) != 0;
+                            gitPanel_.handlePixelClick(static_cast<int>(event.button.x), static_cast<int>(event.button.y), shift, ctrl);
                         }
                         else
                         {
@@ -1562,9 +1584,18 @@ namespace xterm
                 }
                 else if (event.button.button == SDL_BUTTON_RIGHT)
                 {
-                    // Right-click context menu for file tree
+                    if (gitPanel_.isMenuOpen() && !(showSidebar_ && sidebarView_ == SidebarView::Git && clickCol < sidebarWidth_))
+                        gitPanel_.closeMenu();
+
+                    // Right-click context menu for sidebar
                     if (showSidebar_ && clickCol < sidebarWidth_)
                     {
+                        if (sidebarView_ == SidebarView::Git)
+                        {
+                            setFocus(FocusRegion::Sidebar);
+                            gitPanel_.handlePixelRightClick(static_cast<int>(event.button.x), static_cast<int>(event.button.y));
+                            return LayoutAction::HANDLED;
+                        }
                         int localRow = clickRow - sidebarRect_.y;
                         bool hit = fileTree_.selectPixelAt(event.button.y);
                         if (hit)
@@ -1594,6 +1625,14 @@ namespace xterm
                 // Track hover position for highlights
                 hoverRow_ = motionRow;
                 hoverCol_ = motionCol;
+
+                // Git popup menu hover tracking
+                if (gitPanel_.isMenuOpen())
+                {
+                    bool overItem = gitPanel_.handleMenuMotion(static_cast<int>(event.motion.x), static_cast<int>(event.motion.y));
+                    setCursorShape(overItem ? CursorShape::Hand : CursorShape::Arrow);
+                    return LayoutAction::HANDLED;
+                }
 
                 // Context menu hover tracking
                 if (showFileContextMenu_)
@@ -1791,10 +1830,12 @@ namespace xterm
                             wantHand = true;
                         }
                         else if (showSidebar_ && sidebarView_ == SidebarView::Git &&
-                                 motionCol >= 0 && motionCol < sidebarWidth_ &&
-                                 gitPanel_.isPointInCommitBox(event.motion.x, event.motion.y))
+                                 motionCol >= 0 && motionCol < sidebarWidth_)
                         {
-                            wantIBeam = true;
+                            if (gitPanel_.isPointInCommitBox(event.motion.x, event.motion.y))
+                                wantIBeam = true;
+                            else if (gitPanel_.isPointInInteractiveControl(event.motion.x, event.motion.y))
+                                wantHand = true;
                         }
                         else if (showBottomPanel_ && replPanel_.usesPixelContent() &&
                                  motionRow > bottomRect_.y && motionRow < bottomRect_.y + bottomRect_.h &&
@@ -2799,6 +2840,12 @@ namespace xterm
                                  std::max(12, pr.w * cellW_ - 6), std::max(12, pr.h * cellH_ - 6)};
                 ui.fillRoundedRect(dropPx, 8.0f, theme.text.accent.withAlpha(38));
                 ui.strokeRoundedRect(dropPx, 8.0f, theme.text.accent.withAlpha(180), 1.5f);
+            }
+
+            // 7. Git Panel floating popup menu (actions dropdown / context menu)
+            if (showSidebar_ && sidebarView_ == SidebarView::Git && gitPanel_.isMenuOpen())
+            {
+                gitPanel_.renderPixelOverlay(ui, ws, theme);
             }
 
             ui.popClip();

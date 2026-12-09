@@ -61,30 +61,10 @@ namespace xterm
         explicit DashboardPanel(const ThemeData &theme)
             : theme_(theme)
         {
-            loadColors();
         }
 
         PanelType type() const override { return PanelType::Variables; }
         std::string title() const override { return "Dashboard"; }
-
-        void applyUITheme(const UITheme &t)
-        {
-            bgColor_ = t.surfaces.inspectorBg.withAlpha(255);
-            fgColor_ = t.text.primary;
-            titleColor_ = t.text.secondary;
-            titleBgColor_ = t.surfaces.inspectorBg.withAlpha(255);
-            dimColor_ = t.text.muted;
-            treeColor_ = t.dashboard.accordionDivider;
-            fnColor_ = t.dashboard.symbolFunction;
-            classColor_ = t.dashboard.symbolClass;
-            moduleColor_ = t.syntax.type;
-            varColor_ = t.dashboard.symbolVariable;
-            structColor_ = t.syntax.number;
-            loopColor_ = t.syntax.keyword;
-            paramColor_ = t.text.secondary;
-            importColor_ = t.dashboard.symbolImport;
-            hoverBgColor_ = t.dashboard.accordionHoverBg.withAlpha(255);
-        }
 
         // ── Load symbols from --check-symbols JSON ──────────────────
 
@@ -395,7 +375,7 @@ namespace xterm
                 bucket.line = 1;
                 bucket.isVariable = false;
                 bucket.icon = "\xE2\x97\x8B"; // ○
-                bucket.iconColor = dimColor_;
+                bucket.iconColor = ThemeRegistry::instance().active().text.muted;
                 bucket.children = std::move(globalVars);
                 entries_.push_back(bucket);
             }
@@ -421,201 +401,6 @@ namespace xterm
                     childGuides.push_back(!isLast); // true → ancestor needs │
                     flattenTree(out, e.children, depth + 1, childGuides);
                 }
-            }
-        }
-
-        // ── Render ──────────────────────────────────────────────────
-
-        std::vector<std::vector<Cell>> render() const override
-        {
-            auto cells = makeGrid(bgColor_, fgColor_);
-            int w = rect_.w;
-            int h = rect_.h;
-
-            // Title bar
-            if (h > 0)
-            {
-                std::string ttl = " DASHBOARD";
-                writeString(cells[0], 0, ttl, titleColor_, titleBgColor_, true);
-                for (int c = (int)ttl.size(); c < w; c++)
-                {
-                    cells[0][c].bg = titleBgColor_;
-                    cells[0][c].dirty = true;
-                }
-            }
-
-            if (entries_.empty())
-            {
-                if (h > 2)
-                    writeString(cells[1], 1, "No symbols found.", dimColor_, bgColor_);
-                if (h > 3)
-                    writeString(cells[2], 1, "Open a .xel file.", dimColor_, bgColor_);
-                return cells;
-            }
-
-            // If lifecycle overlay is active, render that instead
-            if (lifecycleVisible_ && !lifecycleLines_.empty())
-            {
-                renderLifecycleOverlay(cells, w, h);
-                return cells;
-            }
-
-            // Flatten tree
-            std::vector<FlatRow> flat;
-            flattenTree(flat, entries_, 0, {});
-
-            int startIdx = scrollOffset_;
-            for (int r = 0; r < (int)flat.size() - startIdx && r + 1 < h; r++)
-            {
-                const auto &fr = flat[startIdx + r];
-                const auto &e = *fr.entry;
-                int row = r + 1;
-
-                // Hover highlight
-                Color rowBg = (row == hoveredRow_) ? hoverBgColor_ : bgColor_;
-                if (row == hoveredRow_)
-                    for (int c = 0; c < w; c++)
-                    {
-                        cells[row][c].bg = rowBg;
-                        cells[row][c].dirty = true;
-                    }
-
-                int col = 1;
-
-                // Tree guide lines: │ or space for each ancestor depth
-                for (int d = 0; d < (int)fr.guides.size(); d++)
-                {
-                    if (fr.guides[d])
-                        col = writeString(cells[row], col, "\xE2\x94\x82 ", treeColor_, rowBg); // │
-                    else
-                        col = writeString(cells[row], col, "  ", treeColor_, rowBg);
-                }
-
-                // Connector: ├─ or └─ (only for children, depth > 0)
-                if (fr.depth > 0)
-                {
-                    if (fr.isLast)
-                        col = writeString(cells[row], col, "\xE2\x94\x94\xE2\x94\x80", treeColor_, rowBg); // └─
-                    else
-                        col = writeString(cells[row], col, "\xE2\x94\x9C\xE2\x94\x80", treeColor_, rowBg); // ├─
-                }
-
-                // Expand/collapse arrow for nodes with children
-                if (fr.hasChildren)
-                {
-                    std::string arrow = e.expanded
-                                            ? "\xE2\x96\xBC "  // ▼
-                                            : "\xE2\x96\xB6 "; // ►
-                    col = writeString(cells[row], col, arrow, dimColor_, rowBg);
-                }
-                else if (fr.depth > 0)
-                {
-                    col = writeString(cells[row], col, "  ", dimColor_, rowBg); // leaf spacer
-                }
-
-                // Icon
-                col = writeString(cells[row], col, e.icon + " ", e.iconColor, rowBg);
-
-                // Name (+ inline params for functions)
-                Color nameColor = colorForKind(e.kind);
-                std::string nameText = e.name;
-                if ((e.kind == "function" || e.kind == "method") && !e.detail.empty())
-                {
-                    size_t paren = e.detail.find('(');
-                    if (paren != std::string::npos)
-                        nameText += e.detail.substr(paren);
-                }
-                col = writeString(cells[row], col, nameText, nameColor, rowBg);
-
-                // Right-aligned info: line number / filename for imports
-                std::string rightText;
-                if (e.kind == "parameter")
-                {
-                    rightText = "param";
-                }
-                else if (e.line > 0)
-                {
-                    rightText = "ln " + std::to_string(e.line);
-                    if (e.lineEnd > 0 && e.lineEnd != e.line)
-                        rightText += "-" + std::to_string(e.lineEnd);
-                }
-                else if (!e.sourceFile.empty())
-                {
-                    std::string fname = e.sourceFile;
-                    size_t lastSl = fname.rfind('/');
-                    if (lastSl != std::string::npos)
-                        fname = fname.substr(lastSl + 1);
-                    rightText = fname;
-                }
-
-                if (!rightText.empty())
-                {
-                    int rStart = w - (int)rightText.size() - 1;
-                    if (rStart > col + 1)
-                        writeString(cells[row], rStart, rightText, dimColor_, rowBg);
-                }
-            }
-
-            return cells;
-        }
-
-        // ── Lifecycle overlay rendering ─────────────────────────────
-
-        void renderLifecycleOverlay(std::vector<std::vector<Cell>> &cells,
-                                    int w, int h) const
-        {
-            Color hdrFg = {128, 128, 128};
-            Color bornClr = {78, 201, 176};    // teal
-            Color changeClr = {220, 220, 170}; // yellow
-            Color diedClr = {244, 71, 71};     // red
-
-            // Row 1: title + close button
-            if (h > 1)
-            {
-                std::string ttl = " Lifecycle: '" + lifecycleName_ + "'";
-                writeString(cells[1], 1, ttl, {86, 156, 214}, bgColor_, true);
-                std::string close = "[x Close]";
-                int cStart = w - (int)close.size() - 1;
-                if (cStart > 0)
-                    writeString(cells[1], cStart, close, diedClr, bgColor_);
-            }
-
-            // Row 2: column headers
-            if (h > 2)
-            {
-                int c = 2;
-                c = writeString(cells[2], c, "Line", hdrFg, bgColor_, true);
-                c = writeString(cells[2], c, "  ", hdrFg, bgColor_);
-                c = writeString(cells[2], c, "Event", hdrFg, bgColor_, true);
-                c = writeString(cells[2], c, "       ", hdrFg, bgColor_);
-                c = writeString(cells[2], c, "Type", hdrFg, bgColor_, true);
-                c = writeString(cells[2], c, "  ", hdrFg, bgColor_);
-                c = writeString(cells[2], c, "Value", hdrFg, bgColor_, true);
-                c = writeString(cells[2], c, "     ", hdrFg, bgColor_);
-                c = writeString(cells[2], c, "By Whom", hdrFg, bgColor_, true);
-            }
-
-            // Row 3: separator ───
-            if (h > 3)
-            {
-                for (int cc = 1; cc < w - 1; cc++)
-                {
-                    cells[3][cc].ch = U'\u2500'; // ─
-                    cells[3][cc].fg = {51, 51, 51};
-                    cells[3][cc].dirty = true;
-                }
-            }
-
-            // Data rows (one per lifecycle event)
-            int startRow = 4;
-            for (int i = 0; i < (int)lifecycleLines_.size() && startRow + i < h; i++)
-            {
-                const auto &evt = lifecycleLines_[i];
-                int row = startRow + i;
-                Color fg = (evt.find("BORN") != std::string::npos) ? bornClr : (evt.find("CHANGED") != std::string::npos) ? changeClr
-                                                                           : (evt.find("DIED") != std::string::npos)      ? diedClr
-                                                                                                                          : fgColor_;
-                writeString(cells[row], 2, evt, fg, bgColor_);
             }
         }
 
@@ -900,79 +685,6 @@ namespace xterm
             return true;
         }
 
-        bool handleMouseClick(int row, int /*col*/, bool /*shift*/) override
-        {
-            if (row < 1)
-                return false;
-
-            // Lifecycle overlay: click title row to close
-            if (lifecycleVisible_)
-            {
-                if (row <= 1)
-                    lifecycleVisible_ = false;
-                return true; // consume all clicks in overlay mode
-            }
-
-            // Flatten tree
-            std::vector<FlatRow> flat;
-            flattenTree(flat, entries_, 0, {});
-
-            int idx = scrollOffset_ + (row - 1);
-            if (idx < 0 || idx >= (int)flat.size())
-                return false;
-
-            auto &item = flat[idx];
-            auto *entry = item.entry;
-
-            // Toggle expand / collapse for nodes with children
-            if (item.hasChildren)
-                entry->expanded = !entry->expanded;
-
-            // Variable with lifecycle → show lifecycle popup
-            if (entry->isVariable && lifecycleProvider_)
-            {
-                auto events = lifecycleProvider_(entry->name);
-                if (!events.empty())
-                {
-                    lifecycleName_ = entry->name;
-                    lifecycleLines_ = events;
-                    lifecycleVisible_ = true;
-                    return true;
-                }
-            }
-
-            // Jump to line (or open source file for imports)
-            // For imported symbols: sourceFile is set → open that file
-            // For origin file symbols: sourceFile is empty → use originFile_
-            std::string targetFile = !entry->sourceFile.empty()
-                                         ? entry->sourceFile
-                                         : originFile_;
-            if (entry->line > 0)
-            {
-                if (!targetFile.empty() && onOpenFileAtLine_)
-                    onOpenFileAtLine_(targetFile, entry->line);
-                else if (onJumpToLine_)
-                    onJumpToLine_(entry->line);
-            }
-            else if (!targetFile.empty() && onOpenFileAtLine_)
-            {
-                onOpenFileAtLine_(targetFile, 1);
-            }
-            return true;
-        }
-
-        bool handleMouseWheel(int delta) override
-        {
-            if (lifecycleVisible_)
-                return true; // no scrolling in overlay
-            std::vector<FlatRow> flat;
-            flattenTree(flat, entries_, 0, {});
-            int visibleRows = std::max(1, rect_.h - 1);
-            int maxScroll = std::max(0, (int)flat.size() - visibleRows);
-            scrollTarget_ = std::clamp(scrollTarget_ - delta * 2.0f, 0.0f, (float)maxScroll);
-            return true;
-        }
-
         bool tickSmoothScroll(float dt)
         {
             if (lifecycleVisible_)
@@ -1015,8 +727,6 @@ namespace xterm
             lifecycleProvider_ = fn;
         }
 
-        void setHoverRow(int row) { hoveredRow_ = row; }
-
     private:
         const ThemeData &theme_;
         mutable std::vector<DashboardEntry> entries_;
@@ -1031,7 +741,6 @@ namespace xterm
         mutable PixelRect vScrollRect_{};
         mutable bool vScrollHovered_ = false;
         bool draggingScrollbar_ = false;
-        mutable int hoveredRow_ = -1;
         std::string originFile_; // file path whose symbols are displayed
         std::function<void(int)> onJumpToLine_;
         std::function<void(const std::string &, int)> onOpenFileAtLine_;
@@ -1042,47 +751,25 @@ namespace xterm
         mutable std::string lifecycleName_;
         mutable std::vector<std::string> lifecycleLines_;
 
-        // Colors
-        Color bgColor_ = {24, 24, 24};
-        Color fgColor_ = {204, 204, 204};
-        Color titleColor_ = {255, 255, 255};
-        Color titleBgColor_ = {30, 30, 30};
-        Color dimColor_ = {100, 100, 100};
-        Color treeColor_ = {70, 70, 70};      // tree connector lines
-        Color fnColor_ = {220, 220, 170};     // yellow  — functions
-        Color classColor_ = {78, 201, 176};   // teal    — classes
-        Color moduleColor_ = {156, 220, 254}; // lt blue — modules
-        Color varColor_ = {181, 206, 168};    // lt green— variables
-        Color structColor_ = {206, 145, 120}; // orange  — structs
-        Color loopColor_ = {197, 134, 192};   // purple  — loops/scopes
-        Color paramColor_ = {128, 128, 128};  // gray    — parameters
-        Color importColor_ = {197, 134, 192}; // purple  — imports
-        Color hoverBgColor_ = {40, 40, 40};   // hover highlight
-
-        void loadColors()
-        {
-            bgColor_ = getUIColor(theme_, "terminal_bg", bgColor_);
-            titleBgColor_ = getUIColor(theme_, "tab_bar_bg", titleBgColor_);
-        }
-
         Color colorForKind(const std::string &kind) const
         {
+            const auto &t = ThemeRegistry::instance().active();
             if (kind == "function" || kind == "method")
-                return fnColor_;
+                return t.dashboard.symbolFunction;
             if (kind == "class")
-                return classColor_;
+                return t.dashboard.symbolClass;
             if (kind == "module")
-                return moduleColor_;
+                return t.syntax.type;
             if (kind == "struct")
-                return structColor_;
+                return t.syntax.number;
             if (kind == "parameter")
-                return paramColor_;
+                return t.text.secondary;
             if (kind == "import")
-                return importColor_;
+                return t.dashboard.symbolImport;
             if (kind == "for" || kind == "while" ||
                 kind == "loop" || kind == "scope")
-                return loopColor_;
-            return varColor_;
+                return t.syntax.keyword;
+            return t.dashboard.symbolVariable;
         }
 
         void assignIcon(DashboardEntry &e) const
@@ -1090,47 +777,47 @@ namespace xterm
             if (e.kind == "function" || e.kind == "method")
             {
                 e.icon = "\xC6\x92"; // ƒ
-                e.iconColor = fnColor_;
+                e.iconColor = colorForKind(e.kind);
             }
             else if (e.kind == "class")
             {
                 e.icon = "\xE2\x97\x86"; // ◆
-                e.iconColor = classColor_;
+                e.iconColor = colorForKind(e.kind);
             }
             else if (e.kind == "module")
             {
                 e.icon = "\xE2\x97\x87"; // ◇
-                e.iconColor = moduleColor_;
+                e.iconColor = colorForKind(e.kind);
             }
             else if (e.kind == "struct")
             {
                 e.icon = "\xE2\x97\x8A"; // ◊
-                e.iconColor = structColor_;
+                e.iconColor = colorForKind(e.kind);
             }
             else if (e.kind == "for" || e.kind == "while" || e.kind == "loop")
             {
                 e.icon = "\xE2\x86\xBB"; // ↻
-                e.iconColor = loopColor_;
+                e.iconColor = colorForKind(e.kind);
             }
             else if (e.kind == "import")
             {
                 e.icon = "\xE2\x86\x90"; // ←
-                e.iconColor = importColor_;
+                e.iconColor = colorForKind(e.kind);
             }
             else if (e.kind == "parameter")
             {
                 e.icon = "\xCE\xB1"; // α
-                e.iconColor = paramColor_;
+                e.iconColor = colorForKind(e.kind);
             }
             else if (e.kind == "field" || e.kind == "property")
             {
                 e.icon = "\xE2\x80\xA2"; // •
-                e.iconColor = varColor_;
+                e.iconColor = colorForKind(e.kind);
             }
             else
             {
                 e.icon = "\xE2\x80\xA2"; // •
-                e.iconColor = varColor_;
+                e.iconColor = colorForKind(e.kind);
             }
         }
 

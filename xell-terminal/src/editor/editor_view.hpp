@@ -72,6 +72,7 @@ namespace xterm
         {
             loadThemeColors();
             initCache();
+            applyUITheme(ThemeRegistry::instance().active());
         }
 
         ~EditorView()
