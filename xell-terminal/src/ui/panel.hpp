@@ -62,8 +62,8 @@ namespace xterm
         bool visible() const { return visible_; }
         void setVisible(bool v) { visible_ = v; }
 
-        // Render: produce cells for this panel's rect
-        virtual std::vector<std::vector<Cell>> render() const = 0;
+        // Render: produce cells for this panel's rect (optional for pixel-native panels)
+        virtual std::vector<std::vector<Cell>> render() const { return {}; }
 
         // Optional pixel-space rendering hooks (panels migrate incrementally)
         virtual bool supportsPixelRender() const { return false; }

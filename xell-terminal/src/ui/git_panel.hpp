@@ -577,23 +577,10 @@ namespace xterm
         explicit GitPanel(const ThemeData &theme)
             : theme_(theme)
         {
-            loadPanelColors();
         }
 
         PanelType type() const override { return PanelType::Git; }
         std::string title() const override { return "Git"; }
-
-        void applyUITheme(const UITheme &t)
-        {
-            bgColor_ = t.surfaces.sidebarBg.withAlpha(255);
-            fgColor_ = t.text.primary;
-            selBgColor_ = t.controls.itemSelected.withAlpha(255);
-            branchColor_ = t.text.accent;
-            addedColor_ = t.status.gitAdded;
-            modifiedColor_ = t.status.gitModified;
-            deletedColor_ = t.status.gitDeleted;
-            untrackedColor_ = t.text.muted;
-        }
 
         void setOnOpenDiff(std::function<void(const std::string &)> cb)
         {
@@ -664,15 +651,6 @@ namespace xterm
             }
         }
 
-        // ── Mouse ────────────────────────────────────────────────────
-
-        bool handleMouseWheel(int delta) override
-        {
-            int maxScroll = std::max(0, (int)files_.size() - visibleFileRows());
-            scrollTarget_ = std::clamp(scrollTarget_ - delta * 2.0f, 0.0f, (float)maxScroll);
-            return true;
-        }
-
         bool tickSmoothScroll(float dt)
         {
             float diff = scrollTarget_ - smoothScroll_;
@@ -690,51 +668,6 @@ namespace xterm
         bool hasActiveAnimation() const
         {
             return std::abs(scrollTarget_ - smoothScroll_) >= 0.05f;
-        }
-
-        bool handleMouseClick(int row, int col, bool shift) override
-        {
-            (void)shift;
-            if (!engine_ || !engine_->isGitRepo())
-                return false;
-
-            if (row == 0)
-            {
-                refresh();
-                statusMessage_ = "Refreshed";
-                return true;
-            }
-
-            if (row == rect_.h - 2)
-            {
-                editingCommit_ = true;
-                return true;
-            }
-
-            if (row >= 1 && row <= rect_.h - 3)
-            {
-                int idx = scrollOffset_ + (row - 1);
-                if (idx >= 0 && idx < (int)files_.size())
-                {
-                    editingCommit_ = false;
-                    if (col <= 4 || idx == selectedFile_)
-                    {
-                        std::string path = files_[idx].path;
-                        bool wasStaged = files_[idx].staged;
-                        if (wasStaged)
-                            engine_->unstageFile(path);
-                        else
-                            engine_->stageFile(path);
-                        refresh();
-                        statusMessage_ = (wasStaged ? "Unstaged: " : "Staged: ") + path;
-                    }
-                    selectedFile_ = idx;
-                    ensureVisible();
-                    return true;
-                }
-            }
-
-            return false;
         }
 
         // ── Keyboard ────────────────────────────────────────────────
@@ -1053,143 +986,6 @@ namespace xterm
             return true;
         }
 
-        std::vector<std::vector<Cell>> render() const override
-        {
-            int w = rect_.w;
-            int h = rect_.h;
-            if (w <= 0 || h <= 0)
-                return {};
-            std::vector<std::vector<Cell>> cells(h, std::vector<Cell>(w));
-
-            for (int r = 0; r < h; r++)
-                for (int c = 0; c < w; c++)
-                {
-                    cells[r][c].ch = U' ';
-                    cells[r][c].bg = bgColor_;
-                    cells[r][c].fg = fgColor_;
-                    cells[r][c].dirty = true;
-                }
-
-            if (!engine_ || !engine_->isGitRepo())
-            {
-                writeString(cells, 0, 0, "Not a git repository", {128, 128, 128}, w);
-                return cells;
-            }
-
-            // Row 0: Branch info
-            std::string branchInfo = " ⎇ " + branch_ + " │ " + std::to_string(files_.size()) + " changes";
-            writeString(cells, 0, 0, branchInfo, branchColor_, w);
-
-            // Rows 1..N: Changed files
-            int visRows = visibleFileRows();
-            int maxFileRows = std::min(std::max(0, (int)files_.size() - scrollOffset_), visRows);
-            for (int i = 0; i < maxFileRows; i++)
-            {
-                int fileIdx = scrollOffset_ + i;
-                auto &f = files_[fileIdx];
-                bool selected = (fileIdx == selectedFile_);
-
-                Color bg = selected ? selBgColor_ : bgColor_;
-                for (int c = 0; c < w; c++)
-                    cells[i + 1][c].bg = bg;
-
-                // Status icon
-                char32_t icon = U' ';
-                Color statusColor = fgColor_;
-                switch (f.status)
-                {
-                case GitFileStatus::MODIFIED:
-                    icon = U'M';
-                    statusColor = modifiedColor_;
-                    break;
-                case GitFileStatus::ADDED:
-                    icon = U'A';
-                    statusColor = addedColor_;
-                    break;
-                case GitFileStatus::DELETED:
-                    icon = U'D';
-                    statusColor = deletedColor_;
-                    break;
-                case GitFileStatus::RENAMED:
-                    icon = U'R';
-                    statusColor = {86, 156, 214};
-                    break;
-                case GitFileStatus::UNTRACKED:
-                    icon = U'U';
-                    statusColor = untrackedColor_;
-                    break;
-                case GitFileStatus::CONFLICT:
-                    icon = U'C';
-                    statusColor = {255, 0, 0};
-                    break;
-                default:
-                    break;
-                }
-
-                // Staged indicator
-                char32_t stagedIcon = f.staged ? U'✓' : U' ';
-                if (w > 1)
-                {
-                    cells[i + 1][1].ch = stagedIcon;
-                    cells[i + 1][1].fg = addedColor_;
-                    cells[i + 1][1].dirty = true;
-                }
-
-                if (w > 3)
-                {
-                    cells[i + 1][3].ch = icon;
-                    cells[i + 1][3].fg = statusColor;
-                    cells[i + 1][3].dirty = true;
-                }
-
-                // File path
-                writeString(cells, i + 1, 5, f.path, statusColor, w);
-            }
-
-            // Commit message input (second to last row)
-            int commitRow = h - 2;
-            if (commitRow > 0 && commitRow < h)
-            {
-                if (editingCommit_)
-                {
-                    for (int c = 0; c < w; c++)
-                        cells[commitRow][c].bg = selBgColor_;
-                }
-                writeString(cells, commitRow, 0, " Commit: ", editingCommit_ ? branchColor_ : Color{128, 128, 128}, w);
-                {
-                    size_t si = 0;
-                    int col = 9;
-                    while (si < commitMsg_.size() && col < w)
-                    {
-                        cells[commitRow][col].ch = utf8Decode(commitMsg_, si);
-                        cells[commitRow][col].fg = fgColor_;
-                        cells[commitRow][col].dirty = true;
-                        col++;
-                    }
-                    if (editingCommit_ && col < w)
-                    {
-                        cells[commitRow][col].ch = U'_';
-                        cells[commitRow][col].fg = branchColor_;
-                        cells[commitRow][col].dirty = true;
-                    }
-                }
-            }
-
-            // Status / help (last row)
-            int helpRow = h - 1;
-            if (helpRow > 0 && helpRow < h)
-            {
-                std::string help = " s/Space:stage  c:commit  p:push  r:refresh";
-                if (editingCommit_)
-                    help = " Enter:commit  Esc / Ctrl+G:back";
-                else if (!statusMessage_.empty())
-                    help = " " + statusMessage_;
-                writeString(cells, helpRow, 0, help, {100, 100, 100}, w);
-            }
-
-            return cells;
-        }
-
         // ── Status bar info ─────────────────────────────────────────
 
         std::string branchForStatusBar() const
@@ -1253,48 +1049,12 @@ namespace xterm
             smoothScroll_ = scrollTarget_ = (float)scrollOffset_;
         }
 
-        // Colors
-        Color bgColor_ = {24, 24, 24};
-        Color fgColor_ = {204, 204, 204};
-        Color selBgColor_ = {38, 38, 50};
-        Color branchColor_ = {86, 156, 214};
-        Color addedColor_ = {80, 200, 80};
-        Color modifiedColor_ = {229, 192, 123};
-        Color deletedColor_ = {244, 71, 71};
-        Color untrackedColor_ = {128, 128, 128};
         mutable int lastPixelHeight_ = 400;
         mutable int lastRowH_ = 24;
         mutable int lastTopIdx_ = 0;
         mutable int lastHdrH_ = 32;
         mutable int pixelHoverIdx_ = -1;
 
-        void loadPanelColors()
-        {
-            bgColor_ = getUIColor(theme_, "terminal_bg", bgColor_);
-            fgColor_ = getUIColor(theme_, "terminal_fg", fgColor_);
-        }
-
-        void writeString(std::vector<std::vector<Cell>> &cells, int row, int col,
-                         const std::string &text, Color fg, int maxW) const
-        {
-            size_t si = 0;
-            int c = col;
-            while (si < text.size() && c < maxW)
-            {
-                if (row >= 0 && row < (int)cells.size())
-                {
-                    cells[row][c].ch = utf8Decode(text, si);
-                    cells[row][c].fg = fg;
-                    cells[row][c].dirty = true;
-                }
-                else
-                {
-                    // Still advance the decoder even if row is out of range
-                    utf8Decode(text, si);
-                }
-                c++;
-            }
-        }
     };
 
 } // namespace xterm

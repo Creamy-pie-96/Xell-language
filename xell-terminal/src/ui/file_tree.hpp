@@ -302,22 +302,10 @@ namespace xterm
         FileTreePanel(const ThemeData &theme, OpenFileCallback onOpen = nullptr)
             : theme_(theme), onOpenFile_(onOpen)
         {
-            loadColors();
         }
 
         PanelType type() const override { return PanelType::FileExplorer; }
         std::string title() const override { return "Explorer"; }
-
-        void applyUITheme(const UITheme &t)
-        {
-            bgColor_ = t.surfaces.sidebarBg.withAlpha(255);
-            titleBg_ = t.surfaces.sidebarBg.withAlpha(255);
-            titleFg_ = t.text.secondary;
-            selectedBg_ = t.controls.itemSelected.withAlpha(255);
-            hoverBg_ = t.controls.itemHover.withAlpha(255);
-            dirFg_ = t.text.primary;
-            fileFg_ = t.text.secondary;
-        }
 
         // ── Set the root directory to display ────────────────────────
 
@@ -357,175 +345,6 @@ namespace xterm
                 }
                 smoothScroll_ = scrollTarget_ = (float)scrollTop_;
             }
-        }
-
-        // ── Rendering ───────────────────────────────────────────────
-
-        std::vector<std::vector<Cell>> render() const override
-        {
-            auto grid = makeGrid(bgColor_);
-
-            if (rect_.h < 1 || rect_.w < 1)
-                return grid;
-
-            // Title bar
-            if (rect_.h > 1)
-            {
-                writeString(grid[0], 1, " EXPLORER", titleFg_, titleBg_, true);
-                for (auto &c : grid[0])
-                {
-                    c.bg = titleBg_;
-                    c.dirty = true;
-                }
-            }
-
-            // Tree entries
-            int startRow = 1;
-
-            // Determine if and where to show the new file/folder prompt inline
-            bool showingNewPrompt = (editMode_ == EditMode::NEW_FILE || editMode_ == EditMode::NEW_FOLDER);
-            // The prompt should appear as the FIRST child of the target directory
-            int promptAfterIdx = -1; // flat list index AFTER which the prompt appears
-            int promptDepth = 0;
-            if (showingNewPrompt && selectedIdx_ >= 0 && selectedIdx_ < (int)flatList_.size())
-            {
-                auto &sel = flatList_[selectedIdx_];
-                if (sel.isDir)
-                {
-                    // Insert as first child of this directory (right after the dir entry)
-                    promptAfterIdx = selectedIdx_;
-                    promptDepth = sel.depth + 1;
-                }
-                else
-                {
-                    // Selected a file — find its parent directory by walking backwards
-                    // to find the nearest item with depth == sel.depth - 1 that isDir
-                    int parentIdx = -1;
-                    for (int i = selectedIdx_ - 1; i >= 0; i--)
-                    {
-                        if (flatList_[i].isDir && flatList_[i].depth == sel.depth - 1)
-                        {
-                            parentIdx = i;
-                            break;
-                        }
-                    }
-                    if (parentIdx >= 0)
-                    {
-                        // Insert right after the parent directory (first child position)
-                        promptAfterIdx = parentIdx;
-                        promptDepth = sel.depth;
-                    }
-                    else
-                    {
-                        // Root level file — insert at the very top
-                        promptAfterIdx = -1;
-                        promptDepth = 0;
-                    }
-                }
-            }
-            else if (showingNewPrompt)
-            {
-                // No selection — show at the very top of tree
-                promptAfterIdx = -1; // before first item
-                promptDepth = 0;
-            }
-
-            // Render tree entries with potential inline prompt
-            int visibleRow = startRow;
-            int flatIdx = scrollTop_;
-            bool promptRendered = false;
-
-            // Special case: prompt before first item
-            if (showingNewPrompt && promptAfterIdx < scrollTop_)
-            {
-                if (visibleRow < rect_.h)
-                {
-                    renderNewPromptRow(grid, visibleRow, promptDepth);
-                    visibleRow++;
-                    promptRendered = true;
-                }
-            }
-
-            while (visibleRow < rect_.h && flatIdx < (int)flatList_.size())
-            {
-                auto &node = flatList_[flatIdx];
-                bool isSelected = (flatIdx == selectedIdx_);
-                bool isHovered = (flatIdx == hoverIdx_ && !isSelected);
-                Color bg = isSelected ? selectedBg_ : (isHovered ? hoverBg_ : bgColor_);
-                Color fg = node.isDir ? dirFg_ : fileFg_;
-
-                // Fill background
-                for (auto &c : grid[visibleRow])
-                {
-                    c.bg = bg;
-                    c.dirty = true;
-                }
-
-                // Indent
-                int indent = node.depth * 2 + 1;
-
-                // Check if this row has inline editing
-                if (isSelected && editMode_ == EditMode::RENAME)
-                {
-                    // Show icon + edit field
-                    std::string icon = node.isDir ? (node.expanded ? "▾ " : "▸ ") : "  ";
-                    writeString(grid[visibleRow], indent, icon, fg, bg, false);
-                    int editCol = indent + 2; // after icon
-
-                    // Edit field background
-                    Color editBg = {45, 45, 45};
-                    Color editFg = {255, 255, 255};
-                    for (int c = editCol; c < rect_.w; c++)
-                    {
-                        grid[visibleRow][c].bg = editBg;
-                        grid[visibleRow][c].dirty = true;
-                    }
-                    writeString(grid[visibleRow], editCol, editText_, editFg, editBg, false);
-
-                    // Cursor
-                    int cursorCol = editCol + editCursor_;
-                    if (cursorCol < rect_.w)
-                    {
-                        grid[visibleRow][cursorCol].underline = true;
-                        grid[visibleRow][cursorCol].fg = {255, 255, 255};
-                        grid[visibleRow][cursorCol].dirty = true;
-                    }
-                }
-                else
-                {
-                    // Normal item rendering: icon based on file extension with Nerd Font
-                    if (node.isDir)
-                    {
-                        std::string arrow = node.expanded ? "▾ " : "▸ ";
-                        std::string folderIcon = fileIconForName(node.name, true);
-                        Color iconColor = fileIconColor(node.name, true);
-                        int pos = writeString(grid[visibleRow], indent, arrow, fg, bg, false);
-                        pos = writeString(grid[visibleRow], pos, folderIcon + "  ", iconColor, bg, false);
-                        writeString(grid[visibleRow], pos, node.name, fg, bg, isSelected);
-                    }
-                    else
-                    {
-                        std::string fileIcon = fileIconForName(node.name, false);
-                        Color iconColor = fileIconColor(node.name, false);
-                        int pos = writeString(grid[visibleRow], indent, fileIcon + "  ", iconColor, bg, false);
-                        writeString(grid[visibleRow], pos, node.name, fg, bg, isSelected);
-                    }
-                }
-
-                visibleRow++;
-
-                // Insert the new file/folder prompt right after the selected item
-                if (showingNewPrompt && !promptRendered && flatIdx == promptAfterIdx && visibleRow < rect_.h)
-                {
-                    renderNewPromptRow(grid, visibleRow, promptDepth);
-                    visibleRow++;
-                    promptRendered = true;
-                }
-
-                flatIdx++;
-            }
-
-            return grid;
         }
 
         // ── Keyboard handling ───────────────────────────────────────
@@ -898,44 +717,6 @@ namespace xterm
             return false;
         }
 
-        bool handleMouseClick(int row, int /*col*/, bool /*shift*/) override
-        {
-            int idx = scrollTop_ + row - 1; // -1 for title bar
-
-            // If editing (new file/folder prompt) and clicking elsewhere, cancel it
-            if (isEditing())
-            {
-                cancelEdit();
-            }
-
-            if (idx >= 0 && idx < (int)flatList_.size())
-            {
-                selectedIdx_ = idx;
-                activateSelected();
-                return true;
-            }
-            return false;
-        }
-
-        // Select without activating (for right-click context menus)
-        bool selectAt(int row)
-        {
-            int idx = scrollTop_ + row - 1;
-            if (idx >= 0 && idx < (int)flatList_.size())
-            {
-                selectedIdx_ = idx;
-                return true;
-            }
-            return false;
-        }
-
-        bool handleMouseWheel(int delta) override
-        {
-            int maxScroll = std::max(0, (int)flatList_.size() - std::max(1, rect_.h - 1));
-            scrollTarget_ = std::clamp(scrollTarget_ - delta * 2.0f, 0.0f, (float)maxScroll);
-            return true;
-        }
-
         bool tickSmoothScroll(float dt)
         {
             float diff = scrollTarget_ - smoothScroll_;
@@ -986,10 +767,6 @@ namespace xterm
                 return flatList_[selectedIdx_].isDir;
             return false;
         }
-
-        // ── Hover support ────────────────────────────────────────────
-
-        void setHoverRow(int localRow) { hoverIdx_ = scrollTop_ + localRow - 1; }
 
         // ── Inline rename / new file ────────────────────────────────
 
@@ -1169,31 +946,6 @@ namespace xterm
     private:
         const ThemeData &theme_;
 
-        // Render the new file/folder name prompt at the given row
-        void renderNewPromptRow(std::vector<std::vector<Cell>> &grid, int row, int depth) const
-        {
-            if (row < 0 || row >= (int)grid.size())
-                return;
-            Color editBg = {45, 45, 45};
-            Color editFg = {255, 255, 255};
-            for (int c = 0; c < rect_.w && c < (int)grid[row].size(); c++)
-            {
-                grid[row][c].bg = editBg;
-                grid[row][c].ch = U' ';
-                grid[row][c].dirty = true;
-            }
-            int indent = depth * 2 + 1;
-            std::string prompt = (editMode_ == EditMode::NEW_FILE) ? "📄 " : "📁 ";
-            writeString(grid[row], indent, prompt + editText_, editFg, editBg, false);
-
-            int cursorCol = indent + utf8Len(prompt) + editCursor_;
-            if (cursorCol < rect_.w && cursorCol < (int)grid[row].size())
-            {
-                grid[row][cursorCol].underline = true;
-                grid[row][cursorCol].fg = {255, 255, 255};
-                grid[row][cursorCol].dirty = true;
-            }
-        }
         OpenFileCallback onOpenFile_;
 
         FileNode root_;
@@ -1221,23 +973,6 @@ namespace xterm
         EditMode editMode_ = EditMode::NONE;
         std::string editText_;
         int editCursor_ = 0;
-
-        // Theme colors
-        Color bgColor_ = {24, 24, 24};
-        Color titleBg_ = {30, 30, 30};
-        Color titleFg_ = {187, 187, 187};
-        Color selectedBg_ = {38, 79, 120};
-        Color hoverBg_ = {30, 40, 55};
-        Color dirFg_ = {220, 195, 120};
-        Color fileFg_ = {204, 204, 204};
-
-        void loadColors()
-        {
-            bgColor_ = getUIColor(theme_, "sidebar_bg", bgColor_);
-            titleBg_ = getUIColor(theme_, "sidebar_header_bg", titleBg_);
-            titleFg_ = getUIColor(theme_, "sidebar_header_fg", titleFg_);
-            selectedBg_ = getUIColor(theme_, "selection_bg", selectedBg_);
-        }
 
         // ── Directory scanning ──────────────────────────────────────
 

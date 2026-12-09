@@ -118,8 +118,6 @@ namespace xterm
               gitPanel_(theme),
               acPopup_(theme)
         {
-            loadColors();
-
             panes_.push_back(EditorPane{std::make_unique<EditorWidget>(theme), {0, 0, 0, 0}});
             splitGrid_ = {{0}};
             activePane_ = 0;
@@ -634,14 +632,6 @@ namespace xterm
 
         void applyUITheme(const UITheme &t)
         {
-            currentUITheme_ = t;
-            hasUITheme_ = true;
-            bgColor_ = t.surfaces.editorBg.withAlpha(255);
-            fgColor_ = t.text.primary;
-            borderColor_ = t.surfaces.borderSubtle;
-            fileTree_.applyUITheme(t);
-            gitPanel_.applyUITheme(t);
-            dashboardPanel_.applyUITheme(t);
             replPanel_.applyUITheme(t);
             acPopup_.applyUITheme(t);
             for (auto &pane : panes_)
@@ -665,7 +655,7 @@ namespace xterm
             {
                 if (pane.widget)
                 {
-                    pane.widget->setHoverCol(-1);
+                    pane.widget->handlePixelTabMotion(-1, -1);
                     pane.widget->handlePixelTabMotion(-1, -1);
                 }
             }
@@ -1327,16 +1317,11 @@ namespace xterm
                     if (showSidebar_ && clickCol < sidebarWidth_)
                     {
                         setFocus(FocusRegion::Sidebar);
-                        int localRow = clickRow - sidebarRect_.y;
-                        int localCol = clickCol - sidebarRect_.x;
                         if (sidebarView_ == SidebarView::Git)
                         {
-                            if (gitPanel_.supportsPixelRender())
-                                gitPanel_.handlePixelClick(event.button.x, event.button.y, false);
-                            else
-                                gitPanel_.handleMouseClick(localRow, localCol, false);
+                            gitPanel_.handlePixelClick(event.button.x, event.button.y, false);
                         }
-                        else if (fileTree_.supportsPixelRender())
+                        else
                         {
                             if (fileTree_.handlePixelScrollbarClick(event.button.x, event.button.y))
                             {
@@ -1364,31 +1349,6 @@ namespace xterm
                             else
                             {
                                 fileTree_.handlePixelClick(event.button.x, event.button.y, false);
-                            }
-                        }
-                        else
-                        {
-                            if (fileTree_.selectAt(localRow) && !fileTree_.selectedIsDir())
-                            {
-                                std::string fp = fileTree_.selectedFilePath();
-                                if (!fp.empty())
-                                {
-                                    drag_ = DragState{};
-                                    drag_.active = true;
-                                    drag_.fromFileTree = true;
-                                    drag_.filePath = fp;
-                                    drag_.label = std::filesystem::path(fp).filename().string();
-                                    drag_.startRow = clickRow;
-                                    drag_.startCol = clickCol;
-                                    drag_.startPxX = static_cast<int>(event.button.x);
-                                    drag_.startPxY = static_cast<int>(event.button.y);
-                                    drag_.currentPxX = drag_.startPxX;
-                                    drag_.currentPxY = drag_.startPxY;
-                                }
-                            }
-                            else
-                            {
-                                fileTree_.handleMouseClick(localRow, localCol, false);
                             }
                         }
                         return LayoutAction::HANDLED;
@@ -1448,23 +1408,14 @@ namespace xterm
                         clickRow >= dashboardRect_.y && clickRow < dashboardRect_.y + dashboardRect_.h)
                     {
                         setFocus(FocusRegion::Dashboard);
-                        if (dashboardPanel_.supportsPixelRender())
+                        int dbLocalX = static_cast<int>(event.button.x) - dashboardRect_.x * cellW_;
+                        int dbLocalY = static_cast<int>(event.button.y);
+                        if (dashboardPanel_.handlePixelScrollbarClick(dbLocalX, dbLocalY))
                         {
-                            int dbLocalX = static_cast<int>(event.button.x) - dashboardRect_.x * cellW_;
-                            int dbLocalY = static_cast<int>(event.button.y);
-                            if (dashboardPanel_.handlePixelScrollbarClick(dbLocalX, dbLocalY))
-                            {
-                                setCursorShape(CursorShape::Grab);
-                                return LayoutAction::HANDLED;
-                            }
-                            dashboardPanel_.handlePixelClick(dbLocalX, dbLocalY, false);
+                            setCursorShape(CursorShape::Grab);
+                            return LayoutAction::HANDLED;
                         }
-                        else
-                        {
-                            int localRow = clickRow - dashboardRect_.y;
-                            int localCol = clickCol - dashboardRect_.x;
-                            dashboardPanel_.handleMouseClick(localRow, localCol, false);
-                        }
+                        dashboardPanel_.handlePixelClick(dbLocalX, dbLocalY, false);
                         return LayoutAction::HANDLED;
                     }
 
@@ -1522,52 +1473,21 @@ namespace xterm
 
                                 if (localRow == 0)
                                 {
-                                    if (panes_[paneIdx].widget->pixelTabBarEnabled())
+                                    int localPxX = static_cast<int>(event.button.x) - r.x * cellW_;
+                                    int localPxY = static_cast<int>(event.button.y) - r.y * cellH_;
+                                    if (panes_[paneIdx].widget->isPointInTabRunButton(localPxX, localPxY))
                                     {
-                                        int localPxX = static_cast<int>(event.button.x) - r.x * cellW_;
-                                        int localPxY = static_cast<int>(event.button.y) - r.y * cellH_;
-                                        if (panes_[paneIdx].widget->isPointInTabRunButton(localPxX, localPxY))
-                                        {
-                                            handleRunFile();
-                                            return LayoutAction::HANDLED;
-                                        }
-                                        bool isClose = false;
-                                        int tabIdx = panes_[paneIdx].widget->pixelTabIndexAt(
-                                            localPxX,
-                                            localPxY,
-                                            &isClose);
-                                        if (isClose && tabIdx >= 0)
-                                        {
-                                            panes_[paneIdx].widget->closeTabByIndex(tabIdx);
-                                            if (panes_[paneIdx].widget->tabCount() == 0 && panes_.size() > 1)
-                                                collapseEmptyPane(paneIdx);
-                                            else
-                                                syncActivePaneContext();
-                                        }
-                                        else if (tabIdx >= 0)
-                                        {
-                                            panes_[paneIdx].widget->switchTab(tabIdx);
-                                            syncActivePaneContext();
-                                            drag_ = DragState{};
-                                            drag_.active = true;
-                                            drag_.fromFileTree = false;
-                                            drag_.sourcePane = paneIdx;
-                                            drag_.sourceTab = tabIdx;
-                                            drag_.label = panes_[paneIdx].widget->tabLabelAt(tabIdx);
-                                            drag_.startRow = clickRow;
-                                            drag_.startCol = clickCol;
-                                            drag_.startPxX = static_cast<int>(event.button.x);
-                                            drag_.startPxY = static_cast<int>(event.button.y);
-                                            drag_.currentPxX = drag_.startPxX;
-                                            drag_.currentPxY = drag_.startPxY;
-                                        }
+                                        handleRunFile();
                                         return LayoutAction::HANDLED;
                                     }
-                                    bool isClose = false, isLeft = false, isRight = false;
-                                    int tabIdx = panes_[paneIdx].widget->tabIndexAtCol(localCol, &isClose, &isLeft, &isRight);
-                                    if (isClose || isLeft || isRight)
+                                    bool isClose = false;
+                                    int tabIdx = panes_[paneIdx].widget->pixelTabIndexAt(
+                                        localPxX,
+                                        localPxY,
+                                        &isClose);
+                                    if (isClose && tabIdx >= 0)
                                     {
-                                        panes_[paneIdx].widget->handleTabBarClick(localCol);
+                                        panes_[paneIdx].widget->closeTabByIndex(tabIdx);
                                         if (panes_[paneIdx].widget->tabCount() == 0 && panes_.size() > 1)
                                             collapseEmptyPane(paneIdx);
                                         else
@@ -1593,8 +1513,7 @@ namespace xterm
                                     return LayoutAction::HANDLED;
                                 }
 
-                                {
-                                    if (panes_[paneIdx].widget->showBreadcrumbBar() && localRow == 1)
+                                if (panes_[paneIdx].widget->showBreadcrumbBar() && localRow == 1)
                                     {
                                         std::string revealPath;
                                         int jumpLine = -1;
@@ -1634,7 +1553,6 @@ namespace xterm
                                         setCursorShape(CursorShape::Grab);
                                         return LayoutAction::HANDLED;
                                     }
-                                }
                                 panes_[paneIdx].widget->handleLocalClick(localRow, localCol, (SDL_GetModState() & SDL_KMOD_SHIFT) != 0);
                                 return LayoutAction::HANDLED;
                             }
@@ -1648,13 +1566,7 @@ namespace xterm
                     if (showSidebar_ && clickCol < sidebarWidth_)
                     {
                         int localRow = clickRow - sidebarRect_.y;
-                        bool hit = fileTree_.supportsPixelRender()
-                                       ? fileTree_.selectPixelAt(event.button.y)
-                                       : fileTree_.selectAt(localRow);
-                        showFileContextMenu_ = true;
-                        contextMenuRow_ = clickRow;
-                        contextMenuCol_ = clickCol;
-
+                        bool hit = fileTree_.selectPixelAt(event.button.y);
                         if (hit)
                         {
                             // Determine if it's a file or folder
@@ -1723,17 +1635,6 @@ namespace xterm
                     }
                 }
 
-                // Update file tree hover
-                if (showSidebar_ && motionCol < sidebarWidth_)
-                {
-                    int localRow = motionRow - sidebarRect_.y;
-                    fileTree_.setHoverRow(localRow);
-                }
-                else
-                {
-                    fileTree_.setHoverRow(-1);
-                }
-
                 // Drag-and-drop (tabs or explorer files)
                 if (drag_.active)
                 {
@@ -1786,10 +1687,7 @@ namespace xterm
                         drag_.dropZone == DropZone::TAB_BAR)
                     {
                         int localPxX = drag_.currentPxX - panes_[drag_.targetPane].rect.x * cellW_;
-                        int localCol = motionCol - panes_[drag_.targetPane].rect.x;
-                        int insertIdx = panes_[drag_.targetPane].widget->pixelTabBarEnabled()
-                                            ? panes_[drag_.targetPane].widget->pixelInsertIndexAt(localPxX)
-                                            : panes_[drag_.targetPane].widget->insertIndexAtCol(localCol);
+                        int insertIdx = panes_[drag_.targetPane].widget->pixelInsertIndexAt(localPxX);
                         drag_.insertIdx = insertIdx;
                         int sourceIdxInTarget = (!drag_.fromFileTree && drag_.sourcePane == drag_.targetPane)
                                                     ? drag_.sourceTab
@@ -1820,17 +1718,9 @@ namespace xterm
                     int localCol = motionCol - r.x;
                     int localRow = motionRow - r.y;
                     if (motionRow == r.y && inside)
-                    {
-                        panes_[i].widget->setHoverCol(localCol);
-                        if (panes_[i].widget->pixelTabBarEnabled())
-                            panes_[i].widget->handlePixelTabMotion(event.motion.x - r.x * cellW_, event.motion.y - r.y * cellH_);
-                    }
+                        panes_[i].widget->handlePixelTabMotion(event.motion.x - r.x * cellW_, event.motion.y - r.y * cellH_);
                     else
-                    {
-                        panes_[i].widget->setHoverCol(-1);
-                        if (panes_[i].widget->pixelTabBarEnabled())
-                            panes_[i].widget->handlePixelTabMotion(-1, -1);
-                    }
+                        panes_[i].widget->handlePixelTabMotion(-1, -1);
 
                     bool vNear = inside && localCol >= r.w - 3;
                     bool hNear = inside && localRow >= r.h - 3;
@@ -1882,12 +1772,12 @@ namespace xterm
                                     dashboardPanel_.isDraggingScrollbar();
                     if (!wantResizeEW && !wantResizeNS && !wantGrab)
                     {
-                        if (showSidebar_ && sidebarView_ == SidebarView::Explorer && fileTree_.supportsPixelRender() &&
+                        if (showSidebar_ && sidebarView_ == SidebarView::Explorer &&
                             motionCol < sidebarWidth_ && fileTree_.isHoveringScrollbar(mx, my))
                         {
                             wantHand = true;
                         }
-                        else if (showDashboard_ && dashboardPanel_.supportsPixelRender() &&
+                        else if (showDashboard_ &&
                                  motionCol >= dashboardRect_.x &&
                                  dashboardPanel_.isHoveringScrollbar(mx - dashboardRect_.x * cellW_, my))
                         {
@@ -1988,12 +1878,12 @@ namespace xterm
                 // Update sidebar hover
                 if (showSidebar_ && motionCol >= 0 && motionCol < sidebarWidth_)
                 {
-                    if (sidebarView_ == SidebarView::Explorer && fileTree_.supportsPixelRender())
+                    if (sidebarView_ == SidebarView::Explorer)
                     {
                         fileTree_.handlePixelMotion(event.motion.x, event.motion.y);
                         gitPanel_.handlePixelMotion(-1, -1);
                     }
-                    else if (sidebarView_ == SidebarView::Git && gitPanel_.supportsPixelRender())
+                    else if (sidebarView_ == SidebarView::Git)
                     {
                         gitPanel_.handlePixelMotion(event.motion.x, event.motion.y);
                         fileTree_.handlePixelMotion(-1, -1);
@@ -2010,20 +1900,11 @@ namespace xterm
                     motionCol < dashboardRect_.x + dashboardRect_.w &&
                     motionRow >= dashboardRect_.y && motionRow < dashboardRect_.y + dashboardRect_.h)
                 {
-                    if (dashboardPanel_.supportsPixelRender())
-                        dashboardPanel_.handlePixelMotion(event.motion.x - dashboardRect_.x * cellW_, event.motion.y);
-                    else
-                        dashboardPanel_.setHoverRow(motionRow - dashboardRect_.y);
+                    dashboardPanel_.handlePixelMotion(event.motion.x - dashboardRect_.x * cellW_, event.motion.y);
                 }
                 else
                 {
-                    if (dashboardPanel_.supportsPixelRender())
-                        dashboardPanel_.handlePixelMotion(-1, -1);
-                    else
-                        dashboardPanel_.setHoverRow(-1);
-                }
-                {
-                    dashboardPanel_.setHoverRow(-1);
+                    dashboardPanel_.handlePixelMotion(-1, -1);
                 }
 
                 if (resizingSidebar_)
@@ -2255,15 +2136,11 @@ namespace xterm
 
                     return LayoutAction::HANDLED;
                 }
-                else if (showDashboard_ && mouseCol >= dashboardRect_.x &&
-                         mouseRow >= dashboardRect_.y && mouseRow < dashboardRect_.y + dashboardRect_.h &&
+                else if (showDashboard_ &&
+                         mouseCol >= dashboardRect_.x &&
                          mouseCol < dashboardRect_.x + dashboardRect_.w)
                 {
-                    int wy = static_cast<int>(event.wheel.y);
-                    if (dashboardPanel_.supportsPixelRender())
-                        dashboardPanel_.handlePixelWheel(wy, 0, 0);
-                    else
-                        dashboardPanel_.handleMouseWheel(wy);
+                    dashboardPanel_.handlePixelWheel(static_cast<int>(event.wheel.y), 0, 0);
                     return LayoutAction::HANDLED;
                 }
                 else if (showSidebar_ && mouseCol < sidebarRect_.w &&
@@ -2271,16 +2148,9 @@ namespace xterm
                 {
                     int wy = static_cast<int>(event.wheel.y);
                     if (sidebarView_ == SidebarView::Git)
-                    {
-                        if (gitPanel_.supportsPixelRender())
-                            gitPanel_.handlePixelWheel(wy, 0, 0);
-                        else
-                            gitPanel_.handleMouseWheel(wy);
-                    }
-                    else if (fileTree_.supportsPixelRender())
-                        fileTree_.handlePixelWheel(wy, 0, 0);
+                        gitPanel_.handlePixelWheel(wy, 0, 0);
                     else
-                        fileTree_.handleMouseWheel(wy);
+                        fileTree_.handlePixelWheel(wy, 0, 0);
                     return LayoutAction::HANDLED;
                 }
                 else
@@ -2294,12 +2164,7 @@ namespace xterm
                         {
                             if (mouseRow == r.y)
                             {
-                                int wx = static_cast<int>(event.wheel.x);
-                                int wy = static_cast<int>(event.wheel.y);
-                                int hDelta = wx != 0 ? wx : (shiftHeld ? wy : 0);
-                                int delta = (hDelta != 0) ? (hDelta * 4) : (-wy * 4);
-                                if (delta != 0)
-                                    pane.widget->scrollTabBar(delta);
+                                return LayoutAction::HANDLED;
                             }
                             else
                             {
@@ -2495,8 +2360,11 @@ namespace xterm
 
             Cell clearCell;
             clearCell.ch = U' ';
-            clearCell.fg = fgColor_;
-            clearCell.bg = bgColor_;
+            const auto &activeT = ThemeRegistry::instance().active();
+            const Color bgColor = activeT.surfaces.editorBg.withAlpha(255);
+            const Color borderColor = activeT.surfaces.borderSubtle;
+            clearCell.fg = activeT.text.primary;
+            clearCell.bg = bgColor;
             clearCell.bold = false;
             clearCell.italic = false;
             clearCell.underline = false;
@@ -2517,23 +2385,11 @@ namespace xterm
             // ── Sidebar ──────────────────────────────────────────────
             if (showSidebar_)
             {
-                const bool usePixelSidebar = (sidebarView_ == SidebarView::Explorer && fileTree_.supportsPixelRender()) ||
-                                             (sidebarView_ == SidebarView::Git && gitPanel_.supportsPixelRender());
-                if (!usePixelSidebar)
+                for (int r = sidebarRect_.y; r < sidebarRect_.y + sidebarRect_.h && r < totalRows_; ++r)
                 {
-                    auto sidebarCells = (sidebarView_ == SidebarView::Git)
-                                            ? gitPanel_.render()
-                                            : fileTree_.render();
-                    blitPanel(out.cells, sidebarCells, sidebarRect_);
-                }
-                else
-                {
-                    for (int r = sidebarRect_.y; r < sidebarRect_.y + sidebarRect_.h && r < totalRows_; ++r)
+                    for (int c = sidebarRect_.x; c < sidebarRect_.x + sidebarRect_.w && c < totalCols_; ++c)
                     {
-                        for (int c = sidebarRect_.x; c < sidebarRect_.x + sidebarRect_.w && c < totalCols_; ++c)
-                        {
-                            out.cells[r][c] = clearCell;
-                        }
+                        out.cells[r][c] = clearCell;
                     }
                 }
 
@@ -2544,8 +2400,8 @@ namespace xterm
                     if (borderCol < totalCols_)
                     {
                         out.cells[r][borderCol].ch = U' ';
-                        out.cells[r][borderCol].fg = borderColor_;
-                        out.cells[r][borderCol].bg = bgColor_;
+                        out.cells[r][borderCol].fg = borderColor;
+                        out.cells[r][borderCol].bg = bgColor;
                         out.cells[r][borderCol].dirty = true;
                     }
                 }
@@ -2576,8 +2432,8 @@ namespace xterm
                     for (int c = editorRect_.x; c < editorRect_.x + editorRect_.w && c < totalCols_; c++)
                     {
                         out.cells[hDivRow][c].ch = U' ';
-                        out.cells[hDivRow][c].fg = borderColor_;
-                        out.cells[hDivRow][c].bg = bgColor_;
+                        out.cells[hDivRow][c].fg = borderColor;
+                        out.cells[hDivRow][c].bg = bgColor;
                         out.cells[hDivRow][c].dirty = true;
                     }
                 }
@@ -2593,8 +2449,8 @@ namespace xterm
                         for (int row = leftR.y; row < leftR.y + leftR.h && row < totalRows_; row++)
                         {
                             out.cells[row][vDivCol].ch = U' ';
-                            out.cells[row][vDivCol].fg = borderColor_;
-                            out.cells[row][vDivCol].bg = bgColor_;
+                            out.cells[row][vDivCol].fg = borderColor;
+                            out.cells[row][vDivCol].bg = bgColor;
                             out.cells[row][vDivCol].dirty = true;
                         }
                         if (splitGrid_.size() == 2 && !splitGrid_[0].empty())
@@ -2603,8 +2459,8 @@ namespace xterm
                             if (hDivRow >= 0 && hDivRow < totalRows_)
                             {
                                 out.cells[hDivRow][vDivCol].ch = U' ';
-                                out.cells[hDivRow][vDivCol].fg = borderColor_;
-                                out.cells[hDivRow][vDivCol].bg = bgColor_;
+                                out.cells[hDivRow][vDivCol].fg = borderColor;
+                                out.cells[hDivRow][vDivCol].bg = bgColor;
                                 out.cells[hDivRow][vDivCol].dirty = true;
                             }
                         }
@@ -2622,8 +2478,8 @@ namespace xterm
                     for (int c = bottomRect_.x; c < bottomRect_.x + bottomRect_.w && c < totalCols_; c++)
                     {
                         out.cells[borderRow][c].ch = U' ';
-                        out.cells[borderRow][c].fg = borderColor_;
-                        out.cells[borderRow][c].bg = bgColor_;
+                        out.cells[borderRow][c].fg = borderColor;
+                        out.cells[borderRow][c].bg = bgColor;
                         out.cells[borderRow][c].dirty = true;
                     }
                 }
@@ -2644,26 +2500,18 @@ namespace xterm
                     for (int r = 0; r < totalRows_; r++)
                     {
                         out.cells[r][borderCol].ch = U' ';
-                        out.cells[r][borderCol].fg = borderColor_;
-                        out.cells[r][borderCol].bg = bgColor_;
+                        out.cells[r][borderCol].fg = borderColor;
+                        out.cells[r][borderCol].bg = bgColor;
                         out.cells[r][borderCol].dirty = true;
                     }
                 }
 
                 dashboardPanel_.setRect(dashboardRect_);
-                if (!dashboardPanel_.supportsPixelRender())
+                for (int r = dashboardRect_.y; r < dashboardRect_.y + dashboardRect_.h && r < totalRows_; ++r)
                 {
-                    auto dbCells = dashboardPanel_.render();
-                    blitPanel(out.cells, dbCells, dashboardRect_);
-                }
-                else
-                {
-                    for (int r = dashboardRect_.y; r < dashboardRect_.y + dashboardRect_.h && r < totalRows_; ++r)
+                    for (int c = dashboardRect_.x; c < dashboardRect_.x + dashboardRect_.w && c < totalCols_; ++c)
                     {
-                        for (int c = dashboardRect_.x; c < dashboardRect_.x + dashboardRect_.w && c < totalCols_; ++c)
-                        {
-                            out.cells[r][c] = clearCell;
-                        }
+                        out.cells[r][c] = clearCell;
                     }
                 }
             }
@@ -2816,23 +2664,10 @@ namespace xterm
             {
                 const int sbPxW = std::max(0, leftDivX - ws.x);
 
-                if (sidebarView_ == SidebarView::Explorer && fileTree_.supportsPixelRender())
-                {
+                if (sidebarView_ == SidebarView::Explorer)
                     fileTree_.renderPixel(ui, {ws.x, ws.y, sbPxW, ws.h}, theme);
-                }
-                else if (sidebarView_ == SidebarView::Git && gitPanel_.supportsPixelRender())
-                {
-                    gitPanel_.renderPixel(ui, {ws.x, ws.y, sbPxW, ws.h}, theme);
-                }
                 else
-                {
-                    const int hdrH = std::max(cellH_, 32);
-                    PixelRect hdr{ws.x, ws.y, sbPxW, hdrH};
-                    ui.fillSurface(hdr, theme.surfaces.sidebarBg);
-                    int ty = hdr.y + (hdrH - ui.lineHeight(UIFontRole::UISmall)) / 2;
-                    ui.drawText(hdr.x + 12, ty, "SOURCE CONTROL", UIFontRole::UISmall, theme.text.secondary, hdr.w - 20);
-                    ui.drawHairlineH(hdr.x, hdr.y + hdrH - 1, hdr.w, lineCol);
-                }
+                    gitPanel_.renderPixel(ui, {ws.x, ws.y, sbPxW, ws.h}, theme);
                 ui.drawHairlineV(leftDivX, ws.y, ws.h, lineCol);
             }
 
@@ -2847,10 +2682,8 @@ namespace xterm
                                     : (ws.x + (pane.rect.x + pane.rect.w) * cellW_);
                 int py = ws.y + pane.rect.y * cellH_;
                 int pw = std::max(0, rightEdge - px);
-                if (pane.widget && pane.widget->pixelTabBarEnabled())
+                if (pane.widget)
                     pane.widget->renderPixelTabBar(ui, {px, py, pw, cellH_}, theme);
-                else
-                    ui.drawHairlineH(px, py + cellH_ - 1, pw, lineCol);
                 if (pane.widget && pane.widget->showBreadcrumbBar())
                 {
                     float msx = -1.0f, msy = -1.0f;
@@ -2913,19 +2746,7 @@ namespace xterm
                 int dbPxX = rightDivX;
                 int dbPxW = std::max(0, (ws.x + ws.w) - rightDivX);
 
-                if (dashboardPanel_.supportsPixelRender())
-                {
-                    dashboardPanel_.renderPixel(ui, {dbPxX, ws.y, dbPxW, ws.h}, theme);
-                }
-                else
-                {
-                    const int hdrH = std::max(cellH_, 32);
-                    PixelRect hdr{dbPxX, ws.y, dbPxW, hdrH};
-                    ui.fillSurface(hdr, theme.surfaces.inspectorBg);
-                    int ty = hdr.y + (hdrH - ui.lineHeight(UIFontRole::UISmall)) / 2;
-                    ui.drawText(hdr.x + 12, ty, "INSPECTOR", UIFontRole::UISmall, theme.text.secondary, hdr.w - 20);
-                    ui.drawHairlineH(hdr.x, hdr.y + hdrH - 1, hdr.w, lineCol);
-                }
+                dashboardPanel_.renderPixel(ui, {dbPxX, ws.y, dbPxW, ws.h}, theme);
                 ui.drawHairlineV(rightDivX, ws.y, ws.h, lineCol);
             }
 
@@ -3685,26 +3506,14 @@ namespace xterm
             }
         }
 
-        // Theme colors
-        Color bgColor_ = {18, 18, 18};
-        Color fgColor_ = {204, 204, 204};
-        Color borderColor_ = {51, 51, 51};
+
         int errorCount_ = 0;
         int warningCount_ = 0;
-        UITheme currentUITheme_{};
-        bool hasUITheme_ = false;
 
         // Retained full-frame buffer to avoid per-frame reallocations.
         ScreenOutput frameCache_;
         bool needsFullClear_ = true;
         bool wasOverlayActive_ = false;
-
-        void loadColors()
-        {
-            bgColor_ = getUIColor(theme_, "editor_bg", bgColor_);
-            fgColor_ = getUIColor(theme_, "editor_fg", fgColor_);
-            borderColor_ = getUIColor(theme_, "panel_border", borderColor_);
-        }
 
         // ── Asset path resolution (mirrors theme_loader / font resolution) ──
 
@@ -4176,8 +3985,6 @@ namespace xterm
                 {
                     int newId = (int)panes_.size();
                     panes_.push_back(EditorPane{std::make_unique<EditorWidget>(theme_), {0, 0, 0, 0}});
-                    if (hasUITheme_)
-                        panes_.back().widget->applyUITheme(currentUITheme_);
                     int insertCol = (zone == DropZone::LEFT) ? tc : (tc + 1);
                     splitGrid_[tr].insert(splitGrid_[tr].begin() + insertCol, newId);
                     return newId;
@@ -4191,8 +3998,6 @@ namespace xterm
                 {
                     int newId = (int)panes_.size();
                     panes_.push_back(EditorPane{std::make_unique<EditorWidget>(theme_), {0, 0, 0, 0}});
-                    if (hasUITheme_)
-                        panes_.back().widget->applyUITheme(currentUITheme_);
                     int insertRow = (zone == DropZone::TOP) ? tr : (tr + 1);
                     splitGrid_.insert(splitGrid_.begin() + insertRow, std::vector<int>{newId});
                     return newId;
@@ -4220,10 +4025,7 @@ namespace xterm
                     if (drag_.dropZone == DropZone::TAB_BAR)
                     {
                         int localPxX = drag_.currentPxX - panes_[drag_.targetPane].rect.x * cellW_;
-                        int localCol = hoverCol_ - panes_[drag_.targetPane].rect.x;
-                        int insertIdx = panes_[drag_.targetPane].widget->pixelTabBarEnabled()
-                                            ? panes_[drag_.targetPane].widget->pixelInsertIndexAt(localPxX)
-                                            : panes_[drag_.targetPane].widget->insertIndexAtCol(localCol);
+                        int insertIdx = panes_[drag_.targetPane].widget->pixelInsertIndexAt(localPxX);
                         int targetTab = (drag_.sourceTab < insertIdx) ? (insertIdx - 1) : insertIdx;
                         targetTab = std::clamp(targetTab, 0, std::max(0, panes_[drag_.targetPane].widget->tabCount() - 1));
                         if (targetTab != drag_.sourceTab)
@@ -4246,10 +4048,7 @@ namespace xterm
                 if (drag_.dropZone == DropZone::TAB_BAR)
                 {
                     int localPxX = drag_.currentPxX - panes_[drag_.targetPane].rect.x * cellW_;
-                    int localCol = hoverCol_ - panes_[drag_.targetPane].rect.x;
-                    crossPaneInsertIdx = panes_[drag_.targetPane].widget->pixelTabBarEnabled()
-                                             ? panes_[drag_.targetPane].widget->pixelInsertIndexAt(localPxX)
-                                             : panes_[drag_.targetPane].widget->insertIndexAtCol(localCol);
+                    crossPaneInsertIdx = panes_[drag_.targetPane].widget->pixelInsertIndexAt(localPxX);
                 }
 
                 EditorTab movedTab = panes_[drag_.sourcePane].widget->detachTab(drag_.sourceTab);
@@ -5708,229 +5507,6 @@ namespace xterm
             }
         }
 
-        void renderFindReplaceDialog(std::vector<std::vector<Cell>> &cells) const
-        {
-            int barWidth = std::min(60, editorRect_.w);
-            // Position at TOP-RIGHT of editor area
-            int barStartCol = editorRect_.x + editorRect_.w - barWidth;
-            int startRow = editorRect_.y;
-            int numRows = findReplaceMode_ ? 2 : 1;
-
-            Color barBg = {45, 45, 45};
-            Color activeBg = {55, 55, 70};
-            Color labelFg = {180, 180, 220};
-            Color textFg = {220, 220, 220};
-            Color matchFg = {255, 200, 80};
-            Color btnFg = {100, 200, 100};
-            Color btnHoverFg = {160, 255, 160};
-            Color btnHoverBg = {70, 70, 90};
-
-            // ── Find row ──
-            int row1 = startRow;
-            if (row1 < 0 || row1 >= totalRows_)
-                return;
-
-            Color row1Bg = (!findReplaceEditingReplace_) ? activeBg : barBg;
-            for (int c = barStartCol; c < barStartCol + barWidth && c < totalCols_; c++)
-            {
-                cells[row1][c].bg = row1Bg;
-                cells[row1][c].ch = U' ';
-                cells[row1][c].dirty = true;
-            }
-
-            int col = barStartCol;
-            // Find label
-            std::string findLabel = " Find: ";
-            for (char ch : findLabel)
-            {
-                if (col < totalCols_)
-                {
-                    cells[row1][col].ch = (char32_t)ch;
-                    cells[row1][col].fg = labelFg;
-                    cells[row1][col].bg = row1Bg;
-                    cells[row1][col].dirty = true;
-                    col++;
-                }
-            }
-
-            // Store find input field start column for click detection
-            findInputStartCol_ = col;
-
-            // Find input text
-            for (char ch : findInput_)
-            {
-                if (col < barStartCol + barWidth - 12 && col < totalCols_)
-                {
-                    cells[row1][col].ch = (char32_t)ch;
-                    cells[row1][col].fg = textFg;
-                    cells[row1][col].bg = row1Bg;
-                    cells[row1][col].dirty = true;
-                    col++;
-                }
-            }
-
-            // Cursor block (when editing find)
-            if (!findReplaceEditingReplace_ && col < barStartCol + barWidth - 12 && col < totalCols_)
-            {
-                cells[row1][col].ch = U'█';
-                cells[row1][col].fg = textFg;
-                cells[row1][col].bg = row1Bg;
-                cells[row1][col].dirty = true;
-                col++;
-            }
-
-            // Match count + navigation buttons on the right
-            struct BtnCell
-            {
-                char32_t ch;
-                Color fg;
-            };
-            std::string matchStr;
-            if (findMatches_.empty())
-                matchStr = "0/0";
-            else
-                matchStr = std::to_string(currentMatch_ + 1) + "/" + std::to_string(findMatches_.size());
-
-            // Compute button positions FIRST, then render with hover state
-            int rightCellCount = 1 + (int)matchStr.size() + 1 + 1 + 1 + 1 + 1 + 1; // " N ▲ ▼ ✕"
-            int rightStart = barStartCol + barWidth - rightCellCount - 1;
-
-            // Store positions for click detection
-            findPrevBtnCol_ = rightStart + 1 + (int)matchStr.size() + 1;
-            findNextBtnCol_ = findPrevBtnCol_ + 2;
-            findCloseBtnCol_ = findNextBtnCol_ + 2;
-            findDialogRow_ = row1;
-            findDialogStartCol_ = barStartCol;
-            findDialogWidth_ = barWidth;
-
-            // Build right-side cells with hover highlighting
-            if (rightStart > col)
-            {
-                int rc = rightStart;
-                // Only highlight a button cell if the mouse is ON that specific button
-                auto putCell = [&](char32_t ch, Color fg, int btnCol)
-                {
-                    if (rc < totalCols_)
-                    {
-                        bool hovered = (btnCol >= 0 && findHoverRow_ == row1 &&
-                                        findHoverCol_ >= 0 && std::abs(findHoverCol_ - btnCol) <= 0);
-                        cells[row1][rc].ch = ch;
-                        cells[row1][rc].fg = hovered ? btnHoverFg : fg;
-                        cells[row1][rc].bg = hovered ? btnHoverBg : row1Bg;
-                        cells[row1][rc].dirty = true;
-                        rc++;
-                    }
-                };
-                // " " count " "
-                putCell(U' ', matchFg, -1);
-                for (char ch : matchStr)
-                    putCell((char32_t)ch, matchFg, -1);
-                putCell(U' ', matchFg, -1);
-                // ▲ prev
-                putCell(U'▲', btnFg, findPrevBtnCol_);
-                putCell(U' ', row1Bg, -1);
-                // ▼ next
-                putCell(U'▼', btnFg, findNextBtnCol_);
-                putCell(U' ', row1Bg, -1);
-                // ✕ close
-                putCell(U'✕', {200, 80, 80}, findCloseBtnCol_);
-            }
-
-            // ── Replace row (if in replace mode) ──
-            if (findReplaceMode_ && numRows > 1)
-            {
-                int row2 = startRow + 1;
-                if (row2 >= totalRows_)
-                    return;
-
-                Color row2Bg = findReplaceEditingReplace_ ? activeBg : barBg;
-                for (int c = barStartCol; c < barStartCol + barWidth && c < totalCols_; c++)
-                {
-                    cells[row2][c].bg = row2Bg;
-                    cells[row2][c].ch = U' ';
-                    cells[row2][c].dirty = true;
-                }
-
-                col = barStartCol;
-                std::string replLabel = " Repl: ";
-                for (char ch : replLabel)
-                {
-                    if (col < totalCols_)
-                    {
-                        cells[row2][col].ch = (char32_t)ch;
-                        cells[row2][col].fg = labelFg;
-                        cells[row2][col].bg = row2Bg;
-                        cells[row2][col].dirty = true;
-                        col++;
-                    }
-                }
-
-                // Store replace input field start column for click detection
-                replaceInputStartCol_ = col;
-
-                for (char ch : replaceInput_)
-                {
-                    if (col < barStartCol + barWidth - 8 && col < totalCols_)
-                    {
-                        cells[row2][col].ch = (char32_t)ch;
-                        cells[row2][col].fg = textFg;
-                        cells[row2][col].bg = row2Bg;
-                        cells[row2][col].dirty = true;
-                        col++;
-                    }
-                }
-
-                // Cursor block (when editing replace)
-                if (findReplaceEditingReplace_ && col < barStartCol + barWidth - 8 && col < totalCols_)
-                {
-                    cells[row2][col].ch = U'█';
-                    cells[row2][col].fg = textFg;
-                    cells[row2][col].bg = row2Bg;
-                    cells[row2][col].dirty = true;
-                    col++;
-                }
-
-                // Replace button on the right: [⇄] [All]
-                struct BtnCell2
-                {
-                    char32_t ch;
-                    Color fg;
-                };
-                std::vector<BtnCell2> replBtns = {
-                    {U' ', btnFg}, {U'R', btnFg}, {U'e', btnFg}, {U'p', btnFg}, {U'l', btnFg}, {U' ', barBg}, {U'A', btnFg}, {U'l', btnFg}, {U'l', btnFg}, {U' ', btnFg}};
-                int rbStart = barStartCol + barWidth - (int)replBtns.size() - 1;
-
-                if (rbStart > col)
-                {
-                    int rc = rbStart;
-                    // "Repl" button spans rbStart+1 to rbStart+4
-                    replaceBtnCol_ = rbStart + 1;
-                    // "All" button spans rbStart+6 to rbStart+8
-                    replaceAllBtnCol_ = rbStart + 6;
-
-                    for (size_t i = 0; i < replBtns.size(); i++)
-                    {
-                        if (rc < totalCols_)
-                        {
-                            // Check if mouse hovers over THIS specific button group
-                            bool onReplBtn = (findHoverRow_ == row2 && findHoverCol_ >= replaceBtnCol_ && findHoverCol_ < replaceBtnCol_ + 4);
-                            bool onAllBtn = (findHoverRow_ == row2 && findHoverCol_ >= replaceAllBtnCol_ && findHoverCol_ < replaceAllBtnCol_ + 3);
-                            bool isInReplRange = (rc >= replaceBtnCol_ && rc < replaceBtnCol_ + 4);
-                            bool isInAllRange = (rc >= replaceAllBtnCol_ && rc < replaceAllBtnCol_ + 3);
-                            bool hovered = (onReplBtn && isInReplRange) || (onAllBtn && isInAllRange);
-
-                            cells[row2][rc].ch = replBtns[i].ch;
-                            cells[row2][rc].fg = hovered ? btnHoverFg : replBtns[i].fg;
-                            cells[row2][rc].bg = hovered ? btnHoverBg : row2Bg;
-                            cells[row2][rc].dirty = true;
-                            rc++;
-                        }
-                    }
-                }
-
-                replaceDialogRow_ = row2;
-            }
-        }
     };
 
 } // namespace xterm
