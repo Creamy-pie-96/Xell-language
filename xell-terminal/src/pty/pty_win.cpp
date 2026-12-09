@@ -241,6 +241,10 @@ namespace xterm
         }
     }
 
+    bool PTY::hasForegroundChild() const { return false; }
+
+    std::string PTY::foregroundProcessName() const { return "xell"; }
+
 } // namespace xterm
 
 #endif // _WIN32

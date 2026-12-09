@@ -244,6 +244,60 @@ namespace xterm
         return child_pid_;
     }
 
+    bool PTY::hasForegroundChild() const
+    {
+        if (master_fd_ < 0 || child_pid_ <= 0)
+            return false;
+
+        pid_t fg = tcgetpgrp(master_fd_);
+        if (fg > 0 && fg != child_pid_)
+            return true;
+
+        std::string childrenPath = "/proc/" + std::to_string(child_pid_) + "/task/" +
+                                   std::to_string(child_pid_) + "/children";
+        FILE *fp = std::fopen(childrenPath.c_str(), "r");
+        if (fp)
+        {
+            char buf[64]{};
+            bool hasChildren = (std::fgets(buf, sizeof(buf), fp) != nullptr && buf[0] != '\0');
+            std::fclose(fp);
+            if (hasChildren)
+                return true;
+        }
+        return false;
+    }
+
+    std::string PTY::foregroundProcessName() const
+    {
+        if (master_fd_ < 0 || child_pid_ <= 0)
+            return "";
+
+        pid_t target = tcgetpgrp(master_fd_);
+        if (target <= 0)
+            target = child_pid_;
+
+        std::string commPath = "/proc/" + std::to_string(target) + "/comm";
+        FILE *fp = std::fopen(commPath.c_str(), "r");
+        if (!fp && target != child_pid_)
+        {
+            commPath = "/proc/" + std::to_string(child_pid_) + "/comm";
+            fp = std::fopen(commPath.c_str(), "r");
+        }
+        if (!fp)
+            return "";
+
+        char buf[128]{};
+        std::string name;
+        if (std::fgets(buf, sizeof(buf), fp))
+        {
+            name = buf;
+            while (!name.empty() && (name.back() == '\n' || name.back() == '\r'))
+                name.pop_back();
+        }
+        std::fclose(fp);
+        return name;
+    }
+
 } // namespace xterm
 
 #endif // !_WIN32

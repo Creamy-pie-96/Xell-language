@@ -120,6 +120,8 @@ namespace xterm
             statusMessage_ = "New file";
         }
 
+        void newUntitledTab() { newFile(); }
+
         void openInMemoryReadOnlyTab(const std::string &displayName,
                                      const std::string &syntaxHintPath,
                                      const std::string &content)
@@ -182,6 +184,71 @@ namespace xterm
             }
             statusMessage_ = "Save failed!";
             return false;
+        }
+
+        int saveAll()
+        {
+            int saved = 0;
+            for (auto &tab : tabs_)
+            {
+                if (!tab.filePath.empty() && tab.buffer && tab.buffer->isModified())
+                {
+                    if (tab.buffer->saveToFile(tab.filePath))
+                    {
+                        tab.buffer->markSaved();
+                        saved++;
+                    }
+                }
+            }
+            if (saved > 0)
+                statusMessage_ = "Saved " + std::to_string(saved) + " file(s)";
+            return saved;
+        }
+
+        bool revertCurrentTab()
+        {
+            if (activeTab_ < 0 || activeTab_ >= static_cast<int>(tabs_.size()))
+                return false;
+            auto &tab = tabs_[activeTab_];
+            if (tab.filePath.empty() || !tab.buffer)
+                return false;
+            if (tab.buffer->loadFromFile(tab.filePath))
+            {
+                tab.buffer->markSaved();
+                if (tab.view)
+                    tab.view->setCursor({0, 0});
+                statusMessage_ = "Reverted: " + std::filesystem::path(tab.filePath).filename().string();
+                return true;
+            }
+            statusMessage_ = "Revert failed";
+            return false;
+        }
+
+        bool isActiveTabDirty() const
+        {
+            if (activeTab_ < 0 || activeTab_ >= static_cast<int>(tabs_.size()))
+                return false;
+            return tabs_[activeTab_].buffer && tabs_[activeTab_].buffer->isModified();
+        }
+
+        bool hasAnyDirtyTab() const
+        {
+            for (const auto &tab : tabs_)
+            {
+                if (tab.buffer && tab.buffer->isModified())
+                    return true;
+            }
+            return false;
+        }
+
+        void closeUnmodifiedTabs()
+        {
+            for (int i = static_cast<int>(tabs_.size()) - 1; i >= 0; --i)
+            {
+                bool dirty = tabs_[i].buffer && tabs_[i].buffer->isModified();
+                if (!dirty)
+                    closeTabByIndex(i);
+            }
         }
 
         void closeTab()

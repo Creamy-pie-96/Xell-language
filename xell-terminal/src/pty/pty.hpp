@@ -53,6 +53,12 @@ namespace xterm
         /// Get the child process PID (for /proc queries). Returns -1 if not spawned.
         int childPid() const;
 
+        /// True if a foreground child process (different from shellPid) is active in this PTY.
+        bool hasForegroundChild() const;
+
+        /// Name of the active foreground process (or shell) in this PTY.
+        std::string foregroundProcessName() const;
+
     private:
         // Platform-specific handles — defined in the .cpp files
 #ifdef _WIN32

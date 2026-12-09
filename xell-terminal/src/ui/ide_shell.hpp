@@ -12,6 +12,7 @@
 #include "../theme/theme.hpp"
 #include "ai_panel.hpp"
 #include "layout_manager.hpp"
+#include "pixel_popup_menu.hpp"
 
 namespace xterm
 {
@@ -35,6 +36,9 @@ namespace xterm
         bool settingsOpen = false;
         int activeActivity = 0; // 0=Explorer, 1=Search, 2=Git, 3=Debug, 4=Inspector
         LayoutManager::ShellStatusInfo status{};
+        bool autoSaveEnabled = true;
+        std::vector<std::string> recentFiles;
+        std::vector<std::string> recentFolders;
     };
 
     enum class ShellAction
@@ -52,7 +56,8 @@ namespace xterm
         OpenDiagnostics,
         OpenSettings,
         CycleTheme,
-        LayoutChanged
+        LayoutChanged,
+        FileCommand
     };
 
     class IDEShell
@@ -69,6 +74,13 @@ namespace xterm
         void toggleAI() { showAI_ = !showAI_; }
         void setAIVisible(bool v) { showAI_ = v; }
         AIPanel &aiPanel() { return aiPanel_; }
+        bool isFileMenuOpen() const { return fileMenu_.isOpen(); }
+        std::string takeFileCommand()
+        {
+            std::string cmd = std::move(pendingFileCmd_);
+            pendingFileCmd_.clear();
+            return cmd;
+        }
 
         ShellAction handleEvent(const SDL_Event &ev, bool ideMode);
         void render(UIRenderer &ui, const ShellState &state, const UITheme &theme);
@@ -84,7 +96,14 @@ namespace xterm
         int hoverActivityBtn_ = -1; // 0..4, 5=theme
         bool hoverThemePill_ = false;
         bool hoverDiagPill_ = false;
+        bool hoverFileMenuBtn_ = false;
 
+        PixelRect fileMenuBtnRect_{};
+        PixelPopupMenu fileMenu_{};
+        std::string pendingFileCmd_;
+        bool cachedAutoSave_ = true;
+        std::vector<std::string> cachedRecentFiles_;
+        std::vector<std::string> cachedRecentFolders_;
         std::array<PixelRect, 4> topToggleRects_{};
         std::array<PixelRect, 6> activityRects_{};
         PixelRect themePillRect_{};
@@ -98,6 +117,7 @@ namespace xterm
         int cursorMode_ = 0; // 0=arrow, 1=sizeWE, 2=ibeam, 3=pointer
 
         void updateCursor(int mode);
+        void openFileDropdown();
 
         void updateHitRects(bool ideMode, const UITheme &theme);
         void drawTopBarToggles(UIRenderer &ui, const ShellState &state, const UITheme &theme);

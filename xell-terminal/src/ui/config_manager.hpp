@@ -87,8 +87,10 @@ namespace xterm
 
         // Session
         bool restoreSession = true;
+        bool autoSave = true;
         int maxRecentFiles = 20;
         std::vector<std::string> recentFiles;
+        std::vector<std::string> recentFolders;
     };
 
     // =====================================================================
@@ -215,12 +217,22 @@ namespace xterm
 
         void addRecentFile(const std::string &path)
         {
-            // Remove if already in list
+            if (path.empty())
+                return;
             auto &recent = config_.recentFiles;
             recent.erase(std::remove(recent.begin(), recent.end(), path), recent.end());
-            // Add to front
             recent.insert(recent.begin(), path);
-            // Trim
+            while ((int)recent.size() > config_.maxRecentFiles)
+                recent.pop_back();
+        }
+
+        void addRecentFolder(const std::string &path)
+        {
+            if (path.empty())
+                return;
+            auto &recent = config_.recentFolders;
+            recent.erase(std::remove(recent.begin(), recent.end(), path), recent.end());
+            recent.insert(recent.begin(), path);
             while ((int)recent.size() > config_.maxRecentFiles)
                 recent.pop_back();
         }
@@ -361,6 +373,37 @@ namespace xterm
             }
         }
 
+        std::vector<std::string> extractStringArray(const std::string &json, const std::string &key) const
+        {
+            std::vector<std::string> out;
+            std::string search = "\"" + key + "\"";
+            auto pos = json.find(search);
+            if (pos == std::string::npos)
+                return out;
+            auto arrStart = json.find('[', pos + search.size());
+            if (arrStart == std::string::npos)
+                return out;
+            auto arrEnd = json.find(']', arrStart);
+            if (arrEnd == std::string::npos)
+                return out;
+            std::string body = json.substr(arrStart + 1, arrEnd - arrStart - 1);
+            size_t p = 0;
+            while (p < body.size())
+            {
+                auto q1 = body.find('"', p);
+                if (q1 == std::string::npos)
+                    break;
+                auto q2 = body.find('"', q1 + 1);
+                if (q2 == std::string::npos)
+                    break;
+                std::string val = body.substr(q1 + 1, q2 - q1 - 1);
+                if (!val.empty())
+                    out.push_back(val);
+                p = q2 + 1;
+            }
+            return out;
+        }
+
         void parseJson(const std::string &content)
         {
             // Editor settings
@@ -411,7 +454,10 @@ namespace xterm
 
             // Session
             config_.restoreSession = extractBool(content, "restore_session", true);
+            config_.autoSave = extractBool(content, "auto_save", true);
             config_.maxRecentFiles = extractInt(content, "max_recent_files", 20);
+            config_.recentFiles = extractStringArray(content, "recent_files");
+            config_.recentFolders = extractStringArray(content, "recent_folders");
         }
 
         std::string generateJson() const
@@ -458,7 +504,28 @@ namespace xterm
             ss << "  },\n";
             ss << "  \"session\": {\n";
             ss << "    \"restore_session\": " << (config_.restoreSession ? "true" : "false") << ",\n";
-            ss << "    \"max_recent_files\": " << config_.maxRecentFiles << "\n";
+            ss << "    \"auto_save\": " << (config_.autoSave ? "true" : "false") << ",\n";
+            ss << "    \"max_recent_files\": " << config_.maxRecentFiles << ",\n";
+            auto writeArr = [&](const char *name, const std::vector<std::string> &vec, bool trailingComma)
+            {
+                ss << "    \"" << name << "\": [";
+                for (size_t i = 0; i < vec.size(); ++i)
+                {
+                    if (i > 0)
+                        ss << ", ";
+                    ss << "\"";
+                    for (char c : vec[i])
+                    {
+                        if (c == '"' || c == '\\')
+                            ss << '\\';
+                        ss << c;
+                    }
+                    ss << "\"";
+                }
+                ss << "]" << (trailingComma ? "," : "") << "\n";
+            };
+            writeArr("recent_files", config_.recentFiles, true);
+            writeArr("recent_folders", config_.recentFolders, false);
             ss << "  }\n";
             ss << "}\n";
             return ss.str();

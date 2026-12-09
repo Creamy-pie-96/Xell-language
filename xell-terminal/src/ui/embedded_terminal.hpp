@@ -88,6 +88,34 @@ namespace xterm
 
         bool isRunning() const { return running_.load(); }
 
+        bool hasForegroundChild() const
+        {
+            return running_.load() && pty_.hasForegroundChild();
+        }
+
+        std::string foregroundProcessName() const
+        {
+            if (!running_.load())
+                return "xell";
+            std::string name = pty_.foregroundProcessName();
+            return name.empty() ? std::string("xell") : name;
+        }
+
+        bool sendCdIfIdle(const std::string &dir)
+        {
+            if (dir.empty() || !running_.load() || pty_.hasForegroundChild())
+                return false;
+            std::string escaped;
+            for (char c : dir)
+            {
+                if (c == '"' || c == '\\' || c == '$' || c == '`')
+                    escaped += '\\';
+                escaped += c;
+            }
+            pty_.write("cd \"" + escaped + "\"\n");
+            return true;
+        }
+
         /// Resize the embedded terminal
         void resize(int rows, int cols)
         {
@@ -250,9 +278,9 @@ namespace xterm
         }
 
         /// Copy the screen buffer cells directly into an output grid
-        /// starting at the given row offset. Supports scrollback via scrollOffset_.
+        /// starting at the given row/col offset. Supports scrollback via scrollOffset_.
         void renderInto(std::vector<std::vector<Cell>> &grid, int startRow,
-                        Color themeBg = Color::default_bg()) const
+                        Color themeBg = Color::default_bg(), int startCol = 0) const
         {
             std::lock_guard<std::mutex> lock(mutex_);
 
@@ -273,58 +301,54 @@ namespace xterm
                 for (int r = 0; r < rows_ && startRow + r < (int)grid.size(); r++)
                 {
                     int rowCols = (int)grid[startRow + r].size();
-                    // Which absolute line is this?
-                    // scrollOffset_ lines back from the bottom of scrollback
+                    int availCols = std::max(0, rowCols - startCol);
                     int sbLine = sbSize - scrollOffset_ + r;
                     if (sbLine >= 0 && sbLine < sbSize)
                     {
-                        // It's in the scrollback
                         const auto &sbRow = screenBuffer_.scrollback_line(sbLine);
-                        int copyCols = std::min({cols_, rowCols, (int)sbRow.size()});
+                        int copyCols = std::min({cols_, availCols, (int)sbRow.size()});
                         for (int c = 0; c < copyCols; c++)
                         {
                             Cell cell = sbRow[c];
                             applyThemeBg(cell, r, c);
                             cell.dirty = true;
-                            grid[startRow + r][c] = cell;
+                            grid[startRow + r][startCol + c] = cell;
                         }
-                        for (int c = copyCols; c < rowCols; c++)
+                        for (int c = copyCols; c < std::min(cols_, availCols); c++)
                         {
                             Cell blank{};
                             blank.ch = U' ';
                             blank.bg = (selection_.has_selection && selection_.contains(r, c)) ? Color{45, 85, 145} : themeBg;
                             blank.fg = Color::default_fg();
                             blank.dirty = true;
-                            grid[startRow + r][c] = blank;
+                            grid[startRow + r][startCol + c] = blank;
                         }
                     }
                     else if (sbLine >= sbSize)
                     {
-                        // It's in the live grid
                         int gridRow = sbLine - sbSize;
                         if (gridRow >= 0 && gridRow < rows_)
                         {
-                            int copyCols = std::min(cols_, rowCols);
+                            int copyCols = std::min(cols_, availCols);
                             for (int c = 0; c < copyCols; c++)
                             {
                                 Cell cell = screenBuffer_.get_cell(gridRow, c);
                                 applyThemeBg(cell, r, c);
                                 cell.dirty = true;
-                                grid[startRow + r][c] = cell;
+                                grid[startRow + r][startCol + c] = cell;
                             }
-                            for (int c = copyCols; c < rowCols; c++)
+                            for (int c = copyCols; c < std::min(cols_, availCols); c++)
                             {
                                 Cell blank{};
                                 blank.ch = U' ';
                                 blank.bg = (selection_.has_selection && selection_.contains(r, c)) ? Color{45, 85, 145} : themeBg;
                                 blank.fg = Color::default_fg();
                                 blank.dirty = true;
-                                grid[startRow + r][c] = blank;
+                                grid[startRow + r][startCol + c] = blank;
                             }
                         }
                     }
                 }
-                // No cursor when scrolled back
             }
             else
             {
@@ -332,31 +356,32 @@ namespace xterm
                 for (int r = 0; r < rows_ && startRow + r < (int)grid.size(); r++)
                 {
                     int rowCols = (int)grid[startRow + r].size();
-                    int copyCols = std::min(cols_, rowCols);
+                    int availCols = std::max(0, rowCols - startCol);
+                    int copyCols = std::min(cols_, availCols);
                     for (int c = 0; c < copyCols; c++)
                     {
                         Cell cell = screenBuffer_.get_cell(r, c);
                         applyThemeBg(cell, r, c);
                         cell.dirty = true;
-                        grid[startRow + r][c] = cell;
+                        grid[startRow + r][startCol + c] = cell;
                     }
-                    for (int c = copyCols; c < rowCols; c++)
+                    for (int c = copyCols; c < std::min(cols_, availCols); c++)
                     {
                         Cell blank{};
                         blank.ch = U' ';
                         blank.bg = (selection_.has_selection && selection_.contains(r, c)) ? Color{45, 85, 145} : themeBg;
                         blank.fg = Color::default_fg();
                         blank.dirty = true;
-                        grid[startRow + r][c] = blank;
+                        grid[startRow + r][startCol + c] = blank;
                     }
                 }
                 // Render cursor as a reverse-video block
                 int cr = screenBuffer_.cursor_row;
                 int cc = screenBuffer_.cursor_col;
                 if (cr >= 0 && cr < rows_ && cc >= 0 && cc < cols_ &&
-                    startRow + cr < (int)grid.size() && cc < (int)grid[startRow + cr].size())
+                    startRow + cr < (int)grid.size() && startCol + cc < (int)grid[startRow + cr].size())
                 {
-                    auto &cell = grid[startRow + cr][cc];
+                    auto &cell = grid[startRow + cr][startCol + cc];
                     std::swap(cell.fg, cell.bg);
                     cell.dirty = true;
                 }

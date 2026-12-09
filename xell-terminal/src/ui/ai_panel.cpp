@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <sstream>
 
 namespace xterm
@@ -169,6 +171,33 @@ namespace xterm
         hoverX_ = -1;
         hoverY_ = -1;
         scrollbarHovered_ = false;
+    }
+
+    void AIPanel::addFileContext(const std::string &filePath, const std::string &displayName)
+    {
+        if (filePath.empty())
+            return;
+        std::string name = displayName.empty()
+                               ? std::filesystem::path(filePath).filename().string()
+                               : displayName;
+
+        std::string snippet;
+        std::ifstream in(filePath, std::ios::binary);
+        if (in)
+        {
+            std::string buf(8192, '\0');
+            in.read(buf.data(), static_cast<std::streamsize>(buf.size()));
+            buf.resize(static_cast<size_t>(in.gcount()));
+            if (!buf.empty())
+                snippet = "\n```\n" + buf + (in.eof() ? "\n```\n" : "\n... (truncated)\n```\n");
+        }
+
+        std::string addition = "@" + name + " (" + filePath + ")" + snippet;
+        if (!draft_.empty() && draft_.back() != '\n')
+            draft_ += "\n";
+        draft_ += addition;
+        caretPos_ = draft_.size();
+        focusComposer();
     }
 
     bool AIPanel::handleEvent(const SDL_Event &ev, const PixelRect &bounds)

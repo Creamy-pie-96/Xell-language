@@ -28,6 +28,7 @@ namespace xterm
 
         void setOnSendPrompt(SendPromptFn cb) { onSendPrompt_ = std::move(cb); }
         void clearChat();
+        void addFileContext(const std::string &filePath, const std::string &displayName = "");
 
         bool isComposerFocused() const { return composerFocused_; }
         void focusComposer() { composerFocused_ = true; caretResetMs_ = SDL_GetTicks(); }

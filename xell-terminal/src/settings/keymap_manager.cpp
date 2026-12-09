@@ -83,6 +83,7 @@ namespace xterm
         add(KeyAction::SaveAs, "file.saveAs", "Save File As", "File & Tabs", {SDLK_S, true, true, false});
         add(KeyAction::NewFile, "file.new", "New File", "File & Tabs", {SDLK_N, true, false, false});
         add(KeyAction::OpenFile, "file.open", "Open File", "File & Tabs", {SDLK_O, true, false, false});
+        add(KeyAction::OpenFolder, "file.openFolder", "Open Folder / Workspace", "File & Tabs", {SDLK_O, true, true, false});
         add(KeyAction::CloseTab, "tab.close", "Close Tab", "File & Tabs", {SDLK_W, true, false, false});
         add(KeyAction::NextTab, "tab.next", "Next Editor Tab", "File & Tabs", {SDLK_TAB, true, false, false});
         add(KeyAction::PrevTab, "tab.prev", "Previous Editor Tab", "File & Tabs", {SDLK_TAB, true, true, false});

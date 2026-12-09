@@ -30,8 +30,10 @@
 #include <chrono>
 #include "../settings/keymap_manager.hpp"
 #include <future>
+#include <mutex>
 #include <regex>
 #include <SDL3/SDL.h>
+#include "pixel_popup_menu.hpp"
 #include "../terminal/types.hpp"
 #include "../editor/editor_view.hpp"
 #include "../editor/editor_widget.hpp"
@@ -163,6 +165,19 @@ namespace xterm
                                                 -> std::vector<std::string>
                                             { return lifecycleLookup(varName); });
 
+            // Wire active-process guard for killing terminal sessions
+            replPanel_.setOnRequestConfirmKill([this](int sessionId, std::string procName)
+                                               {
+                                                   std::string msg = procName.empty()
+                                                                         ? "A process is running in this terminal. Kill anyway?"
+                                                                         : ("Process '" + procName + "' is running in this terminal. Kill anyway?");
+                                                   confirmModal_.open("Kill Terminal", msg, "Kill", true,
+                                                                      [this, sessionId]()
+                                                                      {
+                                                                          replPanel_.forceKillTerminal(sessionId);
+                                                                      });
+                                               });
+
             // Wire dashboard lifecycle provider too
             dashboardPanel_.setLifecycleProvider([this](const std::string &varName)
                                                      -> std::vector<std::string>
@@ -170,6 +185,7 @@ namespace xterm
             // Load config (applies defaults if no file exists)
             configManager_.load();
             configManager_.applyToEffects(effects_);
+            autoSaveEnabled_ = configManager_.config().autoSave;
 
             // Load autocomplete data (language_data.json + snippets)
             {
@@ -194,9 +210,51 @@ namespace xterm
 
         void setProjectRoot(const std::string &path)
         {
+            if (!path.empty())
+            {
+                std::error_code ec;
+                std::filesystem::current_path(path, ec);
+            }
+            // Close unmodified tabs from previous workspace so stale symbols don't linger
+            for (int i = static_cast<int>(panes_.size()) - 1; i >= 0; --i)
+            {
+                if (panes_[i].widget)
+                {
+                    panes_[i].widget->closeUnmodifiedTabs();
+                    if (panes_[i].widget->tabCount() == 0 && panes_.size() > 1)
+                        collapseEmptyPane(i);
+                }
+            }
+            findReplaceActive_ = false;
+            compareTargetPath_.clear();
+            diffSessionActive_ = false;
+
             fileTree_.setRoot(path);
             gitEngine_.setWorkDir(path);
             gitPanel_.refreshAsync();
+            if (!path.empty())
+                replPanel_.resetTerminalsForDirectory(path);
+            syncActivePaneContext();
+
+            if (!path.empty())
+            {
+                configManager_.addRecentFolder(path);
+                configManager_.save();
+                activeEditor().setStatusMessage("Opened folder: " + std::filesystem::path(path).filename().string());
+            }
+        }
+
+        void setWindow(SDL_Window *win) { window_ = win; }
+        void setOnAddFileToChat(std::function<void(const std::string &)> cb) { onAddFileToChat_ = std::move(cb); }
+        bool autoSaveEnabled() const { return autoSaveEnabled_; }
+        const std::vector<std::string> &recentFiles() const { return configManager_.config().recentFiles; }
+        const std::vector<std::string> &recentFolders() const { return configManager_.config().recentFolders; }
+        bool consumePendingQuit()
+        {
+            if (!pendingQuit_)
+                return false;
+            pendingQuit_ = false;
+            return true;
         }
 
         // ── Window resize ───────────────────────────────────────────
@@ -350,8 +408,12 @@ namespace xterm
                 runLintOnBuffer();
             }
 
-            // Autosave — after AUTOSAVE_DELAY_MS of idle, if no errors and file modified
-            if (autoSavePending_ && msSinceEdit >= AUTOSAVE_DELAY_MS && !hasErrors_)
+            // Drain async native file/folder dialog results
+            if (pollDialogResults())
+                changed = true;
+
+            // Autosave — after AUTOSAVE_DELAY_MS of idle, if enabled, no errors, and file modified
+            if (autoSaveEnabled_ && autoSavePending_ && msSinceEdit >= AUTOSAVE_DELAY_MS && !hasErrors_)
             {
                 autoSavePending_ = false;
                 if (activeEditor().activeTabIndex() >= 0 && activeEditor().hasUnsavedChanges())
@@ -720,6 +782,27 @@ namespace xterm
 
         LayoutAction handleEvent(const SDL_Event &event)
         {
+            // ── Confirm modal intercept ──────────────────────────────
+            if (confirmModal_.isOpen())
+            {
+                confirmModal_.handleEvent(event);
+                if (event.type == SDL_EVENT_MOUSE_MOTION)
+                {
+                    setCursorShape(confirmModal_.isPointInInteractiveButton(
+                                       static_cast<int>(event.motion.x), static_cast<int>(event.motion.y))
+                                       ? CursorShape::Hand
+                                       : CursorShape::Arrow);
+                }
+                return LayoutAction::HANDLED;
+            }
+
+            // ── File Explorer context menu Escape intercept ──────────
+            if (fileContextMenu_.isOpen() && event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE)
+            {
+                fileContextMenu_.close();
+                return LayoutAction::HANDLED;
+            }
+
             // ── Git popup menu Escape intercept ─────────────────────
             if (gitPanel_.isMenuOpen() && event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE)
             {
@@ -1149,6 +1232,31 @@ namespace xterm
                         handleNewFile();
                         return LayoutAction::NEW_FILE;
                     }
+                    if (km.matches(KeyAction::OpenFile, key))
+                    {
+                        handleOpenFileDialog();
+                        return LayoutAction::HANDLED;
+                    }
+                    if (km.matches(KeyAction::OpenFolder, key))
+                    {
+                        handleOpenFolderDialog();
+                        return LayoutAction::HANDLED;
+                    }
+                    if (km.matches(KeyAction::SaveAs, key))
+                    {
+                        handleSaveAsDialog();
+                        return LayoutAction::HANDLED;
+                    }
+                    if (km.matches(KeyAction::Save, key))
+                    {
+                        handleSave();
+                        return LayoutAction::HANDLED;
+                    }
+                    if (km.matches(KeyAction::CloseTab, key))
+                    {
+                        handleCloseTab();
+                        return LayoutAction::HANDLED;
+                    }
                     if (km.matches(KeyAction::DebugRun, key))
                     {
                         handleDebugRun();
@@ -1178,7 +1286,9 @@ namespace xterm
                     }
                     if (km.matches(KeyAction::Quit, key))
                     {
-                        return LayoutAction::QUIT;
+                        if (requestExit())
+                            return LayoutAction::QUIT;
+                        return LayoutAction::HANDLED;
                     }
                 }
             }
@@ -1274,17 +1384,13 @@ namespace xterm
                         return LayoutAction::HANDLED;
                     }
 
-                    // Context menu takes priority if shown
-                    if (showFileContextMenu_)
+                    // File Explorer glassmorphic context menu takes priority if shown
+                    if (fileContextMenu_.isOpen())
                     {
-                        std::string action = handleContextMenuClick(clickRow, clickCol);
-                        showFileContextMenu_ = false;
-                        if (!action.empty())
-                        {
-                            executeContextMenuAction(action);
-                            return LayoutAction::HANDLED;
-                        }
-                        // Clicked outside menu — just dismiss it
+                        std::string actionId;
+                        fileContextMenu_.handleClick(static_cast<int>(event.button.x), static_cast<int>(event.button.y), actionId);
+                        if (!actionId.empty())
+                            executeContextMenuAction(actionId);
                         return LayoutAction::HANDLED;
                     }
 
@@ -1350,6 +1456,14 @@ namespace xterm
                                 setCursorShape(CursorShape::Grab);
                                 return LayoutAction::HANDLED;
                             }
+                            SDL_Keymod mods = SDL_GetModState();
+                            bool shift = (mods & SDL_KMOD_SHIFT) != 0;
+                            bool ctrl = (mods & SDL_KMOD_CTRL) != 0;
+                            if (ctrl || shift)
+                            {
+                                fileTree_.handlePixelClick(static_cast<int>(event.button.x), static_cast<int>(event.button.y), shift, ctrl);
+                                return LayoutAction::HANDLED;
+                            }
                             if (fileTree_.selectPixelAt(event.button.y) && !fileTree_.selectedIsDir())
                             {
                                 std::string fp = fileTree_.selectedFilePath();
@@ -1399,9 +1513,11 @@ namespace xterm
                         }
                         else
                         {
-                            if (replPanel_.handlePixelTerminalScrollbarClick(
-                                    static_cast<int>(event.button.x) - bottomRect_.x * cellW_,
-                                    static_cast<int>(event.button.y) - (bottomRect_.y + 1) * cellH_))
+                            int bodyLocalX = static_cast<int>(event.button.x) - bottomRect_.x * cellW_;
+                            int bodyLocalY = static_cast<int>(event.button.y) - (bottomRect_.y + 1) * cellH_;
+                            if (replPanel_.handlePixelTerminalClick(bodyLocalX, bodyLocalY, event.button.clicks))
+                                return LayoutAction::HANDLED;
+                            if (replPanel_.handlePixelTerminalScrollbarClick(bodyLocalX, bodyLocalY))
                             {
                                 setCursorShape(CursorShape::Grab);
                                 return LayoutAction::HANDLED;
@@ -1587,6 +1703,9 @@ namespace xterm
                     if (gitPanel_.isMenuOpen() && !(showSidebar_ && sidebarView_ == SidebarView::Git && clickCol < sidebarWidth_))
                         gitPanel_.closeMenu();
 
+                    if (fileContextMenu_.isOpen() && !(showSidebar_ && sidebarView_ == SidebarView::Explorer && clickCol < sidebarWidth_))
+                        fileContextMenu_.close();
+
                     // Right-click context menu for sidebar
                     if (showSidebar_ && clickCol < sidebarWidth_)
                     {
@@ -1596,23 +1715,15 @@ namespace xterm
                             gitPanel_.handlePixelRightClick(static_cast<int>(event.button.x), static_cast<int>(event.button.y));
                             return LayoutAction::HANDLED;
                         }
-                        int localRow = clickRow - sidebarRect_.y;
-                        bool hit = fileTree_.selectPixelAt(event.button.y);
+                        setFocus(FocusRegion::Sidebar);
+                        bool hit = fileTree_.selectPixelForContextMenu(static_cast<int>(event.button.y));
                         if (hit)
-                        {
-                            // Determine if it's a file or folder
-                            if (fileTree_.selectedIsDir())
-                                contextTarget_ = ContextTarget::FOLDER;
-                            else
-                                contextTarget_ = ContextTarget::FILE;
-                        }
+                            contextTarget_ = fileTree_.selectedIsDir() ? ContextTarget::FOLDER : ContextTarget::FILE;
                         else
-                        {
                             contextTarget_ = ContextTarget::EMPTY;
-                        }
+                        openFileContextMenu(static_cast<int>(event.button.x), static_cast<int>(event.button.y));
                         return LayoutAction::HANDLED;
                     }
-                    showFileContextMenu_ = false;
                 }
             }
 
@@ -1626,38 +1737,19 @@ namespace xterm
                 hoverRow_ = motionRow;
                 hoverCol_ = motionCol;
 
+                // File Explorer context menu hover tracking
+                if (fileContextMenu_.isOpen())
+                {
+                    bool overItem = fileContextMenu_.handleMotion(static_cast<int>(event.motion.x), static_cast<int>(event.motion.y));
+                    setCursorShape(overItem ? CursorShape::Hand : CursorShape::Arrow);
+                    return LayoutAction::HANDLED;
+                }
+
                 // Git popup menu hover tracking
                 if (gitPanel_.isMenuOpen())
                 {
                     bool overItem = gitPanel_.handleMenuMotion(static_cast<int>(event.motion.x), static_cast<int>(event.motion.y));
                     setCursorShape(overItem ? CursorShape::Hand : CursorShape::Arrow);
-                    return LayoutAction::HANDLED;
-                }
-
-                // Context menu hover tracking
-                if (showFileContextMenu_)
-                {
-                    auto items = contextMenuItems();
-                    int menuH = (int)items.size();
-                    int menuStartRow = contextMenuRow_;
-                    int menuStartCol = contextMenuCol_;
-                    if (menuStartRow + menuH >= totalRows_)
-                        menuStartRow = totalRows_ - menuH - 1;
-                    if (menuStartCol + CONTEXT_MENU_WIDTH >= totalCols_)
-                        menuStartCol = totalCols_ - CONTEXT_MENU_WIDTH - 1;
-                    menuStartRow = std::max(0, menuStartRow);
-                    menuStartCol = std::max(0, menuStartCol);
-
-                    int idx = motionRow - menuStartRow;
-                    if (motionCol >= menuStartCol && motionCol < menuStartCol + CONTEXT_MENU_WIDTH &&
-                        idx >= 0 && idx < menuH && items[idx].find("───") == std::string::npos)
-                    {
-                        contextMenuHoverIdx_ = idx;
-                    }
-                    else
-                    {
-                        contextMenuHoverIdx_ = -1;
-                    }
                     return LayoutAction::HANDLED;
                 }
 
@@ -1822,12 +1914,18 @@ namespace xterm
                         {
                             wantHand = true;
                         }
-                        else if (showBottomPanel_ && motionRow > bottomRect_.y && motionRow < bottomRect_.y + bottomRect_.h &&
+                        else if (showBottomPanel_ && motionRow >= bottomRect_.y && motionRow < bottomRect_.y + bottomRect_.h &&
                                  motionCol >= bottomRect_.x && motionCol < bottomRect_.x + bottomRect_.w &&
-                                 !replPanel_.usesPixelContent() &&
-                                 replPanel_.isHoveringTerminalScrollbar(mx - bottomRect_.x * cellW_, my - (bottomRect_.y + 1) * cellH_))
+                                 !replPanel_.usesPixelContent())
                         {
-                            wantHand = true;
+                            int termCur = replPanel_.terminalResizeCursor();
+                            if (termCur == 1)
+                                wantResizeEW = true;
+                            else if (termCur == 2)
+                                wantResizeNS = true;
+                            else if (replPanel_.isHoveringTerminalScrollbar(mx - bottomRect_.x * cellW_, my - (bottomRect_.y + 1) * cellH_) ||
+                                     replPanel_.isHoveringTerminalControls())
+                                wantHand = true;
                         }
                         else if (showSidebar_ && sidebarView_ == SidebarView::Git &&
                                  motionCol >= 0 && motionCol < sidebarWidth_)
@@ -1898,14 +1996,24 @@ namespace xterm
                     {
                         replPanel_.handlePixelTabMotion(event.motion.x - bottomRect_.x * cellW_, event.motion.y - bottomRect_.y * cellH_);
                         replPanel_.handlePixelContentMotion(-1, -1);
+                        replPanel_.handlePixelTerminalMotion(-1, -1);
                     }
                     else
                     {
                         replPanel_.handlePixelTabMotion(-1, -1);
                         if (replPanel_.usesPixelContent())
+                        {
                             replPanel_.handlePixelContentMotion(
                                 event.motion.x - bottomRect_.x * cellW_,
                                 event.motion.y - (bottomRect_.y + 1) * cellH_);
+                            replPanel_.handlePixelTerminalMotion(-1, -1);
+                        }
+                        else
+                        {
+                            replPanel_.handlePixelTerminalMotion(
+                                static_cast<int>(event.motion.x) - bottomRect_.x * cellW_,
+                                static_cast<int>(event.motion.y) - (bottomRect_.y + 1) * cellH_);
+                        }
                     }
                 }
                 else
@@ -1914,6 +2022,7 @@ namespace xterm
                     replPanel_.setHoverRow(-1);
                     replPanel_.handlePixelTabMotion(-1, -1);
                     replPanel_.handlePixelContentMotion(-1, -1);
+                    replPanel_.handlePixelTerminalMotion(-1, -1);
                 }
 
                 // Update sidebar hover
@@ -1993,6 +2102,16 @@ namespace xterm
                     return LayoutAction::HANDLED;
                 }
 
+                // Active terminal divider / sidebar resize drag
+                if ((event.motion.state & SDL_BUTTON_LMASK) && replPanel_.isResizingTerminal())
+                {
+                    int bodyLocalX = static_cast<int>(event.motion.x) - bottomRect_.x * cellW_;
+                    int bodyLocalY = static_cast<int>(event.motion.y) - (bottomRect_.y + 1) * cellH_;
+                    replPanel_.handlePixelTerminalMotion(bodyLocalX, bodyLocalY);
+                    setCursorShape(replPanel_.terminalResizeCursor() == 2 ? CursorShape::ResizeNS : CursorShape::ResizeEW);
+                    return LayoutAction::HANDLED;
+                }
+
                 // Active scrollbar drags (Explorer, Inspector, Editor, Bottom Panel)
                 if ((event.motion.state & SDL_BUTTON_LMASK) && fileTree_.isDraggingScrollbar())
                 {
@@ -2059,6 +2178,11 @@ namespace xterm
                     }
                     int localRow = motionRow - bottomRect_.y;
                     int localCol = motionCol - bottomRect_.x;
+                    if (!replPanel_.usesPixelContent() && replPanel_.isDraggingTerminalSession())
+                    {
+                        setCursorShape(CursorShape::Grab);
+                        return LayoutAction::HANDLED;
+                    }
                     if (!replPanel_.usesPixelContent() && localCol < bottomRect_.w - 1)
                     {
                         replPanel_.handleTerminalMouseDrag(localRow, localCol);
@@ -2093,6 +2217,7 @@ namespace xterm
                 resizingSplitV_ = false;
                 resizingSplitH_ = false;
                 replPanel_.handlePixelContentRelease();
+                replPanel_.handlePixelTerminalRelease();
                 fileTree_.clearScrollbarDrag();
                 dashboardPanel_.clearScrollbarDrag();
 
@@ -2305,6 +2430,67 @@ namespace xterm
                         if (fileTree_.handleEditKey(event))
                             return LayoutAction::HANDLED;
                     }
+                    // Focused File Explorer shortcuts (when not inline-editing)
+                    if (!fileTree_.isEditing())
+                    {
+                        const auto &k = event.key;
+                        bool ctrl = (k.mod & SDL_KMOD_CTRL) != 0;
+                        bool shift = (k.mod & SDL_KMOD_SHIFT) != 0;
+                        bool alt = (k.mod & SDL_KMOD_ALT) != 0;
+
+                        if (ctrl && !shift && !alt && k.key == SDLK_C)
+                        {
+                            fileTree_.copySelected();
+                            activeEditor().setStatusMessage("Copied " + std::to_string(fileTree_.selectedFilePaths().size()) + " item(s)");
+                            return LayoutAction::HANDLED;
+                        }
+                        if (ctrl && !shift && !alt && k.key == SDLK_X)
+                        {
+                            fileTree_.cutSelected();
+                            activeEditor().setStatusMessage("Cut " + std::to_string(fileTree_.selectedFilePaths().size()) + " item(s)");
+                            return LayoutAction::HANDLED;
+                        }
+                        if (ctrl && !shift && !alt && k.key == SDLK_V)
+                        {
+                            std::string status;
+                            if (fileTree_.pasteIntoTarget(status) > 0)
+                            {
+                                activeEditor().setStatusMessage(status);
+                                gitPanel_.refreshAsync();
+                            }
+                            return LayoutAction::HANDLED;
+                        }
+                        if (!ctrl && !shift && !alt && k.key == SDLK_F2)
+                        {
+                            fileTree_.startRename();
+                            return LayoutAction::HANDLED;
+                        }
+                        if (!ctrl && !shift && !alt && k.key == SDLK_DELETE)
+                        {
+                            requestDeletePaths(fileTree_.selectedFilePaths());
+                            return LayoutAction::HANDLED;
+                        }
+                        if (ctrl && !shift && !alt && (k.key == SDLK_RETURN || k.key == SDLK_KP_ENTER))
+                        {
+                            openFileToTheSide(fileTree_.selectedFilePath());
+                            return LayoutAction::HANDLED;
+                        }
+                        if (ctrl && alt && !shift && k.key == SDLK_R)
+                        {
+                            openContainingFolder(fileTree_.selectedFilePath());
+                            return LayoutAction::HANDLED;
+                        }
+                        if (ctrl && alt && !shift && k.key == SDLK_C)
+                        {
+                            copyPathToClipboard(fileTree_.selectedFilePath(), false);
+                            return LayoutAction::HANDLED;
+                        }
+                        if (ctrl && shift && alt && k.key == SDLK_C)
+                        {
+                            copyPathToClipboard(fileTree_.selectedFilePath(), true);
+                            return LayoutAction::HANDLED;
+                        }
+                    }
                     if (fileTree_.handleKeyDown(event))
                         return LayoutAction::HANDLED;
                 }
@@ -2411,7 +2597,7 @@ namespace xterm
             clearCell.underline = false;
             clearCell.dirty = true;
 
-            bool overlayActive = showFileContextMenu_ || showGotoLine_ || findReplaceActive_ || acPopup_.isVisible() || drag_.dragging;
+            bool overlayActive = showGotoLine_ || findReplaceActive_ || acPopup_.isVisible() || drag_.dragging;
             if (sizeChanged || needsFullClear_ || (wasOverlayActive_ && !overlayActive))
             {
                 for (auto &row : out.cells)
@@ -2555,12 +2741,6 @@ namespace xterm
                         out.cells[r][c] = clearCell;
                     }
                 }
-            }
-
-            // ── File context menu overlay ────────────────────────────
-            if (showFileContextMenu_)
-            {
-                renderContextMenu(out.cells);
             }
 
             // ── Goto-line dialog overlay ─────────────────────────────
@@ -2778,7 +2958,7 @@ namespace xterm
                 if (replPanel_.usesPixelContent())
                     replPanel_.renderPixelContent(ui, bottomBody, theme);
                 else
-                    replPanel_.renderPixelTerminalScrollbar(ui, bottomBody, theme);
+                    replPanel_.renderPixelTerminalChrome(ui, bottomBody, theme, cellW_, cellH_);
             }
 
             // 4. Dashboard / Inspector left hairline + native pixel panel
@@ -2848,7 +3028,24 @@ namespace xterm
                 gitPanel_.renderPixelOverlay(ui, ws, theme);
             }
 
+            // 8. File Explorer floating glassmorphic context menu
+            if (fileContextMenu_.isOpen())
+            {
+                fileContextMenu_.render(ui, ws, theme, true);
+            }
+
+            // 9. Confirmation modal (Delete / Unsaved Close / Unsaved Exit)
+            if (confirmModal_.isOpen())
+            {
+                confirmModal_.render(ui, ws, theme, true);
+            }
+
             ui.popClip();
+        }
+
+        void executeFileCommand(const std::string &cmd)
+        {
+            executeFileCommandImpl(cmd);
         }
 
         // ── Accessors ───────────────────────────────────────────────
@@ -2876,6 +3073,11 @@ namespace xterm
         {
             activeEditor().openFile(path);
             syncActivePaneContext();
+            if (!path.empty())
+            {
+                configManager_.addRecentFile(path);
+                configManager_.save();
+            }
         }
         int paneCount() const { return (int)panes_.size(); }
         int activePaneIndex() const { return activePane_; }
@@ -3475,11 +3677,29 @@ namespace xterm
         pid_t debugChildPid_ = 0;
         bool debugLaunching_ = false; // waiting for socket connection
 
-        // File context menu state
-        bool showFileContextMenu_ = false;
-        int contextMenuRow_ = 0;
-        int contextMenuCol_ = 0;
-        mutable int contextMenuHoverIdx_ = -1; // Which menu item is hovered
+        // Glassmorphic File Explorer context menu & confirmation modal
+        PixelPopupMenu fileContextMenu_;
+        PixelConfirmModal confirmModal_;
+        SDL_Window *window_ = nullptr;
+        bool autoSaveEnabled_ = true;
+        bool pendingQuit_ = false;
+        std::string compareTargetPath_;
+        std::function<void(const std::string &)> onAddFileToChat_;
+
+        enum class DialogKind
+        {
+            OPEN_FILE,
+            OPEN_FOLDER,
+            SAVE_AS
+        };
+        struct DialogResult
+        {
+            DialogKind kind;
+            std::string path;
+        };
+        std::mutex dialogMutex_;
+        std::vector<DialogResult> pendingDialogResults_;
+        std::string pendingDialogError_;
 
         // Mouse hover state (cell coordinates)
         int hoverRow_ = -1;
@@ -3531,6 +3751,51 @@ namespace xterm
             std::string fname = std::filesystem::path(fullPath).filename().string();
             panes_[diffLeftPane_].widget->openInMemoryReadOnlyTab("HEAD: " + fname, fullPath, headContent);
             panes_[diffRightPane_].widget->openFile(fullPath);
+
+            activePane_ = diffRightPane_;
+            setFocus(FocusRegion::Editor);
+            syncActivePaneContext();
+
+            auto *lView = panes_[diffLeftPane_].widget->currentView();
+            auto *rView = panes_[diffRightPane_].widget->currentView();
+            auto *rBuf = panes_[diffRightPane_].widget->activeBuffer();
+            if (lView && rView && rBuf)
+            {
+                auto res = computeLiveDiff(diffHeadLines_, rBuf->lines());
+                lView->setDiffMarkers(std::move(res.oldMarkers));
+                rView->setDiffMarkers(std::move(res.newMarkers));
+                lView->setScrollTopLine(0);
+                rView->setScrollTopLine(0);
+                diffLastLeftScroll_ = 0;
+                diffLastRightScroll_ = 0;
+                diffLastBufferVer_ = rBuf->version();
+                diffSessionActive_ = true;
+            }
+        }
+
+        void openSideBySideFileDiff(const std::string &pathA, const std::string &pathB)
+        {
+            if (pathA.empty() || pathB.empty() || panes_.empty())
+                return;
+            if (splitGrid_[0].size() < 2)
+                splitOrAttachPane(0, DropZone::RIGHT);
+            if (splitGrid_[0].size() < 2)
+                return;
+
+            diffLeftPane_ = splitGrid_[0][0];
+            diffRightPane_ = splitGrid_[0][1];
+
+            std::string contentA;
+            {
+                std::ifstream in(pathA, std::ios::binary);
+                if (in)
+                    contentA.assign((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            }
+            diffHeadLines_ = splitLinesForDiff(contentA);
+
+            std::string nameA = std::filesystem::path(pathA).filename().string();
+            panes_[diffLeftPane_].widget->openInMemoryReadOnlyTab("Compare: " + nameA, pathA, contentA);
+            panes_[diffRightPane_].widget->openFile(pathB);
 
             activePane_ = diffRightPane_;
             setFocus(FocusRegion::Editor);
@@ -3606,9 +3871,7 @@ namespace xterm
             return "assets/" + filename;
         }
 
-        // ── Context menu definitions ────────────────────────────────
-
-        static constexpr int CONTEXT_MENU_WIDTH = 22;
+        // ── File Explorer glassmorphic context menu ─────────────────
 
         enum class ContextTarget
         {
@@ -3618,200 +3881,138 @@ namespace xterm
         };
         mutable ContextTarget contextTarget_ = ContextTarget::EMPTY;
 
-        std::vector<std::string> contextMenuItems() const
+        void openFileContextMenu(int px, int py)
         {
-            switch (contextTarget_)
+            std::vector<PopupMenuItem> items;
+            std::string selPath = fileTree_.selectedFilePath();
+            bool isFile = (contextTarget_ == ContextTarget::FILE);
+            bool isFolder = (contextTarget_ == ContextTarget::FOLDER);
+
+            // Creation & Opening
+            items.push_back({"ctx_new_file", "New File...", "", true});
+            items.push_back({"ctx_new_folder", "New Folder...", "", true});
+            if (isFile)
+                items.push_back({"ctx_open_side", "Open to the Side", "Ctrl+Enter", true});
+            if (isFile || isFolder || !fileTree_.rootPath().empty())
+                items.push_back({"ctx_open_terminal", "Open in Integrated Terminal", "", true});
+            if (isFile || isFolder)
+                items.push_back({"ctx_open_containing", "Open Containing Folder", "Ctrl+Alt+R", true});
+
+            // Clipboard & Paths
+            items.push_back({"sep1", "", "", false, true});
+            if (isFile || isFolder)
             {
-            case ContextTarget::FILE:
-                return {"  Open",
-                        "  ─────────────────",
-                        "  Rename",
-                        "  Delete",
-                        "  ─────────────────",
-                        "  Copy Path",
-                        "  Copy Relative Path",
-                        "  ─────────────────",
-                        fileTree_.showHiddenFiles() ? "  Hide Hidden Files" : "  Show Hidden Files"};
-            case ContextTarget::FOLDER:
-                return {"  New File",
-                        "  New Folder",
-                        "  ─────────────────",
-                        "  Rename",
-                        "  Delete",
-                        "  ─────────────────",
-                        "  Copy Path",
-                        "  Copy Relative Path",
-                        "  ─────────────────",
-                        fileTree_.showHiddenFiles() ? "  Hide Hidden Files" : "  Show Hidden Files"};
-            case ContextTarget::EMPTY:
-            default:
-                return {"  New File",
-                        "  New Folder",
-                        "  ─────────────────",
-                        fileTree_.showHiddenFiles() ? "  Hide Hidden Files" : "  Show Hidden Files"};
+                items.push_back({"ctx_cut", "Cut", "Ctrl+X", true});
+                items.push_back({"ctx_copy", "Copy", "Ctrl+C", true});
             }
-        }
-
-        void renderContextMenu(std::vector<std::vector<Cell>> &cells) const
-        {
-            auto items = contextMenuItems();
-            int menuH = (int)items.size();
-            int startRow = contextMenuRow_;
-            int startCol = contextMenuCol_;
-
-            // Clamp to screen bounds
-            if (startRow + menuH >= totalRows_)
-                startRow = totalRows_ - menuH - 1;
-            if (startCol + CONTEXT_MENU_WIDTH >= totalCols_)
-                startCol = totalCols_ - CONTEXT_MENU_WIDTH - 1;
-            startRow = std::max(0, startRow);
-            startCol = std::max(0, startCol);
-
-            Color menuBg = {45, 45, 45};
-            Color menuFg = {220, 220, 220};
-            Color menuBorder = {80, 80, 80};
-            Color sepFg = {80, 80, 80};
-            Color hoverBg = {70, 70, 100};
-
-            for (int i = 0; i < menuH; i++)
+            items.push_back({"ctx_paste", "Paste", "Ctrl+V", fileTree_.hasClipboard()});
+            if (isFile || isFolder)
             {
-                int r = startRow + i;
-                if (r >= totalRows_)
-                    break;
-                bool isSep = (items[i].find("───") != std::string::npos);
-                bool isHovered = (i == contextMenuHoverIdx_ && !isSep);
-                Color fg = isSep ? sepFg : menuFg;
-                Color bg = isHovered ? hoverBg : menuBg;
+                items.push_back({"ctx_copy_path", "Copy Path", "Ctrl+Alt+C", true});
+                items.push_back({"ctx_copy_rel_path", "Copy Relative Path", "Ctrl+Shift+Alt+C", true});
+            }
 
-                // Fill background first
-                for (int c = 0; c < CONTEXT_MENU_WIDTH && startCol + c < totalCols_; c++)
+            // Git & AI Integration
+            if (isFile)
+            {
+                items.push_back({"sep2", "", "", false, true});
+                items.push_back({"ctx_select_compare", "Select for Compare", "", true});
+                if (!compareTargetPath_.empty() && compareTargetPath_ != selPath)
                 {
-                    cells[r][startCol + c].bg = bg;
-                    cells[r][startCol + c].fg = fg;
-                    cells[r][startCol + c].ch = U' ';
-                    cells[r][startCol + c].dirty = true;
+                    std::string cmpName = std::filesystem::path(compareTargetPath_).filename().string();
+                    items.push_back({"ctx_compare_selected", "Compare with '" + cmpName + "'", "", true});
                 }
-                // Write text with UTF-8 decode
-                utf8Write(cells[r], startCol, items[i], fg, bg);
-                // Right border
-                if (startCol + CONTEXT_MENU_WIDTH < totalCols_)
-                {
-                    auto &cell = cells[r][startCol + CONTEXT_MENU_WIDTH];
-                    cell.ch = U'│';
-                    cell.fg = menuBorder;
-                    cell.bg = menuBg;
-                    cell.dirty = true;
-                }
+                items.push_back({"ctx_add_to_chat", "Add File to Chat", "", true});
             }
-            // Bottom border
-            int bottomR = startRow + menuH;
-            if (bottomR < totalRows_)
-            {
-                for (int c = 0; c <= CONTEXT_MENU_WIDTH && startCol + c < totalCols_; c++)
-                {
-                    auto &cell = cells[bottomR][startCol + c];
-                    cell.ch = U'─';
-                    cell.fg = menuBorder;
-                    cell.bg = menuBg;
-                    cell.dirty = true;
-                }
-            }
-        }
 
-        // Handle context menu item click (returns action string, empty = no hit)
-        std::string handleContextMenuClick(int clickRow, int clickCol)
-        {
-            auto items = contextMenuItems();
-            int menuH = (int)items.size();
-            int startRow = contextMenuRow_;
-            int startCol = contextMenuCol_;
-            if (startRow + menuH >= totalRows_)
-                startRow = totalRows_ - menuH - 1;
-            if (startCol + CONTEXT_MENU_WIDTH >= totalCols_)
-                startCol = totalCols_ - CONTEXT_MENU_WIDTH - 1;
-            startRow = std::max(0, startRow);
-            startCol = std::max(0, startCol);
-
-            if (clickRow >= startRow && clickRow < startRow + menuH &&
-                clickCol >= startCol && clickCol < startCol + CONTEXT_MENU_WIDTH)
+            // Modification
+            if (isFile || isFolder)
             {
-                int idx = clickRow - startRow;
-                if (items[idx].find("───") != std::string::npos)
-                    return ""; // separator
-                // Trim leading spaces
-                std::string item = items[idx];
-                while (!item.empty() && item[0] == ' ')
-                    item.erase(item.begin());
-                return item;
+                items.push_back({"sep3", "", "", false, true});
+                items.push_back({"ctx_rename", "Rename...", "F2", true});
+                items.push_back({"ctx_delete", "Delete", "Del", true, false, true});
             }
-            return "";
+
+            items.push_back({"sep4", "", "", false, true});
+            items.push_back({"ctx_toggle_hidden",
+                             fileTree_.showHiddenFiles() ? "Hide Hidden Files" : "Show Hidden Files",
+                             "", true});
+
+            fileContextMenu_.open(px, py, std::move(items));
         }
 
         void executeContextMenuAction(const std::string &action)
         {
             std::string path = fileTree_.selectedFilePath();
-
             namespace fs = std::filesystem;
-            if (action == "Open")
+
+            if (action == "ctx_new_file")
+                handleNewFile(true);
+            else if (action == "ctx_new_folder")
+                handleNewFolder();
+            else if (action == "ctx_open_side")
+                openFileToTheSide(path);
+            else if (action == "ctx_open_terminal")
             {
-                if (!path.empty() && !fs::is_directory(path))
+                std::string dir = path.empty() ? fileTree_.rootPath()
+                                               : (fs::is_directory(path) ? path : fs::path(path).parent_path().string());
+                openInIntegratedTerminal(dir);
+            }
+            else if (action == "ctx_open_containing")
+                openContainingFolder(path);
+            else if (action == "ctx_cut")
+            {
+                fileTree_.cutSelected();
+                activeEditor().setStatusMessage("Cut " + std::to_string(fileTree_.selectedFilePaths().size()) + " item(s)");
+            }
+            else if (action == "ctx_copy")
+            {
+                fileTree_.copySelected();
+                activeEditor().setStatusMessage("Copied " + std::to_string(fileTree_.selectedFilePaths().size()) + " item(s)");
+            }
+            else if (action == "ctx_paste")
+            {
+                std::string status;
+                if (fileTree_.pasteIntoTarget(status) > 0)
                 {
-                    activeEditor().openFile(path);
-                    setFocus(FocusRegion::Editor);
-                    syncActivePaneContext();
+                    activeEditor().setStatusMessage(status);
+                    gitPanel_.refreshAsync();
                 }
             }
-            else if (action == "New File")
+            else if (action == "ctx_copy_path")
+                copyPathToClipboard(path, false);
+            else if (action == "ctx_copy_rel_path")
+                copyPathToClipboard(path, true);
+            else if (action == "ctx_select_compare")
             {
-                fileTree_.startNewFile();
-                setFocus(FocusRegion::Sidebar);
+                compareTargetPath_ = path;
+                activeEditor().setStatusMessage("Selected for compare: " + fs::path(path).filename().string());
             }
-            else if (action == "New Folder")
+            else if (action == "ctx_compare_selected")
             {
-                fileTree_.startNewFolder();
-                setFocus(FocusRegion::Sidebar);
+                if (!compareTargetPath_.empty() && !path.empty())
+                    openSideBySideFileDiff(compareTargetPath_, path);
             }
-            else if (action == "Delete")
+            else if (action == "ctx_add_to_chat")
             {
-                try
-                {
-                    // Close any open tab for this file before deleting
-                    activeEditor().closeTabByPath(path);
-                    fs::remove_all(path);
-                    fileTree_.refresh();
-                }
-                catch (...)
-                {
-                }
+                if (!path.empty() && onAddFileToChat_)
+                    onAddFileToChat_(path);
             }
-            else if (action == "Rename")
+            else if (action == "ctx_rename")
             {
                 fileTree_.startRename();
                 setFocus(FocusRegion::Sidebar);
             }
-            else if (action == "Copy Path")
+            else if (action == "ctx_delete")
             {
-                SDL_SetClipboardText(path.c_str());
-                activeEditor().setStatusMessage("Copied: " + path);
+                requestDeletePaths(fileTree_.selectedFilePaths());
             }
-            else if (action == "Copy Relative Path")
+            else if (action == "ctx_toggle_hidden")
             {
-                std::string root = fileTree_.rootPath();
-                std::string rel = path;
-                if (path.size() > root.size() && path.substr(0, root.size()) == root)
-                    rel = path.substr(root.size() + 1);
-                SDL_SetClipboardText(rel.c_str());
-                activeEditor().setStatusMessage("Copied: " + rel);
-            }
-            else if (action == "Show Hidden Files")
-            {
-                fileTree_.setShowHiddenFiles(true);
-                activeEditor().setStatusMessage("Explorer: showing hidden files");
-            }
-            else if (action == "Hide Hidden Files")
-            {
-                fileTree_.setShowHiddenFiles(false);
-                activeEditor().setStatusMessage("Explorer: hiding hidden files");
+                fileTree_.toggleShowHiddenFiles();
+                activeEditor().setStatusMessage(fileTree_.showHiddenFiles()
+                                                    ? "Explorer: showing hidden files"
+                                                    : "Explorer: hiding hidden files");
             }
         }
 
@@ -4563,15 +4764,374 @@ namespace xterm
             }
         }
 
-        // ── New file helper ───────────────────────────────────────
+        // ── Unified File & Workspace Commands (DRY) ─────────────────
 
-        void handleNewFile()
+        void handleNewFile(bool forceExplorerPrompt = false)
         {
-            // Open sidebar and start inline name prompt
+            if (forceExplorerPrompt || focus_ == FocusRegion::Sidebar)
+            {
+                if (!showSidebar_)
+                    toggleSidebar();
+                sidebarView_ = SidebarView::Explorer;
+                fileTree_.startNewFile();
+                setFocus(FocusRegion::Sidebar);
+                return;
+            }
+            activeEditor().newUntitledTab();
+            setFocus(FocusRegion::Editor);
+            syncActivePaneContext();
+        }
+
+        void handleNewFolder()
+        {
             if (!showSidebar_)
                 toggleSidebar();
-            fileTree_.startNewFile();
+            sidebarView_ = SidebarView::Explorer;
+            fileTree_.startNewFolder();
             setFocus(FocusRegion::Sidebar);
+        }
+
+        static void SDLCALL onNativeDialogComplete(void *userdata, const char *const *filelist, int /*filter*/)
+        {
+            auto *ctx = static_cast<std::pair<LayoutManager *, DialogKind> *>(userdata);
+            if (ctx)
+            {
+                std::lock_guard<std::mutex> lock(ctx->first->dialogMutex_);
+                if (filelist && filelist[0] && filelist[0][0] != '\0')
+                {
+                    ctx->first->pendingDialogResults_.push_back({ctx->second, std::string(filelist[0])});
+                }
+                else if (!filelist)
+                {
+                    const char *err = SDL_GetError();
+                    if (err && err[0] != '\0')
+                        ctx->first->pendingDialogError_ = err;
+                }
+                SDL_Event ev{};
+                ev.type = SDL_EVENT_USER;
+                SDL_PushEvent(&ev);
+            }
+            delete ctx;
+        }
+
+        bool pollDialogResults()
+        {
+            std::vector<DialogResult> local;
+            std::string errMsg;
+            {
+                std::lock_guard<std::mutex> lock(dialogMutex_);
+                local.swap(pendingDialogResults_);
+                errMsg = std::move(pendingDialogError_);
+                pendingDialogError_.clear();
+            }
+            if (!errMsg.empty())
+                activeEditor().setStatusMessage("Dialog error: " + errMsg);
+            if (local.empty())
+                return !errMsg.empty();
+
+            for (const auto &res : local)
+            {
+                if (res.kind == DialogKind::OPEN_FILE)
+                {
+                    openFile(res.path);
+                    setFocus(FocusRegion::Editor);
+                }
+                else if (res.kind == DialogKind::OPEN_FOLDER)
+                {
+                    if (!showSidebar_)
+                        toggleSidebar();
+                    sidebarView_ = SidebarView::Explorer;
+                    setProjectRoot(res.path);
+                }
+                else if (res.kind == DialogKind::SAVE_AS)
+                {
+                    if (activeEditor().saveAs(res.path))
+                    {
+                        configManager_.addRecentFile(res.path);
+                        configManager_.save();
+                        runLintOnCurrentFile();
+                        gitPanel_.refreshAsync();
+                        fileTree_.refresh();
+                        syncActivePaneContext();
+                    }
+                }
+            }
+            return true;
+        }
+
+        void handleOpenFileDialog()
+        {
+            std::string defLoc = fileTree_.rootPath();
+            if (!defLoc.empty() && defLoc.back() != '/' && defLoc.back() != '\\')
+                defLoc += '/';
+            auto *ctx = new std::pair<LayoutManager *, DialogKind>(this, DialogKind::OPEN_FILE);
+            SDL_ShowOpenFileDialog(onNativeDialogComplete, ctx, window_, nullptr, 0,
+                                   defLoc.empty() ? nullptr : defLoc.c_str(), false);
+        }
+
+        void handleOpenFolderDialog()
+        {
+            std::string defLoc = fileTree_.rootPath();
+            if (!defLoc.empty() && defLoc.back() != '/' && defLoc.back() != '\\')
+                defLoc += '/';
+            auto *ctx = new std::pair<LayoutManager *, DialogKind>(this, DialogKind::OPEN_FOLDER);
+            SDL_ShowOpenFolderDialog(onNativeDialogComplete, ctx, window_,
+                                     defLoc.empty() ? nullptr : defLoc.c_str(), false);
+        }
+
+        void handleSave()
+        {
+            if (activeEditor().activeTabIndex() < 0)
+                return;
+            if (activeEditor().getCurrentFilePath().empty())
+            {
+                handleSaveAsDialog();
+                return;
+            }
+            if (activeEditor().save())
+            {
+                runLintOnCurrentFile();
+                gitPanel_.refreshAsync();
+            }
+        }
+
+        void handleSaveAsDialog()
+        {
+            if (activeEditor().activeTabIndex() < 0)
+                return;
+            std::string cur = activeEditor().getCurrentFilePath();
+            const char *defaultLoc = !cur.empty() ? cur.c_str()
+                                                  : (fileTree_.rootPath().empty() ? nullptr : fileTree_.rootPath().c_str());
+            auto *ctx = new std::pair<LayoutManager *, DialogKind>(this, DialogKind::SAVE_AS);
+            SDL_ShowSaveFileDialog(onNativeDialogComplete, ctx, window_, nullptr, 0, defaultLoc);
+        }
+
+        void handleSaveAll()
+        {
+            int saved = 0;
+            for (auto &p : panes_)
+            {
+                if (p.widget)
+                    saved += p.widget->saveAll();
+            }
+            if (saved > 0)
+            {
+                runLintOnCurrentFile();
+                gitPanel_.refreshAsync();
+                activeEditor().setStatusMessage("Saved all (" + std::to_string(saved) + " file(s))");
+            }
+            else
+            {
+                activeEditor().setStatusMessage("No modified files to save");
+            }
+        }
+
+        void toggleAutoSave()
+        {
+            autoSaveEnabled_ = !autoSaveEnabled_;
+            configManager_.config().autoSave = autoSaveEnabled_;
+            configManager_.save();
+            activeEditor().setStatusMessage(autoSaveEnabled_ ? "Auto Save: Enabled" : "Auto Save: Disabled");
+        }
+
+        void handleRevertFile()
+        {
+            if (activeEditor().revertCurrentTab())
+            {
+                runLintOnCurrentFile();
+                gitPanel_.refreshAsync();
+            }
+        }
+
+        void closeActiveTabNow()
+        {
+            activeEditor().closeTab();
+            if (activeEditor().tabCount() == 0 && panes_.size() > 1)
+                collapseEmptyPane(activePane_);
+            else
+                syncActivePaneContext();
+        }
+
+        void handleCloseTab()
+        {
+            if (activeEditor().activeTabIndex() < 0)
+                return;
+            if (activeEditor().isActiveTabDirty())
+            {
+                std::string fname = activeEditor().getCurrentFilePath().empty()
+                                        ? "Untitled"
+                                        : std::filesystem::path(activeEditor().getCurrentFilePath()).filename().string();
+                confirmModal_.open("Unsaved Changes",
+                                   "Discard unsaved changes in '" + fname + "'?",
+                                   "Discard", true,
+                                   [this]() { closeActiveTabNow(); });
+                return;
+            }
+            closeActiveTabNow();
+        }
+
+        void closeWorkspace()
+        {
+            fileTree_.clearRoot();
+            gitEngine_.setWorkDir("");
+            activeEditor().setStatusMessage("Closed workspace folder");
+        }
+
+        bool requestExit()
+        {
+            bool anyDirty = false;
+            for (const auto &p : panes_)
+            {
+                if (p.widget && p.widget->hasAnyDirtyTab())
+                {
+                    anyDirty = true;
+                    break;
+                }
+            }
+            if (anyDirty)
+            {
+                confirmModal_.open("Exit Xell IDE",
+                                   "You have unsaved changes. Exit anyway?",
+                                   "Exit", true,
+                                   [this]() { pendingQuit_ = true; });
+                return false;
+            }
+            return true;
+        }
+
+        void openFileToTheSide(const std::string &path)
+        {
+            if (path.empty() || std::filesystem::is_directory(path) || panes_.empty())
+                return;
+            if (splitGrid_[0].size() < 2)
+                splitOrAttachPane(0, DropZone::RIGHT);
+            if (splitGrid_[0].size() >= 2)
+            {
+                int sidePane = splitGrid_[0][1];
+                panes_[sidePane].widget->openFile(path);
+                activePane_ = sidePane;
+                setFocus(FocusRegion::Editor);
+                syncActivePaneContext();
+                configManager_.addRecentFile(path);
+                configManager_.save();
+            }
+        }
+
+        void openInIntegratedTerminal(const std::string &dirPath)
+        {
+            if (!showBottomPanel_)
+                toggleBottomPanel();
+            replPanel_.openTerminalAtDirectory(dirPath);
+            setFocus(FocusRegion::BottomPanel);
+        }
+
+        void openContainingFolder(const std::string &path)
+        {
+            if (path.empty())
+                return;
+            std::string dir = std::filesystem::is_directory(path)
+                                  ? path
+                                  : std::filesystem::path(path).parent_path().string();
+            if (dir.empty())
+                return;
+            std::string cmd;
+#ifdef _WIN32
+            cmd = "explorer \"" + dir + "\"";
+#elif defined(__APPLE__)
+            cmd = "open -R \"" + path + "\" &";
+#else
+            cmd = "xdg-open \"" + dir + "\" >/dev/null 2>&1 &";
+#endif
+            int sysRc = std::system(cmd.c_str());
+            (void)sysRc;
+        }
+
+        void copyPathToClipboard(const std::string &path, bool relative)
+        {
+            if (path.empty())
+                return;
+            std::string out = path;
+            if (relative)
+            {
+                std::string root = fileTree_.rootPath();
+                if (!root.empty() && path.size() > root.size() && path.substr(0, root.size()) == root)
+                    out = path.substr(root.size() + 1);
+            }
+            SDL_SetClipboardText(out.c_str());
+            activeEditor().setStatusMessage("Copied: " + out);
+        }
+
+        void requestDeletePaths(const std::vector<std::string> &paths)
+        {
+            if (paths.empty())
+                return;
+            std::string msg = (paths.size() == 1)
+                                  ? ("Delete '" + std::filesystem::path(paths[0]).filename().string() + "' from disk?")
+                                  : ("Delete " + std::to_string(paths.size()) + " selected items from disk?");
+            confirmModal_.open("Confirm Delete", msg, "Delete", true,
+                               [this, paths]()
+                               {
+                                   for (const auto &p : paths)
+                                   {
+                                       for (auto &pane : panes_)
+                                       {
+                                           if (pane.widget)
+                                               pane.widget->closeTabByPath(p);
+                                       }
+                                       std::error_code ec;
+                                       std::filesystem::remove_all(p, ec);
+                                   }
+                                   fileTree_.refresh();
+                                   gitPanel_.refreshAsync();
+                                   syncActivePaneContext();
+                               });
+        }
+
+        void executeFileCommandImpl(const std::string &cmd)
+        {
+            if (cmd == "new_file")
+                handleNewFile(false);
+            else if (cmd == "new_folder")
+                handleNewFolder();
+            else if (cmd == "open_file")
+                handleOpenFileDialog();
+            else if (cmd == "open_folder")
+                handleOpenFolderDialog();
+            else if (cmd.rfind("recent:", 0) == 0)
+            {
+                std::string p = cmd.substr(7);
+                if (std::filesystem::is_directory(p))
+                {
+                    if (!showSidebar_)
+                        toggleSidebar();
+                    sidebarView_ = SidebarView::Explorer;
+                    setProjectRoot(p);
+                }
+                else if (std::filesystem::exists(p))
+                {
+                    openFile(p);
+                    setFocus(FocusRegion::Editor);
+                }
+            }
+            else if (cmd == "save")
+                handleSave();
+            else if (cmd == "save_as")
+                handleSaveAsDialog();
+            else if (cmd == "save_all")
+                handleSaveAll();
+            else if (cmd == "auto_save")
+                toggleAutoSave();
+            else if (cmd == "revert_file")
+                handleRevertFile();
+            else if (cmd == "close_editor")
+                handleCloseTab();
+            else if (cmd == "close_folder")
+                closeWorkspace();
+            else if (cmd == "exit")
+            {
+                if (requestExit())
+                    pendingQuit_ = true;
+            }
         }
 
         // ── REPL integration helpers ─────────────────────────────────

@@ -14,6 +14,7 @@ namespace xterm
         SaveAs,
         NewFile,
         OpenFile,
+        OpenFolder,
         CloseTab,
         NextTab,
         PrevTab,

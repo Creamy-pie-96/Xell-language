@@ -675,6 +675,13 @@ int main(int argc, char *argv[])
         if (!layout)
         {
             layout = std::make_unique<xterm::LayoutManager>(ideTheme);
+            layout->setWindow(renderer.get_window());
+            layout->setOnAddFileToChat([&](const std::string &path)
+                                       {
+                                           ideShell.setAIVisible(true);
+                                           syncShellLayout();
+                                           ideShell.aiPanel().addFileContext(path);
+                                       });
             layout->setCellSize(cell_w, cell_h);
             layout->resize(term_cols, term_rows);
             // Resolve CWD from explicit --ide target, PTY child shell, or parent CWD
@@ -1045,6 +1052,11 @@ int main(int argc, char *argv[])
                         case xterm::ShellAction::LayoutChanged:
                             syncShellLayout();
                             break;
+                        case xterm::ShellAction::FileCommand:
+                            layout->executeFileCommand(ideShell.takeFileCommand());
+                            if (layout->consumePendingQuit())
+                                running.store(false);
+                            break;
                         default:
                             break;
                         }
@@ -1141,6 +1153,8 @@ int main(int argc, char *argv[])
                 // Route ALL events to layout (keyboard, mouse, etc.)
                 {
                     auto action = layout->handleEvent(event);
+                    if (layout->consumePendingQuit())
+                        running.store(false);
 
                     switch (action)
                     {
@@ -1863,6 +1877,9 @@ int main(int argc, char *argv[])
                     shellState.dashboardVisible = layout->dashboardVisible();
                     shellState.activeActivity = layout->isFindReplaceActive() ? 1 : ((layout->sidebarView() == xterm::SidebarView::Git) ? 2 : 0);
                     shellState.status = layout->getShellStatusInfo();
+                    shellState.autoSaveEnabled = layout->autoSaveEnabled();
+                    shellState.recentFiles = layout->recentFiles();
+                    shellState.recentFolders = layout->recentFolders();
                 }
 
                 std::string chromeTitle;

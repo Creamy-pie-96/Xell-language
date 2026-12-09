@@ -9,6 +9,7 @@
 
 #include <string>
 #include <vector>
+#include <unordered_set>
 #include <filesystem>
 #include <algorithm>
 #include <cmath>
@@ -316,8 +317,25 @@ namespace xterm
             root_.expanded = true;
             flattenTree();
             selectedIdx_ = 0;
+            anchorIdx_ = -1;
+            selectedPaths_.clear();
+            if (!flatList_.empty())
+                selectedPaths_.insert(flatList_[0].fullPath);
             scrollTop_ = 0;
             smoothScroll_ = scrollTarget_ = 0.0f;
+        }
+
+        void clearRoot()
+        {
+            rootPath_.clear();
+            root_ = FileNode{};
+            flatList_.clear();
+            selectedIdx_ = 0;
+            anchorIdx_ = -1;
+            selectedPaths_.clear();
+            scrollTop_ = 0;
+            smoothScroll_ = scrollTarget_ = 0.0f;
+            cancelEdit();
         }
 
         // ── Refresh the tree ─────────────────────────────────────────
@@ -343,6 +361,7 @@ namespace xterm
                     int maxScroll = std::max(0, (int)flatList_.size() - std::max(1, rect_.h - 1));
                     scrollTop_ = std::clamp(scrollTop_, 0, maxScroll);
                 }
+                pruneSelection();
                 smoothScroll_ = scrollTarget_ = (float)scrollTop_;
             }
         }
@@ -432,8 +451,10 @@ namespace xterm
                 if (ry >= treeArea.y + treeArea.h)
                     break;
 
-                const bool isSelected = (idx == selectedIdx_);
+                const bool isPrimarySelected = (idx == selectedIdx_);
+                const bool isSelected = isPrimarySelected || isPathSelected(node.fullPath);
                 const bool isHovered = (idx == hoverIdx_);
+                const bool isCut = isPathCut(node.fullPath);
 
                 if (isSelected)
                 {
@@ -488,7 +509,7 @@ namespace xterm
                     x += 19;
                 }
 
-                if (isSelected && editMode_ == EditMode::RENAME)
+                if (isPrimarySelected && editMode_ == EditMode::RENAME)
                 {
                     PixelRect inp{x - 2, ry + 2, std::max(40, treeArea.x + treeArea.w - x - 10), rowH - 4};
                     ui.fillRoundedRect(inp, 4.0f, theme.controls.inputBg);
@@ -498,6 +519,8 @@ namespace xterm
                 else
                 {
                     Color labelCol = (isSelected || node.isDir) ? theme.text.primary : theme.text.secondary;
+                    if (isCut)
+                        labelCol = labelCol.withAlpha(115);
                     ui.drawText(x, ry + (rowH - textH) / 2, node.name, UIFontRole::UIRegular,
                                 labelCol, std::max(20, treeArea.x + treeArea.w - x - 10));
                 }
@@ -574,12 +597,43 @@ namespace xterm
             if (idx >= 0 && idx < (int)flatList_.size())
             {
                 selectedIdx_ = idx;
+                anchorIdx_ = idx;
+                selectedPaths_.clear();
+                selectedPaths_.insert(flatList_[idx].fullPath);
                 return true;
             }
             return false;
         }
 
-        bool handlePixelClick(int /*px*/, int py, bool /*shift*/) override
+        bool selectPixelForContextMenu(int py)
+        {
+            const int hdrH = lastHdrH_;
+            const int rowH = lastRowH_;
+            const int footerH = (lastPixelHeight_ > 180) ? 48 : 0;
+            if (py < hdrH || py >= lastPixelHeight_ - footerH)
+                return false;
+            int idx = lastTopIdx_ + (py - hdrH) / rowH;
+            if (idx >= 0 && idx < (int)flatList_.size())
+            {
+                const std::string &path = flatList_[idx].fullPath;
+                if (!isPathSelected(path))
+                {
+                    selectedPaths_.clear();
+                    selectedPaths_.insert(path);
+                }
+                selectedIdx_ = idx;
+                anchorIdx_ = idx;
+                return true;
+            }
+            return false;
+        }
+
+        bool handlePixelClick(int px, int py, bool shift) override
+        {
+            return handlePixelClick(px, py, shift, false);
+        }
+
+        bool handlePixelClick(int /*px*/, int py, bool shift, bool ctrl)
         {
             const int hdrH = lastHdrH_;
             const int rowH = lastRowH_;
@@ -603,13 +657,40 @@ namespace xterm
                 cancelEdit();
 
             int idx = lastTopIdx_ + (py - hdrH) / rowH;
-            if (idx >= 0 && idx < (int)flatList_.size())
+            if (idx < 0 || idx >= (int)flatList_.size())
+                return false;
+
+            const std::string &path = flatList_[idx].fullPath;
+            if (ctrl)
             {
+                if (selectedPaths_.count(path))
+                    selectedPaths_.erase(path);
+                else
+                    selectedPaths_.insert(path);
                 selectedIdx_ = idx;
-                activateSelected();
+                anchorIdx_ = idx;
                 return true;
             }
-            return false;
+
+            if (shift)
+            {
+                if (anchorIdx_ < 0 || anchorIdx_ >= (int)flatList_.size())
+                    anchorIdx_ = selectedIdx_;
+                int lo = std::clamp(std::min(anchorIdx_, idx), 0, (int)flatList_.size() - 1);
+                int hi = std::clamp(std::max(anchorIdx_, idx), 0, (int)flatList_.size() - 1);
+                selectedPaths_.clear();
+                for (int i = lo; i <= hi; ++i)
+                    selectedPaths_.insert(flatList_[i].fullPath);
+                selectedIdx_ = idx;
+                return true;
+            }
+
+            selectedPaths_.clear();
+            selectedPaths_.insert(path);
+            selectedIdx_ = idx;
+            anchorIdx_ = idx;
+            activateSelected();
+            return true;
         }
 
         void handlePixelMotion(int /*px*/, int py)
@@ -766,6 +847,153 @@ namespace xterm
             if (selectedIdx_ >= 0 && selectedIdx_ < (int)flatList_.size())
                 return flatList_[selectedIdx_].isDir;
             return false;
+        }
+
+        const std::unordered_set<std::string> &selectedPaths() const { return selectedPaths_; }
+
+        std::vector<std::string> selectedFilePaths() const
+        {
+            std::vector<std::string> out;
+            for (const auto &node : flatList_)
+            {
+                if (selectedPaths_.count(node.fullPath))
+                    out.push_back(node.fullPath);
+            }
+            if (out.empty())
+            {
+                std::string cur = selectedFilePath();
+                if (!cur.empty())
+                    out.push_back(cur);
+            }
+            return out;
+        }
+
+        // ── Internal File Clipboard (Copy / Cut / Paste) ────────────
+
+        bool hasClipboard() const { return !clipboardPaths_.empty(); }
+
+        bool isPathCut(const std::string &path) const
+        {
+            if (!clipboardIsCut_)
+                return false;
+            return std::find(clipboardPaths_.begin(), clipboardPaths_.end(), path) != clipboardPaths_.end();
+        }
+
+        void copySelected()
+        {
+            auto paths = selectedFilePaths();
+            if (paths.empty())
+                return;
+            clipboardPaths_ = std::move(paths);
+            clipboardIsCut_ = false;
+            std::string joined;
+            for (size_t i = 0; i < clipboardPaths_.size(); ++i)
+            {
+                if (i > 0)
+                    joined += "\n";
+                joined += clipboardPaths_[i];
+            }
+            SDL_SetClipboardText(joined.c_str());
+        }
+
+        void cutSelected()
+        {
+            auto paths = selectedFilePaths();
+            if (paths.empty())
+                return;
+            clipboardPaths_ = std::move(paths);
+            clipboardIsCut_ = true;
+        }
+
+        std::string targetDirectoryForPaste() const
+        {
+            if (selectedIdx_ >= 0 && selectedIdx_ < (int)flatList_.size())
+            {
+                const auto &node = flatList_[selectedIdx_];
+                if (node.isDir)
+                    return node.fullPath;
+                return fs::path(node.fullPath).parent_path().string();
+            }
+            return rootPath_;
+        }
+
+        int pasteIntoTarget(std::string &outStatus)
+        {
+            outStatus.clear();
+            if (clipboardPaths_.empty())
+                return 0;
+            std::string destDirStr = targetDirectoryForPaste();
+            if (destDirStr.empty())
+                return 0;
+
+            fs::path destDir(destDirStr);
+            int count = 0;
+            for (const auto &srcStr : clipboardPaths_)
+            {
+                fs::path src(srcStr);
+                if (!fs::exists(src))
+                    continue;
+
+                fs::path actualDestDir = destDir;
+                std::error_code ec;
+                if (fs::is_directory(src, ec))
+                {
+                    if (clipboardIsCut_ && isSelfOrDescendant(src, actualDestDir))
+                        continue;
+
+                    if (!clipboardIsCut_)
+                    {
+                        fs::path canSrc = fs::weakly_canonical(src, ec);
+                        fs::path canDest = fs::weakly_canonical(actualDestDir, ec);
+                        fs::path canRoot = rootPath_.empty() ? fs::path{} : fs::weakly_canonical(rootPath_, ec);
+                        if (!ec && canSrc == canDest)
+                        {
+                            if (!canRoot.empty() && canSrc == canRoot)
+                                continue;
+                            actualDestDir = src.parent_path();
+                        }
+                        else if (isSelfOrDescendant(src, actualDestDir))
+                        {
+                            continue;
+                        }
+                    }
+                }
+
+                fs::path dest = uniquePastePath(actualDestDir, src);
+                ec.clear();
+                if (clipboardIsCut_)
+                {
+                    if (src == dest || actualDestDir == src.parent_path())
+                        continue;
+                    fs::rename(src, dest, ec);
+                    if (ec)
+                    {
+                        ec.clear();
+                        fs::copy(src, dest, fs::copy_options::recursive, ec);
+                        if (!ec)
+                            fs::remove_all(src, ec);
+                    }
+                    if (!ec)
+                        count++;
+                }
+                else
+                {
+                    fs::copy(src, dest, fs::copy_options::recursive, ec);
+                    if (!ec)
+                        count++;
+                }
+            }
+            if (clipboardIsCut_ && count > 0)
+            {
+                clipboardPaths_.clear();
+                clipboardIsCut_ = false;
+            }
+            if (count > 0)
+            {
+                refresh();
+                outStatus = "Pasted " + std::to_string(count) + " item(s)";
+            }
+            return count;
         }
 
         // ── Inline rename / new file ────────────────────────────────
@@ -952,6 +1180,10 @@ namespace xterm
         std::string rootPath_;
         std::vector<FileNode> flatList_; // flattened visible entries
         int selectedIdx_ = 0;
+        int anchorIdx_ = -1;
+        std::unordered_set<std::string> selectedPaths_;
+        std::vector<std::string> clipboardPaths_;
+        bool clipboardIsCut_ = false;
         int scrollTop_ = 0;
         float smoothScroll_ = 0.0f;
         float scrollTarget_ = 0.0f;
@@ -973,6 +1205,54 @@ namespace xterm
         EditMode editMode_ = EditMode::NONE;
         std::string editText_;
         int editCursor_ = 0;
+
+        bool isPathSelected(const std::string &path) const
+        {
+            return selectedPaths_.find(path) != selectedPaths_.end();
+        }
+
+        void pruneSelection()
+        {
+            if (selectedPaths_.empty())
+                return;
+            std::unordered_set<std::string> present;
+            present.reserve(flatList_.size());
+            for (const auto &n : flatList_)
+                present.insert(n.fullPath);
+            for (auto it = selectedPaths_.begin(); it != selectedPaths_.end();)
+            {
+                if (present.find(*it) == present.end())
+                    it = selectedPaths_.erase(it);
+                else
+                    ++it;
+            }
+            if (selectedPaths_.empty() && !flatList_.empty() &&
+                selectedIdx_ >= 0 && selectedIdx_ < (int)flatList_.size())
+            {
+                selectedPaths_.insert(flatList_[selectedIdx_].fullPath);
+            }
+        }
+
+        fs::path uniquePastePath(const fs::path &destDir, const fs::path &srcPath) const
+        {
+            fs::path candidate = destDir / srcPath.filename();
+            if (!fs::exists(candidate))
+                return candidate;
+
+            std::string stem = srcPath.stem().string();
+            std::string ext = srcPath.extension().string();
+            candidate = destDir / (stem + " (copy)" + ext);
+            if (!fs::exists(candidate))
+                return candidate;
+
+            for (int n = 2; n < 1000; ++n)
+            {
+                candidate = destDir / (stem + " (copy " + std::to_string(n) + ")" + ext);
+                if (!fs::exists(candidate))
+                    return candidate;
+            }
+            return candidate;
+        }
 
         // ── Directory scanning ──────────────────────────────────────
 
@@ -1034,6 +1314,27 @@ namespace xterm
         }
 
         // ── Flatten visible tree into a list ────────────────────────
+
+        static bool isSelfOrDescendant(const fs::path &ancestor, const fs::path &candidate)
+        {
+            std::error_code ec;
+            fs::path a = fs::weakly_canonical(ancestor, ec);
+            if (ec)
+                a = ancestor.lexically_normal();
+            ec.clear();
+            fs::path c = fs::weakly_canonical(candidate, ec);
+            if (ec)
+                c = candidate.lexically_normal();
+
+            auto ait = a.begin();
+            auto cit = c.begin();
+            for (; ait != a.end(); ++ait, ++cit)
+            {
+                if (cit == c.end() || *ait != *cit)
+                    return false;
+            }
+            return true;
+        }
 
         void flattenTree()
         {

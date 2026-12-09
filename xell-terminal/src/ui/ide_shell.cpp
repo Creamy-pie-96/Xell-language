@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 
 namespace xterm
 {
@@ -103,6 +104,8 @@ namespace xterm
             topToggleRects_.fill({});
             activityRects_.fill({});
             themePillRect_ = {};
+            fileMenuBtnRect_ = {};
+            fileMenu_.close();
             return;
         }
 
@@ -110,6 +113,7 @@ namespace xterm
         const int btnH = 22;
         const int gap = 6;
         const int by = (theme.metrics.topBarHeight - btnH) / 2;
+        fileMenuBtnRect_ = {84, by, 44, btnH};
         int rightX = winW_ - 12;
 
         for (int i = 3; i >= 0; --i)
@@ -149,7 +153,9 @@ namespace xterm
     std::vector<PixelRect> IDEShell::getTopBarInteractiveRects() const
     {
         std::vector<PixelRect> rects;
-        rects.reserve(4);
+        rects.reserve(5);
+        if (!fileMenuBtnRect_.empty())
+            rects.push_back(fileMenuBtnRect_);
         for (const auto &r : topToggleRects_)
         {
             if (!r.empty())
@@ -158,18 +164,98 @@ namespace xterm
         return rects;
     }
 
+    void IDEShell::openFileDropdown()
+    {
+        std::vector<PopupMenuItem> recentSub;
+        for (size_t i = 0; i < cachedRecentFolders_.size() && i < 6; ++i)
+        {
+            const std::string &p = cachedRecentFolders_[i];
+            std::string name = std::filesystem::path(p).filename().string();
+            if (name.empty())
+                name = p;
+            recentSub.push_back({"recent:" + p, name + "  (Folder)", "", true});
+        }
+        if (!cachedRecentFolders_.empty() && !cachedRecentFiles_.empty())
+            recentSub.push_back({"sep_rec", "", "", false, true});
+        for (size_t i = 0; i < cachedRecentFiles_.size() && i < 8; ++i)
+        {
+            const std::string &p = cachedRecentFiles_[i];
+            std::string name = std::filesystem::path(p).filename().string();
+            if (name.empty())
+                name = p;
+            recentSub.push_back({"recent:" + p, name, "", true});
+        }
+        if (recentSub.empty())
+            recentSub.push_back({"none", "(No recent items)", "", false});
+
+        std::vector<PopupMenuItem> items = {
+            {"new_file", "New File", "Ctrl+N", true},
+            {"new_folder", "New Folder", "", true},
+            {"sep1", "", "", false, true},
+            {"open_file", "Open File...", "Ctrl+O", true},
+            {"open_folder", "Open Folder...", "Ctrl+Shift+O", true},
+            {"open_recent", "Open Recent", "", true, false, false, false, true, std::move(recentSub)},
+            {"sep2", "", "", false, true},
+            {"save", "Save", "Ctrl+S", true},
+            {"save_as", "Save As...", "Ctrl+Shift+S", true},
+            {"save_all", "Save All", "", true},
+            {"auto_save", "Auto Save", "", true, false, false, cachedAutoSave_},
+            {"revert_file", "Revert File", "", true},
+            {"sep3", "", "", false, true},
+            {"close_editor", "Close Editor", "Ctrl+W", true},
+            {"close_folder", "Close Folder", "", true},
+            {"sep4", "", "", false, true},
+            {"exit", "Exit", "Ctrl+Q", true},
+        };
+        fileMenu_.open(fileMenuBtnRect_.x, layout_.topBar.h + 2, std::move(items));
+    }
+
     ShellAction IDEShell::handleEvent(const SDL_Event &ev, bool ideMode)
     {
         if (!ideMode)
             return ShellAction::None;
 
+        if (fileMenu_.isOpen())
+        {
+            if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE)
+            {
+                fileMenu_.close();
+                return ShellAction::Consumed;
+            }
+            if (ev.type == SDL_EVENT_MOUSE_MOTION)
+            {
+                bool overItem = fileMenu_.handleMotion(static_cast<int>(ev.motion.x), static_cast<int>(ev.motion.y));
+                updateCursor(overItem ? 3 : 0);
+                return ShellAction::Consumed;
+            }
+            if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT)
+            {
+                const int mx = static_cast<int>(ev.button.x);
+                const int my = static_cast<int>(ev.button.y);
+                if (fileMenuBtnRect_.contains(mx, my))
+                {
+                    fileMenu_.close();
+                    return ShellAction::Consumed;
+                }
+                std::string cmd;
+                fileMenu_.handleClick(mx, my, cmd);
+                if (!cmd.empty())
+                {
+                    pendingFileCmd_ = std::move(cmd);
+                    return ShellAction::FileCommand;
+                }
+                return ShellAction::Consumed;
+            }
+        }
+
         if (ev.type == SDL_EVENT_WINDOW_MOUSE_LEAVE)
         {
-            bool changed = (hoverTopBtn_ != -1 || hoverActivityBtn_ != -1 || hoverThemePill_ || hoverDiagPill_);
+            bool changed = (hoverTopBtn_ != -1 || hoverActivityBtn_ != -1 || hoverThemePill_ || hoverDiagPill_ || hoverFileMenuBtn_);
             hoverTopBtn_ = -1;
             hoverActivityBtn_ = -1;
             hoverThemePill_ = false;
             hoverDiagPill_ = false;
+            hoverFileMenuBtn_ = false;
             aiPanel_.clearHover();
             return changed ? ShellAction::Consumed : ShellAction::None;
         }
@@ -244,6 +330,9 @@ namespace xterm
             const int prevActivity = hoverActivityBtn_;
             const bool prevTheme = hoverThemePill_;
             const bool prevDiag = hoverDiagPill_;
+            const bool prevFileBtn = hoverFileMenuBtn_;
+
+            hoverFileMenuBtn_ = fileMenuBtnRect_.contains(x, y);
 
             hoverTopBtn_ = -1;
             for (int i = 0; i < 4; ++i)
@@ -271,7 +360,7 @@ namespace xterm
             const bool onAiEdge = !layout_.aiPanel.empty() &&
                                   y >= layout_.aiPanel.y && y < layout_.aiPanel.y + layout_.aiPanel.h &&
                                   std::abs(x - layout_.aiPanel.x) <= 6;
-            const bool onShellClickable = (hoverTopBtn_ != -1 || hoverActivityBtn_ != -1 || hoverThemePill_ || hoverDiagPill_);
+            const bool onShellClickable = (hoverTopBtn_ != -1 || hoverActivityBtn_ != -1 || hoverThemePill_ || hoverDiagPill_ || hoverFileMenuBtn_);
             if (onAiEdge)
                 updateCursor(1);
             else if (onShellClickable || (!layout_.aiPanel.empty() && aiPanel_.wantsPointerCursor(x, y)))
@@ -282,7 +371,7 @@ namespace xterm
                 updateCursor(0);
 
             if (aiChanged || hoverTopBtn_ != prevTop || hoverActivityBtn_ != prevActivity ||
-                hoverThemePill_ != prevTheme || hoverDiagPill_ != prevDiag)
+                hoverThemePill_ != prevTheme || hoverDiagPill_ != prevDiag || hoverFileMenuBtn_ != prevFileBtn)
             {
                 return ShellAction::Consumed;
             }
@@ -325,7 +414,15 @@ namespace xterm
             }
             aiPanel_.unfocus();
 
-            // 2. Top-bar layout toggles
+            // 2. Top-bar File menu button & layout toggles
+            if (fileMenuBtnRect_.contains(x, y))
+            {
+                if (fileMenu_.isOpen())
+                    fileMenu_.close();
+                else
+                    openFileDropdown();
+                return ShellAction::Consumed;
+            }
             if (topToggleRects_[0].contains(x, y))
                 return ShellAction::ToggleSidebar;
             if (topToggleRects_[1].contains(x, y))
@@ -375,15 +472,40 @@ namespace xterm
         if (!state.ideMode)
             return;
 
+        cachedAutoSave_ = state.autoSaveEnabled;
+        cachedRecentFiles_ = state.recentFiles;
+        cachedRecentFolders_ = state.recentFolders;
+
         drawTopBarToggles(ui, state, theme);
         drawActivityBar(ui, state, theme);
         if (!layout_.aiPanel.empty())
             aiPanel_.render(ui, layout_.aiPanel, theme);
         drawStatusBar(ui, state, theme);
+        int winH = layout_.statusBar.y + layout_.statusBar.h;
+        fileMenu_.render(ui, {0, 0, winW_, winH}, theme);
     }
 
     void IDEShell::drawTopBarToggles(UIRenderer &ui, const ShellState &state, const UITheme &theme)
     {
+        // Top-bar "File" menu button
+        if (!fileMenuBtnRect_.empty())
+        {
+            bool active = fileMenu_.isOpen();
+            bool hov = hoverFileMenuBtn_;
+            if (active || hov)
+            {
+                Color bg = active ? theme.controls.itemSelected : theme.controls.buttonHover;
+                Color border = active ? theme.text.accent.withAlpha(140) : theme.surfaces.borderSubtle;
+                ui.fillRoundedRect(fileMenuBtnRect_, 5.0f, bg);
+                ui.strokeRoundedRect(fileMenuBtnRect_, 5.0f, border, 1.0f);
+            }
+            Color fg = (active || hov) ? theme.text.primary : theme.text.secondary;
+            int lw = ui.measureText("File", UIFontRole::UISmall).first;
+            int lh = ui.lineHeight(UIFontRole::UISmall);
+            ui.drawText(fileMenuBtnRect_.x + (fileMenuBtnRect_.w - lw) / 2,
+                        fileMenuBtnRect_.y + (fileMenuBtnRect_.h - lh) / 2,
+                        "File", UIFontRole::UISmall, fg);
+        }
         const std::array<bool, 4> activeFlags = {
             state.sidebarVisible,
             state.bottomVisible,

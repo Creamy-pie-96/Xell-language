@@ -35,7 +35,103 @@ namespace xterm
         for (int r = 0; r < new_rows; ++r)
             new_grid[r].resize(new_cols);
 
-        if (new_rows < rows_)
+        if (new_cols < cols_)
+        {
+            // Reflow rows so long lines wrap dynamically instead of getting cut off
+            const Color defBg = Color::default_bg();
+            const Color defFg = Color::default_fg();
+            std::vector<std::vector<Cell>> reflowed;
+            reflowed.reserve(rows_ * 2);
+
+            int newCursorRow = 0;
+            int newCursorCol = 0;
+            bool mappedCursor = false;
+
+            for (int r = 0; r < rows_; ++r)
+            {
+                const auto &row = grid_[r];
+                int lastUsed = -1;
+                for (int c = cols_ - 1; c >= 0; --c)
+                {
+                    const auto &cell = row[c];
+                    if (cell.ch != U' ' ||
+                        cell.bg.r != defBg.r || cell.bg.g != defBg.g || cell.bg.b != defBg.b ||
+                        cell.fg.r != defFg.r || cell.fg.g != defFg.g || cell.fg.b != defFg.b)
+                    {
+                        lastUsed = c;
+                        break;
+                    }
+                }
+                if (r == cursor_row)
+                    lastUsed = std::max(lastUsed, std::min(cols_ - 1, cursor_col));
+
+                int len = lastUsed + 1;
+                int baseRow = static_cast<int>(reflowed.size());
+
+                if (len <= 0)
+                {
+                    reflowed.emplace_back(new_cols);
+                }
+                else
+                {
+                    for (int off = 0; off < len; off += new_cols)
+                    {
+                        std::vector<Cell> chunk(new_cols);
+                        int take = std::min(new_cols, len - off);
+                        for (int c = 0; c < take; ++c)
+                            chunk[c] = row[off + c];
+                        reflowed.push_back(std::move(chunk));
+                    }
+                }
+
+                if (r == cursor_row)
+                {
+                    int clampedCol = std::clamp(cursor_col, 0, std::max(0, cols_ - 1));
+                    newCursorRow = baseRow + clampedCol / new_cols;
+                    newCursorCol = clampedCol % new_cols;
+                    mappedCursor = true;
+                }
+            }
+
+            // Trim trailing blank rows below the cursor so empty bottom space doesn't push content into scrollback
+            int minKeep = mappedCursor ? (newCursorRow + 1) : 1;
+            while (static_cast<int>(reflowed.size()) > minKeep &&
+                   static_cast<int>(reflowed.size()) > new_rows)
+            {
+                const auto &back = reflowed.back();
+                bool blank = true;
+                for (const auto &cell : back)
+                {
+                    if (cell.ch != U' ' ||
+                        cell.bg.r != defBg.r || cell.bg.g != defBg.g || cell.bg.b != defBg.b)
+                    {
+                        blank = false;
+                        break;
+                    }
+                }
+                if (!blank)
+                    break;
+                reflowed.pop_back();
+            }
+
+            int total = static_cast<int>(reflowed.size());
+            int shift = std::max(0, total - new_rows);
+            for (int r = 0; r < shift; ++r)
+            {
+                scrollback_.push_back(std::move(reflowed[r]));
+                if (static_cast<int>(scrollback_.size()) > MAX_SCROLLBACK)
+                    scrollback_.pop_front();
+            }
+            for (int r = 0; r < new_rows && (shift + r) < total; ++r)
+                new_grid[r] = std::move(reflowed[shift + r]);
+
+            if (mappedCursor)
+            {
+                cursor_row = newCursorRow - shift;
+                cursor_col = newCursorCol;
+            }
+        }
+        else if (new_rows < rows_)
         {
             int shift = 0;
             if (cursor_row >= new_rows)

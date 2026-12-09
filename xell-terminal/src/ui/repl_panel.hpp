@@ -38,6 +38,7 @@
 #include "../renderer/ui_renderer.hpp"
 #include "panel.hpp"
 #include "embedded_terminal.hpp"
+#include "terminal_manager.hpp"
 
 #ifdef _WIN32
 #define popen _popen
@@ -992,8 +993,8 @@ namespace xterm
 
         ~REPLPanel()
         {
-            if (embeddedTerm_)
-                embeddedTerm_->stop();
+            while (termMgr_.sessionCount() > 0)
+                termMgr_.killSession(termMgr_.activeSessionId());
             killRunningProcess();
             if (execThread_.joinable())
                 execThread_.join();
@@ -1025,31 +1026,487 @@ namespace xterm
             pixelTabScrollX_ = std::clamp(pixelTabScrollX_ + deltaPx, 0, maxScroll);
         }
 
+        void setOnRequestConfirmKill(std::function<void(int, std::string)> cb)
+        {
+            onRequestConfirmKill_ = std::move(cb);
+        }
+
+        void cdIdleTerminals(const std::string &dir)
+        {
+            termMgr_.cdIdleTerminals(dir);
+        }
+
+        void resetTerminalsForDirectory(const std::string &dir)
+        {
+            termMgr_.killAll();
+            userKilledAllTerminals_ = false;
+            if (!dir.empty())
+            {
+                std::error_code ec;
+                std::filesystem::current_path(dir, ec);
+            }
+            int rows = std::max(2, rect_.h - 1);
+            int cols = std::max(4, rect_.w);
+            termMgr_.createSession(rows, cols);
+        }
+
+        void forceKillTerminal(int sessionId)
+        {
+            termMgr_.killSession(sessionId);
+            if (termMgr_.sessionCount() == 0)
+                userKilledAllTerminals_ = true;
+        }
+
+        void requestKillTerminal(int sessionId)
+        {
+            EmbeddedTerminal *t = termMgr_.terminalById(sessionId);
+            if (!t)
+                return;
+            if (t->hasForegroundChild() && onRequestConfirmKill_)
+            {
+                onRequestConfirmKill_(sessionId, t->foregroundProcessName());
+                return;
+            }
+            forceKillTerminal(sessionId);
+        }
+
+        int terminalSessionCount() const { return termMgr_.sessionCount(); }
+        bool isDraggingTerminalSession() const { return termDragActive_ && termDragStarted_; }
+        bool isResizingTerminal() const { return draggingTermDivider_ != nullptr || draggingTermSidebarEdge_; }
+        int terminalResizeCursor() const { return hoverTermResizeCursor_; }
+        bool isRenamingTerminal() const { return renamingTermSessionId_ >= 0; }
+
         void renderPixelTerminalScrollbar(UIRenderer &ui, const PixelRect &contentRect, const UITheme &theme) const
         {
-            if (!embeddedTerm_ || contentRect.empty())
+            EmbeddedTerminal *t = activeTerm();
+            if (!t || contentRect.empty())
             {
                 termScrollRect_ = {};
                 return;
             }
-            int totalScrollback = embeddedTerm_->scrollbackSize();
+            int totalScrollback = t->scrollbackSize();
             if (totalScrollback <= 0)
             {
                 termScrollRect_ = {};
                 return;
             }
 
-            int visRows = std::max(1, embeddedTerm_->rows());
+            PixelRect panePx = termMgr_.activePxRect();
+            PixelRect target = panePx.empty()
+                                   ? contentRect
+                                   : PixelRect{contentRect.x + panePx.x, contentRect.y + panePx.y, panePx.w, panePx.h};
+            int visRows = std::max(1, t->rows());
             float visibleRatio = static_cast<float>(visRows) / static_cast<float>(visRows + totalScrollback);
-            float scrollRatio = 1.0f - (static_cast<float>(embeddedTerm_->scrollOffset()) / static_cast<float>(totalScrollback));
-            PixelRect track{contentRect.x + contentRect.w - 8, contentRect.y, 8, contentRect.h};
+            float scrollRatio = 1.0f - (static_cast<float>(t->scrollOffset()) / static_cast<float>(totalScrollback));
+            PixelRect track{target.x + target.w - 8, target.y, 8, target.h};
             termScrollRect_ = {track.x - contentRect.x, track.y - contentRect.y, track.w, track.h};
             ui.drawScrollbar(track, visibleRatio, scrollRatio, theme, termScrollHovered_ || draggingTermScrollbar_);
         }
 
+        void renderPixelTerminalChrome(UIRenderer &ui, const PixelRect &bodyRect,
+                                       const UITheme &theme, int cellW, int cellH) const
+        {
+            if (bodyRect.empty())
+                return;
+            lastTermBodyRect_ = bodyRect;
+            lastTermCellW_ = std::max(1, cellW);
+            lastTermCellH_ = std::max(1, cellH);
+
+            ensureTerminalStarted();
+            const int count = termMgr_.sessionCount();
+            const int sbW = (count >= 2) ? std::clamp(customSidebarW_, 110, std::max(110, bodyRect.w / 2)) : 0;
+            lastTermSidebarW_ = sbW;
+
+            // 1. Session Tree Sidebar (only when 2+ terminals exist)
+            if (sbW > 0)
+            {
+                PixelRect sbRect{bodyRect.x, bodyRect.y, sbW, bodyRect.h};
+                ui.pushClip(sbRect);
+                ui.fillSurface(sbRect, theme.surfaces.sidebarBg);
+                ui.drawHairlineV(sbRect.x + sbRect.w - 1, sbRect.y, sbRect.h, theme.surfaces.borderSubtle);
+
+                auto rows = termMgr_.sidebarRows();
+                lastTermSidebarRows_ = rows;
+                const int rowH = 26;
+                const int smallH = ui.lineHeight(UIFontRole::UISmall);
+                termRowSplitRects_.assign(rows.size(), {});
+                termRowSplitHRects_.assign(rows.size(), {});
+                termRowTrashRects_.assign(rows.size(), {});
+
+                for (size_t i = 0; i < rows.size(); ++i)
+                {
+                    int ry = sbRect.y + 4 + static_cast<int>(i) * rowH;
+                    if (ry >= sbRect.y + sbRect.h)
+                        break;
+                    const auto &row = rows[i];
+                    const bool isAct = row.isActive;
+                    const bool isHov = (hoverTermRow_ == static_cast<int>(i));
+                    const bool isDropTarget = (termDragActive_ && termDragStarted_ &&
+                                               termSidebarDropRow_ == static_cast<int>(i));
+
+                    if (isDropTarget)
+                    {
+                        PixelRect dr{sbRect.x + 4, ry + 1, sbRect.w - 8, rowH - 2};
+                        ui.fillRoundedRect(dr, 4.0f, theme.text.accent.withAlpha(45));
+                        ui.strokeRoundedRect(dr, 4.0f, theme.text.accent, 1.5f);
+                    }
+                    else if (isAct)
+                    {
+                        Color selTop = Color::lerp(theme.surfaces.sidebarBg, theme.text.accent, 0.18f).withAlpha(220);
+                        Color selBot = Color::lerp(theme.surfaces.sidebarBg, theme.text.accent, 0.06f).withAlpha(195);
+                        ui.fillRoundedRectGradient({sbRect.x + 4, ry + 1, sbRect.w - 8, rowH - 2}, 4.0f, selTop, selBot);
+                        ui.fillRect({sbRect.x + 4, ry + 4, 2, rowH - 8}, theme.text.accent);
+                    }
+                    else if (isHov)
+                    {
+                        ui.fillRoundedRect({sbRect.x + 4, ry + 1, sbRect.w - 8, rowH - 2}, 4.0f, theme.controls.itemHover);
+                    }
+
+                    // Vector tree connectors for grouped split terminals
+                    int iconX = sbRect.x + 10;
+                    if (row.isGrouped)
+                    {
+                        float tx = static_cast<float>(sbRect.x + 11);
+                        float midY = static_cast<float>(ry) + rowH * 0.5f;
+                        Color treeCol = theme.surfaces.borderStrong;
+                        float topY = row.isFirstInGroup ? midY : static_cast<float>(ry);
+                        float botY = row.isLastInGroup ? midY : static_cast<float>(ry + rowH);
+                        ui.drawLineThick(tx, topY, tx, botY, 1.2f, treeCol);
+                        ui.drawLineThick(tx, midY, tx + 6.0f, midY, 1.2f, treeCol);
+                        iconX = sbRect.x + 20;
+                    }
+
+                    // Vector terminal glyph [>_]
+                    Color fg = isAct ? theme.text.primary : (isHov ? theme.text.secondary : theme.text.muted);
+                    drawTerminalGlyph(ui, {iconX, ry + (rowH - 13) / 2, 15, 13}, isAct ? theme.text.accent : fg);
+
+                    int labelX = iconX + 20;
+                    if (renamingTermSessionId_ == row.sessionId)
+                    {
+                        PixelRect inp{labelX - 2, ry + 3, std::max(36, sbRect.x + sbRect.w - labelX - 6), rowH - 6};
+                        ui.fillRoundedRect(inp, 4.0f, theme.controls.inputBg);
+                        ui.strokeRoundedRect(inp, 4.0f, theme.controls.inputFocusBorder, 1.0f);
+                        ui.drawText(inp.x + 4, ry + (rowH - smallH) / 2, termRenameText_, UIFontRole::UISmall,
+                                    theme.text.primary, std::max(10, inp.w - 8));
+                        if ((SDL_GetTicks() / 530) % 2 == 0)
+                        {
+                            std::string before = termRenameText_.substr(0, std::clamp(termRenameCursor_, 0, static_cast<int>(termRenameText_.size())));
+                            int cx = inp.x + 4 + ui.measureText(before, UIFontRole::UISmall).first;
+                            if (cx < inp.x + inp.w - 3)
+                                ui.fillRect({cx, inp.y + 3, 2, std::max(6, inp.h - 6)}, theme.editor.cursor);
+                        }
+                        continue;
+                    }
+
+                    const bool showBtns = (isAct || isHov);
+                    int textRightPad = showBtns ? 66 : 8;
+                    ui.drawText(labelX, ry + (rowH - smallH) / 2, row.label, UIFontRole::UISmall,
+                                fg, std::max(24, sbRect.x + sbRect.w - labelX - textRightPad));
+
+                    if (showBtns)
+                    {
+                        PixelRect sBtn{sbRect.x + sbRect.w - 64, ry + (rowH - 18) / 2, 18, 18};
+                        PixelRect shBtn{sbRect.x + sbRect.w - 44, ry + (rowH - 18) / 2, 18, 18};
+                        PixelRect tBtn{sbRect.x + sbRect.w - 24, ry + (rowH - 18) / 2, 18, 18};
+                        termRowSplitRects_[i] = {sBtn.x - bodyRect.x, sBtn.y - bodyRect.y, sBtn.w, sBtn.h};
+                        termRowSplitHRects_[i] = {shBtn.x - bodyRect.x, shBtn.y - bodyRect.y, shBtn.w, shBtn.h};
+                        termRowTrashRects_[i] = {tBtn.x - bodyRect.x, tBtn.y - bodyRect.y, tBtn.w, tBtn.h};
+
+                        if (hoverTermRowBtn_ == 1 && isHov)
+                            ui.fillRoundedRect(sBtn, 4.0f, theme.controls.buttonHover);
+                        drawSplitGlyph(ui, sBtn.inset(2, 2), (hoverTermRowBtn_ == 1 && isHov) ? theme.text.primary : theme.text.secondary);
+
+                        if (hoverTermRowBtn_ == 3 && isHov)
+                            ui.fillRoundedRect(shBtn, 4.0f, theme.controls.buttonHover);
+                        drawSplitHorizontalGlyph(ui, shBtn.inset(2, 2), (hoverTermRowBtn_ == 3 && isHov) ? theme.text.primary : theme.text.secondary);
+
+                        if (hoverTermRowBtn_ == 2 && isHov)
+                            ui.fillRoundedRect(tBtn, 4.0f, theme.status.error.withAlpha(45));
+                        drawTrashGlyph(ui, tBtn.inset(2, 2), (hoverTermRowBtn_ == 2 && isHov) ? theme.status.error : theme.text.secondary);
+                    }
+                }
+
+                // Undock drop indicator below all rows
+                if (termDragActive_ && termDragStarted_ && termSidebarDropRow_ == -2)
+                {
+                    int uy = std::min(sbRect.y + sbRect.h - 4, sbRect.y + 4 + static_cast<int>(rows.size()) * rowH + 2);
+                    ui.fillRect({sbRect.x + 8, uy, sbRect.w - 16, 2}, theme.text.accent);
+                }
+
+                ui.popClip();
+            }
+            else
+            {
+                lastTermSidebarRows_.clear();
+                termRowSplitRects_.clear();
+                termRowSplitHRects_.clear();
+                termRowTrashRects_.clear();
+            }
+
+            // 2. Recursive split dividers + active pane accent
+            termMgr_.renderPixelDividers(ui, bodyRect, theme);
+
+            // 3. Active pane scrollbar
+            renderPixelTerminalScrollbar(ui, bodyRect, theme);
+
+            // 4. Drag-to-dock live preview overlay
+            if (termDragActive_ && termDragStarted_ && !termDropPreview_.empty())
+            {
+                PixelRect dp{bodyRect.x + termDropPreview_.x + 2, bodyRect.y + termDropPreview_.y + 2,
+                             std::max(12, termDropPreview_.w - 4), std::max(12, termDropPreview_.h - 4)};
+                ui.fillRoundedRect(dp, 8.0f, theme.text.accent.withAlpha(38));
+                ui.strokeRoundedRect(dp, 8.0f, theme.text.accent.withAlpha(180), 1.5f);
+            }
+        }
+
+        bool handlePixelTerminalClick(int localX, int localY, int clicks = 1)
+        {
+            // 1. Check sidebar right-edge resize handle
+            if (lastTermSidebarW_ > 0 && std::abs(localX - lastTermSidebarW_) <= 4)
+            {
+                draggingTermSidebarEdge_ = true;
+                return true;
+            }
+
+            // 2. Check split-pane divider resize handle
+            {
+                TermSplitNode::SplitDir divDir = TermSplitNode::SplitDir::None;
+                if (TermSplitNode *divNode = termMgr_.hitTestDivider(localX, localY, divDir))
+                {
+                    draggingTermDivider_ = divNode;
+                    return true;
+                }
+            }
+
+            // 3. Sidebar clicks (inline buttons, double-click rename, focus + drag-to-pair)
+            if (lastTermSidebarW_ > 0 && localX >= 0 && localX < lastTermSidebarW_)
+            {
+                const int rowH = 26;
+                int idx = (localY - 4) / rowH;
+                if (idx >= 0 && idx < static_cast<int>(lastTermSidebarRows_.size()))
+                {
+                    int sid = lastTermSidebarRows_[static_cast<size_t>(idx)].sessionId;
+                    if (idx < static_cast<int>(termRowSplitRects_.size()) &&
+                        !termRowSplitRects_[static_cast<size_t>(idx)].empty() &&
+                        termRowSplitRects_[static_cast<size_t>(idx)].contains(localX, localY))
+                    {
+                        renamingTermSessionId_ = -1;
+                        termMgr_.splitSession(sid, TermSplitNode::SplitDir::Vertical);
+                        return true;
+                    }
+                    if (idx < static_cast<int>(termRowSplitHRects_.size()) &&
+                        !termRowSplitHRects_[static_cast<size_t>(idx)].empty() &&
+                        termRowSplitHRects_[static_cast<size_t>(idx)].contains(localX, localY))
+                    {
+                        renamingTermSessionId_ = -1;
+                        termMgr_.splitSession(sid, TermSplitNode::SplitDir::Horizontal);
+                        return true;
+                    }
+                    if (idx < static_cast<int>(termRowTrashRects_.size()) &&
+                        !termRowTrashRects_[static_cast<size_t>(idx)].empty() &&
+                        termRowTrashRects_[static_cast<size_t>(idx)].contains(localX, localY))
+                    {
+                        renamingTermSessionId_ = -1;
+                        requestKillTerminal(sid);
+                        return true;
+                    }
+
+                    termMgr_.focusSession(sid);
+                    if (clicks >= 2)
+                    {
+                        renamingTermSessionId_ = sid;
+                        termRenameText_ = termMgr_.sessionName(sid);
+                        termRenameCursor_ = static_cast<int>(termRenameText_.size());
+                        termDragActive_ = false;
+                        return true;
+                    }
+                    if (renamingTermSessionId_ >= 0 && renamingTermSessionId_ != sid)
+                        renamingTermSessionId_ = -1;
+
+                    termDragActive_ = true;
+                    termDragStarted_ = false;
+                    termDragSessionId_ = sid;
+                    termDragStartX_ = localX;
+                    termDragStartY_ = localY;
+                    termSidebarDropRow_ = -1;
+                    termDropTargetId_ = -1;
+                    termDropZone_ = TermDropZone::None;
+                    termDropPreview_ = {};
+                    return true;
+                }
+                renamingTermSessionId_ = -1;
+                return true;
+            }
+
+            renamingTermSessionId_ = -1;
+            // Click inside a split terminal pane focuses it
+            int hitSid = termMgr_.hitTestSessionPx(localX, localY);
+            if (hitSid >= 0)
+                termMgr_.focusSession(hitSid);
+            return false;
+        }
+
+        void handlePixelTerminalMotion(int localX, int localY)
+        {
+            if (draggingTermSidebarEdge_)
+            {
+                int maxW = lastTermBodyRect_.w > 0 ? std::max(140, lastTermBodyRect_.w / 2) : 280;
+                customSidebarW_ = std::clamp(localX, 110, maxW);
+                hoverTermResizeCursor_ = 1;
+                return;
+            }
+            if (draggingTermDivider_)
+            {
+                termMgr_.resizeDivider(draggingTermDivider_, localX, localY);
+                hoverTermResizeCursor_ = (draggingTermDivider_->dir == TermSplitNode::SplitDir::Vertical) ? 1 : 2;
+                return;
+            }
+
+            if (localX < 0 || localY < 0)
+            {
+                hoverTermRow_ = -1;
+                hoverTermRowBtn_ = 0;
+                hoverTermResizeCursor_ = 0;
+                return;
+            }
+
+            if (termDragActive_)
+            {
+                if (std::abs(localX - termDragStartX_) + std::abs(localY - termDragStartY_) >= 6)
+                    termDragStarted_ = true;
+                if (termDragStarted_)
+                {
+                    if (lastTermSidebarW_ > 0 && localX < lastTermSidebarW_)
+                    {
+                        termDropPreview_ = {};
+                        const int rowH = 26;
+                        int idx = (localY - 4) / rowH;
+                        if (idx >= 0 && idx < static_cast<int>(lastTermSidebarRows_.size()))
+                        {
+                            int tid = lastTermSidebarRows_[static_cast<size_t>(idx)].sessionId;
+                            if (tid != termDragSessionId_)
+                            {
+                                termSidebarDropRow_ = idx;
+                                termDropTargetId_ = tid;
+                                termDropZone_ = TermDropZone::Right;
+                            }
+                            else
+                            {
+                                termSidebarDropRow_ = -1;
+                                termDropTargetId_ = -1;
+                                termDropZone_ = TermDropZone::None;
+                            }
+                        }
+                        else
+                        {
+                            // Below all rows -> undock into standalone group
+                            termSidebarDropRow_ = -2;
+                            termDropTargetId_ = -1;
+                            termDropZone_ = TermDropZone::None;
+                        }
+                    }
+                    else
+                    {
+                        termSidebarDropRow_ = -1;
+                        auto [tid, zone] = termMgr_.hitTestDropZone(localX, localY, termDropPreview_);
+                        if (tid >= 0 && tid != termDragSessionId_)
+                        {
+                            termDropTargetId_ = tid;
+                            termDropZone_ = zone;
+                        }
+                        else
+                        {
+                            termDropTargetId_ = -1;
+                            termDropZone_ = TermDropZone::None;
+                            termDropPreview_ = {};
+                        }
+                    }
+                }
+                return;
+            }
+
+            // Check resize handles for cursor feedback
+            if (lastTermSidebarW_ > 0 && std::abs(localX - lastTermSidebarW_) <= 4)
+            {
+                hoverTermResizeCursor_ = 1;
+                hoverTermRow_ = -1;
+                hoverTermRowBtn_ = 0;
+                return;
+            }
+            {
+                TermSplitNode::SplitDir divDir = TermSplitNode::SplitDir::None;
+                if (termMgr_.hitTestDivider(localX, localY, divDir))
+                {
+                    hoverTermResizeCursor_ = (divDir == TermSplitNode::SplitDir::Vertical) ? 1 : 2;
+                    hoverTermRow_ = -1;
+                    hoverTermRowBtn_ = 0;
+                    return;
+                }
+            }
+            hoverTermResizeCursor_ = 0;
+
+            if (lastTermSidebarW_ > 0 && localX < lastTermSidebarW_)
+            {
+                const int rowH = 26;
+                int idx = (localY - 4) / rowH;
+                if (idx >= 0 && idx < static_cast<int>(lastTermSidebarRows_.size()))
+                {
+                    hoverTermRow_ = idx;
+                    hoverTermRowBtn_ = 0;
+                    if (idx < static_cast<int>(termRowSplitRects_.size()) &&
+                        !termRowSplitRects_[static_cast<size_t>(idx)].empty() &&
+                        termRowSplitRects_[static_cast<size_t>(idx)].contains(localX, localY))
+                        hoverTermRowBtn_ = 1;
+                    else if (idx < static_cast<int>(termRowSplitHRects_.size()) &&
+                             !termRowSplitHRects_[static_cast<size_t>(idx)].empty() &&
+                             termRowSplitHRects_[static_cast<size_t>(idx)].contains(localX, localY))
+                        hoverTermRowBtn_ = 3;
+                    else if (idx < static_cast<int>(termRowTrashRects_.size()) &&
+                             !termRowTrashRects_[static_cast<size_t>(idx)].empty() &&
+                             termRowTrashRects_[static_cast<size_t>(idx)].contains(localX, localY))
+                        hoverTermRowBtn_ = 2;
+                    return;
+                }
+            }
+            hoverTermRow_ = -1;
+            hoverTermRowBtn_ = 0;
+        }
+
+        bool handlePixelTerminalRelease()
+        {
+            draggingTermDivider_ = nullptr;
+            draggingTermSidebarEdge_ = false;
+            if (termDragActive_)
+            {
+                bool changed = false;
+                if (termDragStarted_)
+                {
+                    if (termSidebarDropRow_ == -2)
+                        changed = termMgr_.undockSession(termDragSessionId_);
+                    else if (termDropTargetId_ >= 0 && termDropZone_ != TermDropZone::None)
+                        changed = termMgr_.dockSession(termDragSessionId_, termDropTargetId_, termDropZone_);
+                }
+                termDragActive_ = false;
+                termDragStarted_ = false;
+                termDragSessionId_ = -1;
+                termSidebarDropRow_ = -1;
+                termDropTargetId_ = -1;
+                termDropZone_ = TermDropZone::None;
+                termDropPreview_ = {};
+                return changed;
+            }
+            return false;
+        }
+
+        bool isHoveringTerminalControls() const
+        {
+            return hoveredTermActionBtn_ >= 0 || hoverTermRowBtn_ > 0;
+        }
+
         bool handlePixelTerminalScrollbarClick(int localX, int localY)
         {
-            if (!embeddedTerm_ || termScrollRect_.empty() || !termScrollRect_.contains(localX, localY))
+            EmbeddedTerminal *t = activeTerm();
+            if (!t || termScrollRect_.empty() || !termScrollRect_.contains(localX, localY))
                 return false;
             draggingTermScrollbar_ = true;
             return handlePixelTerminalScrollbarDrag(localX, localY);
@@ -1057,16 +1514,17 @@ namespace xterm
 
         bool handlePixelTerminalScrollbarDrag(int /*localX*/, int localY)
         {
-            if (!draggingTermScrollbar_ || !embeddedTerm_ || termScrollRect_.empty())
+            EmbeddedTerminal *t = activeTerm();
+            if (!draggingTermScrollbar_ || !t || termScrollRect_.empty())
                 return false;
-            int sb = embeddedTerm_->scrollbackSize();
+            int sb = t->scrollbackSize();
             if (sb <= 0)
                 return false;
             float ratio = std::clamp(static_cast<float>(localY - termScrollRect_.y) /
                                          static_cast<float>(std::max(1, termScrollRect_.h)),
                                      0.0f, 1.0f);
             int targetOff = std::clamp(static_cast<int>(std::lround((1.0f - ratio) * sb)), 0, sb);
-            embeddedTerm_->scrollTo(targetOff);
+            t->scrollTo(targetOff);
             return true;
         }
 
@@ -1115,13 +1573,15 @@ namespace xterm
             }
             totalPixelTabsW_ = totalW;
 
-            int maxScroll = std::max(0, totalPixelTabsW_ - std::max(1, barRect.w - 40));
+            const int termActionsW = (activeTab_ == BottomTab::TERMINAL) ? 102 : 0;
+            const int availTabsW = std::max(1, barRect.w - termActionsW);
+            int maxScroll = std::max(0, totalPixelTabsW_ - std::max(1, availTabsW - 40));
             pixelTabScrollX_ = std::clamp(pixelTabScrollX_, 0, maxScroll);
 
             const bool canScrollLeft = (pixelTabScrollX_ > 0);
             const bool canScrollRight = (pixelTabScrollX_ < maxScroll);
             const int leftPad = canScrollLeft ? 22 : 8;
-            const int rightPad = canScrollRight ? 22 : 8;
+            const int rightPad = (canScrollRight ? 22 : 8) + termActionsW;
 
             PixelRect tabsClip{barRect.x + leftPad, barRect.y, std::max(0, barRect.w - leftPad - rightPad), barRect.h};
             ui.pushClip(tabsClip);
@@ -1160,7 +1620,7 @@ namespace xterm
             ui.popClip();
 
             tabScrollLeftRect_ = canScrollLeft ? PixelRect{2, 2, 18, barRect.h - 4} : PixelRect{};
-            tabScrollRightRect_ = canScrollRight ? PixelRect{barRect.w - 20, 2, 18, barRect.h - 4} : PixelRect{};
+            tabScrollRightRect_ = canScrollRight ? PixelRect{barRect.w - termActionsW - 20, 2, 18, barRect.h - 4} : PixelRect{};
 
             if (canScrollLeft)
             {
@@ -1181,11 +1641,95 @@ namespace xterm
                 ui.drawLineThick(cx + 2.0f, cy, cx - 2.0f, cy + 3.5f, 1.3f, theme.text.secondary);
             }
 
+            // Dynamic Terminal Header Action Bar (only when TERMINAL tab is active)
+            termActionNewRect_ = {};
+            termActionSplitRect_ = {};
+            termActionSplitHRect_ = {};
+            termActionTrashRect_ = {};
+            if (activeTab_ == BottomTab::TERMINAL && barRect.w > 110)
+            {
+                const int btnSz = std::min(18, std::max(16, barRect.h - 2));
+                const int by = (barRect.h - btnSz) / 2;
+                int rx = barRect.w - 8;
+
+                if (termMgr_.sessionCount() >= 1)
+                {
+                    rx -= btnSz;
+                    termActionTrashRect_ = {rx, by, btnSz, btnSz};
+                    rx -= 4;
+                }
+                rx -= btnSz;
+                termActionSplitHRect_ = {rx, by, btnSz, btnSz};
+                rx -= 4;
+                rx -= btnSz;
+                termActionSplitRect_ = {rx, by, btnSz, btnSz};
+                rx -= 4;
+                rx -= btnSz;
+                termActionNewRect_ = {rx, by, btnSz, btnSz};
+
+                auto drawHeaderBtn = [&](PixelRect localR, int idx, auto drawIcon, bool danger)
+                {
+                    if (localR.empty())
+                        return;
+                    PixelRect sr{barRect.x + localR.x, barRect.y + localR.y, localR.w, localR.h};
+                    bool hov = (hoveredTermActionBtn_ == idx);
+                    if (hov)
+                    {
+                        Color bg = danger ? theme.status.error.withAlpha(45) : theme.controls.buttonHover;
+                        ui.fillRoundedRect(sr, 4.0f, bg);
+                        ui.strokeRoundedRect(sr, 4.0f,
+                                             danger ? theme.status.error.withAlpha(140) : theme.text.accent.withAlpha(120), 1.0f);
+                    }
+                    Color ic = hov ? (danger ? theme.status.error : theme.text.primary) : theme.text.secondary;
+                    drawIcon(sr.inset(2, 2), ic);
+                };
+
+                drawHeaderBtn(termActionNewRect_, 0, [&](PixelRect r, Color c) { drawPlusGlyph(ui, r, c); }, false);
+                drawHeaderBtn(termActionSplitRect_, 1, [&](PixelRect r, Color c) { drawSplitGlyph(ui, r, c); }, false);
+                drawHeaderBtn(termActionSplitHRect_, 3, [&](PixelRect r, Color c) { drawSplitHorizontalGlyph(ui, r, c); }, false);
+                drawHeaderBtn(termActionTrashRect_, 2, [&](PixelRect r, Color c) { drawTrashGlyph(ui, r, c); }, true);
+            }
+
             ui.popClip();
         }
 
         bool handlePixelTabClick(int localX, int localY)
         {
+            if (activeTab_ == BottomTab::TERMINAL)
+            {
+                if (!termActionNewRect_.empty() && termActionNewRect_.contains(localX, localY))
+                {
+                    userKilledAllTerminals_ = false;
+                    if (termMgr_.sessionCount() == 0)
+                        ensureTerminalStarted();
+                    else
+                        termMgr_.createSession(std::max(2, rect_.h - 1), std::max(4, rect_.w));
+                    return true;
+                }
+                if (!termActionSplitRect_.empty() && termActionSplitRect_.contains(localX, localY))
+                {
+                    userKilledAllTerminals_ = false;
+                    if (termMgr_.sessionCount() == 0)
+                        ensureTerminalStarted();
+                    else
+                        termMgr_.splitSession(termMgr_.activeSessionId(), TermSplitNode::SplitDir::Vertical);
+                    return true;
+                }
+                if (!termActionSplitHRect_.empty() && termActionSplitHRect_.contains(localX, localY))
+                {
+                    userKilledAllTerminals_ = false;
+                    if (termMgr_.sessionCount() == 0)
+                        ensureTerminalStarted();
+                    else
+                        termMgr_.splitSession(termMgr_.activeSessionId(), TermSplitNode::SplitDir::Horizontal);
+                    return true;
+                }
+                if (!termActionTrashRect_.empty() && termActionTrashRect_.contains(localX, localY))
+                {
+                    requestKillTerminal(termMgr_.activeSessionId());
+                    return true;
+                }
+            }
             if (!tabScrollLeftRect_.empty() && tabScrollLeftRect_.contains(localX, localY))
             {
                 scrollPixelTabBar(-90);
@@ -1221,8 +1765,32 @@ namespace xterm
         void handlePixelTabMotion(int localX, int localY)
         {
             hoveredBottomTab_ = -1;
+            hoveredTermActionBtn_ = -1;
             if (localX < 0 || localY < 0)
                 return;
+            if (activeTab_ == BottomTab::TERMINAL)
+            {
+                if (!termActionNewRect_.empty() && termActionNewRect_.contains(localX, localY))
+                {
+                    hoveredTermActionBtn_ = 0;
+                    return;
+                }
+                if (!termActionSplitRect_.empty() && termActionSplitRect_.contains(localX, localY))
+                {
+                    hoveredTermActionBtn_ = 1;
+                    return;
+                }
+                if (!termActionSplitHRect_.empty() && termActionSplitHRect_.contains(localX, localY))
+                {
+                    hoveredTermActionBtn_ = 3;
+                    return;
+                }
+                if (!termActionTrashRect_.empty() && termActionTrashRect_.contains(localX, localY))
+                {
+                    hoveredTermActionBtn_ = 2;
+                    return;
+                }
+            }
             for (size_t i = 0; i < bottomTabRects_.size(); ++i)
             {
                 if (!bottomTabRects_[i].empty() && bottomTabRects_[i].contains(localX, localY))
@@ -1694,25 +2262,35 @@ namespace xterm
         {
             draggingPixelScrollbar_ = false;
             draggingTermScrollbar_ = false;
-            if (embeddedTerm_)
-                embeddedTerm_->finishSelection();
+            if (auto *t = activeTerm())
+                t->finishSelection();
         }
         bool isDraggingPixelScrollbar() const { return draggingPixelScrollbar_ || draggingTermScrollbar_; }
 
         void handleTerminalMouseDrag(int localRow, int localCol)
         {
-            if (activeTab_ == BottomTab::TERMINAL && embeddedTerm_ && localRow >= 1)
-                embeddedTerm_->updateSelection(localRow - 1, localCol);
+            if (activeTab_ == BottomTab::TERMINAL && localRow >= 1)
+            {
+                if (auto *t = activeTerm())
+                {
+                    Rect ar = termMgr_.activeCellRect();
+                    int rOff = ar.h > 0 ? ar.y : 1;
+                    int cOff = ar.w > 0 ? ar.x : 0;
+                    t->updateSelection(localRow - rOff, localCol - cOff);
+                }
+            }
         }
 
         bool hasTerminalSelection() const
         {
-            return activeTab_ == BottomTab::TERMINAL && embeddedTerm_ && embeddedTerm_->hasSelection();
+            auto *t = activeTerm();
+            return activeTab_ == BottomTab::TERMINAL && t && t->hasSelection();
         }
 
         std::string getTerminalSelectedText() const
         {
-            return (activeTab_ == BottomTab::TERMINAL && embeddedTerm_) ? embeddedTerm_->getSelectedText() : "";
+            auto *t = activeTerm();
+            return (activeTab_ == BottomTab::TERMINAL && t) ? t->getSelectedText() : "";
         }
 
         bool isPointInStdinBox(int /*localX*/, int localY) const
@@ -2320,10 +2898,17 @@ namespace xterm
         {
             if (activeTab_ == BottomTab::TERMINAL)
             {
-                ensureTerminalStarted();
-                if (embeddedTerm_ && embeddedTerm_->isRunning())
+                if (renamingTermSessionId_ >= 0)
                 {
-                    embeddedTerm_->handleTextInput(text);
+                    termRenameCursor_ = std::clamp(termRenameCursor_, 0, static_cast<int>(termRenameText_.size()));
+                    termRenameText_.insert(termRenameCursor_, text);
+                    termRenameCursor_ += static_cast<int>(text.size());
+                    return;
+                }
+                ensureTerminalStarted();
+                if (auto *t = activeTerm(); t && t->isRunning())
+                {
+                    t->handleTextInput(text);
                     return;
                 }
             }
@@ -2334,6 +2919,15 @@ namespace xterm
                 stdinCursor_ += (int)text.size();
                 return;
             }
+        }
+
+        void openTerminalAtDirectory(const std::string &dir)
+        {
+            setActiveTab(BottomTab::TERMINAL);
+            userKilledAllTerminals_ = false;
+            ensureTerminalStarted();
+            if (auto *t = activeTerm(); t && t->isRunning() && !dir.empty())
+                t->sendCdIfIdle(dir);
         }
 
         // ── Jump-to-line callback (wired by LayoutManager) ─────────
@@ -2436,9 +3030,15 @@ namespace xterm
             if (row == 0)
                 return false; // let parent handle tab bar
 
-            if (activeTab_ == BottomTab::TERMINAL && embeddedTerm_)
+            if (activeTab_ == BottomTab::TERMINAL)
             {
-                embeddedTerm_->startSelection(row - 1, col);
+                if (auto *t = activeTerm())
+                {
+                    Rect ar = termMgr_.activeCellRect();
+                    int rOff = ar.h > 0 ? ar.y : 1;
+                    int cOff = ar.w > 0 ? ar.x : 0;
+                    t->startSelection(row - rOff, col - cOff);
+                }
                 return true;
             }
 
@@ -2525,27 +3125,26 @@ namespace xterm
             }
 
             // Terminal tab scrollbar click (last column)
-            if (activeTab_ == BottomTab::TERMINAL && col == rect_.w - 1 && row > 0 && embeddedTerm_)
+            if (activeTab_ == BottomTab::TERMINAL && col == rect_.w - 1 && row > 0)
             {
-                int totalScrollback = embeddedTerm_->scrollbackSize();
-                if (totalScrollback > 0)
+                if (auto *t = activeTerm())
                 {
-                    int termH = rect_.h - 1;
-                    int clickPos = row - 1; // relative to track
-                    // Map click position to scroll offset
-                    // clickPos=0 → max scroll (top of scrollback), clickPos=termH-1 → scroll 0 (bottom)
-                    int scrollOff = totalScrollback * (termH - 1 - clickPos) / std::max(1, termH - 1);
-                    scrollOff = std::max(0, std::min(scrollOff, totalScrollback));
-                    // Need to set it directly — expose via a method
-                    // For now, use scrollUp/scrollDown to approximate
-                    int currentOff = embeddedTerm_->scrollOffset();
-                    int diff = scrollOff - currentOff;
-                    if (diff > 0)
-                        embeddedTerm_->scrollUp(diff);
-                    else if (diff < 0)
-                        embeddedTerm_->scrollDown(-diff);
+                    int totalScrollback = t->scrollbackSize();
+                    if (totalScrollback > 0)
+                    {
+                        int termH = rect_.h - 1;
+                        int clickPos = row - 1;
+                        int scrollOff = totalScrollback * (termH - 1 - clickPos) / std::max(1, termH - 1);
+                        scrollOff = std::max(0, std::min(scrollOff, totalScrollback));
+                        int currentOff = t->scrollOffset();
+                        int diff = scrollOff - currentOff;
+                        if (diff > 0)
+                            t->scrollUp(diff);
+                        else if (diff < 0)
+                            t->scrollDown(-diff);
+                    }
+                    return true;
                 }
-                return true;
             }
 
             // Non-terminal scrollbar click (last column)
@@ -2604,13 +3203,13 @@ namespace xterm
         {
             if (activeTab_ == BottomTab::TERMINAL)
             {
-                // Forward scroll to embedded terminal scrollback
-                if (embeddedTerm_ && embeddedTerm_->isRunning())
+                // Forward scroll to active embedded terminal scrollback
+                if (auto *t = activeTerm(); t && t->isRunning())
                 {
                     if (delta > 0)
-                        embeddedTerm_->scrollUp(delta * 3);
+                        t->scrollUp(delta * 3);
                     else
-                        embeddedTerm_->scrollDown(-delta * 3);
+                        t->scrollDown(-delta * 3);
                 }
                 return true;
             }
@@ -2689,21 +3288,21 @@ namespace xterm
 
             if (activeTab_ == BottomTab::TERMINAL)
             {
-                if (embeddedTerm_)
+                if (auto *t = activeTerm())
                 {
-                    int totalScrollback = embeddedTerm_->scrollbackSize();
+                    int totalScrollback = t->scrollbackSize();
                     if (totalScrollback > 0)
                     {
                         int termH = rect_.h - 1;
                         int clickPos = localRow - 1;
                         int scrollOff = totalScrollback * (termH - 1 - clickPos) / std::max(1, termH - 1);
                         scrollOff = std::max(0, std::min(scrollOff, totalScrollback));
-                        int currentOff = embeddedTerm_->scrollOffset();
+                        int currentOff = t->scrollOffset();
                         int diff = scrollOff - currentOff;
                         if (diff > 0)
-                            embeddedTerm_->scrollUp(diff);
+                            t->scrollUp(diff);
                         else if (diff < 0)
-                            embeddedTerm_->scrollDown(-diff);
+                            t->scrollDown(-diff);
                     }
                 }
             }
@@ -2801,13 +3400,60 @@ namespace xterm
                 }
             }
 
-            // If TERMINAL tab is active, send keys to embedded terminal
+            // If TERMINAL tab is active, handle inline rename or forward keys to active embedded terminal
             if (activeTab_ == BottomTab::TERMINAL)
             {
-                ensureTerminalStarted();
-                if (embeddedTerm_ && embeddedTerm_->isRunning())
+                if (renamingTermSessionId_ >= 0)
                 {
-                    embeddedTerm_->handleKeyEvent(event);
+                    termRenameCursor_ = std::clamp(termRenameCursor_, 0, static_cast<int>(termRenameText_.size()));
+                    if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER)
+                    {
+                        termMgr_.renameSession(renamingTermSessionId_, termRenameText_);
+                        renamingTermSessionId_ = -1;
+                        return true;
+                    }
+                    if (key.key == SDLK_ESCAPE)
+                    {
+                        renamingTermSessionId_ = -1;
+                        return true;
+                    }
+                    if (key.key == SDLK_BACKSPACE)
+                    {
+                        if (termRenameCursor_ > 0)
+                        {
+                            termRenameText_.erase(termRenameCursor_ - 1, 1);
+                            termRenameCursor_--;
+                        }
+                        return true;
+                    }
+                    if (key.key == SDLK_LEFT)
+                    {
+                        if (termRenameCursor_ > 0)
+                            termRenameCursor_--;
+                        return true;
+                    }
+                    if (key.key == SDLK_RIGHT)
+                    {
+                        if (termRenameCursor_ < static_cast<int>(termRenameText_.size()))
+                            termRenameCursor_++;
+                        return true;
+                    }
+                    if (key.key == SDLK_HOME)
+                    {
+                        termRenameCursor_ = 0;
+                        return true;
+                    }
+                    if (key.key == SDLK_END)
+                    {
+                        termRenameCursor_ = static_cast<int>(termRenameText_.size());
+                        return true;
+                    }
+                    return !ctrl && !(key.mod & SDL_KMOD_ALT);
+                }
+                ensureTerminalStarted();
+                if (auto *t = activeTerm(); t && t->isRunning())
+                {
+                    t->handleKeyEvent(event);
                     return true;
                 }
             }
@@ -3287,21 +3933,119 @@ namespace xterm
 
         mutable BottomTab activeTab_ = BottomTab::TERMINAL;
 
-        // Embedded PTY terminal for the TERMINAL tab
-        mutable std::unique_ptr<EmbeddedTerminal> embeddedTerm_;
+        // Multi-session terminal manager for the TERMINAL tab
+        mutable TerminalManager termMgr_;
         mutable int hoverCol_ = -1;
         mutable int hoverRow_ = -1; // hover row relative to panel (0=tab bar, 1=header, 2+=content)
         mutable int tabBarScrollOffset_ = 0;
 
+        // Terminal header action buttons (tab-bar local) & session tree sidebar state
+        mutable PixelRect termActionNewRect_{};
+        mutable PixelRect termActionSplitRect_{};
+        mutable PixelRect termActionSplitHRect_{};
+        mutable PixelRect termActionTrashRect_{};
+        mutable int hoveredTermActionBtn_ = -1;
+
+        mutable PixelRect lastTermBodyRect_{};
+        mutable int lastTermCellW_ = 8;
+        mutable int lastTermCellH_ = 16;
+        mutable int customSidebarW_ = 164;
+        mutable int lastTermSidebarW_ = 0;
+        mutable std::vector<TermSidebarRow> lastTermSidebarRows_;
+        mutable std::vector<PixelRect> termRowSplitRects_;
+        mutable std::vector<PixelRect> termRowSplitHRects_;
+        mutable std::vector<PixelRect> termRowTrashRects_;
+        mutable int hoverTermRow_ = -1;
+        mutable int hoverTermRowBtn_ = 0;
+
+        TermSplitNode *draggingTermDivider_ = nullptr;
+        bool draggingTermSidebarEdge_ = false;
+        mutable int hoverTermResizeCursor_ = 0;
+
+        int renamingTermSessionId_ = -1;
+        std::string termRenameText_;
+        int termRenameCursor_ = 0;
+
+        bool termDragActive_ = false;
+        bool termDragStarted_ = false;
+        int termDragSessionId_ = -1;
+        int termDragStartX_ = 0;
+        int termDragStartY_ = 0;
+        int termSidebarDropRow_ = -1;
+        int termDropTargetId_ = -1;
+        TermDropZone termDropZone_ = TermDropZone::None;
+        PixelRect termDropPreview_{};
+
+        std::function<void(int, std::string)> onRequestConfirmKill_;
+
+        mutable bool userKilledAllTerminals_ = false;
+
+        EmbeddedTerminal *activeTerm() const { return termMgr_.activeTerminal(); }
+
         void ensureTerminalStarted() const
         {
-            if (!embeddedTerm_)
+            if (userKilledAllTerminals_)
+                return;
+            if (termMgr_.sessionCount() == 0)
             {
-                int rows = std::max(1, rect_.h - 1); // minus tab bar row
-                int cols = std::max(1, rect_.w);
-                embeddedTerm_ = std::make_unique<EmbeddedTerminal>(rows, cols);
-                embeddedTerm_->start();
+                int rows = std::max(2, rect_.h - 1);
+                int cols = std::max(4, rect_.w);
+                termMgr_.ensureDefault(rows, cols, true);
             }
+        }
+
+        static void drawTerminalGlyph(UIRenderer &ui, PixelRect r, Color c)
+        {
+            ui.strokeRoundedRect(r, 2.5f, c, 1.2f);
+            float cx = static_cast<float>(r.x + 4);
+            float cy = static_cast<float>(r.y) + r.h * 0.5f;
+            ui.drawLineThick(cx, cy - 2.2f, cx + 2.6f, cy, 1.3f, c);
+            ui.drawLineThick(cx + 2.6f, cy, cx, cy + 2.2f, 1.3f, c);
+            ui.drawLineThick(cx + 4.0f, cy + 2.2f, cx + 7.2f, cy + 2.2f, 1.3f, c);
+        }
+
+        static void drawPlusGlyph(UIRenderer &ui, PixelRect r, Color c)
+        {
+            float cx = static_cast<float>(r.x) + r.w * 0.5f;
+            float cy = static_cast<float>(r.y) + r.h * 0.5f;
+            float arm = std::min(r.w, r.h) * 0.38f;
+            ui.drawLineThick(cx - arm, cy, cx + arm, cy, 1.5f, c);
+            ui.drawLineThick(cx, cy - arm, cx, cy + arm, 1.5f, c);
+        }
+
+        static void drawSplitGlyph(UIRenderer &ui, PixelRect r, Color c)
+        {
+            ui.strokeRoundedRect(r, 2.5f, c, 1.2f);
+            float mx = static_cast<float>(r.x) + r.w * 0.5f;
+            ui.drawLineThick(mx, static_cast<float>(r.y + 1), mx, static_cast<float>(r.y + r.h - 1), 1.2f, c);
+        }
+
+        static void drawSplitHorizontalGlyph(UIRenderer &ui, PixelRect r, Color c)
+        {
+            ui.strokeRoundedRect(r, 2.5f, c, 1.2f);
+            float my = static_cast<float>(r.y) + r.h * 0.5f;
+            ui.drawLineThick(static_cast<float>(r.x + 1), my, static_cast<float>(r.x + r.w - 1), my, 1.2f, c);
+        }
+
+        static void drawTrashGlyph(UIRenderer &ui, PixelRect r, Color c)
+        {
+            float cx = static_cast<float>(r.x) + r.w * 0.5f;
+            float top = static_cast<float>(r.y + 1);
+            float bot = static_cast<float>(r.y + r.h - 1);
+            float hw = std::max(3.5f, r.w * 0.36f);
+            // Lid + handle
+            ui.drawLineThick(cx - hw - 0.8f, top + 2.2f, cx + hw + 0.8f, top + 2.2f, 1.3f, c);
+            ui.drawLineThick(cx - 1.8f, top + 0.4f, cx + 1.8f, top + 0.4f, 1.3f, c);
+            // Bin walls + bottom
+            float bx0 = cx - hw + 1.0f;
+            float bx1 = cx + hw - 1.0f;
+            float bTop = top + 2.5f;
+            ui.drawLineThick(bx0, bTop, bx0 + 0.8f, bot, 1.2f, c);
+            ui.drawLineThick(bx1, bTop, bx1 - 0.8f, bot, 1.2f, c);
+            ui.drawLineThick(bx0 + 0.8f, bot, bx1 - 0.8f, bot, 1.2f, c);
+            // Inner vertical bars
+            ui.drawLineThick(cx - 1.6f, bTop + 1.8f, cx - 1.4f, bot - 1.8f, 1.1f, c);
+            ui.drawLineThick(cx + 1.6f, bTop + 1.8f, cx + 1.4f, bot - 1.8f, 1.1f, c);
         }
 
         // REPL terminal state
@@ -3669,20 +4413,22 @@ namespace xterm
         {
             if (h < 2 || w <= 0)
                 return;
-            // Use the embedded terminal
             ensureTerminalStarted();
-            if (embeddedTerm_)
+            if (termMgr_.sessionCount() > 0)
             {
-                // Resize if needed
-                int termH = h - 1; // row 0 is the tab bar
-                int termW = w;
-                if (termH != embeddedTerm_->rows() || termW != embeddedTerm_->cols())
-                {
-                    embeddedTerm_->resize(termH, termW);
-                }
+                int termH = std::max(2, h - 1);
+                int sbCols = (termMgr_.sessionCount() >= 2)
+                                 ? std::min(w / 3, (lastTermSidebarW_ > 0 ? (lastTermSidebarW_ + lastTermCellW_ - 1) / lastTermCellW_ : 20))
+                                 : 0;
+                int termCols = std::max(4, w - sbCols);
+                int pxW = lastTermBodyRect_.w > 0 ? lastTermBodyRect_.w : (w * lastTermCellW_);
+                int pxH = lastTermBodyRect_.h > 0 ? lastTermBodyRect_.h : (termH * lastTermCellH_);
+                int pxSbW = (termMgr_.sessionCount() >= 2) ? lastTermSidebarW_ : 0;
 
-                // Render embedded terminal cells into our grid (starting after tab bar)
-                embeddedTerm_->renderInto(cells, 1, contentBg_);
+                termMgr_.layout({sbCols, 1, termCols, termH},
+                                {pxSbW, 0, std::max(20, pxW - pxSbW), pxH},
+                                lastTermCellW_, lastTermCellH_);
+                termMgr_.renderCells(cells, contentBg_);
                 return;
             }
 
@@ -4730,11 +5476,12 @@ namespace xterm
 
         void renderTerminalScrollbar(std::vector<std::vector<Cell>> &cells, int w, int h) const
         {
-            if (!embeddedTerm_)
+            EmbeddedTerminal *t = activeTerm();
+            if (!t)
                 return;
 
-            int scrollOff = embeddedTerm_->scrollOffset();
-            int totalScrollback = embeddedTerm_->scrollbackSize();
+            int scrollOff = t->scrollOffset();
+            int totalScrollback = t->scrollbackSize();
             int termH = h - 1; // exclude tab bar row
 
             if (termH < 2 || w < 2)

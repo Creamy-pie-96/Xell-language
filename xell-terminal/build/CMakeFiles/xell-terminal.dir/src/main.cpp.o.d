@@ -319,6 +319,7 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: \
  /usr/include/c++/13/bits/regex.h /usr/include/c++/13/bits/regex.tcc \
  /usr/include/c++/13/bits/regex_executor.h \
  /usr/include/c++/13/bits/regex_executor.tcc \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/ui/pixel_popup_menu.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/editor_view.hpp \
  /usr/include/c++/13/cmath /usr/include/math.h \
  /usr/include/x86_64-linux-gnu/bits/math-vector.h \
@@ -375,6 +376,7 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: \
  /usr/include/x86_64-linux-gnu/bits/unistd-decl.h \
  /usr/include/x86_64-linux-gnu/bits/unistd_ext.h \
  /usr/include/linux/close_range.h /usr/include/pwd.h \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/ui/terminal_manager.hpp \
  /usr/include/x86_64-linux-gnu/sys/wait.h /usr/include/signal.h \
  /usr/include/x86_64-linux-gnu/bits/signum-generic.h \
  /usr/include/x86_64-linux-gnu/bits/signum-arch.h \
