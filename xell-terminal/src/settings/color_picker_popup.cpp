@@ -1,4 +1,5 @@
 #include "color_picker_popup.hpp"
+#include "../ui/ui_button.hpp"
 #include "theme_manager.hpp"
 
 #include <algorithm>
@@ -465,10 +466,13 @@ namespace xterm
         ui.drawText(os.x + os.w + 10, os.y + (os.h - smallH) / 2, hexStr, UIFontRole::MonoSmall, theme.text.primary);
 
         PixelRect db = toAbs(doneBtnRect_);
-        bool doneHov = db.contains(ws.x + hoverX_, ws.y + hoverY_);
-        ui.fillRoundedRect(db, 5.0f, doneHov ? theme.controls.buttonHover : theme.controls.itemSelected);
-        ui.strokeRoundedRect(db, 5.0f, theme.text.accent.withAlpha(140), 1.0f);
-        int dw = ui.measureText("Done", UIFontRole::UISmall).first;
-        ui.drawText(db.x + (db.w - dw) / 2, db.y + (db.h - smallH) / 2, "Done", UIFontRole::UISmall, theme.text.primary);
+        ButtonSpec doneSpec;
+        doneSpec.label = "Done";
+        doneSpec.variant = ButtonVariant::Primary;
+        doneSpec.size = ButtonSize::Compact;
+        doneSpec.radius = 5.0f;
+        ButtonState doneState;
+        doneState.hovered = db.contains(ws.x + hoverX_, ws.y + hoverY_);
+        UIButton::draw(ui, db, doneSpec, doneState, theme);
     }
 } // namespace xterm

@@ -79,6 +79,9 @@ namespace xterm
         Color inputBg;
         Color inputBorder;
         Color inputFocusBorder;
+        Color windowClose = Color::fromHex(0xF08A84FF);
+        Color windowMinimize = Color::fromHex(0xF3CA6EFF);
+        Color windowMaximize = Color::fromHex(0x76D188FF);
     };
 
     struct SyntaxColors

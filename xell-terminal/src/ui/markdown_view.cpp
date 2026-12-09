@@ -1,4 +1,5 @@
 #include "markdown_view.hpp"
+#include "ui_button.hpp"
 
 #include <cmark-gfm.h>
 #include <cmark-gfm-extension_api.h>
@@ -392,12 +393,14 @@ namespace xterm
                     std::string copyLbl = isCopied ? "Copied" : "Copy";
                     int cw = std::max(44, ctx.ui.measureText(copyLbl, UIFontRole::UISmall).first + 14);
                     PixelRect copyBtn{card.x + card.w - cw - 6, card.y + 3, cw, hdrH - 6};
-                    bool copyHov = (ctx.hoverX >= 0 && ctx.hoverY >= 0 && copyBtn.contains(ctx.hoverX, ctx.hoverY));
-                    ctx.ui.fillRoundedRect(copyBtn, 4.0f, copyHov ? ctx.theme.controls.buttonHover : ctx.theme.controls.buttonBg);
-                    ctx.ui.strokeRoundedRect(copyBtn, 4.0f, isCopied ? ctx.theme.status.success : ctx.theme.surfaces.borderSubtle, 1.0f);
-                    int tw = ctx.ui.measureText(copyLbl, UIFontRole::UISmall).first;
-                    ctx.ui.drawText(copyBtn.x + (copyBtn.w - tw) / 2, copyBtn.y + (copyBtn.h - smallH) / 2,
-                                    copyLbl, UIFontRole::UISmall, isCopied ? ctx.theme.status.success : ctx.theme.text.secondary);
+                    ButtonSpec copySpec;
+                    copySpec.label = copyLbl;
+                    copySpec.variant = isCopied ? ButtonVariant::Success : ButtonVariant::Secondary;
+                    copySpec.size = ButtonSize::Compact;
+                    copySpec.radius = 4.0f;
+                    ButtonState copyState;
+                    copyState.hovered = (ctx.hoverX >= 0 && ctx.hoverY >= 0 && copyBtn.contains(ctx.hoverX, ctx.hoverY));
+                    UIButton::draw(ctx.ui, copyBtn, copySpec, copyState, ctx.theme);
 
                     for (size_t li = 0; li < codeLines.size(); ++li)
                     {

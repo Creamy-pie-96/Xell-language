@@ -300,6 +300,78 @@ src/main.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/main.cpp.s
 .PHONY : src/main.cpp.s
 
+src/notebook/notebook_view.o: src/notebook/notebook_view.cpp.o
+.PHONY : src/notebook/notebook_view.o
+
+# target to build an object file
+src/notebook/notebook_view.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/notebook/notebook_view.cpp.o
+.PHONY : src/notebook/notebook_view.cpp.o
+
+src/notebook/notebook_view.i: src/notebook/notebook_view.cpp.i
+.PHONY : src/notebook/notebook_view.i
+
+# target to preprocess a source file
+src/notebook/notebook_view.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/notebook/notebook_view.cpp.i
+.PHONY : src/notebook/notebook_view.cpp.i
+
+src/notebook/notebook_view.s: src/notebook/notebook_view.cpp.s
+.PHONY : src/notebook/notebook_view.s
+
+# target to generate assembly for a file
+src/notebook/notebook_view.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/notebook/notebook_view.cpp.s
+.PHONY : src/notebook/notebook_view.cpp.s
+
+src/notebook/nxel_document.o: src/notebook/nxel_document.cpp.o
+.PHONY : src/notebook/nxel_document.o
+
+# target to build an object file
+src/notebook/nxel_document.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/notebook/nxel_document.cpp.o
+.PHONY : src/notebook/nxel_document.cpp.o
+
+src/notebook/nxel_document.i: src/notebook/nxel_document.cpp.i
+.PHONY : src/notebook/nxel_document.i
+
+# target to preprocess a source file
+src/notebook/nxel_document.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/notebook/nxel_document.cpp.i
+.PHONY : src/notebook/nxel_document.cpp.i
+
+src/notebook/nxel_document.s: src/notebook/nxel_document.cpp.s
+.PHONY : src/notebook/nxel_document.s
+
+# target to generate assembly for a file
+src/notebook/nxel_document.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/notebook/nxel_document.cpp.s
+.PHONY : src/notebook/nxel_document.cpp.s
+
+src/notebook/nxel_kernel_client.o: src/notebook/nxel_kernel_client.cpp.o
+.PHONY : src/notebook/nxel_kernel_client.o
+
+# target to build an object file
+src/notebook/nxel_kernel_client.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/notebook/nxel_kernel_client.cpp.o
+.PHONY : src/notebook/nxel_kernel_client.cpp.o
+
+src/notebook/nxel_kernel_client.i: src/notebook/nxel_kernel_client.cpp.i
+.PHONY : src/notebook/nxel_kernel_client.i
+
+# target to preprocess a source file
+src/notebook/nxel_kernel_client.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/notebook/nxel_kernel_client.cpp.i
+.PHONY : src/notebook/nxel_kernel_client.cpp.i
+
+src/notebook/nxel_kernel_client.s: src/notebook/nxel_kernel_client.cpp.s
+.PHONY : src/notebook/nxel_kernel_client.s
+
+# target to generate assembly for a file
+src/notebook/nxel_kernel_client.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/notebook/nxel_kernel_client.cpp.s
+.PHONY : src/notebook/nxel_kernel_client.cpp.s
+
 src/pty/pty_unix.o: src/pty/pty_unix.cpp.o
 .PHONY : src/pty/pty_unix.o
 
@@ -780,6 +852,30 @@ src/ui/markdown_view.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/ui/markdown_view.cpp.s
 .PHONY : src/ui/markdown_view.cpp.s
 
+src/ui/ui_button.o: src/ui/ui_button.cpp.o
+.PHONY : src/ui/ui_button.o
+
+# target to build an object file
+src/ui/ui_button.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/ui/ui_button.cpp.o
+.PHONY : src/ui/ui_button.cpp.o
+
+src/ui/ui_button.i: src/ui/ui_button.cpp.i
+.PHONY : src/ui/ui_button.i
+
+# target to preprocess a source file
+src/ui/ui_button.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/ui/ui_button.cpp.i
+.PHONY : src/ui/ui_button.cpp.i
+
+src/ui/ui_button.s: src/ui/ui_button.cpp.s
+.PHONY : src/ui/ui_button.s
+
+# target to generate assembly for a file
+src/ui/ui_button.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/ui/ui_button.cpp.s
+.PHONY : src/ui/ui_button.cpp.s
+
 # Help Target
 help:
 	@echo "The following are some of the valid targets for this Makefile:"
@@ -805,6 +901,15 @@ help:
 	@echo "... src/main.o"
 	@echo "... src/main.i"
 	@echo "... src/main.s"
+	@echo "... src/notebook/notebook_view.o"
+	@echo "... src/notebook/notebook_view.i"
+	@echo "... src/notebook/notebook_view.s"
+	@echo "... src/notebook/nxel_document.o"
+	@echo "... src/notebook/nxel_document.i"
+	@echo "... src/notebook/nxel_document.s"
+	@echo "... src/notebook/nxel_kernel_client.o"
+	@echo "... src/notebook/nxel_kernel_client.i"
+	@echo "... src/notebook/nxel_kernel_client.s"
 	@echo "... src/pty/pty_unix.o"
 	@echo "... src/pty/pty_unix.i"
 	@echo "... src/pty/pty_unix.s"
@@ -865,6 +970,9 @@ help:
 	@echo "... src/ui/markdown_view.o"
 	@echo "... src/ui/markdown_view.i"
 	@echo "... src/ui/markdown_view.s"
+	@echo "... src/ui/ui_button.o"
+	@echo "... src/ui/ui_button.i"
+	@echo "... src/ui/ui_button.s"
 .PHONY : help
 
 

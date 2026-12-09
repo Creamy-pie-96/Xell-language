@@ -320,6 +320,7 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: \
  /usr/include/c++/13/bits/regex_executor.h \
  /usr/include/c++/13/bits/regex_executor.tcc \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/pixel_popup_menu.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/ui/ui_button.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/editor_view.hpp \
  /usr/include/c++/13/cmath /usr/include/math.h \
  /usr/include/x86_64-linux-gnu/bits/math-vector.h \
@@ -359,13 +360,16 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: \
  /home/DATA/CODE/code/Xell/xell-terminal/../src/common/../lib/errors/error.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/../src/common/../lib/errors/../../common/source_span.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/editor_widget.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/../notebook/notebook_view.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/../notebook/nxel_document.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/../notebook/nxel_kernel_client.hpp \
+ /usr/include/c++/13/thread /usr/include/c++/13/bits/this_thread_sleep.h \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/editor_input.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/../ui/file_tree.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/../ui/panel.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/../ui/file_icons.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/../ui/editor_minimap.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/repl_panel.hpp \
- /usr/include/c++/13/thread /usr/include/c++/13/bits/this_thread_sleep.h \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/embedded_terminal.hpp \
  /usr/include/unistd.h /usr/include/x86_64-linux-gnu/bits/posix_opt.h \
  /usr/include/x86_64-linux-gnu/bits/environments.h \

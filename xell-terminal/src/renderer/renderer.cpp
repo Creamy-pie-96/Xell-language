@@ -7,6 +7,7 @@
 // =============================================================================
 
 #include "renderer.hpp"
+#include "../ui/file_icons.hpp"
 #include "backdrop_blur.hpp"
 
 #include <SDL3/SDL.h>
@@ -60,6 +61,7 @@ namespace xterm
             SDL_Quit();
             return false;
         }
+        FileIconRenderer::setWindowIcon(window_);
 
         // Create renderer (hardware-accelerated with vsync)
         renderer_ = SDL_CreateRenderer(window_, nullptr);

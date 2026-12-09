@@ -86,7 +86,13 @@ if(CMAKE_INSTALL_COMPONENT STREQUAL "Unspecified" OR NOT CMAKE_INSTALL_COMPONENT
 endif()
 
 if(CMAKE_INSTALL_COMPONENT STREQUAL "Unspecified" OR NOT CMAKE_INSTALL_COMPONENT)
-  file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}/share/xell-terminal/icons" TYPE FILE RENAME "xell.png" FILES "/home/DATA/CODE/code/Xell/xell-terminal/../Extensions/xell-vscode/images/icon.png")
+  file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}/share/xell-terminal/icons" TYPE FILE FILES
+    "/home/DATA/CODE/code/Xell/xell-terminal/../Icons/xell.png"
+    "/home/DATA/CODE/code/Xell/xell-terminal/../Icons/nxel.png"
+    "/home/DATA/CODE/code/Xell/xell-terminal/../Icons/xesy.png"
+    "/home/DATA/CODE/code/Xell/xell-terminal/../Icons/xell-ide.png"
+    "/home/DATA/CODE/code/Xell/xell-terminal/../Icons/xell-terminal.png"
+    )
 endif()
 
 if(CMAKE_INSTALL_COMPONENT)

@@ -23,6 +23,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include "ui_button.hpp"
 #include <fstream>
 #include <thread>
 #include <mutex>
@@ -1192,14 +1193,12 @@ namespace xterm
             if (engine_ && engine_->isGitRepo())
             {
                 bool active = menuOpen_ && menuFromTopBtn_;
-                Color btnBg = active ? theme.controls.itemSelected
-                                     : (hoverTopActionBtn_ ? theme.controls.buttonHover : theme.controls.buttonBg);
-                Color btnBorder = active ? theme.text.accent.withAlpha(160)
-                                         : (hoverTopActionBtn_ ? theme.text.accent.withAlpha(120) : theme.surfaces.borderSubtle);
+                ButtonSpec actSpec;
+                actSpec.variant = ButtonVariant::Toggle;
+                actSpec.size = ButtonSize::Compact;
+                actSpec.radius = 5.0f;
+                UIButton::draw(ui, actBtn, actSpec, {hoverTopActionBtn_, false, active, false, false}, theme);
                 Color btnFg = (active || hoverTopActionBtn_) ? theme.text.primary : theme.text.secondary;
-
-                ui.fillRoundedRect(actBtn, 5.0f, btnBg);
-                ui.strokeRoundedRect(actBtn, 5.0f, btnBorder, 1.0f);
 
                 if (actBtn.w >= 60)
                 {
@@ -1325,11 +1324,12 @@ namespace xterm
                 if (isHov)
                 {
                     PixelRect qBtn = rowQuickActionRect(listArea.x, listArea.w, ry, rowH);
-                    Color qBg = hoverRowActionBtn_ ? theme.controls.buttonHover : theme.controls.buttonBg;
-                    Color qBorder = hoverRowActionBtn_ ? theme.text.accent.withAlpha(150) : theme.surfaces.borderSubtle;
+                    ButtonSpec qSpec;
+                    qSpec.variant = ButtonVariant::Secondary;
+                    qSpec.size = ButtonSize::Compact;
+                    qSpec.radius = 4.0f;
+                    UIButton::draw(ui, qBtn, qSpec, {hoverRowActionBtn_, false, false, false, false}, theme);
                     Color qIcon = hoverRowActionBtn_ ? theme.text.primary : theme.text.secondary;
-                    ui.fillRoundedRect(qBtn, 4.0f, qBg);
-                    ui.strokeRoundedRect(qBtn, 4.0f, qBorder, 1.0f);
 
                     float qcx = static_cast<float>(qBtn.x) + qBtn.w * 0.5f;
                     float qcy = static_cast<float>(qBtn.y) + qBtn.h * 0.5f;

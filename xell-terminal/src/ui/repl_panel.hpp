@@ -23,6 +23,7 @@
 #include <filesystem>
 #include <cstdio>
 #include <array>
+#include "ui_button.hpp"
 #include <memory>
 #include <sstream>
 #include <algorithm>
@@ -1212,17 +1213,20 @@ namespace xterm
                         termRowSplitHRects_[i] = {shBtn.x - bodyRect.x, shBtn.y - bodyRect.y, shBtn.w, shBtn.h};
                         termRowTrashRects_[i] = {tBtn.x - bodyRect.x, tBtn.y - bodyRect.y, tBtn.w, tBtn.h};
 
-                        if (hoverTermRowBtn_ == 1 && isHov)
-                            ui.fillRoundedRect(sBtn, 4.0f, theme.controls.buttonHover);
+                        ButtonSpec iconSpec;
+                        iconSpec.variant = ButtonVariant::Icon;
+                        iconSpec.size = ButtonSize::Compact;
+                        iconSpec.radius = 4.0f;
+                        UIButton::draw(ui, sBtn, iconSpec, {hoverTermRowBtn_ == 1 && isHov}, theme);
                         drawSplitGlyph(ui, sBtn.inset(2, 2), (hoverTermRowBtn_ == 1 && isHov) ? theme.text.primary : theme.text.secondary);
 
-                        if (hoverTermRowBtn_ == 3 && isHov)
-                            ui.fillRoundedRect(shBtn, 4.0f, theme.controls.buttonHover);
+                        UIButton::draw(ui, shBtn, iconSpec, {hoverTermRowBtn_ == 3 && isHov}, theme);
                         drawSplitHorizontalGlyph(ui, shBtn.inset(2, 2), (hoverTermRowBtn_ == 3 && isHov) ? theme.text.primary : theme.text.secondary);
 
-                        if (hoverTermRowBtn_ == 2 && isHov)
-                            ui.fillRoundedRect(tBtn, 4.0f, theme.status.error.withAlpha(45));
-                        drawTrashGlyph(ui, tBtn.inset(2, 2), (hoverTermRowBtn_ == 2 && isHov) ? theme.status.error : theme.text.secondary);
+                        ButtonSpec trashSpec = iconSpec;
+                        trashSpec.variant = (hoverTermRowBtn_ == 2 && isHov) ? ButtonVariant::Danger : ButtonVariant::Icon;
+                        UIButton::draw(ui, tBtn, trashSpec, {hoverTermRowBtn_ == 2 && isHov}, theme);
+                        drawTrashGlyph(ui, tBtn.inset(2, 2), (hoverTermRowBtn_ == 2 && isHov) ? theme.text.primary : theme.text.secondary);
                     }
                 }
 

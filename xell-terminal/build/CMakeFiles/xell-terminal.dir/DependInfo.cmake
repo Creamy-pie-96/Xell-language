@@ -10,6 +10,9 @@ set(CMAKE_DEPENDS_LANGUAGES
 set(CMAKE_DEPENDS_DEPENDENCY_FILES
   "/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp" "CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o.d"
   "/home/DATA/CODE/code/Xell/xell-terminal/src/main.cpp" "CMakeFiles/xell-terminal.dir/src/main.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/main.cpp.o.d"
+  "/home/DATA/CODE/code/Xell/xell-terminal/src/notebook/notebook_view.cpp" "CMakeFiles/xell-terminal.dir/src/notebook/notebook_view.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/notebook/notebook_view.cpp.o.d"
+  "/home/DATA/CODE/code/Xell/xell-terminal/src/notebook/nxel_document.cpp" "CMakeFiles/xell-terminal.dir/src/notebook/nxel_document.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/notebook/nxel_document.cpp.o.d"
+  "/home/DATA/CODE/code/Xell/xell-terminal/src/notebook/nxel_kernel_client.cpp" "CMakeFiles/xell-terminal.dir/src/notebook/nxel_kernel_client.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/notebook/nxel_kernel_client.cpp.o.d"
   "/home/DATA/CODE/code/Xell/xell-terminal/src/pty/pty_unix.cpp" "CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o.d"
   "/home/DATA/CODE/code/Xell/xell-terminal/src/renderer/backdrop_blur.cpp" "CMakeFiles/xell-terminal.dir/src/renderer/backdrop_blur.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/renderer/backdrop_blur.cpp.o.d"
   "/home/DATA/CODE/code/Xell/xell-terminal/src/renderer/renderer.cpp" "CMakeFiles/xell-terminal.dir/src/renderer/renderer.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/renderer/renderer.cpp.o.d"
@@ -30,6 +33,7 @@ set(CMAKE_DEPENDS_DEPENDENCY_FILES
   "/home/DATA/CODE/code/Xell/xell-terminal/src/ui/file_icons.cpp" "CMakeFiles/xell-terminal.dir/src/ui/file_icons.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/ui/file_icons.cpp.o.d"
   "/home/DATA/CODE/code/Xell/xell-terminal/src/ui/ide_shell.cpp" "CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o.d"
   "/home/DATA/CODE/code/Xell/xell-terminal/src/ui/markdown_view.cpp" "CMakeFiles/xell-terminal.dir/src/ui/markdown_view.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/ui/markdown_view.cpp.o.d"
+  "/home/DATA/CODE/code/Xell/xell-terminal/src/ui/ui_button.cpp" "CMakeFiles/xell-terminal.dir/src/ui/ui_button.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/ui/ui_button.cpp.o.d"
   )
 
 # Targets to which this target links which contain Fortran sources.

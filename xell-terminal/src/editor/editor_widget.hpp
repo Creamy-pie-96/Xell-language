@@ -28,6 +28,7 @@
 #include <cmath>
 #include <filesystem>
 #include "text_buffer.hpp"
+#include "../notebook/notebook_view.hpp"
 #include "editor_view.hpp"
 #include "editor_input.hpp"
 #include "../terminal/types.hpp"
@@ -63,6 +64,7 @@ namespace xterm
         std::string filePath;
         bool markdownPreview = false;
         int mdPreviewScrollY = 0;
+        std::unique_ptr<NotebookView> notebook;
     };
 
     // ─── Editor Widget ───────────────────────────────────────────────────
@@ -89,6 +91,30 @@ namespace xterm
                     statusMessage_ = "Switched to: " + std::filesystem::path(path).filename().string();
                     return;
                 }
+            }
+
+            std::string ext = std::filesystem::path(path).extension().string();
+            for (char &c : ext)
+                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+
+            if (ext == ".nxel")
+            {
+                auto buf = std::make_unique<TextBuffer>();
+                auto view = std::make_unique<EditorView>(*buf, theme_);
+                view->setRect(editorRect());
+                auto nb = std::make_unique<NotebookView>(theme_);
+                nb->loadFromFile(path);
+
+                EditorTab tab;
+                tab.buffer = std::move(buf);
+                tab.view = std::move(view);
+                tab.filePath = path;
+                tab.notebook = std::move(nb);
+                tabs_.push_back(std::move(tab));
+                activeTab_ = (int)tabs_.size() - 1;
+                input_ = std::make_unique<EditorInput>(*activeView());
+                statusMessage_ = "Opened notebook: " + std::filesystem::path(path).filename().string();
+                return;
             }
 
             auto buf = std::make_unique<TextBuffer>();
@@ -159,6 +185,16 @@ namespace xterm
                 statusMessage_ = "No file path — use Save As";
                 return false;
             }
+            if (tab.notebook)
+            {
+                if (tab.notebook->save())
+                {
+                    statusMessage_ = "Saved: " + std::filesystem::path(tab.filePath).filename().string();
+                    return true;
+                }
+                statusMessage_ = "Save failed!";
+                return false;
+            }
             if (tab.buffer->saveToFile(tab.filePath))
             {
                 tab.buffer->markSaved();
@@ -174,6 +210,18 @@ namespace xterm
             if (activeTab_ < 0)
                 return false;
             auto &tab = tabs_[activeTab_];
+            if (tab.notebook)
+            {
+                if (tab.notebook->saveAs(path))
+                {
+                    tab.filePath = path;
+                    tab.buffer->setFilePath(path);
+                    statusMessage_ = "Saved: " + std::filesystem::path(path).filename().string();
+                    return true;
+                }
+                statusMessage_ = "Save failed!";
+                return false;
+            }
             if (tab.buffer->saveToFile(path))
             {
                 tab.filePath = path;
@@ -191,7 +239,12 @@ namespace xterm
             int saved = 0;
             for (auto &tab : tabs_)
             {
-                if (!tab.filePath.empty() && tab.buffer && tab.buffer->isModified())
+                if (!tab.filePath.empty() && tab.notebook && tab.notebook->isDirty())
+                {
+                    if (tab.notebook->save())
+                        saved++;
+                }
+                else if (!tab.filePath.empty() && tab.buffer && tab.buffer->isModified())
                 {
                     if (tab.buffer->saveToFile(tab.filePath))
                     {
@@ -228,14 +281,15 @@ namespace xterm
         {
             if (activeTab_ < 0 || activeTab_ >= static_cast<int>(tabs_.size()))
                 return false;
-            return tabs_[activeTab_].buffer && tabs_[activeTab_].buffer->isModified();
+            const auto &tab = tabs_[activeTab_];
+            return tab.notebook ? tab.notebook->isDirty() : (tab.buffer && tab.buffer->isModified());
         }
 
         bool hasAnyDirtyTab() const
         {
             for (const auto &tab : tabs_)
             {
-                if (tab.buffer && tab.buffer->isModified())
+                if (tab.notebook ? tab.notebook->isDirty() : (tab.buffer && tab.buffer->isModified()))
                     return true;
             }
             return false;
@@ -245,7 +299,7 @@ namespace xterm
         {
             for (int i = static_cast<int>(tabs_.size()) - 1; i >= 0; --i)
             {
-                bool dirty = tabs_[i].buffer && tabs_[i].buffer->isModified();
+                bool dirty = tabs_[i].notebook ? tabs_[i].notebook->isDirty() : (tabs_[i].buffer && tabs_[i].buffer->isModified());
                 if (!dirty)
                     closeTabByIndex(i);
             }
@@ -737,8 +791,8 @@ namespace xterm
             if (activeTab_ >= 0)
             {
                 auto &tab = tabs_[activeTab_];
-                info.filename = tab.filePath.empty() ? "Untitled" : tab.buffer->fileName();
-                info.modified = tab.buffer->isModified();
+                info.filename = tab.filePath.empty() ? "Untitled" : std::filesystem::path(tab.filePath).filename().string();
+                info.modified = tab.notebook ? tab.notebook->isDirty() : tab.buffer->isModified();
                 info.cursorRow = activeView()->cursor().row + 1;
                 info.cursorCol = activeView()->cursor().col + 1;
                 info.totalLines = tab.buffer->lineCount();
@@ -767,8 +821,66 @@ namespace xterm
         bool hasUnsavedChanges() const
         {
             for (auto &tab : tabs_)
-                if (tab.buffer->isModified())
+                if (tab.notebook ? tab.notebook->isDirty() : tab.buffer->isModified())
                     return true;
+            return false;
+        }
+
+        bool isNotebook() const
+        {
+            return activeTab_ >= 0 && activeTab_ < (int)tabs_.size() && tabs_[activeTab_].notebook != nullptr;
+        }
+        std::string activeFilePath() const
+        {
+            return (activeTab_ >= 0 && activeTab_ < (int)tabs_.size()) ? tabs_[activeTab_].filePath : "";
+        }
+        std::string getActiveContent() const
+        {
+            if (activeTab_ < 0 || activeTab_ >= (int)tabs_.size() || !tabs_[activeTab_].buffer)
+                return "";
+            const auto &buf = *tabs_[activeTab_].buffer;
+            std::string s;
+            for (int r = 0; r < buf.lineCount(); ++r)
+            {
+                if (r > 0)
+                    s.push_back('\n');
+                s += buf.getLine(r);
+            }
+            return s;
+        }
+        void syncContentFromPath(const std::string &path, const std::string &content)
+        {
+            if (path.empty())
+                return;
+            for (auto &tab : tabs_)
+            {
+                if (tab.filePath == path && tab.markdownPreview && tab.buffer)
+                    tab.buffer->loadFromString(content, path);
+            }
+        }
+        NotebookView *activeNotebook()
+        {
+            return isNotebook() ? tabs_[activeTab_].notebook.get() : nullptr;
+        }
+        const NotebookView *activeNotebook() const
+        {
+            return isNotebook() ? tabs_[activeTab_].notebook.get() : nullptr;
+        }
+        void tickAllNotebooks()
+        {
+            for (auto &tab : tabs_)
+            {
+                if (tab.notebook)
+                    tab.notebook->tick();
+            }
+        }
+        bool anyNotebookAnimating() const
+        {
+            for (const auto &tab : tabs_)
+            {
+                if (tab.notebook && tab.notebook->hasActiveAnimation())
+                    return true;
+            }
             return false;
         }
 
@@ -975,7 +1087,8 @@ namespace xterm
                 tabCloseRects_[i] = {closeR.x - barRect.x, closeR.y - barRect.y, closeR.w, closeR.h};
 
                 const bool closeHover = ((int)i == hoveredCloseIdx_);
-                if (tab.buffer->isModified() && !hovered && !closeHover)
+                bool tabDirty = tabs_[i].notebook ? tabs_[i].notebook->isDirty() : tabs_[i].buffer->isModified();
+                if (tabDirty && !hovered && !closeHover)
                 {
                     ui.fillCircle(static_cast<float>(closeR.x + 7), static_cast<float>(closeR.y + 7), 3.0f, theme.text.accent);
                 }

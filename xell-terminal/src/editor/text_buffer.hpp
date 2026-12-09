@@ -461,23 +461,40 @@ namespace xterm
 
         // ── Word navigation helpers ─────────────────────────────────────
 
+        static int charClass(char ch)
+        {
+            if (ch == ' ' || ch == '\t')
+                return 0; // whitespace
+            if (isWordChar(ch))
+                return 1; // identifier / alphanumeric
+            return 2;     // punctuation / special chars
+        }
+
         // Find the start of the word at or before pos
         BufferPos wordStart(BufferPos pos) const
         {
             clampPosConst(pos);
             if (pos.col == 0)
+            {
+                if (pos.row > 0)
+                    return {pos.row - 1, static_cast<int>(lines_[pos.row - 1].size())};
                 return pos;
+            }
 
             const auto &line = lines_[pos.row];
             int c = pos.col;
 
             // Skip whitespace backwards
-            while (c > 0 && (line[c - 1] == ' ' || line[c - 1] == '\t'))
+            while (c > 0 && charClass(line[c - 1]) == 0)
                 c--;
 
-            // Skip word characters backwards
-            while (c > 0 && isWordChar(line[c - 1]))
-                c--;
+            // Skip contiguous token of the same class (word OR special-char run)
+            if (c > 0)
+            {
+                int cls = charClass(line[c - 1]);
+                while (c > 0 && charClass(line[c - 1]) == cls)
+                    c--;
+            }
 
             return {pos.row, c};
         }
@@ -487,16 +504,26 @@ namespace xterm
         {
             clampPosConst(pos);
             const auto &line = lines_[pos.row];
-            int len = (int)line.size();
+            int len = static_cast<int>(line.size());
             int c = pos.col;
 
-            // Skip word characters forward
-            while (c < len && isWordChar(line[c]))
+            if (c >= len)
+            {
+                if (pos.row + 1 < static_cast<int>(lines_.size()))
+                    return {pos.row + 1, 0};
+                return pos;
+            }
+
+            // Skip leading whitespace forward, then skip contiguous token of same class
+            while (c < len && charClass(line[c]) == 0)
                 c++;
 
-            // Skip whitespace forward
-            while (c < len && (line[c] == ' ' || line[c] == '\t'))
-                c++;
+            if (c < len)
+            {
+                int cls = charClass(line[c]);
+                while (c < len && charClass(line[c]) == cls)
+                    c++;
+            }
 
             return {pos.row, c};
         }

@@ -943,6 +943,11 @@ int main(int argc, char *argv[])
             int layout_timeout = layout->nextTimeoutMs();
             if (layout_timeout >= 0 && layout_timeout < wait_timeout_ms)
                 wait_timeout_ms = layout_timeout;
+            if (layout->anyNotebookAnimating())
+            {
+                wait_timeout_ms = std::min(wait_timeout_ms, 10); // 100 FPS
+                needs_redraw = true;
+            }
         }
 
         SDL_Event event;
@@ -1868,6 +1873,12 @@ int main(int argc, char *argv[])
 
                 xterm::ShellState shellState;
                 shellState.ideMode = (appMode == AppMode::IDE);
+                static bool lastWindowIconIdeMode = false;
+                if (shellState.ideMode != lastWindowIconIdeMode)
+                {
+                    lastWindowIconIdeMode = shellState.ideMode;
+                    xterm::FileIconRenderer::setWindowIcon(renderer.get_window(), shellState.ideMode);
+                }
                 shellState.aiVisible = ideShell.aiVisible();
                 shellState.settingsOpen = settingsPanel.isOpen();
                 if (layout)
@@ -1894,6 +1905,7 @@ int main(int argc, char *argv[])
                 windowChrome.render(uiRenderer, win_w, chromeTitle, activeTheme);
                 if (shellState.ideMode && layout)
                 {
+                    layout->tickNotebooks();
                     layout->renderPixelChrome(uiRenderer, ideShell.layout().workspace, activeTheme);
                     if (settingsPanel.isOpen())
                         settingsPanel.render(uiRenderer, ideShell.layout().workspace, activeTheme);

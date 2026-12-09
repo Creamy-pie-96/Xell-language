@@ -1,4 +1,5 @@
 #include "settings_panel.hpp"
+#include "../ui/ui_button.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -126,6 +127,9 @@ namespace xterm
             {"Controls", "Active Tab", &draftTheme_.controls.tabActiveBg},
             {"Controls", "Input Background", &draftTheme_.controls.inputBg},
             {"Controls", "Input Focus Border", &draftTheme_.controls.inputFocusBorder},
+            {"Controls", "Window Close", &draftTheme_.controls.windowClose},
+            {"Controls", "Window Minimize", &draftTheme_.controls.windowMinimize},
+            {"Controls", "Window Maximize", &draftTheme_.controls.windowMaximize},
 
             {"Syntax", "Keyword", &draftTheme_.syntax.keyword},
             {"Syntax", "Type", &draftTheme_.syntax.type},
@@ -672,14 +676,14 @@ namespace xterm
 
         auto drawBtn = [&](PixelRect br, const std::string &lbl, bool accent = false)
         {
-            bool hov = isHovered(br);
-            Color bg = accent ? (hov ? theme.controls.buttonHover : theme.controls.itemSelected)
-                              : (hov ? theme.controls.buttonHover : theme.controls.buttonBg);
-            ui.fillRoundedRect(br, 6.0f, bg);
-            ui.strokeRoundedRect(br, 6.0f, accent ? theme.text.accent.withAlpha(120) : theme.surfaces.borderSubtle, 1.0f);
-            int lw = ui.measureText(lbl, UIFontRole::UISmall).first;
-            ui.drawText(br.x + (br.w - lw) / 2, br.y + (br.h - smallH) / 2, lbl,
-                        UIFontRole::UISmall, theme.text.primary);
+            ButtonSpec spec;
+            spec.label = lbl;
+            spec.variant = accent ? ButtonVariant::Primary : ButtonVariant::Secondary;
+            spec.size = ButtonSize::Default;
+            spec.radius = 6.0f;
+            ButtonState st;
+            st.hovered = isHovered(br);
+            UIButton::draw(ui, br, spec, st, theme);
         };
 
         if (category_ == Category::Themes)

@@ -534,6 +534,23 @@ namespace xterm
             lintDirty_ = true;
             autoSavePending_ = true;
 
+            if (!activeEditor().isNotebook())
+            {
+                std::string p = activeEditor().activeFilePath();
+                std::string ext = std::filesystem::path(p).extension().string();
+                for (char &c : ext)
+                    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                if (ext == ".md" || ext == ".markdown")
+                {
+                    std::string content = activeEditor().getActiveContent();
+                    for (size_t i = 0; i < panes_.size(); ++i)
+                    {
+                        if (static_cast<int>(i) != activePane_ && panes_[i].widget)
+                            panes_[i].widget->syncContentFromPath(p, content);
+                    }
+                }
+            }
+
             // Update autocomplete prefix and trigger debounce
             if (focus_ == FocusRegion::Editor)
             {
@@ -1680,10 +1697,19 @@ namespace xterm
                                     }
                                     int bodyLocalX = static_cast<int>(event.button.x) - r.x * cellW_;
                                     int bodyLocalY = static_cast<int>(event.button.y) - (r.y + panes_[paneIdx].widget->topChromeRows()) * cellH_;
+                                    if (panes_[paneIdx].widget->isNotebook())
+                                    {
+                                        panes_[paneIdx].widget->activeNotebook()->handleMouseDown(
+                                            static_cast<int>(event.button.x) + workspaceOriginX_,
+                                            static_cast<int>(event.button.y) + workspaceOriginY_,
+                                            event.button.button, event.button.clicks);
+                                        return LayoutAction::HANDLED;
+                                    }
                                     if (panes_[paneIdx].widget->isMarkdownPreview())
                                     {
                                         panes_[paneIdx].widget->handleMarkdownPreviewClick(
-                                            static_cast<int>(event.button.x), static_cast<int>(event.button.y));
+                                            static_cast<int>(event.button.x) + workspaceOriginX_,
+                                            static_cast<int>(event.button.y) + workspaceOriginY_);
                                         return LayoutAction::HANDLED;
                                     }
                                     if (panes_[paneIdx].widget->handlePixelScrollbarClick(bodyLocalX, bodyLocalY))
@@ -1903,6 +1929,14 @@ namespace xterm
                                     dashboardPanel_.isDraggingScrollbar();
                     if (!wantResizeEW && !wantResizeNS && !wantGrab)
                     {
+                        if (activeEditor().isNotebook() &&
+                            activeEditor().activeNotebook()->handleMouseMove(
+                                static_cast<int>(event.motion.x) + workspaceOriginX_,
+                                static_cast<int>(event.motion.y) + workspaceOriginY_))
+                        {
+                            setCursorShape(CursorShape::IBeam);
+                            return LayoutAction::HANDLED;
+                        }
                         if (showSidebar_ && sidebarView_ == SidebarView::Explorer &&
                             motionCol < sidebarWidth_ && fileTree_.isHoveringScrollbar(mx, my))
                         {
@@ -1963,6 +1997,15 @@ namespace xterm
                                     if (p.widget && p.widget->updatePixelScrollbarHover(bodyLocalX, bodyLocalY))
                                     {
                                         wantHand = true;
+                                        break;
+                                    }
+                                    if (p.widget && p.widget->isNotebook())
+                                    {
+                                        auto dc = p.widget->activeNotebook()->desiredCursor(mx + workspaceOriginX_, my + workspaceOriginY_);
+                                        if (dc == NotebookView::DesiredCursor::Hand)
+                                            wantHand = true;
+                                        else if (dc == NotebookView::DesiredCursor::IBeam)
+                                            wantIBeam = true;
                                         break;
                                     }
                                     int gutterW = (p.widget && p.widget->currentView()) ? p.widget->currentView()->gutterWidth() : 0;
@@ -2209,7 +2252,11 @@ namespace xterm
                 for (auto &pane : panes_)
                 {
                     if (pane.widget)
+                    {
                         pane.widget->clearScrollbarDrag();
+                        if (pane.widget->isNotebook())
+                            pane.widget->activeNotebook()->handleMouseUp(event.button.button);
+                    }
                 }
                 resizingSidebar_ = false;
                 resizingBottom_ = false;
@@ -2334,7 +2381,12 @@ namespace xterm
                             }
                             else
                             {
-                                if (pane.widget->isMarkdownPreview())
+                                if (pane.widget->isNotebook())
+                                {
+                                    if (pane.widget->activeNotebook()->handleMouseWheel(event.wheel.y))
+                                        return LayoutAction::HANDLED;
+                                }
+                                else if (pane.widget->isMarkdownPreview())
                                 {
                                     if (event.wheel.y != 0)
                                         pane.widget->handleMarkdownPreviewWheel(event.wheel.y);
@@ -2507,6 +2559,15 @@ namespace xterm
 
             case FocusRegion::Editor:
             {
+                if (activeEditor().isNotebook())
+                {
+                    if (event.type == SDL_EVENT_KEY_DOWN &&
+                        activeEditor().activeNotebook()->handleKeyDown(event.key.key, event.key.mod))
+                        return LayoutAction::HANDLED;
+                    if (event.type == SDL_EVENT_TEXT_INPUT &&
+                        activeEditor().activeNotebook()->handleTextInput(event.text.text))
+                        return LayoutAction::HANDLED;
+                }
                 uint64_t verBefore = activeEditor().activeBufferVersion();
                 auto action = activeEditor().handleEvent(event);
                 // Handle close tab internally
@@ -2916,7 +2977,14 @@ namespace xterm
                 {
                     int topPx = pane.widget->topChromeRows() * cellH_;
                     PixelRect bodyRect{px, py + topPx, pw, std::max(0, pane.rect.h * cellH_ - topPx)};
-                    if (pane.widget->isMarkdownPreview())
+                    if (pane.widget->isNotebook())
+                    {
+                        float msx = -1.0f, msy = -1.0f;
+                        SDL_GetMouseState(&msx, &msy);
+                        pane.widget->activeNotebook()->render(ui, bodyRect, theme,
+                                                              static_cast<int>(msx), static_cast<int>(msy));
+                    }
+                    else if (pane.widget->isMarkdownPreview())
                     {
                         float msx = -1.0f, msy = -1.0f;
                         SDL_GetMouseState(&msx, &msy);
@@ -3559,6 +3627,27 @@ namespace xterm
                 SDL_SetCursor(target);
             cursorShape_ = shape;
         }
+
+        public:
+        void tickNotebooks()
+        {
+            for (auto &pane : panes_)
+            {
+                if (pane.widget)
+                    pane.widget->tickAllNotebooks();
+            }
+        }
+
+        bool anyNotebookAnimating() const
+        {
+            for (const auto &pane : panes_)
+            {
+                if (pane.widget && pane.widget->anyNotebookAnimating())
+                    return true;
+            }
+            return false;
+        }
+        private:
 
         FocusRegion focus_ = FocusRegion::Editor;
         SidebarView sidebarView_ = SidebarView::Explorer;

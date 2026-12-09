@@ -279,10 +279,24 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.s: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.s"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/DATA/CODE/code/Xell/xell-terminal/src/ui/ide_shell.cpp -o CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.s
 
+CMakeFiles/xell-terminal.dir/src/ui/ui_button.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
+CMakeFiles/xell-terminal.dir/src/ui/ui_button.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/src/ui/ui_button.cpp
+CMakeFiles/xell-terminal.dir/src/ui/ui_button.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_16) "Building CXX object CMakeFiles/xell-terminal.dir/src/ui/ui_button.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/src/ui/ui_button.cpp.o -MF CMakeFiles/xell-terminal.dir/src/ui/ui_button.cpp.o.d -o CMakeFiles/xell-terminal.dir/src/ui/ui_button.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/ui/ui_button.cpp
+
+CMakeFiles/xell-terminal.dir/src/ui/ui_button.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/xell-terminal.dir/src/ui/ui_button.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/DATA/CODE/code/Xell/xell-terminal/src/ui/ui_button.cpp > CMakeFiles/xell-terminal.dir/src/ui/ui_button.cpp.i
+
+CMakeFiles/xell-terminal.dir/src/ui/ui_button.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/xell-terminal.dir/src/ui/ui_button.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/DATA/CODE/code/Xell/xell-terminal/src/ui/ui_button.cpp -o CMakeFiles/xell-terminal.dir/src/ui/ui_button.cpp.s
+
 CMakeFiles/xell-terminal.dir/src/ui/file_icons.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
 CMakeFiles/xell-terminal.dir/src/ui/file_icons.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/src/ui/file_icons.cpp
 CMakeFiles/xell-terminal.dir/src/ui/file_icons.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_16) "Building CXX object CMakeFiles/xell-terminal.dir/src/ui/file_icons.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_17) "Building CXX object CMakeFiles/xell-terminal.dir/src/ui/file_icons.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/src/ui/file_icons.cpp.o -MF CMakeFiles/xell-terminal.dir/src/ui/file_icons.cpp.o.d -o CMakeFiles/xell-terminal.dir/src/ui/file_icons.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/ui/file_icons.cpp
 
 CMakeFiles/xell-terminal.dir/src/ui/file_icons.cpp.i: cmake_force
@@ -296,7 +310,7 @@ CMakeFiles/xell-terminal.dir/src/ui/file_icons.cpp.s: cmake_force
 CMakeFiles/xell-terminal.dir/src/ui/markdown_view.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
 CMakeFiles/xell-terminal.dir/src/ui/markdown_view.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/src/ui/markdown_view.cpp
 CMakeFiles/xell-terminal.dir/src/ui/markdown_view.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_17) "Building CXX object CMakeFiles/xell-terminal.dir/src/ui/markdown_view.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_18) "Building CXX object CMakeFiles/xell-terminal.dir/src/ui/markdown_view.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/src/ui/markdown_view.cpp.o -MF CMakeFiles/xell-terminal.dir/src/ui/markdown_view.cpp.o.d -o CMakeFiles/xell-terminal.dir/src/ui/markdown_view.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/ui/markdown_view.cpp
 
 CMakeFiles/xell-terminal.dir/src/ui/markdown_view.cpp.i: cmake_force
@@ -310,7 +324,7 @@ CMakeFiles/xell-terminal.dir/src/ui/markdown_view.cpp.s: cmake_force
 CMakeFiles/xell-terminal.dir/src/ui/ai_panel.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
 CMakeFiles/xell-terminal.dir/src/ui/ai_panel.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/src/ui/ai_panel.cpp
 CMakeFiles/xell-terminal.dir/src/ui/ai_panel.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_18) "Building CXX object CMakeFiles/xell-terminal.dir/src/ui/ai_panel.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_19) "Building CXX object CMakeFiles/xell-terminal.dir/src/ui/ai_panel.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/src/ui/ai_panel.cpp.o -MF CMakeFiles/xell-terminal.dir/src/ui/ai_panel.cpp.o.d -o CMakeFiles/xell-terminal.dir/src/ui/ai_panel.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/ui/ai_panel.cpp
 
 CMakeFiles/xell-terminal.dir/src/ui/ai_panel.cpp.i: cmake_force
@@ -324,7 +338,7 @@ CMakeFiles/xell-terminal.dir/src/ui/ai_panel.cpp.s: cmake_force
 CMakeFiles/xell-terminal.dir/src/ui/editor_minimap.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
 CMakeFiles/xell-terminal.dir/src/ui/editor_minimap.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/src/ui/editor_minimap.cpp
 CMakeFiles/xell-terminal.dir/src/ui/editor_minimap.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_19) "Building CXX object CMakeFiles/xell-terminal.dir/src/ui/editor_minimap.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_20) "Building CXX object CMakeFiles/xell-terminal.dir/src/ui/editor_minimap.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/src/ui/editor_minimap.cpp.o -MF CMakeFiles/xell-terminal.dir/src/ui/editor_minimap.cpp.o.d -o CMakeFiles/xell-terminal.dir/src/ui/editor_minimap.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/ui/editor_minimap.cpp
 
 CMakeFiles/xell-terminal.dir/src/ui/editor_minimap.cpp.i: cmake_force
@@ -335,10 +349,52 @@ CMakeFiles/xell-terminal.dir/src/ui/editor_minimap.cpp.s: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/xell-terminal.dir/src/ui/editor_minimap.cpp.s"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/DATA/CODE/code/Xell/xell-terminal/src/ui/editor_minimap.cpp -o CMakeFiles/xell-terminal.dir/src/ui/editor_minimap.cpp.s
 
+CMakeFiles/xell-terminal.dir/src/notebook/nxel_document.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
+CMakeFiles/xell-terminal.dir/src/notebook/nxel_document.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/src/notebook/nxel_document.cpp
+CMakeFiles/xell-terminal.dir/src/notebook/nxel_document.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_21) "Building CXX object CMakeFiles/xell-terminal.dir/src/notebook/nxel_document.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/src/notebook/nxel_document.cpp.o -MF CMakeFiles/xell-terminal.dir/src/notebook/nxel_document.cpp.o.d -o CMakeFiles/xell-terminal.dir/src/notebook/nxel_document.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/notebook/nxel_document.cpp
+
+CMakeFiles/xell-terminal.dir/src/notebook/nxel_document.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/xell-terminal.dir/src/notebook/nxel_document.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/DATA/CODE/code/Xell/xell-terminal/src/notebook/nxel_document.cpp > CMakeFiles/xell-terminal.dir/src/notebook/nxel_document.cpp.i
+
+CMakeFiles/xell-terminal.dir/src/notebook/nxel_document.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/xell-terminal.dir/src/notebook/nxel_document.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/DATA/CODE/code/Xell/xell-terminal/src/notebook/nxel_document.cpp -o CMakeFiles/xell-terminal.dir/src/notebook/nxel_document.cpp.s
+
+CMakeFiles/xell-terminal.dir/src/notebook/nxel_kernel_client.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
+CMakeFiles/xell-terminal.dir/src/notebook/nxel_kernel_client.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/src/notebook/nxel_kernel_client.cpp
+CMakeFiles/xell-terminal.dir/src/notebook/nxel_kernel_client.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_22) "Building CXX object CMakeFiles/xell-terminal.dir/src/notebook/nxel_kernel_client.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/src/notebook/nxel_kernel_client.cpp.o -MF CMakeFiles/xell-terminal.dir/src/notebook/nxel_kernel_client.cpp.o.d -o CMakeFiles/xell-terminal.dir/src/notebook/nxel_kernel_client.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/notebook/nxel_kernel_client.cpp
+
+CMakeFiles/xell-terminal.dir/src/notebook/nxel_kernel_client.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/xell-terminal.dir/src/notebook/nxel_kernel_client.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/DATA/CODE/code/Xell/xell-terminal/src/notebook/nxel_kernel_client.cpp > CMakeFiles/xell-terminal.dir/src/notebook/nxel_kernel_client.cpp.i
+
+CMakeFiles/xell-terminal.dir/src/notebook/nxel_kernel_client.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/xell-terminal.dir/src/notebook/nxel_kernel_client.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/DATA/CODE/code/Xell/xell-terminal/src/notebook/nxel_kernel_client.cpp -o CMakeFiles/xell-terminal.dir/src/notebook/nxel_kernel_client.cpp.s
+
+CMakeFiles/xell-terminal.dir/src/notebook/notebook_view.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
+CMakeFiles/xell-terminal.dir/src/notebook/notebook_view.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/src/notebook/notebook_view.cpp
+CMakeFiles/xell-terminal.dir/src/notebook/notebook_view.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_23) "Building CXX object CMakeFiles/xell-terminal.dir/src/notebook/notebook_view.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/src/notebook/notebook_view.cpp.o -MF CMakeFiles/xell-terminal.dir/src/notebook/notebook_view.cpp.o.d -o CMakeFiles/xell-terminal.dir/src/notebook/notebook_view.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/notebook/notebook_view.cpp
+
+CMakeFiles/xell-terminal.dir/src/notebook/notebook_view.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/xell-terminal.dir/src/notebook/notebook_view.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/DATA/CODE/code/Xell/xell-terminal/src/notebook/notebook_view.cpp > CMakeFiles/xell-terminal.dir/src/notebook/notebook_view.cpp.i
+
+CMakeFiles/xell-terminal.dir/src/notebook/notebook_view.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/xell-terminal.dir/src/notebook/notebook_view.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/DATA/CODE/code/Xell/xell-terminal/src/notebook/notebook_view.cpp -o CMakeFiles/xell-terminal.dir/src/notebook/notebook_view.cpp.s
+
 CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
 CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/src/theme/theme.cpp
 CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_20) "Building CXX object CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_24) "Building CXX object CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o -MF CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o.d -o CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/theme/theme.cpp
 
 CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.i: cmake_force
@@ -352,7 +408,7 @@ CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.s: cmake_force
 CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
 CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o: /home/DATA/CODE/code/Xell/src/lexer/lexer.cpp
 CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_21) "Building CXX object CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_25) "Building CXX object CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o -MF CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o.d -o CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o -c /home/DATA/CODE/code/Xell/src/lexer/lexer.cpp
 
 CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.i: cmake_force
@@ -366,7 +422,7 @@ CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.s: cma
 CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
 CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/src/pty/pty_unix.cpp
 CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_22) "Building CXX object CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_26) "Building CXX object CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o -MF CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o.d -o CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/pty/pty_unix.cpp
 
 CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.i: cmake_force
@@ -394,10 +450,14 @@ xell__terminal_OBJECTS = \
 "CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.o" \
 "CMakeFiles/xell-terminal.dir/src/settings/color_picker_popup.cpp.o" \
 "CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o" \
+"CMakeFiles/xell-terminal.dir/src/ui/ui_button.cpp.o" \
 "CMakeFiles/xell-terminal.dir/src/ui/file_icons.cpp.o" \
 "CMakeFiles/xell-terminal.dir/src/ui/markdown_view.cpp.o" \
 "CMakeFiles/xell-terminal.dir/src/ui/ai_panel.cpp.o" \
 "CMakeFiles/xell-terminal.dir/src/ui/editor_minimap.cpp.o" \
+"CMakeFiles/xell-terminal.dir/src/notebook/nxel_document.cpp.o" \
+"CMakeFiles/xell-terminal.dir/src/notebook/nxel_kernel_client.cpp.o" \
+"CMakeFiles/xell-terminal.dir/src/notebook/notebook_view.cpp.o" \
 "CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o" \
 "CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o" \
 "CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o"
@@ -420,10 +480,14 @@ xell-terminal: CMakeFiles/xell-terminal.dir/src/settings/keymap_manager.cpp.o
 xell-terminal: CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.o
 xell-terminal: CMakeFiles/xell-terminal.dir/src/settings/color_picker_popup.cpp.o
 xell-terminal: CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o
+xell-terminal: CMakeFiles/xell-terminal.dir/src/ui/ui_button.cpp.o
 xell-terminal: CMakeFiles/xell-terminal.dir/src/ui/file_icons.cpp.o
 xell-terminal: CMakeFiles/xell-terminal.dir/src/ui/markdown_view.cpp.o
 xell-terminal: CMakeFiles/xell-terminal.dir/src/ui/ai_panel.cpp.o
 xell-terminal: CMakeFiles/xell-terminal.dir/src/ui/editor_minimap.cpp.o
+xell-terminal: CMakeFiles/xell-terminal.dir/src/notebook/nxel_document.cpp.o
+xell-terminal: CMakeFiles/xell-terminal.dir/src/notebook/nxel_kernel_client.cpp.o
+xell-terminal: CMakeFiles/xell-terminal.dir/src/notebook/notebook_view.cpp.o
 xell-terminal: CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o
 xell-terminal: CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o
 xell-terminal: CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o
@@ -435,7 +499,7 @@ xell-terminal: _deps/cmark-gfm-build/src/libcmark-gfm.a
 xell-terminal: /usr/lib/x86_64-linux-gnu/libharfbuzz.so
 xell-terminal: /usr/lib/x86_64-linux-gnu/libfreetype.so
 xell-terminal: CMakeFiles/xell-terminal.dir/link.txt
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_23) "Linking CXX executable xell-terminal"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_27) "Linking CXX executable xell-terminal"
 	$(CMAKE_COMMAND) -E cmake_link_script CMakeFiles/xell-terminal.dir/link.txt --verbose=$(VERBOSE)
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --blue --bold "Copying fonts to build directory"
 	/usr/bin/cmake -E make_directory /home/DATA/CODE/code/Xell/xell-terminal/build/assets/fonts
@@ -452,7 +516,11 @@ xell-terminal: CMakeFiles/xell-terminal.dir/link.txt
 	/usr/bin/cmake -E make_directory /home/DATA/CODE/code/Xell/xell-terminal/build/assets/themes
 	/usr/bin/cmake -E copy_directory /home/DATA/CODE/code/Xell/xell-terminal/assets/themes /home/DATA/CODE/code/Xell/xell-terminal/build/assets/themes
 	/usr/bin/cmake -E make_directory /home/DATA/CODE/code/Xell/xell-terminal/build/assets/icons
-	/usr/bin/cmake -E copy_if_different /home/DATA/CODE/code/Xell/xell-terminal/../Extensions/xell-vscode/images/icon.png /home/DATA/CODE/code/Xell/xell-terminal/build/assets/icons/xell.png
+	/usr/bin/cmake -E copy_if_different /home/DATA/CODE/code/Xell/xell-terminal/../Icons/xell.png /home/DATA/CODE/code/Xell/xell-terminal/build/assets/icons/xell.png
+	/usr/bin/cmake -E copy_if_different /home/DATA/CODE/code/Xell/xell-terminal/../Icons/nxel.png /home/DATA/CODE/code/Xell/xell-terminal/build/assets/icons/nxel.png
+	/usr/bin/cmake -E copy_if_different /home/DATA/CODE/code/Xell/xell-terminal/../Icons/xesy.png /home/DATA/CODE/code/Xell/xell-terminal/build/assets/icons/xesy.png
+	/usr/bin/cmake -E copy_if_different /home/DATA/CODE/code/Xell/xell-terminal/../Icons/xell-ide.png /home/DATA/CODE/code/Xell/xell-terminal/build/assets/icons/xell-ide.png
+	/usr/bin/cmake -E copy_if_different /home/DATA/CODE/code/Xell/xell-terminal/../Icons/xell-terminal.png /home/DATA/CODE/code/Xell/xell-terminal/build/assets/icons/xell-terminal.png
 
 # Rule to build all files generated by this target.
 CMakeFiles/xell-terminal.dir/build: xell-terminal

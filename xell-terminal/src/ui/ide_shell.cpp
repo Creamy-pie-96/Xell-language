@@ -1,4 +1,5 @@
 #include "ide_shell.hpp"
+#include "ui_button.hpp"
 #include "../settings/keymap_manager.hpp"
 
 #include <algorithm>
@@ -490,21 +491,15 @@ namespace xterm
         // Top-bar "File" menu button
         if (!fileMenuBtnRect_.empty())
         {
-            bool active = fileMenu_.isOpen();
-            bool hov = hoverFileMenuBtn_;
-            if (active || hov)
-            {
-                Color bg = active ? theme.controls.itemSelected : theme.controls.buttonHover;
-                Color border = active ? theme.text.accent.withAlpha(140) : theme.surfaces.borderSubtle;
-                ui.fillRoundedRect(fileMenuBtnRect_, 5.0f, bg);
-                ui.strokeRoundedRect(fileMenuBtnRect_, 5.0f, border, 1.0f);
-            }
-            Color fg = (active || hov) ? theme.text.primary : theme.text.secondary;
-            int lw = ui.measureText("File", UIFontRole::UISmall).first;
-            int lh = ui.lineHeight(UIFontRole::UISmall);
-            ui.drawText(fileMenuBtnRect_.x + (fileMenuBtnRect_.w - lw) / 2,
-                        fileMenuBtnRect_.y + (fileMenuBtnRect_.h - lh) / 2,
-                        "File", UIFontRole::UISmall, fg);
+            ButtonSpec fileSpec;
+            fileSpec.label = "File";
+            fileSpec.variant = ButtonVariant::Ghost;
+            fileSpec.size = ButtonSize::Compact;
+            fileSpec.radius = 5.0f;
+            ButtonState fileState;
+            fileState.hovered = hoverFileMenuBtn_;
+            fileState.active = fileMenu_.isOpen();
+            UIButton::draw(ui, fileMenuBtnRect_, fileSpec, fileState, theme);
         }
         const std::array<bool, 4> activeFlags = {
             state.sidebarVisible,

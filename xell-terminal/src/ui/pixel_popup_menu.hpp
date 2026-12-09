@@ -11,6 +11,7 @@
 #include <SDL3/SDL.h>
 #include "../renderer/ui_renderer.hpp"
 #include "../theme/theme.hpp"
+#include "ui_button.hpp"
 
 namespace xterm
 {
@@ -454,25 +455,18 @@ namespace xterm
                         theme.text.secondary, drawCard.w - pad * 2);
 
             // Cancel button
-            ui.fillRoundedRect(drawCancel, 6.0f,
-                               hoverCancel_ ? theme.controls.buttonHover : theme.controls.buttonBg);
-            ui.strokeRoundedRect(drawCancel, 6.0f, theme.surfaces.borderSubtle, 1.0f);
-            int cancelTw = ui.measureText("Cancel", UIFontRole::UISmall).first;
-            ui.drawText(drawCancel.x + (drawCancel.w - cancelTw) / 2,
-                        drawCancel.y + (drawCancel.h - ui.lineHeight(UIFontRole::UISmall)) / 2,
-                        "Cancel", UIFontRole::UISmall, theme.text.primary);
+            ButtonSpec cancelSpec;
+            cancelSpec.label = "Cancel";
+            cancelSpec.variant = ButtonVariant::Secondary;
+            cancelSpec.radius = 6.0f;
+            UIButton::draw(ui, drawCancel, cancelSpec, {hoverCancel_}, theme);
 
             // Confirm button
-            Color confBg = danger_
-                               ? (hoverConfirm_ ? theme.status.error : theme.status.error.withAlpha(200))
-                               : (hoverConfirm_ ? theme.controls.buttonHover : theme.controls.itemSelected);
-            Color confBorder = danger_ ? theme.status.error : theme.text.accent.withAlpha(150);
-            ui.fillRoundedRect(drawConfirm, 6.0f, confBg);
-            ui.strokeRoundedRect(drawConfirm, 6.0f, confBorder, 1.0f);
-            int confTw = ui.measureText(confirmLabel_, UIFontRole::UISmall).first;
-            ui.drawText(drawConfirm.x + (drawConfirm.w - confTw) / 2,
-                        drawConfirm.y + (drawConfirm.h - ui.lineHeight(UIFontRole::UISmall)) / 2,
-                        confirmLabel_, UIFontRole::UISmall, theme.text.primary);
+            ButtonSpec confSpec;
+            confSpec.label = confirmLabel_;
+            confSpec.variant = danger_ ? ButtonVariant::Danger : ButtonVariant::Primary;
+            confSpec.radius = 6.0f;
+            UIButton::draw(ui, drawConfirm, confSpec, {hoverConfirm_}, theme);
         }
 
     private:

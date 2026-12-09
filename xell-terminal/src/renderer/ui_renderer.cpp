@@ -223,7 +223,7 @@ namespace xterm
         if (slot.atlas)
             return true;
         slot.atlas = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888,
-                                       SDL_TEXTUREACCESS_STREAMING, ATLAS_W, ATLAS_H);
+                                       SDL_TEXTUREACCESS_STATIC, ATLAS_W, ATLAS_H);
         if (!slot.atlas)
             return false;
         SDL_SetTextureBlendMode(slot.atlas, SDL_BLENDMODE_BLEND);
@@ -288,7 +288,7 @@ namespace xterm
             slot.atlasRowH = 0;
         }
 
-        if (slot.atlasY + formatted->h > ATLAS_W)
+        if (slot.atlasY + formatted->h > ATLAS_H)
         {
             clearSlotAtlas(slot);
             if (!initSlotAtlas(slot))
@@ -798,24 +798,14 @@ namespace xterm
         SDL_RenderGeometry(renderer_, nullptr, sheen, 4, sheenIdx, 6);
         drawHairlineH(0, 0, winW, Color{255, 255, 255, static_cast<uint8_t>(std::lround(18.0f * alphaScale))});
 
-        // 3. Subtle 128x128 frosted grain
+        // 3. Subtle 128x128 frosted grain (single tiled draw call)
         if (frostedNoiseTex_ && grainPct > 0)
         {
             Uint8 noiseAlpha = static_cast<Uint8>(std::clamp(static_cast<int>(std::lround(((grainPct * 160) / 100) * alphaScale)), 0, 255));
             SDL_SetTextureColorMod(frostedNoiseTex_, 255, 255, 255);
             SDL_SetTextureAlphaMod(frostedNoiseTex_, noiseAlpha);
-            for (int ty = 0; ty < winH; ty += 128)
-            {
-                for (int tx = 0; tx < winW; tx += 128)
-                {
-                    int cw = std::min(128, winW - tx);
-                    int ch = std::min(128, winH - ty);
-                    SDL_FRect src{0.0f, 0.0f, static_cast<float>(cw), static_cast<float>(ch)};
-                    SDL_FRect dst{static_cast<float>(tx), static_cast<float>(ty),
-                                  static_cast<float>(cw), static_cast<float>(ch)};
-                    SDL_RenderTexture(renderer_, frostedNoiseTex_, &src, &dst);
-                }
-            }
+            SDL_FRect dst{0.0f, 0.0f, w, h};
+            SDL_RenderTextureTiled(renderer_, frostedNoiseTex_, nullptr, 1.0f, &dst);
         }
     }
 

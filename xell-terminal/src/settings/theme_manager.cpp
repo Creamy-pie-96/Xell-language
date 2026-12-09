@@ -425,6 +425,9 @@ namespace xterm
         getCol("controls.inputBg", entry.theme.controls.inputBg);
         getCol("controls.inputBorder", entry.theme.controls.inputBorder);
         getCol("controls.inputFocusBorder", entry.theme.controls.inputFocusBorder);
+        getCol("controls.windowClose", entry.theme.controls.windowClose);
+        getCol("controls.windowMinimize", entry.theme.controls.windowMinimize);
+        getCol("controls.windowMaximize", entry.theme.controls.windowMaximize);
 
         getCol("syntax.keyword", entry.theme.syntax.keyword);
         getCol("syntax.preprocessor", entry.theme.syntax.preprocessor);
@@ -728,7 +731,10 @@ namespace xterm
           << "    \"buttonHover\": \"" << colorToHexRGBA(t.controls.buttonHover) << "\",\n"
           << "    \"inputBg\": \"" << colorToHexRGBA(t.controls.inputBg) << "\",\n"
           << "    \"inputBorder\": \"" << colorToHexRGBA(t.controls.inputBorder) << "\",\n"
-          << "    \"inputFocusBorder\": \"" << colorToHexRGBA(t.controls.inputFocusBorder) << "\"\n"
+          << "    \"inputFocusBorder\": \"" << colorToHexRGBA(t.controls.inputFocusBorder) << "\",\n"
+          << "    \"windowClose\": \"" << colorToHexRGBA(t.controls.windowClose) << "\",\n"
+          << "    \"windowMinimize\": \"" << colorToHexRGBA(t.controls.windowMinimize) << "\",\n"
+          << "    \"windowMaximize\": \"" << colorToHexRGBA(t.controls.windowMaximize) << "\"\n"
           << "  },\n"
           << "  \"syntax\": {\n"
           << "    \"keyword\": \"" << colorToHexRGBA(t.syntax.keyword) << "\",\n"

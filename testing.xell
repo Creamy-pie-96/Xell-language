@@ -12,3 +12,6 @@ pwd
 -->afa<--
 #
 print("ho"+x)
+
+x = y
+z = 2*y

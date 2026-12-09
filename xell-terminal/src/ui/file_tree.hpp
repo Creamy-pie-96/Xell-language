@@ -430,7 +430,10 @@ namespace xterm
             ui.drawText(r.x + 12, hty, "EXPLORER", UIFontRole::UISmall, theme.text.secondary, r.w - 20);
             ui.drawHairlineH(r.x, r.y + hdrH - 1, r.w, theme.surfaces.borderSubtle);
 
-            PixelRect treeArea{r.x, r.y + hdrH, r.w, std::max(0, r.h - hdrH - footerH)};
+            PixelRect fullTreeArea{r.x, r.y + hdrH, r.w, std::max(0, r.h - hdrH - footerH)};
+            const bool creatingNew = (editMode_ == EditMode::NEW_FILE || editMode_ == EditMode::NEW_FOLDER) && fullTreeArea.h >= rowH + 6;
+            const int createPadH = creatingNew ? (rowH + 8) : 0;
+            PixelRect treeArea{fullTreeArea.x, fullTreeArea.y, fullTreeArea.w, std::max(0, fullTreeArea.h - createPadH)};
             ui.pushClip(treeArea);
 
             int visibleRows = std::max(1, treeArea.h / rowH + 1);
@@ -526,18 +529,6 @@ namespace xterm
                 }
             }
 
-            if ((editMode_ == EditMode::NEW_FILE || editMode_ == EditMode::NEW_FOLDER) && treeArea.h >= rowH)
-            {
-                int rowY = treeArea.y + std::min((int)flatList_.size(), std::max(0, selectedIdx_ - topIdx + 1)) * rowH;
-                if (rowY + rowH <= treeArea.y + treeArea.h)
-                {
-                    PixelRect inp{treeArea.x + 16, rowY + 2, treeArea.w - 24, rowH - 4};
-                    ui.fillRoundedRect(inp, 4.0f, theme.controls.inputBg);
-                    ui.strokeRoundedRect(inp, 4.0f, theme.controls.inputFocusBorder, 1.0f);
-                    ui.drawText(inp.x + 6, rowY + (rowH - textH) / 2, editText_, UIFontRole::UIRegular, theme.text.primary, inp.w - 12);
-                }
-            }
-
             int visCap = std::max(1, treeArea.h / rowH);
             lastVisCap_ = visCap;
             if ((int)flatList_.size() + kBottomPaddingRows > visCap)
@@ -554,6 +545,35 @@ namespace xterm
             }
 
             ui.popClip();
+
+            if (creatingNew)
+            {
+                PixelRect padRect{fullTreeArea.x, treeArea.y + treeArea.h, fullTreeArea.w, createPadH};
+                ui.fillSurface(padRect, theme.surfaces.sidebarBg.withAlpha(245));
+                ui.drawHairlineH(padRect.x, padRect.y, padRect.w, theme.surfaces.borderSubtle);
+
+                PixelRect inp{padRect.x + 8, padRect.y + 4, std::max(40, padRect.w - 16), rowH - 2};
+                ui.fillRoundedRect(inp, 4.0f, theme.controls.inputBg);
+                ui.strokeRoundedRect(inp, 4.0f, theme.controls.inputFocusBorder, 1.0f);
+
+                int textY = inp.y + (inp.h - textH) / 2;
+                if (editText_.empty())
+                {
+                    std::string ph = (editMode_ == EditMode::NEW_FOLDER) ? "New folder..." : "New file...";
+                    ui.drawText(inp.x + 6, textY, ph, UIFontRole::UIRegular, theme.text.muted, inp.w - 12);
+                }
+                else
+                {
+                    ui.drawText(inp.x + 6, textY, editText_, UIFontRole::UIRegular, theme.text.primary, inp.w - 12);
+                }
+
+                if (((SDL_GetTicks() / 530) % 2) == 0)
+                {
+                    int tw = editText_.empty() ? 0 : ui.measureText(editText_, UIFontRole::UIRegular).first;
+                    int cx = std::min(inp.x + inp.w - 5, inp.x + 6 + tw);
+                    ui.fillRect({cx, inp.y + 3, 2, std::max(4, inp.h - 6)}, theme.text.accent);
+                }
+            }
 
             // Collapsible OUTLINE & TIMELINE footer bars
             if (showFooters)

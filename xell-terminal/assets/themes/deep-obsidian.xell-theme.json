@@ -64,7 +64,10 @@
     "buttonHover": "#273248FF",
     "inputBg": "#090C11F0",
     "inputBorder": "#FFFFFF16",
-    "inputFocusBorder": "#6CB6FFFF"
+    "inputFocusBorder": "#6CB6FFFF",
+    "windowClose": "#E06C75FF",
+    "windowMinimize": "#E5C07BFF",
+    "windowMaximize": "#98C379FF"
   },
   "syntax": {
     "keyword": "#FF7B72FF",

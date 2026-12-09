@@ -1,0 +1,46 @@
+{
+  "nxel_format": "1.0",
+  "metadata": {
+    "title": "testing",
+    "created": "2026-12-09T22:45:31Z",
+    "modified": "2026-12-09T22:47:24Z",
+    "kernel": "xell",
+    "kernel_version": "0.1"
+  },
+  "cells": [
+    {
+      "id": "57891abb",
+      "type": "code",
+      "source": "print \"hi\"\nfor i in range(200):\n    i*2 \n    ;\n",
+      "outputs": [
+        {
+          "type": "stdout",
+          "text": "hi"
+        }
+      ],
+      "execution_count": 1,
+      "metadata": {}
+    },
+    {
+      "id": "1ea656c0",
+      "type": "markdown",
+      "source": "# Xell Builtins Audit\n\n## Overview\n\n### What is solid\n- **Registration & core dispatch:** Every `builtins_*.hpp` module is cleanly wired into `register_all.hpp` and `module_registry.hpp` with no duplicate or conflicting builtin names.\n- **Core I/O, math, collections, and regex happy paths:** Basic arithmetic, trigonometry, list/map/set primitives, JSON parsing/serialization, shell command execution, and standard regex matching work reliably on normal inputs, and RNG builtins (`random`, `random_int`, `random_choice`) properly use `thread_local` state.\n",
+      "outputs": [],
+      "execution_count": null,
+      "metadata": {}
+    },
+    {
+      "id": "f3a1f9b6",
+      "type": "code",
+      "source": "print \"hoo\"\nfor i in range(200):\n    i*2 \n    ;",
+      "outputs": [
+        {
+          "type": "stdout",
+          "text": "hoo"
+        }
+      ],
+      "execution_count": 2,
+      "metadata": {}
+    }
+  ]
+}

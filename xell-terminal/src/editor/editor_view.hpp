@@ -797,7 +797,7 @@ namespace xterm
                         cell.underline = false;
 
                         int bufCol = eolByte + (screenCol - nextScreenCol);
-                        if (selection_.active && selection_.contains({bufferRow, bufCol}))
+                        if (selection_.active && screenCol == nextScreenCol && selection_.contains({bufferRow, eolByte}))
                             cell.bg = selectionBg_;
                         else if (bufferRow == debugLine_)
                             cell.bg = {60, 50, 20};

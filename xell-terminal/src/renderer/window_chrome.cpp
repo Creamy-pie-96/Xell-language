@@ -130,19 +130,29 @@ namespace xterm
         ui.fillSurface({0, 0, winW, h}, theme.surfaces.titleBarBg);
         ui.drawHairlineH(0, h - 1, winW, theme.surfaces.borderSubtle);
 
-        // Traffic light window controls (2x supersampled SDF circles, individual hover, context-aware maximize/restore)
+        // Frosted theme-colored window controls (2x supersampled SDF circles, individual hover, context-aware maximize/restore)
         const float cy = static_cast<float>(h) * 0.5f;
         const bool maximized = window_ && (SDL_GetWindowFlags(window_) & SDL_WINDOW_MAXIMIZED);
 
-        auto drawTrafficLight = [&](float cx, Color base, Color hoverBase, int id)
+        auto drawWindowControl = [&](float cx, Color base, int id)
         {
             const bool isHovered = (hoverButton_ == id);
             const float radius = isHovered ? 7.6f : 6.8f;
-            Color col = isHovered ? hoverBase : base;
-            ui.fillCircle(cx, cy, radius, col);
+
+            // Frosted glass layers using the button's own theme color
+            Color haloCol = base.withAlpha(static_cast<uint8_t>(isHovered ? 56 : 34));
+            Color bodyCol = isHovered ? Color::lerp(base, Color{255, 255, 255, base.a}, 0.18f).withAlpha(205)
+                                      : base.withAlpha(145);
+            Color frostRim = Color::lerp(base, Color{255, 255, 255, 255}, 0.48f)
+                                 .withAlpha(static_cast<uint8_t>(isHovered ? 95 : 65));
+
+            ui.fillCircle(cx, cy, radius + 1.8f, haloCol);
+            ui.fillCircle(cx, cy, radius, bodyCol);
+            ui.fillCircle(cx - 0.8f, cy - 0.8f, radius * 0.62f, frostRim);
+
             if (isHovered)
             {
-                const Color symCol{22, 26, 34, 220};
+                const Color symCol{22, 26, 34, 225};
                 if (id == 1) // Close: crisp X
                 {
                     ui.drawLineThick(cx - 2.8f, cy - 2.8f, cx + 2.8f, cy + 2.8f, 1.5f, symCol);
@@ -170,9 +180,9 @@ namespace xterm
             }
         };
 
-        drawTrafficLight(20.0f, Color::fromHex(0xF08A84FF), Color::fromHex(0xF7A8A3FF), 1);
-        drawTrafficLight(42.0f, Color::fromHex(0xF3CA6EFF), Color::fromHex(0xF8DC92FF), 2);
-        drawTrafficLight(64.0f, Color::fromHex(0x76D188FF), Color::fromHex(0x96E0A4FF), 3);
+        drawWindowControl(20.0f, theme.controls.windowClose, 1);
+        drawWindowControl(42.0f, theme.controls.windowMinimize, 2);
+        drawWindowControl(64.0f, theme.controls.windowMaximize, 3);
 
         // Centered window title
         if (!title.empty())

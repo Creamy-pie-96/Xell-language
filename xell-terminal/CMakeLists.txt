@@ -84,10 +84,14 @@ set(TERMINAL_SOURCES
     src/settings/settings_panel.cpp
     src/settings/color_picker_popup.cpp
     src/ui/ide_shell.cpp
+    src/ui/ui_button.cpp
     src/ui/file_icons.cpp
     src/ui/markdown_view.cpp
     src/ui/ai_panel.cpp
     src/ui/editor_minimap.cpp
+    src/notebook/nxel_document.cpp
+    src/notebook/nxel_kernel_client.cpp
+    src/notebook/notebook_view.cpp
     src/theme/theme.cpp
     ${XELL_CORE_SOURCES}
 )
@@ -186,7 +190,11 @@ add_custom_command(TARGET xell-terminal POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/assets/themes"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/assets/themes" "${CMAKE_CURRENT_BINARY_DIR}/assets/themes"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/assets/icons"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../Extensions/xell-vscode/images/icon.png" "${CMAKE_CURRENT_BINARY_DIR}/assets/icons/xell.png"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../Icons/xell.png" "${CMAKE_CURRENT_BINARY_DIR}/assets/icons/xell.png"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../Icons/nxel.png" "${CMAKE_CURRENT_BINARY_DIR}/assets/icons/nxel.png"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../Icons/xesy.png" "${CMAKE_CURRENT_BINARY_DIR}/assets/icons/xesy.png"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../Icons/xell-ide.png" "${CMAKE_CURRENT_BINARY_DIR}/assets/icons/xell-ide.png"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../Icons/xell-terminal.png" "${CMAKE_CURRENT_BINARY_DIR}/assets/icons/xell-terminal.png"
     COMMENT "Copying IDE themes and icons to build directory"
 )
 
@@ -197,5 +205,10 @@ install(DIRECTORY assets/fonts/ DESTINATION share/xell-terminal/fonts
     FILES_MATCHING PATTERN "*.ttf")
 install(DIRECTORY assets/themes/ DESTINATION share/xell-terminal/themes
     FILES_MATCHING PATTERN "*.xell-theme.json")
-install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../Extensions/xell-vscode/images/icon.png"
-    DESTINATION share/xell-terminal/icons RENAME xell.png)
+install(FILES
+    "${CMAKE_CURRENT_SOURCE_DIR}/../Icons/xell.png"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../Icons/nxel.png"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../Icons/xesy.png"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../Icons/xell-ide.png"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../Icons/xell-terminal.png"
+    DESTINATION share/xell-terminal/icons)

@@ -131,8 +131,8 @@ namespace xterm
             std::unordered_map<char32_t, GlyphInfo> glyphs;
         };
 
-        static constexpr int ATLAS_W = 1024;
-        static constexpr int ATLAS_H = 1024;
+        static constexpr int ATLAS_W = 512;
+        static constexpr int ATLAS_H = 512;
 
         bool initialized_ = false;
         SDL_Window *window_ = nullptr;

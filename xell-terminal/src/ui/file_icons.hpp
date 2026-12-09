@@ -7,7 +7,7 @@
 namespace xterm
 {
     // Renders per-extension file icons:
-    // - Real Xell PNG icon for .xel / .xell / .nxel
+    // - Real Xell PNG icons for .xel / .xell / .nxel / .xesy
     // - Nerd Font devicon glyphs (via JetBrainsMonoNerdFont) for all other extensions
     class FileIconRenderer
     {
@@ -16,6 +16,8 @@ namespace xterm
 
         bool init(SDL_Renderer *renderer);
         void shutdown();
+
+        static void setWindowIcon(SDL_Window *window, bool ideMode = false);
 
         void drawFileIcon(UIRenderer &ui, int x, int y, int size,
                           const std::string &filename,
@@ -28,8 +30,11 @@ namespace xterm
 
         SDL_Renderer *renderer_ = nullptr;
         SDL_Texture *xellTex_ = nullptr;
+        SDL_Texture *nxelTex_ = nullptr;
+        SDL_Texture *xesyTex_ = nullptr;
 
-        static bool isXellSourceFile(const std::string &filename);
-        static std::string findXellIconPath();
+        SDL_Texture *textureForFile(const std::string &filename) const;
+        SDL_Texture *loadTexture(const std::string &iconFilename);
+        static std::string findIconPath(const std::string &iconFilename);
     };
 } // namespace xterm
