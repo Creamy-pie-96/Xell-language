@@ -46,6 +46,19 @@ if(NOT SDL3_ttf_FOUND)
     FetchContent_MakeAvailable(SDL3_ttf)
 endif()
 
+# ---- Find or Fetch cmark-gfm (AST-based Markdown + GFM) ---------------------
+set(CMARK_TESTS OFF CACHE BOOL "" FORCE)
+set(CMARK_STATIC ON CACHE BOOL "" FORCE)
+set(CMARK_SHARED OFF CACHE BOOL "" FORCE)
+set(CMAKE_POLICY_VERSION_MINIMUM 3.5 CACHE STRING "" FORCE)
+FetchContent_Declare(
+    cmark-gfm
+    GIT_REPOSITORY https://github.com/github/cmark-gfm.git
+    GIT_TAG        0.29.0.gfm.13
+    GIT_SHALLOW    TRUE
+)
+FetchContent_MakeAvailable(cmark-gfm)
+
 # ---- Source files ------------------------------------------------------------
 
 # Xell core sources needed by the terminal IDE (lexer for syntax highlighting)
@@ -69,7 +82,12 @@ set(TERMINAL_SOURCES
     src/settings/theme_manager.cpp
     src/settings/keymap_manager.cpp
     src/settings/settings_panel.cpp
+    src/settings/color_picker_popup.cpp
     src/ui/ide_shell.cpp
+    src/ui/file_icons.cpp
+    src/ui/markdown_view.cpp
+    src/ui/ai_panel.cpp
+    src/ui/editor_minimap.cpp
     src/theme/theme.cpp
     ${XELL_CORE_SOURCES}
 )
@@ -81,6 +99,11 @@ else()
     list(APPEND TERMINAL_SOURCES src/pty/pty_unix.cpp)
 endif()
 
+if(APPLE)
+    enable_language(OBJCXX)
+    list(APPEND TERMINAL_SOURCES src/renderer/window_backdrop_mac.mm)
+endif()
+
 # ---- Executable --------------------------------------------------------------
 
 add_executable(xell-terminal ${TERMINAL_SOURCES})
@@ -89,16 +112,22 @@ target_include_directories(xell-terminal PRIVATE src)
 
 # Include Xell core headers (for lexer, token, etc.)
 target_include_directories(xell-terminal PRIVATE ${XELL_CORE_DIR})
+target_include_directories(xell-terminal PRIVATE
+    "${cmark-gfm_SOURCE_DIR}/src"
+    "${cmark-gfm_SOURCE_DIR}/extensions"
+    "${cmark-gfm_BINARY_DIR}/src"
+    "${cmark-gfm_BINARY_DIR}/extensions"
+)
 
 # ---- Link libraries ----------------------------------------------------------
 
-target_link_libraries(xell-terminal PRIVATE SDL3::SDL3 SDL3_ttf::SDL3_ttf)
+target_link_libraries(xell-terminal PRIVATE SDL3::SDL3 SDL3_ttf::SDL3_ttf libcmark-gfm-extensions_static libcmark-gfm_static)
 
 # Platform-specific libraries
 if(WIN32)
     target_link_libraries(xell-terminal PRIVATE kernel32 user32)
 elseif(APPLE)
-    target_link_libraries(xell-terminal PRIVATE util)
+    target_link_libraries(xell-terminal PRIVATE util "-framework Cocoa")
 else()
     # Linux: util for forkpty, pthread for threads
     target_link_libraries(xell-terminal PRIVATE util pthread)
@@ -156,7 +185,9 @@ add_custom_command(TARGET xell-terminal POST_BUILD
 add_custom_command(TARGET xell-terminal POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/assets/themes"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/assets/themes" "${CMAKE_CURRENT_BINARY_DIR}/assets/themes"
-    COMMENT "Copying IDE themes to build directory"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/assets/icons"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/../Extensions/xell-vscode/images/icon.png" "${CMAKE_CURRENT_BINARY_DIR}/assets/icons/xell.png"
+    COMMENT "Copying IDE themes and icons to build directory"
 )
 
 # ---- Install -----------------------------------------------------------------
@@ -166,3 +197,5 @@ install(DIRECTORY assets/fonts/ DESTINATION share/xell-terminal/fonts
     FILES_MATCHING PATTERN "*.ttf")
 install(DIRECTORY assets/themes/ DESTINATION share/xell-terminal/themes
     FILES_MATCHING PATTERN "*.xell-theme.json")
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../Extensions/xell-vscode/images/icon.png"
+    DESTINATION share/xell-terminal/icons RENAME xell.png)

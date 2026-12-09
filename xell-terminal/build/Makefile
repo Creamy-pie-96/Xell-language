@@ -213,6 +213,45 @@ SDL3_ttf-static/fast:
 	$(MAKE) $(MAKESILENT) -f _deps/sdl3_ttf-build/CMakeFiles/SDL3_ttf-static.dir/build.make _deps/sdl3_ttf-build/CMakeFiles/SDL3_ttf-static.dir/build
 .PHONY : SDL3_ttf-static/fast
 
+#=============================================================================
+# Target rules for targets named cmark-gfm
+
+# Build rule for target.
+cmark-gfm: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 cmark-gfm
+.PHONY : cmark-gfm
+
+# fast build rule for target.
+cmark-gfm/fast:
+	$(MAKE) $(MAKESILENT) -f _deps/cmark-gfm-build/src/CMakeFiles/cmark-gfm.dir/build.make _deps/cmark-gfm-build/src/CMakeFiles/cmark-gfm.dir/build
+.PHONY : cmark-gfm/fast
+
+#=============================================================================
+# Target rules for targets named libcmark-gfm_static
+
+# Build rule for target.
+libcmark-gfm_static: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 libcmark-gfm_static
+.PHONY : libcmark-gfm_static
+
+# fast build rule for target.
+libcmark-gfm_static/fast:
+	$(MAKE) $(MAKESILENT) -f _deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/build.make _deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/build
+.PHONY : libcmark-gfm_static/fast
+
+#=============================================================================
+# Target rules for targets named libcmark-gfm-extensions_static
+
+# Build rule for target.
+libcmark-gfm-extensions_static: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 libcmark-gfm-extensions_static
+.PHONY : libcmark-gfm-extensions_static
+
+# fast build rule for target.
+libcmark-gfm-extensions_static/fast:
+	$(MAKE) $(MAKESILENT) -f _deps/cmark-gfm-build/extensions/CMakeFiles/libcmark-gfm-extensions_static.dir/build.make _deps/cmark-gfm-build/extensions/CMakeFiles/libcmark-gfm-extensions_static.dir/build
+.PHONY : libcmark-gfm-extensions_static/fast
+
 home/DATA/CODE/code/Xell/src/lexer/lexer.o: home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o
 .PHONY : home/DATA/CODE/code/Xell/src/lexer/lexer.o
 
@@ -404,6 +443,30 @@ src/renderer/window_chrome.s: src/renderer/window_chrome.cpp.s
 src/renderer/window_chrome.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/renderer/window_chrome.cpp.s
 .PHONY : src/renderer/window_chrome.cpp.s
+
+src/settings/color_picker_popup.o: src/settings/color_picker_popup.cpp.o
+.PHONY : src/settings/color_picker_popup.o
+
+# target to build an object file
+src/settings/color_picker_popup.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/settings/color_picker_popup.cpp.o
+.PHONY : src/settings/color_picker_popup.cpp.o
+
+src/settings/color_picker_popup.i: src/settings/color_picker_popup.cpp.i
+.PHONY : src/settings/color_picker_popup.i
+
+# target to preprocess a source file
+src/settings/color_picker_popup.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/settings/color_picker_popup.cpp.i
+.PHONY : src/settings/color_picker_popup.cpp.i
+
+src/settings/color_picker_popup.s: src/settings/color_picker_popup.cpp.s
+.PHONY : src/settings/color_picker_popup.s
+
+# target to generate assembly for a file
+src/settings/color_picker_popup.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/settings/color_picker_popup.cpp.s
+.PHONY : src/settings/color_picker_popup.cpp.s
 
 src/settings/keymap_manager.o: src/settings/keymap_manager.cpp.o
 .PHONY : src/settings/keymap_manager.o
@@ -597,6 +660,78 @@ src/theme/theme.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.s
 .PHONY : src/theme/theme.cpp.s
 
+src/ui/ai_panel.o: src/ui/ai_panel.cpp.o
+.PHONY : src/ui/ai_panel.o
+
+# target to build an object file
+src/ui/ai_panel.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/ui/ai_panel.cpp.o
+.PHONY : src/ui/ai_panel.cpp.o
+
+src/ui/ai_panel.i: src/ui/ai_panel.cpp.i
+.PHONY : src/ui/ai_panel.i
+
+# target to preprocess a source file
+src/ui/ai_panel.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/ui/ai_panel.cpp.i
+.PHONY : src/ui/ai_panel.cpp.i
+
+src/ui/ai_panel.s: src/ui/ai_panel.cpp.s
+.PHONY : src/ui/ai_panel.s
+
+# target to generate assembly for a file
+src/ui/ai_panel.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/ui/ai_panel.cpp.s
+.PHONY : src/ui/ai_panel.cpp.s
+
+src/ui/editor_minimap.o: src/ui/editor_minimap.cpp.o
+.PHONY : src/ui/editor_minimap.o
+
+# target to build an object file
+src/ui/editor_minimap.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/ui/editor_minimap.cpp.o
+.PHONY : src/ui/editor_minimap.cpp.o
+
+src/ui/editor_minimap.i: src/ui/editor_minimap.cpp.i
+.PHONY : src/ui/editor_minimap.i
+
+# target to preprocess a source file
+src/ui/editor_minimap.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/ui/editor_minimap.cpp.i
+.PHONY : src/ui/editor_minimap.cpp.i
+
+src/ui/editor_minimap.s: src/ui/editor_minimap.cpp.s
+.PHONY : src/ui/editor_minimap.s
+
+# target to generate assembly for a file
+src/ui/editor_minimap.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/ui/editor_minimap.cpp.s
+.PHONY : src/ui/editor_minimap.cpp.s
+
+src/ui/file_icons.o: src/ui/file_icons.cpp.o
+.PHONY : src/ui/file_icons.o
+
+# target to build an object file
+src/ui/file_icons.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/ui/file_icons.cpp.o
+.PHONY : src/ui/file_icons.cpp.o
+
+src/ui/file_icons.i: src/ui/file_icons.cpp.i
+.PHONY : src/ui/file_icons.i
+
+# target to preprocess a source file
+src/ui/file_icons.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/ui/file_icons.cpp.i
+.PHONY : src/ui/file_icons.cpp.i
+
+src/ui/file_icons.s: src/ui/file_icons.cpp.s
+.PHONY : src/ui/file_icons.s
+
+# target to generate assembly for a file
+src/ui/file_icons.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/ui/file_icons.cpp.s
+.PHONY : src/ui/file_icons.cpp.s
+
 src/ui/ide_shell.o: src/ui/ide_shell.cpp.o
 .PHONY : src/ui/ide_shell.o
 
@@ -621,6 +756,30 @@ src/ui/ide_shell.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.s
 .PHONY : src/ui/ide_shell.cpp.s
 
+src/ui/markdown_view.o: src/ui/markdown_view.cpp.o
+.PHONY : src/ui/markdown_view.o
+
+# target to build an object file
+src/ui/markdown_view.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/ui/markdown_view.cpp.o
+.PHONY : src/ui/markdown_view.cpp.o
+
+src/ui/markdown_view.i: src/ui/markdown_view.cpp.i
+.PHONY : src/ui/markdown_view.i
+
+# target to preprocess a source file
+src/ui/markdown_view.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/ui/markdown_view.cpp.i
+.PHONY : src/ui/markdown_view.cpp.i
+
+src/ui/markdown_view.s: src/ui/markdown_view.cpp.s
+.PHONY : src/ui/markdown_view.s
+
+# target to generate assembly for a file
+src/ui/markdown_view.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/ui/markdown_view.cpp.s
+.PHONY : src/ui/markdown_view.cpp.s
+
 # Help Target
 help:
 	@echo "The following are some of the valid targets for this Makefile:"
@@ -636,6 +795,9 @@ help:
 	@echo "... SDL3-static"
 	@echo "... SDL3_ttf-static"
 	@echo "... SDL_uclibc"
+	@echo "... cmark-gfm"
+	@echo "... libcmark-gfm-extensions_static"
+	@echo "... libcmark-gfm_static"
 	@echo "... xell-terminal"
 	@echo "... home/DATA/CODE/code/Xell/src/lexer/lexer.o"
 	@echo "... home/DATA/CODE/code/Xell/src/lexer/lexer.i"
@@ -661,6 +823,9 @@ help:
 	@echo "... src/renderer/window_chrome.o"
 	@echo "... src/renderer/window_chrome.i"
 	@echo "... src/renderer/window_chrome.s"
+	@echo "... src/settings/color_picker_popup.o"
+	@echo "... src/settings/color_picker_popup.i"
+	@echo "... src/settings/color_picker_popup.s"
 	@echo "... src/settings/keymap_manager.o"
 	@echo "... src/settings/keymap_manager.i"
 	@echo "... src/settings/keymap_manager.s"
@@ -685,9 +850,21 @@ help:
 	@echo "... src/theme/theme.o"
 	@echo "... src/theme/theme.i"
 	@echo "... src/theme/theme.s"
+	@echo "... src/ui/ai_panel.o"
+	@echo "... src/ui/ai_panel.i"
+	@echo "... src/ui/ai_panel.s"
+	@echo "... src/ui/editor_minimap.o"
+	@echo "... src/ui/editor_minimap.i"
+	@echo "... src/ui/editor_minimap.s"
+	@echo "... src/ui/file_icons.o"
+	@echo "... src/ui/file_icons.i"
+	@echo "... src/ui/file_icons.s"
 	@echo "... src/ui/ide_shell.o"
 	@echo "... src/ui/ide_shell.i"
 	@echo "... src/ui/ide_shell.s"
+	@echo "... src/ui/markdown_view.o"
+	@echo "... src/ui/markdown_view.i"
+	@echo "... src/ui/markdown_view.s"
 .PHONY : help
 
 

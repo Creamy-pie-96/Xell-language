@@ -17,6 +17,7 @@
 #include "panel.hpp"
 #include "../theme/theme_loader.hpp"
 #include "../renderer/ui_renderer.hpp"
+#include "file_icons.hpp"
 
 namespace xterm
 {
@@ -579,6 +580,7 @@ namespace xterm
             ui.fillSurface(r, theme.surfaces.sidebarBg);
 
             const int hdrH = theme.metrics.panelHeaderHeight; // 32
+            lastHdrH_ = hdrH;
             const int rowH = std::max(theme.metrics.treeRowHeight, ui.lineHeight(UIFontRole::UIRegular) + 8);
             lastRowH_ = rowH;
             const int indentPx = theme.metrics.treeIndent;    // 16
@@ -594,8 +596,10 @@ namespace xterm
             ui.pushClip(treeArea);
 
             int visibleRows = std::max(1, treeArea.h / rowH + 1);
-            int maxScroll = std::max(0, (int)flatList_.size() - std::max(1, treeArea.h / rowH));
+            int visCapForScroll = std::max(1, treeArea.h / rowH);
+            int maxScroll = std::max(0, (int)flatList_.size() + kBottomPaddingRows - visCapForScroll);
             int topIdx = std::clamp(scrollTop_, 0, maxScroll);
+            lastTopIdx_ = topIdx;
             const int textH = ui.lineHeight(UIFontRole::UIRegular);
 
             for (int row = 0; row < visibleRows; ++row)
@@ -614,11 +618,13 @@ namespace xterm
 
                 if (isSelected)
                 {
-                    Color topG = Color::lerp(theme.controls.itemSelected, theme.text.accent, 0.22f);
-                    ui.fillRoundedRectGradient({treeArea.x + 6, ry + 1, treeArea.w - 12, rowH - 2}, 6.0f, topG, theme.controls.itemSelected);
+                    Color selTop = Color::lerp(theme.surfaces.sidebarBg, theme.text.accent, 0.16f).withAlpha(215);
+                    Color selBot = Color::lerp(theme.surfaces.sidebarBg, theme.text.accent, 0.06f).withAlpha(190);
+                    ui.fillRoundedRectGradient({treeArea.x + 4, ry + 1, treeArea.w - 8, rowH - 2}, 3.0f, selTop, selBot);
+                    ui.fillRect({treeArea.x + 4, ry + 4, 2, rowH - 8}, theme.text.accent.withAlpha(220));
                 }
                 else if (isHovered)
-                    ui.fillRoundedRect({treeArea.x + 6, ry + 1, treeArea.w - 12, rowH - 2}, 6.0f, theme.controls.itemHover);
+                    ui.fillRoundedRect({treeArea.x + 4, ry + 1, treeArea.w - 8, rowH - 2}, 3.0f, theme.controls.itemHover);
 
                 // Vertical indent guide hairlines
                 for (int d = 0; d < node.depth; ++d)
@@ -656,12 +662,11 @@ namespace xterm
                 else
                 {
                     x += 13;
-                    // Vector document icon with extension-colored accent dot
                     Color fileCol = fileIconColor(node.name, false);
-                    int fy = static_cast<int>(cy) - 6;
-                    ui.strokeRoundedRect({x + 1, fy, 10, 12}, 2.0f, theme.text.muted, 1.1f);
-                    ui.fillCircle(static_cast<float>(x + 6), cy + 1.0f, 2.2f, fileCol);
-                    x += 18;
+                    std::string glyph = fileIconForName(node.name, false);
+                    int fy = static_cast<int>(cy) - 7;
+                    FileIconRenderer::instance().drawFileIcon(ui, x, fy, 14, node.name, glyph, fileCol);
+                    x += 19;
                 }
 
                 if (isSelected && editMode_ == EditMode::RENAME)
@@ -692,11 +697,18 @@ namespace xterm
             }
 
             int visCap = std::max(1, treeArea.h / rowH);
-            if ((int)flatList_.size() > visCap)
+            lastVisCap_ = visCap;
+            if ((int)flatList_.size() + kBottomPaddingRows > visCap)
             {
-                float visRatio = static_cast<float>(visCap) / static_cast<float>(flatList_.size());
+                PixelRect sb{treeArea.x + treeArea.w - 8, treeArea.y, 8, treeArea.h};
+                vScrollRect_ = {sb.x - r.x, sb.y - r.y, sb.w, sb.h};
+                float visRatio = static_cast<float>(visCap) / static_cast<float>((int)flatList_.size() + kBottomPaddingRows);
                 float scrRatio = (maxScroll > 0) ? static_cast<float>(topIdx) / static_cast<float>(maxScroll) : 0.0f;
-                ui.drawScrollbar({treeArea.x + treeArea.w - 8, treeArea.y, 8, treeArea.h}, visRatio, scrRatio, theme);
+                ui.drawScrollbar(sb, visRatio, scrRatio, theme, vScrollHovered_ || draggingScrollbar_);
+            }
+            else
+            {
+                vScrollRect_ = {};
             }
 
             ui.popClip();
@@ -734,12 +746,12 @@ namespace xterm
 
         bool selectPixelAt(int py)
         {
-            const int hdrH = 32;
+            const int hdrH = lastHdrH_;
             const int rowH = lastRowH_;
             const int footerH = (lastPixelHeight_ > 180) ? 48 : 0;
             if (py < hdrH || py >= lastPixelHeight_ - footerH)
                 return false;
-            int idx = scrollTop_ + (py - hdrH) / rowH;
+            int idx = lastTopIdx_ + (py - hdrH) / rowH;
             if (idx >= 0 && idx < (int)flatList_.size())
             {
                 selectedIdx_ = idx;
@@ -750,7 +762,7 @@ namespace xterm
 
         bool handlePixelClick(int /*px*/, int py, bool /*shift*/) override
         {
-            const int hdrH = 32;
+            const int hdrH = lastHdrH_;
             const int rowH = lastRowH_;
             if (lastPixelHeight_ > 180)
             {
@@ -771,7 +783,7 @@ namespace xterm
             if (isEditing())
                 cancelEdit();
 
-            int idx = scrollTop_ + (py - hdrH) / rowH;
+            int idx = lastTopIdx_ + (py - hdrH) / rowH;
             if (idx >= 0 && idx < (int)flatList_.size())
             {
                 selectedIdx_ = idx;
@@ -783,7 +795,7 @@ namespace xterm
 
         void handlePixelMotion(int /*px*/, int py)
         {
-            const int hdrH = 32;
+            const int hdrH = lastHdrH_;
             const int rowH = lastRowH_;
             const int footerH = (lastPixelHeight_ > 180) ? 48 : 0;
             if (py < hdrH || py >= lastPixelHeight_ - footerH)
@@ -791,17 +803,99 @@ namespace xterm
                 hoverIdx_ = -1;
                 return;
             }
-            hoverIdx_ = scrollTop_ + (py - hdrH) / rowH;
+            hoverIdx_ = lastTopIdx_ + (py - hdrH) / rowH;
         }
 
         bool handlePixelWheel(int delta, int /*px*/, int /*py*/) override
         {
             const int footerH = (lastPixelHeight_ > 180) ? 48 : 0;
-            int visRows = std::max(1, (lastPixelHeight_ - 32 - footerH) / lastRowH_);
-            int maxScroll = std::max(0, (int)flatList_.size() - visRows);
-            scrollTarget_ = std::clamp(scrollTarget_ - delta * 2.0f, 0.0f, (float)maxScroll);
+            int visRows = std::max(1, (lastPixelHeight_ - lastHdrH_ - footerH) / lastRowH_);
+            int maxScroll = std::max(0, (int)flatList_.size() + kBottomPaddingRows - visRows);
+            scrollTarget_ = std::clamp(std::min(scrollTarget_, (float)maxScroll) - delta * 2.0f, 0.0f, (float)maxScroll);
+            smoothScroll_ = scrollTarget_;
             scrollTop_ = std::clamp((int)std::round(scrollTarget_), 0, maxScroll);
+            lastTopIdx_ = scrollTop_;
             return true;
+        }
+
+        bool handlePixelScrollbarClick(int px, int py)
+        {
+            if (vScrollRect_.empty() || !vScrollRect_.contains(px, py))
+                return false;
+            draggingScrollbar_ = true;
+            return handlePixelScrollbarDrag(px, py);
+        }
+
+        bool handlePixelScrollbarDrag(int /*px*/, int py)
+        {
+            if (!draggingScrollbar_ || vScrollRect_.empty())
+                return false;
+            int maxScroll = std::max(0, (int)flatList_.size() + kBottomPaddingRows - std::max(1, lastVisCap_));
+            float ratio = std::clamp(static_cast<float>(py - vScrollRect_.y) /
+                                         static_cast<float>(std::max(1, vScrollRect_.h)),
+                                     0.0f, 1.0f);
+            scrollTarget_ = ratio * static_cast<float>(maxScroll);
+            smoothScroll_ = scrollTarget_;
+            scrollTop_ = std::clamp(static_cast<int>(std::lround(scrollTarget_)), 0, maxScroll);
+            lastTopIdx_ = scrollTop_;
+            return true;
+        }
+
+        void clearScrollbarDrag() { draggingScrollbar_ = false; }
+        bool isDraggingScrollbar() const { return draggingScrollbar_; }
+        bool isHoveringScrollbar(int px, int py) const
+        {
+            vScrollHovered_ = (px >= 0 && py >= 0 && !vScrollRect_.empty() && vScrollRect_.contains(px, py));
+            return vScrollHovered_;
+        }
+
+        bool revealPath(const std::string &targetPath)
+        {
+            if (targetPath.empty())
+                return false;
+            std::error_code ec;
+            fs::path target = fs::weakly_canonical(fs::path(targetPath), ec);
+            if (ec)
+                target = fs::path(targetPath);
+
+            auto expandAncestors = [&](auto &self, FileNode &node) -> bool
+            {
+                fs::path np = fs::weakly_canonical(fs::path(node.fullPath), ec);
+                if (ec)
+                    np = fs::path(node.fullPath);
+                if (np == target)
+                    return true;
+                if (!node.isDir)
+                    return false;
+                if (node.children.empty())
+                    node = scanDirectory(node.fullPath, node.depth);
+                for (auto &child : node.children)
+                {
+                    if (self(self, child))
+                    {
+                        node.expanded = true;
+                        return true;
+                    }
+                }
+                return false;
+            };
+
+            if (!expandAncestors(expandAncestors, root_))
+                return false;
+            flattenTree();
+            for (size_t i = 0; i < flatList_.size(); ++i)
+            {
+                fs::path fp = fs::weakly_canonical(fs::path(flatList_[i].fullPath), ec);
+                if (ec)
+                    fp = fs::path(flatList_[i].fullPath);
+                if (fp == target)
+                {
+                    selectedIdx_ = static_cast<int>(i);
+                    ensureVisible();
+                    return true;
+                }
+            }
+            return false;
         }
 
         bool handleMouseClick(int row, int /*col*/, bool /*shift*/) override
@@ -1110,8 +1204,15 @@ namespace xterm
         float smoothScroll_ = 0.0f;
         float scrollTarget_ = 0.0f;
         int hoverIdx_ = -1;
+        static constexpr int kBottomPaddingRows = 4;
         mutable int lastPixelHeight_ = 400;
         mutable int lastRowH_ = 24;
+        mutable int lastVisCap_ = 1;
+        mutable int lastTopIdx_ = 0;
+        mutable int lastHdrH_ = 32;
+        mutable PixelRect vScrollRect_{};
+        mutable bool vScrollHovered_ = false;
+        bool draggingScrollbar_ = false;
         bool outlineExpanded_ = false;
         bool timelineExpanded_ = false;
         bool showHiddenFiles_ = false;
@@ -1282,11 +1383,13 @@ namespace xterm
 
         void ensureVisible()
         {
+            int vis = (lastVisCap_ > 0) ? lastVisCap_ : std::max(1, rect_.h - 1);
             if (selectedIdx_ < scrollTop_)
                 scrollTop_ = selectedIdx_;
-            if (selectedIdx_ >= scrollTop_ + rect_.h - 1)
-                scrollTop_ = selectedIdx_ - rect_.h + 2;
+            if (selectedIdx_ >= scrollTop_ + vis)
+                scrollTop_ = selectedIdx_ - vis + 1;
             scrollTop_ = std::max(0, scrollTop_);
+            lastTopIdx_ = scrollTop_;
             smoothScroll_ = scrollTarget_ = (float)scrollTop_;
         }
 

@@ -880,6 +880,7 @@ namespace xterm
             ui.fillSurface(r, theme.surfaces.sidebarBg);
 
             const int hdrH = theme.metrics.panelHeaderHeight; // 32
+            lastHdrH_ = hdrH;
             const int rowH = std::max(theme.metrics.treeRowHeight, ui.lineHeight(UIFontRole::UIRegular) + 8);
             lastRowH_ = rowH;
 
@@ -915,7 +916,9 @@ namespace xterm
             ui.pushClip(listArea);
 
             int visRows = std::max(1, listArea.h / rowH + 1);
-            int topIdx = std::clamp(scrollOffset_, 0, std::max(0, (int)files_.size() - 1));
+            int maxScroll = std::max(0, (int)files_.size() - std::max(1, listArea.h / rowH));
+            int topIdx = std::clamp(scrollOffset_, 0, maxScroll);
+            lastTopIdx_ = topIdx;
             const int textH = ui.lineHeight(UIFontRole::UIRegular);
 
             for (int row = 0; row < visRows; ++row)
@@ -930,11 +933,13 @@ namespace xterm
 
                 if (idx == selectedFile_)
                 {
-                    Color topG = Color::lerp(theme.controls.itemSelected, theme.text.accent, 0.22f);
-                    ui.fillRoundedRectGradient({listArea.x + 6, ry + 1, listArea.w - 12, rowH - 2}, 6.0f, topG, theme.controls.itemSelected);
+                    Color selTop = Color::lerp(theme.surfaces.sidebarBg, theme.text.accent, 0.16f).withAlpha(215);
+                    Color selBot = Color::lerp(theme.surfaces.sidebarBg, theme.text.accent, 0.06f).withAlpha(190);
+                    ui.fillRoundedRectGradient({listArea.x + 4, ry + 1, listArea.w - 8, rowH - 2}, 3.0f, selTop, selBot);
+                    ui.fillRect({listArea.x + 4, ry + 4, 2, rowH - 8}, theme.text.accent.withAlpha(220));
                 }
                 else if (idx == pixelHoverIdx_)
-                    ui.fillRoundedRect({listArea.x + 6, ry + 1, listArea.w - 12, rowH - 2}, 6.0f, theme.controls.itemHover);
+                    ui.fillRoundedRect({listArea.x + 4, ry + 1, listArea.w - 8, rowH - 2}, 3.0f, theme.controls.itemHover);
 
                 Color stCol = theme.text.secondary;
                 const char *badge = "M";
@@ -987,7 +992,7 @@ namespace xterm
 
         bool handlePixelClick(int px, int py, bool shift) override
         {
-            const int hdrH = 32;
+            const int hdrH = lastHdrH_;
             const int rowH = lastRowH_;
             const int listY = hdrH + rowH;
             if (py >= lastPixelHeight_ - 44)
@@ -998,7 +1003,7 @@ namespace xterm
             if (py < listY)
                 return false;
             editingCommit_ = false;
-            int idx = scrollOffset_ + (py - listY) / rowH;
+            int idx = lastTopIdx_ + (py - listY) / rowH;
             if (idx >= 0 && idx < (int)files_.size())
             {
                 (void)shift;
@@ -1031,19 +1036,20 @@ namespace xterm
 
         void handlePixelMotion(int /*px*/, int py)
         {
-            const int listY = 32 + lastRowH_;
+            const int listY = lastHdrH_ + lastRowH_;
             if (py < listY || py >= lastPixelHeight_ - 44)
             {
                 pixelHoverIdx_ = -1;
                 return;
             }
-            pixelHoverIdx_ = scrollOffset_ + (py - listY) / lastRowH_;
+            pixelHoverIdx_ = lastTopIdx_ + (py - listY) / lastRowH_;
         }
 
         bool handlePixelWheel(int delta, int /*px*/, int /*py*/) override
         {
             int maxScroll = std::max(0, (int)files_.size() - std::max(1, (lastPixelHeight_ - 100) / lastRowH_));
-            scrollOffset_ = std::clamp(scrollOffset_ - delta, 0, maxScroll);
+            scrollOffset_ = std::clamp(std::min(scrollOffset_, maxScroll) - delta, 0, maxScroll);
+            lastTopIdx_ = scrollOffset_;
             return true;
         }
 
@@ -1258,6 +1264,8 @@ namespace xterm
         Color untrackedColor_ = {128, 128, 128};
         mutable int lastPixelHeight_ = 400;
         mutable int lastRowH_ = 24;
+        mutable int lastTopIdx_ = 0;
+        mutable int lastHdrH_ = 32;
         mutable int pixelHoverIdx_ = -1;
 
         void loadPanelColors()

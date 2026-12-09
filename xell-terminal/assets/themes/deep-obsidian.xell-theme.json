@@ -18,6 +18,16 @@
     "windowRadius": 10,
     "cardRadius": 8
   },
+  "opacities": {
+    "titleBar": 100,
+    "statusBar": 100,
+    "activityBar": 100,
+    "sidebar": 100,
+    "editor": 100,
+    "terminal": 100,
+    "inspector": 100,
+    "aiPanel": 100
+  },
   "surfaces": {
     "windowBackdrop": "#0B0E14F0",
     "titleBarBg": "#10141DF2",

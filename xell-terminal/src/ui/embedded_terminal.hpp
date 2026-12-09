@@ -135,8 +135,64 @@ namespace xterm
             if (running_.load())
             {
                 scrollOffset_ = 0; // Snap to bottom on input
+                {
+                    std::lock_guard<std::mutex> lock(mutex_);
+                    selection_.clear();
+                }
                 pty_.write(text);
             }
+        }
+
+        void startSelection(int row, int col)
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            row = std::clamp(row, 0, std::max(0, rows_ - 1));
+            col = std::clamp(col, 0, std::max(0, cols_ - 1));
+            selection_.active = true;
+            selection_.has_selection = true;
+            selection_.start = {row, col};
+            selection_.end = {row, col};
+        }
+
+        void updateSelection(int row, int col)
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (!selection_.active)
+                return;
+            row = std::clamp(row, 0, std::max(0, rows_ - 1));
+            col = std::clamp(col, 0, std::max(0, cols_ - 1));
+            selection_.end = {row, col};
+        }
+
+        void finishSelection()
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (selection_.active)
+            {
+                selection_.active = false;
+                if (selection_.start == selection_.end)
+                    selection_.clear();
+            }
+        }
+
+        void clearSelection()
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            selection_.clear();
+        }
+
+        bool hasSelection() const
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            return selection_.has_selection;
+        }
+
+        std::string getSelectedText() const
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (!selection_.has_selection)
+                return "";
+            return screenBuffer_.extract_text(selection_, scrollOffset_);
         }
 
         /// Scroll up into scrollback history
@@ -151,6 +207,13 @@ namespace xterm
         void scrollDown(int lines = 3)
         {
             scrollOffset_ = std::max(0, scrollOffset_ - lines);
+        }
+
+        void scrollTo(int offset)
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            int maxOffset = screenBuffer_.scrollback_size();
+            scrollOffset_ = std::clamp(offset, 0, maxOffset);
         }
 
         int scrollOffset() const { return scrollOffset_; }
@@ -194,10 +257,12 @@ namespace xterm
             std::lock_guard<std::mutex> lock(mutex_);
 
             const Color defBg = Color::default_bg();
-            auto applyThemeBg = [&](Cell &cell)
+            auto applyThemeBg = [&](Cell &cell, int r, int c)
             {
                 if (cell.bg.r == defBg.r && cell.bg.g == defBg.g && cell.bg.b == defBg.b)
                     cell.bg = themeBg;
+                if (selection_.has_selection && selection_.contains(r, c))
+                    cell.bg = Color{45, 85, 145};
             };
 
             int sbSize = screenBuffer_.scrollback_size();
@@ -219,7 +284,7 @@ namespace xterm
                         for (int c = 0; c < copyCols; c++)
                         {
                             Cell cell = sbRow[c];
-                            applyThemeBg(cell);
+                            applyThemeBg(cell, r, c);
                             cell.dirty = true;
                             grid[startRow + r][c] = cell;
                         }
@@ -227,7 +292,7 @@ namespace xterm
                         {
                             Cell blank{};
                             blank.ch = U' ';
-                            blank.bg = themeBg;
+                            blank.bg = (selection_.has_selection && selection_.contains(r, c)) ? Color{45, 85, 145} : themeBg;
                             blank.fg = Color::default_fg();
                             blank.dirty = true;
                             grid[startRow + r][c] = blank;
@@ -243,7 +308,7 @@ namespace xterm
                             for (int c = 0; c < copyCols; c++)
                             {
                                 Cell cell = screenBuffer_.get_cell(gridRow, c);
-                                applyThemeBg(cell);
+                                applyThemeBg(cell, r, c);
                                 cell.dirty = true;
                                 grid[startRow + r][c] = cell;
                             }
@@ -251,7 +316,7 @@ namespace xterm
                             {
                                 Cell blank{};
                                 blank.ch = U' ';
-                                blank.bg = themeBg;
+                                blank.bg = (selection_.has_selection && selection_.contains(r, c)) ? Color{45, 85, 145} : themeBg;
                                 blank.fg = Color::default_fg();
                                 blank.dirty = true;
                                 grid[startRow + r][c] = blank;
@@ -271,7 +336,7 @@ namespace xterm
                     for (int c = 0; c < copyCols; c++)
                     {
                         Cell cell = screenBuffer_.get_cell(r, c);
-                        applyThemeBg(cell);
+                        applyThemeBg(cell, r, c);
                         cell.dirty = true;
                         grid[startRow + r][c] = cell;
                     }
@@ -279,7 +344,7 @@ namespace xterm
                     {
                         Cell blank{};
                         blank.ch = U' ';
-                        blank.bg = themeBg;
+                        blank.bg = (selection_.has_selection && selection_.contains(r, c)) ? Color{45, 85, 145} : themeBg;
                         blank.fg = Color::default_fg();
                         blank.dirty = true;
                         grid[startRow + r][c] = blank;
@@ -316,6 +381,7 @@ namespace xterm
         PTY pty_;
 
         int scrollOffset_ = 0; // How many lines scrolled back into scrollback
+        TextSelection selection_{};
 
         std::thread readerThread_;
         mutable std::mutex mutex_;
@@ -350,12 +416,13 @@ namespace xterm
 
         static std::string findXellBinary()
         {
-            // Try common locations for the xell binary
+            // Prefer project-local / newly-built binaries before system PATH
             std::vector<std::string> candidates = {
+                "./build/xell",
+                "../build/xell",
+                "./xell",
                 "/usr/local/bin/xell",
                 "/usr/bin/xell",
-                "./xell",
-                "../build/xell",
                 "xell" // rely on PATH
             };
 
@@ -371,6 +438,7 @@ namespace xterm
                 if (pos != std::string::npos)
                 {
                     dir = dir.substr(0, pos);
+                    candidates.insert(candidates.begin(), dir + "/../../build/xell");
                     candidates.insert(candidates.begin(), dir + "/xell");
                 }
             }

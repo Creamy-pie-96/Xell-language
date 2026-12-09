@@ -72,6 +72,7 @@ namespace xterm
         hPC_ = hPC;
 
         // Set up STARTUPINFOEX with the pseudo console
+        SetEnvironmentVariableA("XELL_GUI_TERMINAL", "1");
         SIZE_T attrListSize = 0;
         InitializeProcThreadAttributeList(nullptr, 1, 0, &attrListSize);
 

@@ -11,6 +11,9 @@
 
 namespace xterm
 {
+#ifdef __APPLE__
+    void applyMacWindowBackdrop(SDL_Window *window, bool darkMode, bool blurEnabled);
+#endif
 
     void applyWindowBackdrop(SDL_Window *window, bool darkMode, bool blurEnabled)
     {
@@ -99,9 +102,7 @@ namespace xterm
         }
         dlclose(x11);
 #elif defined(__APPLE__)
-        // macOS NSVisualEffectView hook can be attached via SDL_PROP_WINDOW_COCOA_WINDOW_POINTER
-        (void)darkMode;
-        (void)blurEnabled;
+        applyMacWindowBackdrop(window, darkMode, blurEnabled);
 #else
         (void)darkMode;
         (void)blurEnabled;

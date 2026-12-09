@@ -25,6 +25,7 @@ namespace xterm
         int blurRadius() const { return radius_; }
 
         void renderBackdrop(SDL_Window *window, int winW, int winH) const;
+        void renderBackdropRect(SDL_Window *window, int winW, int winH, int rx, int ry, int rw, int rh) const;
 
     private:
         SDL_Renderer *renderer_ = nullptr;

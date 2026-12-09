@@ -242,6 +242,8 @@ namespace xell
 
         void printBanner()
         {
+            if (std::getenv("XELL_GUI_TERMINAL"))
+                return;
             std::string banner;
             banner += "\r\n";
             banner += std::string(color::CYAN) + color::BOLD + "  ╔═══════════════════════════════════════╗\r\n";

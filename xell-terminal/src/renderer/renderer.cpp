@@ -441,14 +441,6 @@ namespace xterm
         {
             backdrop_blur_->renderBackdrop(window_, win_w, win_h);
             SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
-            // Only tint areas outside the canvas (e.g. top bar / margins) if needed;
-            // the canvas itself carries the single-pass glass alpha so we don't double-compound.
-            if (origin_y > 0)
-            {
-                SDL_FRect topStrip = {0.0f, 0.0f, static_cast<float>(win_w), static_cast<float>(origin_y)};
-                SDL_SetRenderDrawColor(renderer_, backdrop_color_.r, backdrop_color_.g, backdrop_color_.b, backdrop_color_.a);
-                SDL_RenderFillRect(renderer_, &topStrip);
-            }
         }
         else
         {

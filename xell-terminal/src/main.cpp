@@ -22,6 +22,7 @@
 #include "settings/keymap_manager.hpp"
 #include "settings/settings_panel.hpp"
 #include "ui/ide_shell.hpp"
+#include "ui/file_icons.hpp"
 #include "ui/layout_manager.hpp"
 
 #include <SDL3/SDL.h>
@@ -498,6 +499,7 @@ int main(int argc, char *argv[])
     std::string interSemiPath = resolve_font_asset("Inter-SemiBold.ttf");
     uiRenderer.init(renderer.get_window(), renderer.get_sdl_renderer(),
                     font_path, interRegPath, interSemiPath, renderer.get_dpi_scale());
+    xterm::FileIconRenderer::instance().init(renderer.get_sdl_renderer());
 
     xterm::WindowChrome windowChrome;
     windowChrome.setTitleBarHeight(topBarH);
@@ -509,7 +511,7 @@ int main(int argc, char *argv[])
     backdropBlur.init(renderer.get_sdl_renderer(), renderer.get_window(), initVis.blurRadius);
     backdropBlur.setEnabled(initVis.wallpaperBlurMode);
     renderer.set_backdrop_blur(&backdropBlur);
-    uiRenderer.setCompositeOverBackdrop(backdropBlur.isActive());
+    uiRenderer.setBackdropBlur(&backdropBlur);
 
     // --- Calculate initial terminal dimensions ---
     int term_rows, term_cols;
@@ -900,7 +902,6 @@ int main(int argc, char *argv[])
         uiRenderer.setZoomScale(vis.uiFontScale * (static_cast<float>(current_font_size) / static_cast<float>(DEFAULT_FONT_SIZE)));
         backdropBlur.setEnabled(vis.wallpaperBlurMode);
         backdropBlur.setBlurRadius(vis.blurRadius);
-        uiRenderer.setCompositeOverBackdrop(backdropBlur.isActive());
         xterm::applyWindowBackdrop(renderer.get_window(), t.isDark, vis.blurEnabled);
         syncShellLayout();
         needs_redraw = true;
@@ -910,8 +911,14 @@ int main(int argc, char *argv[])
     Uint32 last_click_time = 0;
     int last_click_row = -1, last_click_col = -1;
 
-    // --- Scrollbar interaction state ---
+    // --- Scrollbar & minimalist welcome banner state (Terminal mode) ---
     bool scrollbar_dragging = false;
+    bool term_scrollbar_hovered = false;
+    bool term_welcome_visible = true;
+    xterm::PixelRect term_welcome_close_rect{};
+    SDL_Cursor *term_arrow_cursor = nullptr;
+    SDL_Cursor *term_hand_cursor = nullptr;
+    SDL_Cursor *term_grab_cursor = nullptr;
     static constexpr int SCROLLBAR_WIDTH = 8; // must match renderer
     float scrollbar_drag_start_ratio = 0.0f;
 
@@ -1032,10 +1039,7 @@ int main(int argc, char *argv[])
                             settingsPanel.toggle();
                             break;
                         case xterm::ShellAction::CycleTheme:
-                            xterm::ThemeRegistry::instance().cycleTheme();
-                            layout->applyUITheme(xterm::ThemeRegistry::instance().active());
-                            xterm::applyWindowBackdrop(renderer.get_window(), xterm::ThemeRegistry::instance().active().isDark);
-                            syncShellLayout();
+                            xterm::ThemeManager::instance().cycleTheme();
                             break;
                         case xterm::ShellAction::ToggleAI:
                         case xterm::ShellAction::LayoutChanged:
@@ -1050,8 +1054,9 @@ int main(int argc, char *argv[])
                              shellAction == xterm::ShellAction::CycleTheme)
                     {
                         if (shellAction == xterm::ShellAction::CycleTheme)
-                            xterm::ThemeRegistry::instance().cycleTheme();
-                        syncShellLayout();
+                            xterm::ThemeManager::instance().cycleTheme();
+                        else
+                            syncShellLayout();
                     }
                     continue;
                 }
@@ -1397,6 +1402,7 @@ int main(int argc, char *argv[])
                 std::string bytes = xterm::InputHandler::translate_text(event);
                 if (!bytes.empty())
                 {
+                    term_welcome_visible = false;
                     selection.clear();
                     commandBuffer += bytes; // Track for :ide/:terminal detection
                     pty.write(bytes);
@@ -1416,6 +1422,8 @@ int main(int argc, char *argv[])
                     scroll_offset = std::min(
                         scroll_offset + 3,
                         buffer.scrollback_size());
+                    if (scroll_offset > 0)
+                        term_welcome_visible = false;
                 }
                 else if (event.wheel.y < 0)
                 {
@@ -1474,6 +1482,13 @@ int main(int argc, char *argv[])
                         break;
                     }
 
+                    if (term_welcome_visible && !term_welcome_close_rect.empty() &&
+                        term_welcome_close_rect.contains(bx, by))
+                    {
+                        term_welcome_visible = false;
+                        break;
+                    }
+
                     // Check if clicking on the scrollbar
                     int win_w, win_h;
                     SDL_GetWindowSize(SDL_GetWindowFromID(event.button.windowID), &win_w, &win_h);
@@ -1482,12 +1497,17 @@ int main(int argc, char *argv[])
                         std::lock_guard<std::mutex> lock(buffer_mutex);
                         sb_size = buffer.scrollback_size();
                     }
-                    if (sb_size > 0 && bx >= win_w - SCROLLBAR_WIDTH)
+                    if (sb_size > 0 && bx >= ideShell.layout().workspace.w - SCROLLBAR_WIDTH - 2)
                     {
                         // Click on scrollbar: jump to position and start dragging
                         scrollbar_dragging = true;
-                        int avail_h = std::max(1, win_h - topBarH);
-                        float click_ratio = 1.0f - (event.button.y / avail_h);
+                        term_welcome_visible = false;
+                        if (!term_grab_cursor)
+                            term_grab_cursor = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_MOVE);
+                        if (term_grab_cursor)
+                            SDL_SetCursor(term_grab_cursor);
+                        int avail_h = std::max(1, ideShell.layout().workspace.h);
+                        float click_ratio = 1.0f - (event.button.y / static_cast<float>(avail_h));
                         scroll_offset = static_cast<int>(click_ratio * sb_size);
                         if (scroll_offset < 0)
                             scroll_offset = 0;
@@ -1579,30 +1599,50 @@ int main(int argc, char *argv[])
                         needs_redraw = true;
                 }
 
-                // Scrollbar drag
-                if (scrollbar_dragging && (event.motion.state & SDL_BUTTON_LMASK))
+                // Scrollbar drag & hover cursor
                 {
-                    int win_w, win_h;
-                    SDL_GetWindowSize(SDL_GetWindowFromID(event.motion.windowID), &win_w, &win_h);
                     int sb_size = 0;
                     {
                         std::lock_guard<std::mutex> lock(buffer_mutex);
                         sb_size = buffer.scrollback_size();
                     }
-                    if (sb_size > 0 && win_h > topBarH)
+                    bool overBar = (sb_size > 0 && static_cast<int>(event.motion.x) >= ideShell.layout().workspace.w - SCROLLBAR_WIDTH - 4);
+                    if (overBar != term_scrollbar_hovered)
                     {
-                        int old_offset = scroll_offset;
-                        int avail_h = std::max(1, win_h - topBarH);
-                        float click_ratio = 1.0f - (event.motion.y / avail_h);
-                        scroll_offset = static_cast<int>(click_ratio * sb_size);
-                        if (scroll_offset < 0)
-                            scroll_offset = 0;
-                        if (scroll_offset > sb_size)
-                            scroll_offset = sb_size;
-                        if (scroll_offset != old_offset)
-                            needs_redraw = true;
+                        term_scrollbar_hovered = overBar;
+                        needs_redraw = true;
                     }
-                    break;
+                    if (scrollbar_dragging && (event.motion.state & SDL_BUTTON_LMASK))
+                    {
+                        if (!term_grab_cursor)
+                            term_grab_cursor = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_MOVE);
+                        if (term_grab_cursor)
+                            SDL_SetCursor(term_grab_cursor);
+                        if (sb_size > 0 && ideShell.layout().workspace.h > 0)
+                        {
+                            int old_offset = scroll_offset;
+                            int avail_h = std::max(1, ideShell.layout().workspace.h);
+                            float click_ratio = 1.0f - (event.motion.y / static_cast<float>(avail_h));
+                            scroll_offset = std::clamp(static_cast<int>(click_ratio * sb_size), 0, sb_size);
+                            if (scroll_offset != old_offset)
+                                needs_redraw = true;
+                        }
+                        break;
+                    }
+                    else if (overBar)
+                    {
+                        if (!term_hand_cursor)
+                            term_hand_cursor = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_POINTER);
+                        if (term_hand_cursor)
+                            SDL_SetCursor(term_hand_cursor);
+                    }
+                    else
+                    {
+                        if (!term_arrow_cursor)
+                            term_arrow_cursor = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_DEFAULT);
+                        if (term_arrow_cursor)
+                            SDL_SetCursor(term_arrow_cursor);
+                    }
                 }
 
                 if (selection.active && (event.motion.state & SDL_BUTTON_LMASK))
@@ -1761,14 +1801,48 @@ int main(int argc, char *argv[])
                     context_menu.hover_index);
             }
 
-            // --- Draw scrollbar (terminal mode only) ---
+            // --- Draw sleek pixel scrollbar & minimalist welcome banner (terminal mode only) ---
             if (appMode == AppMode::TERMINAL)
             {
-                std::lock_guard<std::mutex> lock(buffer_mutex);
-                int sb_total = buffer.scrollback_size();
+                const auto &wsRect = ideShell.layout().workspace;
+                const auto &activeTheme = xterm::ThemeRegistry::instance().active();
+                int sb_total = 0;
+                {
+                    std::lock_guard<std::mutex> lock(buffer_mutex);
+                    sb_total = buffer.scrollback_size();
+                }
                 if (sb_total > 0)
                 {
-                    renderer.draw_scrollbar(term_rows, sb_total, scroll_offset);
+                    float visRatio = static_cast<float>(term_rows) / static_cast<float>(term_rows + sb_total);
+                    float scrRatio = 1.0f - (static_cast<float>(scroll_offset) / static_cast<float>(sb_total));
+                    uiRenderer.drawScrollbar(
+                        {wsRect.x + wsRect.w - SCROLLBAR_WIDTH - 2, wsRect.y + 4, SCROLLBAR_WIDTH, std::max(16, wsRect.h - 8)},
+                        visRatio, scrRatio, activeTheme, term_scrollbar_hovered || scrollbar_dragging);
+                }
+
+                if (term_welcome_visible && scroll_offset == 0 && sb_total == 0 && wsRect.w > 260)
+                {
+                    const std::string welcomeTxt = "Xell Shell   ·   :help   ·   :ide   ·   Ctrl+D";
+                    int tw = uiRenderer.measureText(welcomeTxt, xterm::UIFontRole::UISmall).first;
+                    int th = uiRenderer.lineHeight(xterm::UIFontRole::UISmall);
+                    int pillW = std::min(wsRect.w - 28, tw + 54);
+                    int pillH = 28;
+                    xterm::PixelRect card{wsRect.x + wsRect.w - pillW - 14, wsRect.y + 10, pillW, pillH};
+                    uiRenderer.fillRoundedRect(card, 7.0f, activeTheme.surfaces.sidebarBg.withAlpha(225));
+                    uiRenderer.strokeRoundedRect(card, 7.0f, activeTheme.surfaces.borderSubtle, 1.0f);
+                    uiRenderer.fillCircle(static_cast<float>(card.x + 13), static_cast<float>(card.y + pillH / 2), 3.0f, activeTheme.text.accent);
+                    uiRenderer.drawText(card.x + 22, card.y + (pillH - th) / 2, welcomeTxt,
+                                        xterm::UIFontRole::UISmall, activeTheme.text.secondary, pillW - 44);
+                    xterm::PixelRect closeR{card.x + card.w - 22, card.y + (pillH - 16) / 2, 16, 16};
+                    term_welcome_close_rect = {closeR.x - wsRect.x, closeR.y - wsRect.y, closeR.w, closeR.h};
+                    float cx = closeR.x + 8.0f;
+                    float cy = closeR.y + 8.0f;
+                    uiRenderer.drawLineThick(cx - 3.0f, cy - 3.0f, cx + 3.0f, cy + 3.0f, 1.2f, activeTheme.text.muted);
+                    uiRenderer.drawLineThick(cx + 3.0f, cy - 3.0f, cx - 3.0f, cy + 3.0f, 1.2f, activeTheme.text.muted);
+                }
+                else
+                {
+                    term_welcome_close_rect = {};
                 }
             }
 
@@ -1799,6 +1873,7 @@ int main(int argc, char *argv[])
                 if (shellState.ideMode && !shellState.status.title.empty())
                     chromeTitle = shellState.status.title + " — Xell IDE";
 
+                uiRenderer.setFrameSize(win_w, win_h);
                 windowChrome.render(uiRenderer, win_w, chromeTitle, activeTheme);
                 if (shellState.ideMode && layout)
                 {
@@ -1841,7 +1916,16 @@ int main(int argc, char *argv[])
         layout.reset();
     }
 
+    if (term_arrow_cursor)
+        SDL_DestroyCursor(term_arrow_cursor);
+    if (term_hand_cursor)
+        SDL_DestroyCursor(term_hand_cursor);
+    if (term_grab_cursor)
+        SDL_DestroyCursor(term_grab_cursor);
+
     ideShell.shutdown();
+    xterm::EditorMinimap::shutdown();
+    xterm::FileIconRenderer::instance().shutdown();
     uiRenderer.shutdown();
     backdropBlur.shutdown();
     renderer.shutdown();

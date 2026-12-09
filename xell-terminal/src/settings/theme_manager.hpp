@@ -13,9 +13,19 @@ namespace xterm
         float uiFontScale = 1.0f;
         int glassOpacityPct = 76; // 35..100
         bool blurEnabled = true;  // Native OS blur hint
-        bool wallpaperBlurMode = false; // false = OS Glass (real see-through), true = Wallpaper Blur
+#if defined(__linux__)
+        bool wallpaperBlurMode = true;  // Linux X11 fallback frosted wallpaper blur
+#else
+        bool wallpaperBlurMode = false; // Windows Acrylic / macOS NSVisualEffectView
+#endif
         int blurRadius = 18;      // 0..40
         int frostedGrainPct = 40; // 0..100
+        bool glassTitleBar = true;
+        bool glassSidebar = true;
+        bool glassEditor = true;
+        bool glassTerminal = true;
+        bool glassInspector = true;
+        bool glassAI = true;
     };
 
     struct ThemeEntry
@@ -43,6 +53,7 @@ namespace xterm
         const VisualSettings &visualSettings() const { return visual_; }
 
         bool selectTheme(const std::string &id);
+        bool cycleTheme();
         bool saveTheme(ThemeEntry &entry);
         ThemeEntry *createNewTheme(const std::string &displayName, const ThemeEntry *base = nullptr);
         bool deleteTheme(const std::string &id);
@@ -64,6 +75,6 @@ namespace xterm
 
         void loadThemeFile(const std::string &path, bool builtIn);
         void loadSettingsFile();
-        static void applyGlassOpacity(UITheme &t, int opacityPct);
+        static void applyGlassOpacity(UITheme &t, const VisualSettings &v);
     };
 } // namespace xterm

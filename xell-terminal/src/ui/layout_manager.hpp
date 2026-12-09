@@ -236,7 +236,27 @@ namespace xterm
                 SDL_DestroyCursor(arrowCursor_);
                 arrowCursor_ = nullptr;
             }
-            usingIBeam_ = false;
+            if (grabCursor_)
+            {
+                SDL_DestroyCursor(grabCursor_);
+                grabCursor_ = nullptr;
+            }
+            if (handCursor_)
+            {
+                SDL_DestroyCursor(handCursor_);
+                handCursor_ = nullptr;
+            }
+            if (resizeEWCursor_)
+            {
+                SDL_DestroyCursor(resizeEWCursor_);
+                resizeEWCursor_ = nullptr;
+            }
+            if (resizeNSCursor_)
+            {
+                SDL_DestroyCursor(resizeNSCursor_);
+                resizeNSCursor_ = nullptr;
+            }
+            cursorShape_ = CursorShape::Arrow;
         }
 
         int cellW() const { return cellW_; }
@@ -634,7 +654,7 @@ namespace xterm
 
         void clearHoverState()
         {
-            setIBeamCursor(false);
+            setCursorShape(CursorShape::Arrow);
             fileTree_.handlePixelMotion(-1, -1);
             gitPanel_.handlePixelMotion(-1, -1);
             dashboardPanel_.handlePixelMotion(-1, -1);
@@ -1104,6 +1124,11 @@ namespace xterm
                         toggleDashboard();
                         return LayoutAction::HANDLED;
                     }
+                    if (km.matches(KeyAction::ToggleMarkdownPreview, key))
+                    {
+                        activeEditor().toggleMarkdownPreview();
+                        return LayoutAction::HANDLED;
+                    }
                     if (km.matches(KeyAction::ToggleGitPanel, key))
                     {
                         if (!showSidebar_)
@@ -1271,8 +1296,8 @@ namespace xterm
                         return LayoutAction::TOGGLE_SIDEBAR;
                     }
 
-                    // Check sidebar resize border (border column only)
-                    if (showSidebar_ && clickCol == sidebarWidth_)
+                    // Check sidebar resize border (pixel-accurate divider)
+                    if (showSidebar_ && std::abs(static_cast<int>(event.button.x) - (sidebarWidth_ * cellW_ + cellW_ / 2)) <= 3)
                     {
                         if (event.button.clicks >= 2)
                         {
@@ -1313,6 +1338,11 @@ namespace xterm
                         }
                         else if (fileTree_.supportsPixelRender())
                         {
+                            if (fileTree_.handlePixelScrollbarClick(event.button.x, event.button.y))
+                            {
+                                setCursorShape(CursorShape::Grab);
+                                return LayoutAction::HANDLED;
+                            }
                             if (fileTree_.selectPixelAt(event.button.y) && !fileTree_.selectedIsDir())
                             {
                                 std::string fp = fileTree_.selectedFilePath();
@@ -1387,13 +1417,20 @@ namespace xterm
                         }
                         else
                         {
+                            if (replPanel_.handlePixelTerminalScrollbarClick(
+                                    static_cast<int>(event.button.x) - bottomRect_.x * cellW_,
+                                    static_cast<int>(event.button.y) - (bottomRect_.y + 1) * cellH_))
+                            {
+                                setCursorShape(CursorShape::Grab);
+                                return LayoutAction::HANDLED;
+                            }
                             replPanel_.handleMouseClick(localRow, localCol, (SDL_GetModState() & SDL_KMOD_SHIFT) != 0);
                         }
                         return LayoutAction::HANDLED;
                     }
 
-                    // Check dashboard resize border (the border column left of dashboard)
-                    if (showDashboard_ && std::abs(clickCol - (dashboardRect_.x - 1)) <= 1)
+                    // Check dashboard resize border (pixel-accurate divider)
+                    if (showDashboard_ && std::abs(static_cast<int>(event.button.x) - (dashboardRect_.x * cellW_ - cellW_ / 2)) <= 3)
                     {
                         if (event.button.clicks >= 2)
                         {
@@ -1413,7 +1450,14 @@ namespace xterm
                         setFocus(FocusRegion::Dashboard);
                         if (dashboardPanel_.supportsPixelRender())
                         {
-                            dashboardPanel_.handlePixelClick(event.button.x - dashboardRect_.x * cellW_, event.button.y, false);
+                            int dbLocalX = static_cast<int>(event.button.x) - dashboardRect_.x * cellW_;
+                            int dbLocalY = static_cast<int>(event.button.y);
+                            if (dashboardPanel_.handlePixelScrollbarClick(dbLocalX, dbLocalY))
+                            {
+                                setCursorShape(CursorShape::Grab);
+                                return LayoutAction::HANDLED;
+                            }
+                            dashboardPanel_.handlePixelClick(dbLocalX, dbLocalY, false);
                         }
                         else
                         {
@@ -1549,6 +1593,48 @@ namespace xterm
                                     return LayoutAction::HANDLED;
                                 }
 
+                                {
+                                    if (panes_[paneIdx].widget->showBreadcrumbBar() && localRow == 1)
+                                    {
+                                        std::string revealPath;
+                                        int jumpLine = -1;
+                                        if (panes_[paneIdx].widget->handleBreadcrumbClick(
+                                                static_cast<int>(event.button.x) + workspaceOriginX_,
+                                                static_cast<int>(event.button.y) + workspaceOriginY_,
+                                                revealPath, jumpLine))
+                                        {
+                                            if (jumpLine >= 0 && panes_[paneIdx].widget->currentView())
+                                            {
+                                                panes_[paneIdx].widget->currentView()->setCursor({jumpLine, 0});
+                                                panes_[paneIdx].widget->currentView()->scrollTo(std::max(0, jumpLine - 3));
+                                            }
+                                            else if (!revealPath.empty())
+                                            {
+                                                if (!showSidebar_)
+                                                {
+                                                    showSidebar_ = true;
+                                                    recalcLayout();
+                                                }
+                                                sidebarView_ = SidebarView::Explorer;
+                                                fileTree_.revealPath(revealPath);
+                                            }
+                                        }
+                                        return LayoutAction::HANDLED;
+                                    }
+                                    int bodyLocalX = static_cast<int>(event.button.x) - r.x * cellW_;
+                                    int bodyLocalY = static_cast<int>(event.button.y) - (r.y + panes_[paneIdx].widget->topChromeRows()) * cellH_;
+                                    if (panes_[paneIdx].widget->isMarkdownPreview())
+                                    {
+                                        panes_[paneIdx].widget->handleMarkdownPreviewClick(
+                                            static_cast<int>(event.button.x), static_cast<int>(event.button.y));
+                                        return LayoutAction::HANDLED;
+                                    }
+                                    if (panes_[paneIdx].widget->handlePixelScrollbarClick(bodyLocalX, bodyLocalY))
+                                    {
+                                        setCursorShape(CursorShape::Grab);
+                                        return LayoutAction::HANDLED;
+                                    }
+                                }
                                 panes_[paneIdx].widget->handleLocalClick(localRow, localCol, (SDL_GetModState() & SDL_KMOD_SHIFT) != 0);
                                 return LayoutAction::HANDLED;
                             }
@@ -1751,39 +1837,120 @@ namespace xterm
                     panes_[i].widget->setScrollbarProximity(vNear, hNear);
                 }
 
-                // Update I-beam text cursor when hovering editor code, stdin box, or git commit box
+                // Update cursor shape (resize arrows -> scrollbar grab -> scrollbar hand -> I-beam -> arrow)
                 {
-                    bool wantIBeam = false;
-                    if (showSidebar_ && sidebarView_ == SidebarView::Git &&
-                        motionCol >= 0 && motionCol < sidebarWidth_ &&
-                        gitPanel_.isPointInCommitBox(event.motion.x, event.motion.y))
+                    int mx = static_cast<int>(event.motion.x);
+                    int my = static_cast<int>(event.motion.y);
+                    bool wantResizeEW = resizingSidebar_ || resizingDashboard_ || resizingSplitV_;
+                    bool wantResizeNS = resizingBottom_ || resizingSplitH_;
+                    if (!wantResizeEW && !wantResizeNS)
                     {
-                        wantIBeam = true;
-                    }
-                    else if (showBottomPanel_ && replPanel_.usesPixelContent() &&
-                             motionRow > bottomRect_.y && motionRow < bottomRect_.y + bottomRect_.h &&
-                             motionCol >= bottomRect_.x && motionCol < bottomRect_.x + bottomRect_.w &&
-                             replPanel_.isPointInStdinBox(event.motion.x - bottomRect_.x * cellW_,
-                                                          event.motion.y - (bottomRect_.y + 1) * cellH_))
-                    {
-                        wantIBeam = true;
-                    }
-                    else
-                    {
-                        for (const auto &p : panes_)
+                        if (showSidebar_ && std::abs(mx - (sidebarWidth_ * cellW_ + cellW_ / 2)) <= 3)
+                            wantResizeEW = true;
+                        else if (showDashboard_ && std::abs(mx - (dashboardRect_.x * cellW_ - cellW_ / 2)) <= 3)
+                            wantResizeEW = true;
+                        else if (showBottomPanel_ &&
+                                 std::abs(my - ((bottomRect_.y - 1) * cellH_ + cellH_ / 2)) <= 3 &&
+                                 motionCol >= bottomRect_.x && motionCol < bottomRect_.x + bottomRect_.w)
+                            wantResizeNS = true;
+                        else
                         {
-                            const Rect &r = p.rect;
-                            if (motionCol >= r.x && motionCol < r.x + r.w &&
-                                motionRow > r.y && motionRow < r.y + r.h)
+                            if (splitGrid_.size() == 2 && !splitGrid_[0].empty())
                             {
-                                int gutterW = (p.widget && p.widget->currentView()) ? p.widget->currentView()->gutterWidth() : 0;
-                                if (motionCol - r.x >= gutterW)
-                                    wantIBeam = true;
-                                break;
+                                int hDivY = (panes_[splitGrid_[0][0]].rect.y + panes_[splitGrid_[0][0]].rect.h) * cellH_ + cellH_ / 2;
+                                if (std::abs(my - hDivY) <= 3 && motionCol >= editorRect_.x && motionCol < editorRect_.x + editorRect_.w)
+                                    wantResizeNS = true;
+                            }
+                            for (size_t r = 0; r < splitGrid_.size(); r++)
+                            {
+                                if (splitGrid_[r].size() == 2)
+                                {
+                                    const Rect &leftR = panes_[splitGrid_[r][0]].rect;
+                                    int vDivX = (leftR.x + leftR.w) * cellW_ + cellW_ / 2;
+                                    if (std::abs(mx - vDivX) <= 3 && motionRow >= leftR.y && motionRow < leftR.y + leftR.h)
+                                        wantResizeEW = true;
+                                }
                             }
                         }
                     }
-                    setIBeamCursor(wantIBeam);
+
+                    bool wantIBeam = false;
+                    bool wantHand = false;
+                    bool wantGrab = activeEditor().isDraggingScrollbar() ||
+                                    replPanel_.isDraggingPixelScrollbar() ||
+                                    fileTree_.isDraggingScrollbar() ||
+                                    dashboardPanel_.isDraggingScrollbar();
+                    if (!wantResizeEW && !wantResizeNS && !wantGrab)
+                    {
+                        if (showSidebar_ && sidebarView_ == SidebarView::Explorer && fileTree_.supportsPixelRender() &&
+                            motionCol < sidebarWidth_ && fileTree_.isHoveringScrollbar(mx, my))
+                        {
+                            wantHand = true;
+                        }
+                        else if (showDashboard_ && dashboardPanel_.supportsPixelRender() &&
+                                 motionCol >= dashboardRect_.x &&
+                                 dashboardPanel_.isHoveringScrollbar(mx - dashboardRect_.x * cellW_, my))
+                        {
+                            wantHand = true;
+                        }
+                        else if (showBottomPanel_ && motionRow > bottomRect_.y && motionRow < bottomRect_.y + bottomRect_.h &&
+                                 motionCol >= bottomRect_.x && motionCol < bottomRect_.x + bottomRect_.w &&
+                                 !replPanel_.usesPixelContent() &&
+                                 replPanel_.isHoveringTerminalScrollbar(mx - bottomRect_.x * cellW_, my - (bottomRect_.y + 1) * cellH_))
+                        {
+                            wantHand = true;
+                        }
+                        else if (showSidebar_ && sidebarView_ == SidebarView::Git &&
+                                 motionCol >= 0 && motionCol < sidebarWidth_ &&
+                                 gitPanel_.isPointInCommitBox(event.motion.x, event.motion.y))
+                        {
+                            wantIBeam = true;
+                        }
+                        else if (showBottomPanel_ && replPanel_.usesPixelContent() &&
+                                 motionRow > bottomRect_.y && motionRow < bottomRect_.y + bottomRect_.h &&
+                                 motionCol >= bottomRect_.x && motionCol < bottomRect_.x + bottomRect_.w &&
+                                 replPanel_.isPointInStdinBox(event.motion.x - bottomRect_.x * cellW_,
+                                                              event.motion.y - (bottomRect_.y + 1) * cellH_))
+                        {
+                            wantIBeam = true;
+                        }
+                        else
+                        {
+                            for (const auto &p : panes_)
+                            {
+                                const Rect &r = p.rect;
+                                if (motionCol >= r.x && motionCol < r.x + r.w &&
+                                    motionRow > r.y && motionRow < r.y + r.h)
+                                {
+                                    if (p.widget && p.widget->showBreadcrumbBar() && motionRow == r.y + 1)
+                                    {
+                                        if (p.widget->isHoveringBreadcrumb(mx + workspaceOriginX_, my + workspaceOriginY_))
+                                            wantHand = true;
+                                        break;
+                                    }
+                                    int bodyLocalX = mx - r.x * cellW_;
+                                    int topRows = p.widget ? p.widget->topChromeRows() : 1;
+                                    int bodyLocalY = my - (r.y + topRows) * cellH_;
+                                    if (p.widget && p.widget->updatePixelScrollbarHover(bodyLocalX, bodyLocalY))
+                                    {
+                                        wantHand = true;
+                                        break;
+                                    }
+                                    int gutterW = (p.widget && p.widget->currentView()) ? p.widget->currentView()->gutterWidth() : 0;
+                                    if (motionCol - r.x >= gutterW)
+                                        wantIBeam = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    CursorShape target = CursorShape::Arrow;
+                    if (wantResizeEW) target = CursorShape::ResizeEW;
+                    else if (wantResizeNS) target = CursorShape::ResizeNS;
+                    else if (wantGrab) target = CursorShape::Grab;
+                    else if (wantHand) target = CursorShape::Hand;
+                    else if (wantIBeam) target = CursorShape::IBeam;
+                    setCursorShape(target);
                 }
 
                 // Update bottom panel hover (tab bar + content area)
@@ -1904,10 +2071,51 @@ namespace xterm
                     return LayoutAction::HANDLED;
                 }
 
-                // Drag selection in editor
+                // Active scrollbar drags (Explorer, Inspector, Editor, Bottom Panel)
+                if ((event.motion.state & SDL_BUTTON_LMASK) && fileTree_.isDraggingScrollbar())
+                {
+                    setCursorShape(CursorShape::Grab);
+                    fileTree_.handlePixelScrollbarDrag(static_cast<int>(event.motion.x), static_cast<int>(event.motion.y));
+                    return LayoutAction::HANDLED;
+                }
+                if ((event.motion.state & SDL_BUTTON_LMASK) && dashboardPanel_.isDraggingScrollbar())
+                {
+                    setCursorShape(CursorShape::Grab);
+                    dashboardPanel_.handlePixelScrollbarDrag(
+                        static_cast<int>(event.motion.x) - dashboardRect_.x * cellW_,
+                        static_cast<int>(event.motion.y));
+                    return LayoutAction::HANDLED;
+                }
+                if ((event.motion.state & SDL_BUTTON_LMASK) && replPanel_.isDraggingPixelScrollbar())
+                {
+                    setCursorShape(CursorShape::Grab);
+                    if (replPanel_.usesPixelContent())
+                    {
+                        replPanel_.handlePixelContentDrag(
+                            event.motion.x - bottomRect_.x * cellW_,
+                            event.motion.y - (bottomRect_.y + 1) * cellH_);
+                    }
+                    else
+                    {
+                        replPanel_.handlePixelTerminalScrollbarDrag(
+                            static_cast<int>(event.motion.x) - bottomRect_.x * cellW_,
+                            static_cast<int>(event.motion.y) - (bottomRect_.y + 1) * cellH_);
+                    }
+                    return LayoutAction::HANDLED;
+                }
+
+                // Drag selection or scrollbar in editor
                 if ((event.motion.state & SDL_BUTTON_LMASK) && focus_ == FocusRegion::Editor && !drag_.active)
                 {
                     const Rect &ar = activeEditorRect();
+                    if (activeEditor().isDraggingScrollbar())
+                    {
+                        setCursorShape(CursorShape::Grab);
+                        activeEditor().handlePixelScrollbarDrag(
+                            static_cast<int>(event.motion.x) - ar.x * cellW_,
+                            static_cast<int>(event.motion.y) - (ar.y + activeEditor().topChromeRows()) * cellH_);
+                        return LayoutAction::HANDLED;
+                    }
                     int editorRow = motionRow - ar.y;
                     int editorCol = motionCol - ar.x;
                     activeEditor().handleLocalDrag(editorRow, editorCol);
@@ -1923,10 +2131,17 @@ namespace xterm
                             event.motion.x - bottomRect_.x * cellW_,
                             event.motion.y - (bottomRect_.y + 1) * cellH_))
                     {
+                        if (replPanel_.isDraggingPixelScrollbar())
+                            setCursorShape(CursorShape::Grab);
                         return LayoutAction::HANDLED;
                     }
                     int localRow = motionRow - bottomRect_.y;
                     int localCol = motionCol - bottomRect_.x;
+                    if (!replPanel_.usesPixelContent() && localCol < bottomRect_.w - 1)
+                    {
+                        replPanel_.handleTerminalMouseDrag(localRow, localCol);
+                        return LayoutAction::HANDLED;
+                    }
                     // Vertical scrollbar drag (rightmost column)
                     if (localCol == bottomRect_.w - 1 && localRow > 0)
                     {
@@ -1956,6 +2171,8 @@ namespace xterm
                 resizingSplitV_ = false;
                 resizingSplitH_ = false;
                 replPanel_.handlePixelContentRelease();
+                fileTree_.clearScrollbarDrag();
+                dashboardPanel_.clearScrollbarDrag();
 
                 if (drag_.active)
                 {
@@ -2086,6 +2303,12 @@ namespace xterm
                             }
                             else
                             {
+                                if (pane.widget->isMarkdownPreview())
+                                {
+                                    if (event.wheel.y != 0)
+                                        pane.widget->handleMarkdownPreviewWheel(event.wheel.y);
+                                    return LayoutAction::HANDLED;
+                                }
                                 if (!shiftHeld && event.wheel.y != 0)
                                     pane.widget->handleLocalWheel(event.wheel.y);
                                 int hDelta = event.wheel.x != 0 ? event.wheel.x : (shiftHeld ? event.wheel.y : 0);
@@ -2213,6 +2436,12 @@ namespace xterm
             case FocusRegion::BottomPanel:
                 if (event.type == SDL_EVENT_KEY_DOWN)
                 {
+                    if (!replPanel_.usesPixelContent() &&
+                        replPanel_.hasTerminalSelection() &&
+                        KeymapManager::instance().matches(KeyAction::Copy, event.key))
+                    {
+                        return LayoutAction::COPY;
+                    }
                     if (replPanel_.handleKeyDown(event))
                         return LayoutAction::HANDLED;
                 }
@@ -2575,12 +2804,17 @@ namespace xterm
 
             ui.pushClip(ws);
             const Color lineCol = theme.surfaces.borderSubtle;
+            const int leftDivX = (showSidebar_ && sidebarRect_.w > 0)
+                                     ? (ws.x + sidebarRect_.w * cellW_ + cellW_ / 2)
+                                     : ws.x;
+            const int rightDivX = (showDashboard_ && dashboardRect_.w > 0)
+                                      ? (ws.x + dashboardRect_.x * cellW_ - cellW_ / 2)
+                                      : (ws.x + ws.w);
 
             // 1. Sidebar pixel panel / header + right hairline
             if (showSidebar_ && sidebarRect_.w > 0)
             {
-                const int sbPxW = sidebarRect_.w * cellW_;
-                const int divX = ws.x + sbPxW + cellW_ / 2;
+                const int sbPxW = std::max(0, leftDivX - ws.x);
 
                 if (sidebarView_ == SidebarView::Explorer && fileTree_.supportsPixelRender())
                 {
@@ -2594,12 +2828,12 @@ namespace xterm
                 {
                     const int hdrH = std::max(cellH_, 32);
                     PixelRect hdr{ws.x, ws.y, sbPxW, hdrH};
-                    ui.fillRect(hdr, theme.surfaces.sidebarBg.withAlpha(255));
+                    ui.fillSurface(hdr, theme.surfaces.sidebarBg);
                     int ty = hdr.y + (hdrH - ui.lineHeight(UIFontRole::UISmall)) / 2;
                     ui.drawText(hdr.x + 12, ty, "SOURCE CONTROL", UIFontRole::UISmall, theme.text.secondary, hdr.w - 20);
                     ui.drawHairlineH(hdr.x, hdr.y + hdrH - 1, hdr.w, lineCol);
                 }
-                ui.drawHairlineV(divX, ws.y, ws.h, lineCol);
+                ui.drawHairlineV(leftDivX, ws.y, ws.h, lineCol);
             }
 
             // 2. Native pixel editor tab bars & split pane hairlines
@@ -2607,20 +2841,44 @@ namespace xterm
             {
                 if (pane.rect.w <= 0 || pane.rect.h <= 0)
                     continue;
-                int px = ws.x + pane.rect.x * cellW_;
+                int px = (pane.rect.x <= editorRect_.x) ? leftDivX : (ws.x + pane.rect.x * cellW_);
+                int rightEdge = (pane.rect.x + pane.rect.w >= editorRect_.x + editorRect_.w)
+                                    ? rightDivX
+                                    : (ws.x + (pane.rect.x + pane.rect.w) * cellW_);
                 int py = ws.y + pane.rect.y * cellH_;
-                int pw = pane.rect.w * cellW_;
+                int pw = std::max(0, rightEdge - px);
                 if (pane.widget && pane.widget->pixelTabBarEnabled())
                     pane.widget->renderPixelTabBar(ui, {px, py, pw, cellH_}, theme);
                 else
                     ui.drawHairlineH(px, py + cellH_ - 1, pw, lineCol);
+                if (pane.widget && pane.widget->showBreadcrumbBar())
+                {
+                    float msx = -1.0f, msy = -1.0f;
+                    SDL_GetMouseState(&msx, &msy);
+                    pane.widget->renderPixelBreadcrumbBar(ui, {px, py + cellH_, pw, cellH_}, fileTree_.rootPath(), theme,
+                                                          static_cast<int>(msx), static_cast<int>(msy));
+                }
+                if (pane.widget)
+                {
+                    int topPx = pane.widget->topChromeRows() * cellH_;
+                    PixelRect bodyRect{px, py + topPx, pw, std::max(0, pane.rect.h * cellH_ - topPx)};
+                    if (pane.widget->isMarkdownPreview())
+                    {
+                        float msx = -1.0f, msy = -1.0f;
+                        SDL_GetMouseState(&msx, &msy);
+                        pane.widget->renderMarkdownPreview(ui, bodyRect, theme,
+                                                           static_cast<int>(msx), static_cast<int>(msy));
+                    }
+                    else
+                        pane.widget->renderPixelScrollbars(ui, bodyRect, theme);
+                }
             }
 
             if (splitGrid_.size() == 2 && !splitGrid_[0].empty())
             {
                 int hDivRow = panes_[splitGrid_[0][0]].rect.y + panes_[splitGrid_[0][0]].rect.h;
                 int divY = ws.y + hDivRow * cellH_ + cellH_ / 2;
-                ui.drawHairlineH(ws.x + editorRect_.x * cellW_, divY, editorRect_.w * cellW_, lineCol);
+                ui.drawHairlineH(leftDivX, divY, std::max(0, rightDivX - leftDivX), lineCol);
             }
             for (size_t r = 0; r < splitGrid_.size(); r++)
             {
@@ -2635,9 +2893,9 @@ namespace xterm
             // 3. Bottom Panel hairline + native pixel tab strip + pixel sub-tab content
             if (showBottomPanel_ && bottomRect_.w > 0 && bottomRect_.h > 0)
             {
-                int bx = ws.x + bottomRect_.x * cellW_;
+                int bx = leftDivX;
                 int by = ws.y + bottomRect_.y * cellH_;
-                int bw = bottomRect_.w * cellW_;
+                int bw = std::max(0, rightDivX - leftDivX);
                 int bh = bottomRect_.h * cellH_;
                 int divY = ws.y + (bottomRect_.y - 1) * cellH_ + cellH_ / 2;
                 ui.drawHairlineH(bx, divY, bw, lineCol);
@@ -2652,9 +2910,8 @@ namespace xterm
             // 4. Dashboard / Inspector left hairline + native pixel panel
             if (showDashboard_ && dashboardRect_.w > 0)
             {
-                int dbPxX = ws.x + dashboardRect_.x * cellW_;
-                int dbPxW = std::max(0, ws.w - dashboardRect_.x * cellW_);
-                int divX = dbPxX - cellW_ / 2;
+                int dbPxX = rightDivX;
+                int dbPxW = std::max(0, (ws.x + ws.w) - rightDivX);
 
                 if (dashboardPanel_.supportsPixelRender())
                 {
@@ -2664,12 +2921,34 @@ namespace xterm
                 {
                     const int hdrH = std::max(cellH_, 32);
                     PixelRect hdr{dbPxX, ws.y, dbPxW, hdrH};
-                    ui.fillRect(hdr, theme.surfaces.inspectorBg.withAlpha(255));
+                    ui.fillSurface(hdr, theme.surfaces.inspectorBg);
                     int ty = hdr.y + (hdrH - ui.lineHeight(UIFontRole::UISmall)) / 2;
                     ui.drawText(hdr.x + 12, ty, "INSPECTOR", UIFontRole::UISmall, theme.text.secondary, hdr.w - 20);
                     ui.drawHairlineH(hdr.x, hdr.y + hdrH - 1, hdr.w, lineCol);
                 }
-                ui.drawHairlineV(divX, ws.y, ws.h, lineCol);
+                ui.drawHairlineV(rightDivX, ws.y, ws.h, lineCol);
+            }
+
+            // 4b. Fill any sub-cell remainder pixels on right/bottom edges of canvas
+            {
+                const int canvasRightX = ws.x + totalCols_ * cellW_;
+                const int rightRemW = rightDivX - canvasRightX;
+                if (rightRemW > 0)
+                {
+                    int edTopY = ws.y + editorRect_.y * cellH_ + cellH_;
+                    int botTopY = (showBottomPanel_ && bottomRect_.w > 0) ? (ws.y + bottomRect_.y * cellH_) : (ws.y + ws.h);
+                    if (botTopY > edTopY)
+                        ui.fillSurface({canvasRightX, edTopY, rightRemW, botTopY - edTopY}, theme.surfaces.editorBg);
+                    if (showBottomPanel_ && bottomRect_.w > 0 && ws.y + ws.h > botTopY + cellH_)
+                        ui.fillSurface({canvasRightX, botTopY + cellH_, rightRemW, (ws.y + ws.h) - (botTopY + cellH_)}, theme.surfaces.terminalBg);
+                }
+                const int canvasBotY = ws.y + totalRows_ * cellH_;
+                const int botRemH = (ws.y + ws.h) - canvasBotY;
+                if (botRemH > 0 && rightDivX > leftDivX)
+                {
+                    Color botFill = (showBottomPanel_ && bottomRect_.w > 0) ? theme.surfaces.terminalBg : theme.surfaces.editorBg;
+                    ui.fillSurface({leftDivX, canvasBotY, rightDivX - leftDivX, botRemH}, botFill);
+                }
             }
 
             // 5. Pixel Find/Replace floating card (below tab bar)
@@ -2756,7 +3035,12 @@ namespace xterm
 
         // ── Clipboard interface (called by main loop) ───────────────
 
-        std::string getClipboardText() const { return activeEditor().getClipboardText(); }
+        std::string getClipboardText() const
+        {
+            if (focus_ == FocusRegion::BottomPanel && replPanel_.hasTerminalSelection())
+                return replPanel_.getTerminalSelectedText();
+            return activeEditor().getClipboardText();
+        }
         void pasteText(const std::string &text) { activeEditor().pasteText(text); }
         void cut() { activeEditor().cut(); }
 
@@ -3156,20 +3440,54 @@ namespace xterm
         int cellH_ = 16; // pixel height of one cell
         int workspaceOriginX_ = 0;
         int workspaceOriginY_ = 0;
+        enum class CursorShape
+        {
+            Arrow,
+            IBeam,
+            Hand,
+            Grab,
+            ResizeEW,
+            ResizeNS
+        };
         SDL_Cursor *ibeamCursor_ = nullptr;
         SDL_Cursor *arrowCursor_ = nullptr;
-        bool usingIBeam_ = false;
+        SDL_Cursor *handCursor_ = nullptr;
+        SDL_Cursor *grabCursor_ = nullptr;
+        SDL_Cursor *resizeEWCursor_ = nullptr;
+        SDL_Cursor *resizeNSCursor_ = nullptr;
+        CursorShape cursorShape_ = CursorShape::Arrow;
 
-        void setIBeamCursor(bool want)
+        void setCursorShape(CursorShape shape)
         {
-            if (want == usingIBeam_)
+            if (shape == cursorShape_)
                 return;
-            if (!ibeamCursor_)
-                ibeamCursor_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_TEXT);
             if (!arrowCursor_)
                 arrowCursor_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_DEFAULT);
-            SDL_SetCursor(want ? ibeamCursor_ : arrowCursor_);
-            usingIBeam_ = want;
+            if (!ibeamCursor_)
+                ibeamCursor_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_TEXT);
+            if (!handCursor_)
+                handCursor_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_POINTER);
+            if (!grabCursor_)
+                grabCursor_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_MOVE);
+            if (!resizeEWCursor_)
+                resizeEWCursor_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_EW_RESIZE);
+            if (!resizeNSCursor_)
+                resizeNSCursor_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_NS_RESIZE);
+
+            SDL_Cursor *target = arrowCursor_;
+            if (shape == CursorShape::IBeam)
+                target = ibeamCursor_;
+            else if (shape == CursorShape::Hand)
+                target = handCursor_;
+            else if (shape == CursorShape::Grab)
+                target = grabCursor_;
+            else if (shape == CursorShape::ResizeEW)
+                target = resizeEWCursor_;
+            else if (shape == CursorShape::ResizeNS)
+                target = resizeNSCursor_;
+            if (target)
+                SDL_SetCursor(target);
+            cursorShape_ = shape;
         }
 
         FocusRegion focus_ = FocusRegion::Editor;
@@ -3858,6 +4176,8 @@ namespace xterm
                 {
                     int newId = (int)panes_.size();
                     panes_.push_back(EditorPane{std::make_unique<EditorWidget>(theme_), {0, 0, 0, 0}});
+                    if (hasUITheme_)
+                        panes_.back().widget->applyUITheme(currentUITheme_);
                     int insertCol = (zone == DropZone::LEFT) ? tc : (tc + 1);
                     splitGrid_[tr].insert(splitGrid_[tr].begin() + insertCol, newId);
                     return newId;
@@ -3871,6 +4191,8 @@ namespace xterm
                 {
                     int newId = (int)panes_.size();
                     panes_.push_back(EditorPane{std::make_unique<EditorWidget>(theme_), {0, 0, 0, 0}});
+                    if (hasUITheme_)
+                        panes_.back().widget->applyUITheme(currentUITheme_);
                     int insertRow = (zone == DropZone::TOP) ? tr : (tr + 1);
                     splitGrid_.insert(splitGrid_.begin() + insertRow, std::vector<int>{newId});
                     return newId;

@@ -10,6 +10,7 @@
 #include <SDL3/SDL.h>
 #include "../renderer/ui_renderer.hpp"
 #include "../theme/theme.hpp"
+#include "ai_panel.hpp"
 #include "layout_manager.hpp"
 
 namespace xterm
@@ -67,6 +68,7 @@ namespace xterm
         bool aiVisible() const { return showAI_; }
         void toggleAI() { showAI_ = !showAI_; }
         void setAIVisible(bool v) { showAI_ = v; }
+        AIPanel &aiPanel() { return aiPanel_; }
 
         ShellAction handleEvent(const SDL_Event &ev, bool ideMode);
         void render(UIRenderer &ui, const ShellState &state, const UITheme &theme);
@@ -88,10 +90,12 @@ namespace xterm
         PixelRect themePillRect_{};
         PixelRect diagPillRect_{};
         PixelRect aiComposerRect_{};
+        AIPanel aiPanel_{};
         SDL_Cursor *sizeWECursor_ = nullptr;
         SDL_Cursor *ibeamCursor_ = nullptr;
         SDL_Cursor *arrowCursor_ = nullptr;
-        int cursorMode_ = 0; // 0=arrow, 1=sizeWE, 2=ibeam
+        SDL_Cursor *pointerCursor_ = nullptr;
+        int cursorMode_ = 0; // 0=arrow, 1=sizeWE, 2=ibeam, 3=pointer
 
         void updateCursor(int mode);
 

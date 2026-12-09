@@ -4,7 +4,7 @@
 # compile CXX with /usr/bin/c++
 CXX_DEFINES = 
 
-CXX_INCLUDES = -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include
+CXX_INCLUDES = -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include
 
 CXX_FLAGS = -O3 -DNDEBUG -std=gnu++17 -fPIE
 

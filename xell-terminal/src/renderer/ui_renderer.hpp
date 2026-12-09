@@ -17,6 +17,7 @@ namespace xterm
 {
 
     struct UITheme;
+    class BackdropBlur;
 
     struct PixelRect
     {
@@ -67,12 +68,14 @@ namespace xterm
         void shutdown();
 
         bool isInitialized() const { return initialized_; }
+        SDL_Renderer *sdlRenderer() const { return renderer_; }
 
         void setDpiScale(float scale);
         float dpiScale() const { return dpiScale_; }
         void setZoomScale(float scale);
         float zoomScale() const { return zoomScale_; }
-        void setCompositeOverBackdrop(bool v) { compositeOverBackdrop_ = v; }
+        void setBackdropBlur(const BackdropBlur *blur) { backdropBlur_ = blur; }
+        void setFrameSize(int winW, int winH) { frameWinW_ = winW; frameWinH_ = winH; }
 
         // ── Primitives ──────────────────────────────────────────────────
         void fillSurface(PixelRect r, Color c);
@@ -80,6 +83,7 @@ namespace xterm
         void fillRoundedRect(PixelRect r, float radius, Color c);
         void fillRoundedRectGradient(PixelRect r, float radius, Color topCol, Color botCol);
         void drawScrollbar(PixelRect track, float visibleRatio, float scrollRatio, const UITheme &theme, bool hovered = false);
+        void drawScrollbarH(PixelRect track, float visibleRatio, float scrollRatio, const UITheme &theme, bool hovered = false);
         void strokeRoundedRect(PixelRect r, float radius, Color c, float thickness = 1.0f);
         void fillCircle(float cx, float cy, float radius, Color c);
         void fillTriangle(SDL_FPoint a, SDL_FPoint b, SDL_FPoint c, Color col);
@@ -138,7 +142,9 @@ namespace xterm
         std::string uiSemiBoldPath_;
         float dpiScale_ = 1.0f;
         float zoomScale_ = 1.0f;
-        bool compositeOverBackdrop_ = false;
+        const BackdropBlur *backdropBlur_ = nullptr;
+        int frameWinW_ = 0;
+        int frameWinH_ = 0;
 
         std::array<FontSlot, static_cast<size_t>(UIFontRole::Count)> fonts_;
         std::vector<SDL_Rect> clipStack_;

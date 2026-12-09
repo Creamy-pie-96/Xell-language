@@ -7392,3 +7392,319 @@ events:
         
       exitCode: 0
 ...
+
+---
+events:
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/usr/share/cmake-3.28/Modules/Internal/CheckSourceCompiles.cmake:101 (try_compile)"
+      - "/usr/share/cmake-3.28/Modules/Internal/CheckCompilerFlag.cmake:18 (cmake_check_source_compiles)"
+      - "/usr/share/cmake-3.28/Modules/CheckCCompilerFlag.cmake:51 (cmake_check_compiler_flag)"
+      - "build/_deps/cmark-gfm-src/FindAsan.cmake:36 (check_c_compiler_flag)"
+      - "build/_deps/cmark-gfm-src/CMakeLists.txt:10 (include)"
+    checks:
+      - "Performing Test HAVE_FLAG_ADDRESS_SANITIZER"
+    directories:
+      source: "/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-NOjiAq"
+      binary: "/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-NOjiAq"
+    cmakeVariables:
+      CMAKE_C_FLAGS: ""
+      CMAKE_C_FLAGS_DEBUG: "-g"
+      CMAKE_EXE_LINKER_FLAGS: ""
+      CMAKE_POSITION_INDEPENDENT_CODE: "ON"
+    buildResult:
+      variable: "HAVE_FLAG_ADDRESS_SANITIZER"
+      cached: true
+      stdout: |
+        Change Dir: '/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-NOjiAq'
+        
+        Run Build Command(s): /usr/bin/cmake -E env VERBOSE=1 /usr/bin/gmake -f Makefile cmTC_2aa52/fast
+        /usr/bin/gmake  -f CMakeFiles/cmTC_2aa52.dir/build.make CMakeFiles/cmTC_2aa52.dir/build
+        gmake[1]: Entering directory '/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-NOjiAq'
+        Building C object CMakeFiles/cmTC_2aa52.dir/src.c.o
+        /usr/bin/cc -DHAVE_FLAG_ADDRESS_SANITIZER  -Werror -faddress-sanitizer -fPIE   -faddress-sanitizer -o CMakeFiles/cmTC_2aa52.dir/src.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-NOjiAq/src.c
+        cc: error: unrecognized command-line option '-faddress-sanitizer'
+        cc: error: unrecognized command-line option '-faddress-sanitizer'
+        gmake[1]: *** [CMakeFiles/cmTC_2aa52.dir/build.make:78: CMakeFiles/cmTC_2aa52.dir/src.c.o] Error 1
+        gmake[1]: Leaving directory '/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-NOjiAq'
+        gmake: *** [Makefile:127: cmTC_2aa52/fast] Error 2
+        
+      exitCode: 2
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/usr/share/cmake-3.28/Modules/Internal/CheckSourceCompiles.cmake:101 (try_compile)"
+      - "/usr/share/cmake-3.28/Modules/Internal/CheckCompilerFlag.cmake:18 (cmake_check_source_compiles)"
+      - "/usr/share/cmake-3.28/Modules/CheckCCompilerFlag.cmake:51 (cmake_check_compiler_flag)"
+      - "build/_deps/cmark-gfm-src/FindAsan.cmake:39 (check_c_compiler_flag)"
+      - "build/_deps/cmark-gfm-src/CMakeLists.txt:10 (include)"
+    checks:
+      - "Performing Test HAVE_FLAG_SANITIZE_ADDRESS"
+    directories:
+      source: "/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-x0nB3u"
+      binary: "/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-x0nB3u"
+    cmakeVariables:
+      CMAKE_C_FLAGS: ""
+      CMAKE_C_FLAGS_DEBUG: "-g"
+      CMAKE_EXE_LINKER_FLAGS: ""
+      CMAKE_POSITION_INDEPENDENT_CODE: "ON"
+    buildResult:
+      variable: "HAVE_FLAG_SANITIZE_ADDRESS"
+      cached: true
+      stdout: |
+        Change Dir: '/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-x0nB3u'
+        
+        Run Build Command(s): /usr/bin/cmake -E env VERBOSE=1 /usr/bin/gmake -f Makefile cmTC_aea45/fast
+        /usr/bin/gmake  -f CMakeFiles/cmTC_aea45.dir/build.make CMakeFiles/cmTC_aea45.dir/build
+        gmake[1]: Entering directory '/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-x0nB3u'
+        Building C object CMakeFiles/cmTC_aea45.dir/src.c.o
+        /usr/bin/cc -DHAVE_FLAG_SANITIZE_ADDRESS  -Werror -fsanitize=address -fPIE   -fsanitize=address -o CMakeFiles/cmTC_aea45.dir/src.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-x0nB3u/src.c
+        Linking C executable cmTC_aea45
+        /usr/bin/cmake -E cmake_link_script CMakeFiles/cmTC_aea45.dir/link.txt --verbose=1
+        /usr/bin/cc  -Werror -fsanitize=address CMakeFiles/cmTC_aea45.dir/src.c.o -o cmTC_aea45 
+        gmake[1]: Leaving directory '/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-x0nB3u'
+        
+      exitCode: 0
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "build/_deps/cmark-gfm-src/CheckFileOffsetBits.cmake:23 (TRY_COMPILE)"
+      - "build/_deps/cmark-gfm-src/src/CMakeLists.txt:76 (CHECK_FILE_OFFSET_BITS)"
+    directories:
+      source: "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src/CMakeFiles/CMakeTmp"
+      binary: "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src/CMakeFiles/CMakeTmp"
+    cmakeVariables:
+      CMAKE_C_FLAGS: ""
+      CMAKE_POSITION_INDEPENDENT_CODE: "ON"
+    buildResult:
+      variable: "__WITHOUT_FILE_OFFSET_BITS_64"
+      cached: true
+      stdout: |
+        Change Dir: '/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src/CMakeFiles/CMakeTmp'
+        
+        Run Build Command(s): /usr/bin/cmake -E env VERBOSE=1 /usr/bin/gmake -f Makefile cmTC_8cfc8/fast
+        /usr/bin/gmake  -f CMakeFiles/cmTC_8cfc8.dir/build.make CMakeFiles/cmTC_8cfc8.dir/build
+        gmake[1]: Entering directory '/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src/CMakeFiles/CMakeTmp'
+        Building C object CMakeFiles/cmTC_8cfc8.dir/CheckFileOffsetBits.c.o
+        /usr/bin/cc   -fPIE -o CMakeFiles/cmTC_8cfc8.dir/CheckFileOffsetBits.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/CheckFileOffsetBits.c
+        Linking C executable cmTC_8cfc8
+        /usr/bin/cmake -E cmake_link_script CMakeFiles/cmTC_8cfc8.dir/link.txt --verbose=1
+        /usr/bin/cc -rdynamic CMakeFiles/cmTC_8cfc8.dir/CheckFileOffsetBits.c.o -o cmTC_8cfc8 
+        gmake[1]: Leaving directory '/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src/CMakeFiles/CMakeTmp'
+        
+      exitCode: 0
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/usr/share/cmake-3.28/Modules/Internal/CheckSourceCompiles.cmake:101 (try_compile)"
+      - "/usr/share/cmake-3.28/Modules/Internal/CheckCompilerFlag.cmake:18 (cmake_check_source_compiles)"
+      - "/usr/share/cmake-3.28/Modules/CheckCompilerFlag.cmake:52 (cmake_check_compiler_flag)"
+      - "/usr/share/cmake-3.28/Modules/GenerateExportHeader.cmake:238 (check_compiler_flag)"
+      - "/usr/share/cmake-3.28/Modules/GenerateExportHeader.cmake:419 (_test_compiler_hidden_visibility)"
+      - "build/_deps/cmark-gfm-src/src/CMakeLists.txt:138 (generate_export_header)"
+    checks:
+      - "Performing Test COMPILER_HAS_HIDDEN_VISIBILITY"
+    directories:
+      source: "/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-o2yvLr"
+      binary: "/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-o2yvLr"
+    cmakeVariables:
+      CMAKE_CXX_FLAGS: ""
+      CMAKE_CXX_FLAGS_DEBUG: "-g"
+      CMAKE_EXE_LINKER_FLAGS: ""
+      CMAKE_POSITION_INDEPENDENT_CODE: "ON"
+    buildResult:
+      variable: "COMPILER_HAS_HIDDEN_VISIBILITY"
+      cached: true
+      stdout: |
+        Change Dir: '/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-o2yvLr'
+        
+        Run Build Command(s): /usr/bin/cmake -E env VERBOSE=1 /usr/bin/gmake -f Makefile cmTC_ffa10/fast
+        /usr/bin/gmake  -f CMakeFiles/cmTC_ffa10.dir/build.make CMakeFiles/cmTC_ffa10.dir/build
+        gmake[1]: Entering directory '/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-o2yvLr'
+        Building CXX object CMakeFiles/cmTC_ffa10.dir/src.cxx.o
+        /usr/bin/c++ -DCOMPILER_HAS_HIDDEN_VISIBILITY  -std=gnu++17 -fPIE   -fvisibility=hidden -o CMakeFiles/cmTC_ffa10.dir/src.cxx.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-o2yvLr/src.cxx
+        Linking CXX executable cmTC_ffa10
+        /usr/bin/cmake -E cmake_link_script CMakeFiles/cmTC_ffa10.dir/link.txt --verbose=1
+        /usr/bin/c++ CMakeFiles/cmTC_ffa10.dir/src.cxx.o -o cmTC_ffa10 
+        gmake[1]: Leaving directory '/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-o2yvLr'
+        
+      exitCode: 0
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/usr/share/cmake-3.28/Modules/Internal/CheckSourceCompiles.cmake:101 (try_compile)"
+      - "/usr/share/cmake-3.28/Modules/Internal/CheckCompilerFlag.cmake:18 (cmake_check_source_compiles)"
+      - "/usr/share/cmake-3.28/Modules/CheckCompilerFlag.cmake:52 (cmake_check_compiler_flag)"
+      - "/usr/share/cmake-3.28/Modules/GenerateExportHeader.cmake:239 (check_compiler_flag)"
+      - "/usr/share/cmake-3.28/Modules/GenerateExportHeader.cmake:419 (_test_compiler_hidden_visibility)"
+      - "build/_deps/cmark-gfm-src/src/CMakeLists.txt:138 (generate_export_header)"
+    checks:
+      - "Performing Test COMPILER_HAS_HIDDEN_INLINE_VISIBILITY"
+    directories:
+      source: "/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-FpdWX8"
+      binary: "/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-FpdWX8"
+    cmakeVariables:
+      CMAKE_CXX_FLAGS: ""
+      CMAKE_CXX_FLAGS_DEBUG: "-g"
+      CMAKE_EXE_LINKER_FLAGS: ""
+      CMAKE_POSITION_INDEPENDENT_CODE: "ON"
+    buildResult:
+      variable: "COMPILER_HAS_HIDDEN_INLINE_VISIBILITY"
+      cached: true
+      stdout: |
+        Change Dir: '/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-FpdWX8'
+        
+        Run Build Command(s): /usr/bin/cmake -E env VERBOSE=1 /usr/bin/gmake -f Makefile cmTC_7df26/fast
+        /usr/bin/gmake  -f CMakeFiles/cmTC_7df26.dir/build.make CMakeFiles/cmTC_7df26.dir/build
+        gmake[1]: Entering directory '/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-FpdWX8'
+        Building CXX object CMakeFiles/cmTC_7df26.dir/src.cxx.o
+        /usr/bin/c++ -DCOMPILER_HAS_HIDDEN_INLINE_VISIBILITY  -std=gnu++17 -fPIE   -fvisibility-inlines-hidden -o CMakeFiles/cmTC_7df26.dir/src.cxx.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-FpdWX8/src.cxx
+        Linking CXX executable cmTC_7df26
+        /usr/bin/cmake -E cmake_link_script CMakeFiles/cmTC_7df26.dir/link.txt --verbose=1
+        /usr/bin/c++ CMakeFiles/cmTC_7df26.dir/src.cxx.o -o cmTC_7df26 
+        gmake[1]: Leaving directory '/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-FpdWX8'
+        
+      exitCode: 0
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/usr/share/cmake-3.28/Modules/Internal/CheckSourceCompiles.cmake:101 (try_compile)"
+      - "/usr/share/cmake-3.28/Modules/CheckSourceCompiles.cmake:77 (cmake_check_source_compiles)"
+      - "/usr/share/cmake-3.28/Modules/GenerateExportHeader.cmake:206 (check_source_compiles)"
+      - "/usr/share/cmake-3.28/Modules/GenerateExportHeader.cmake:263 (_check_cxx_compiler_attribute)"
+      - "/usr/share/cmake-3.28/Modules/GenerateExportHeader.cmake:420 (_test_compiler_has_deprecated)"
+      - "build/_deps/cmark-gfm-src/src/CMakeLists.txt:138 (generate_export_header)"
+    checks:
+      - "Performing Test COMPILER_HAS_DEPRECATED_ATTR"
+    directories:
+      source: "/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-hh968O"
+      binary: "/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-hh968O"
+    cmakeVariables:
+      CMAKE_CXX_FLAGS: ""
+      CMAKE_CXX_FLAGS_DEBUG: "-g"
+      CMAKE_EXE_LINKER_FLAGS: ""
+      CMAKE_POSITION_INDEPENDENT_CODE: "ON"
+    buildResult:
+      variable: "COMPILER_HAS_DEPRECATED_ATTR"
+      cached: true
+      stdout: |
+        Change Dir: '/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-hh968O'
+        
+        Run Build Command(s): /usr/bin/cmake -E env VERBOSE=1 /usr/bin/gmake -f Makefile cmTC_79397/fast
+        /usr/bin/gmake  -f CMakeFiles/cmTC_79397.dir/build.make CMakeFiles/cmTC_79397.dir/build
+        gmake[1]: Entering directory '/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-hh968O'
+        Building CXX object CMakeFiles/cmTC_79397.dir/src.cxx.o
+        /usr/bin/c++ -DCOMPILER_HAS_DEPRECATED_ATTR  -std=gnu++17 -fPIE -o CMakeFiles/cmTC_79397.dir/src.cxx.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-hh968O/src.cxx
+        /home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-hh968O/src.cxx: In function ‘int main()’:
+        /home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-hh968O/src.cxx:2:33: warning: ‘int somefunc()’ is deprecated [-Wdeprecated-declarations]
+            2 |     int main() { return somefunc();}
+              |                         ~~~~~~~~^~
+        /home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-hh968O/src.cxx:1:37: note: declared here
+            1 | __attribute__((__deprecated__)) int somefunc() { return 0; }
+              |                                     ^~~~~~~~
+        Linking CXX executable cmTC_79397
+        /usr/bin/cmake -E cmake_link_script CMakeFiles/cmTC_79397.dir/link.txt --verbose=1
+        /usr/bin/c++ CMakeFiles/cmTC_79397.dir/src.cxx.o -o cmTC_79397 
+        gmake[1]: Leaving directory '/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-hh968O'
+        
+      exitCode: 0
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/usr/share/cmake-3.28/Modules/CheckIncludeFile.cmake:90 (try_compile)"
+      - "build/_deps/cmark-gfm-src/src/CMakeLists.txt:186 (CHECK_INCLUDE_FILE)"
+    checks:
+      - "Looking for stdbool.h"
+    directories:
+      source: "/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-Xak92j"
+      binary: "/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-Xak92j"
+    cmakeVariables:
+      CMAKE_C_FLAGS: ""
+      CMAKE_C_FLAGS_DEBUG: "-g -DCMARK_DEBUG_NODES -DDEBUG"
+      CMAKE_EXE_LINKER_FLAGS: ""
+      CMAKE_POSITION_INDEPENDENT_CODE: "ON"
+    buildResult:
+      variable: "HAVE_STDBOOL_H"
+      cached: true
+      stdout: |
+        Change Dir: '/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-Xak92j'
+        
+        Run Build Command(s): /usr/bin/cmake -E env VERBOSE=1 /usr/bin/gmake -f Makefile cmTC_c502b/fast
+        /usr/bin/gmake  -f CMakeFiles/cmTC_c502b.dir/build.make CMakeFiles/cmTC_c502b.dir/build
+        gmake[1]: Entering directory '/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-Xak92j'
+        Building C object CMakeFiles/cmTC_c502b.dir/CheckIncludeFile.c.o
+        /usr/bin/cc   -fPIE -o CMakeFiles/cmTC_c502b.dir/CheckIncludeFile.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-Xak92j/CheckIncludeFile.c
+        Linking C executable cmTC_c502b
+        /usr/bin/cmake -E cmake_link_script CMakeFiles/cmTC_c502b.dir/link.txt --verbose=1
+        /usr/bin/cc CMakeFiles/cmTC_c502b.dir/CheckIncludeFile.c.o -o cmTC_c502b 
+        gmake[1]: Leaving directory '/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-Xak92j'
+        
+      exitCode: 0
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/usr/share/cmake-3.28/Modules/Internal/CheckSourceCompiles.cmake:101 (try_compile)"
+      - "/usr/share/cmake-3.28/Modules/CheckCSourceCompiles.cmake:52 (cmake_check_source_compiles)"
+      - "build/_deps/cmark-gfm-src/src/CMakeLists.txt:187 (CHECK_C_SOURCE_COMPILES)"
+    checks:
+      - "Performing Test HAVE___BUILTIN_EXPECT"
+    directories:
+      source: "/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-YcWVNG"
+      binary: "/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-YcWVNG"
+    cmakeVariables:
+      CMAKE_C_FLAGS: ""
+      CMAKE_C_FLAGS_DEBUG: "-g -DCMARK_DEBUG_NODES -DDEBUG"
+      CMAKE_EXE_LINKER_FLAGS: ""
+      CMAKE_POSITION_INDEPENDENT_CODE: "ON"
+    buildResult:
+      variable: "HAVE___BUILTIN_EXPECT"
+      cached: true
+      stdout: |
+        Change Dir: '/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-YcWVNG'
+        
+        Run Build Command(s): /usr/bin/cmake -E env VERBOSE=1 /usr/bin/gmake -f Makefile cmTC_25486/fast
+        /usr/bin/gmake  -f CMakeFiles/cmTC_25486.dir/build.make CMakeFiles/cmTC_25486.dir/build
+        gmake[1]: Entering directory '/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-YcWVNG'
+        Building C object CMakeFiles/cmTC_25486.dir/src.c.o
+        /usr/bin/cc -DHAVE___BUILTIN_EXPECT  -fPIE -o CMakeFiles/cmTC_25486.dir/src.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-YcWVNG/src.c
+        Linking C executable cmTC_25486
+        /usr/bin/cmake -E cmake_link_script CMakeFiles/cmTC_25486.dir/link.txt --verbose=1
+        /usr/bin/cc CMakeFiles/cmTC_25486.dir/src.c.o -o cmTC_25486 
+        gmake[1]: Leaving directory '/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-YcWVNG'
+        
+      exitCode: 0
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/usr/share/cmake-3.28/Modules/Internal/CheckSourceCompiles.cmake:101 (try_compile)"
+      - "/usr/share/cmake-3.28/Modules/CheckCSourceCompiles.cmake:52 (cmake_check_source_compiles)"
+      - "build/_deps/cmark-gfm-src/src/CMakeLists.txt:190 (CHECK_C_SOURCE_COMPILES)"
+    checks:
+      - "Performing Test HAVE___ATTRIBUTE__"
+    directories:
+      source: "/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-OAVoym"
+      binary: "/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-OAVoym"
+    cmakeVariables:
+      CMAKE_C_FLAGS: ""
+      CMAKE_C_FLAGS_DEBUG: "-g -DCMARK_DEBUG_NODES -DDEBUG"
+      CMAKE_EXE_LINKER_FLAGS: ""
+      CMAKE_POSITION_INDEPENDENT_CODE: "ON"
+    buildResult:
+      variable: "HAVE___ATTRIBUTE__"
+      cached: true
+      stdout: |
+        Change Dir: '/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-OAVoym'
+        
+        Run Build Command(s): /usr/bin/cmake -E env VERBOSE=1 /usr/bin/gmake -f Makefile cmTC_036fd/fast
+        /usr/bin/gmake  -f CMakeFiles/cmTC_036fd.dir/build.make CMakeFiles/cmTC_036fd.dir/build
+        gmake[1]: Entering directory '/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-OAVoym'
+        Building C object CMakeFiles/cmTC_036fd.dir/src.c.o
+        /usr/bin/cc -DHAVE___ATTRIBUTE__  -fPIE -o CMakeFiles/cmTC_036fd.dir/src.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-OAVoym/src.c
+        Linking C executable cmTC_036fd
+        /usr/bin/cmake -E cmake_link_script CMakeFiles/cmTC_036fd.dir/link.txt --verbose=1
+        /usr/bin/cc CMakeFiles/cmTC_036fd.dir/src.c.o -o cmTC_036fd 
+        gmake[1]: Leaving directory '/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/CMakeScratch/TryCompile-OAVoym'
+        
+      exitCode: 0
+...

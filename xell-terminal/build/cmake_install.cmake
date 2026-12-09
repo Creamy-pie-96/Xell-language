@@ -52,6 +52,11 @@ if(NOT CMAKE_INSTALL_LOCAL_ONLY)
   include("/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-build/cmake_install.cmake")
 endif()
 
+if(NOT CMAKE_INSTALL_LOCAL_ONLY)
+  # Include the install script for the subdirectory.
+  include("/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/cmake_install.cmake")
+endif()
+
 if(CMAKE_INSTALL_COMPONENT STREQUAL "Unspecified" OR NOT CMAKE_INSTALL_COMPONENT)
   if(EXISTS "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/bin/xell-terminal" AND
      NOT IS_SYMLINK "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/bin/xell-terminal")
@@ -78,6 +83,10 @@ endif()
 
 if(CMAKE_INSTALL_COMPONENT STREQUAL "Unspecified" OR NOT CMAKE_INSTALL_COMPONENT)
   file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}/share/xell-terminal/themes" TYPE DIRECTORY FILES "/home/DATA/CODE/code/Xell/xell-terminal/assets/themes/" FILES_MATCHING REGEX "/[^/]*\\.xell\\-theme\\.json$")
+endif()
+
+if(CMAKE_INSTALL_COMPONENT STREQUAL "Unspecified" OR NOT CMAKE_INSTALL_COMPONENT)
+  file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}/share/xell-terminal/icons" TYPE FILE RENAME "xell.png" FILES "/home/DATA/CODE/code/Xell/xell-terminal/../Extensions/xell-vscode/images/icon.png")
 endif()
 
 if(CMAKE_INSTALL_COMPONENT)

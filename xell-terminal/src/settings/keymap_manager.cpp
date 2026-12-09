@@ -92,7 +92,7 @@ namespace xterm
         add(KeyAction::Redo, "edit.redo", "Redo", "Edit", {SDLK_Y, true, false, false}, {SDLK_Z, true, true, false});
         add(KeyAction::Copy, "edit.copy", "Copy", "Edit", {SDLK_C, true, false, false}, {SDLK_C, true, true, false});
         add(KeyAction::Cut, "edit.cut", "Cut", "Edit", {SDLK_X, true, false, false});
-        add(KeyAction::Paste, "edit.paste", "Paste", "Edit", {SDLK_V, true, false, false}, {SDLK_V, true, true, false});
+        add(KeyAction::Paste, "edit.paste", "Paste", "Edit", {SDLK_V, true, false, false});
         add(KeyAction::SelectAll, "edit.selectAll", "Select All", "Edit", {SDLK_A, true, false, false}, {SDLK_A, true, true, false});
         add(KeyAction::DuplicateLine, "edit.duplicateLine", "Duplicate Line", "Edit", {SDLK_D, true, false, false});
         add(KeyAction::DeleteLine, "edit.deleteLine", "Delete Line / Clear Output", "Edit", {SDLK_L, true, false, false});
@@ -127,6 +127,7 @@ namespace xterm
         add(KeyAction::NextBottomTab, "view.nextBottomTab", "Next Bottom Tab", "View & App", {SDLK_PAGEDOWN, true, false, false});
         add(KeyAction::PrevBottomTab, "view.prevBottomTab", "Previous Bottom Tab", "View & App", {SDLK_PAGEUP, true, false, false});
         add(KeyAction::ToggleAI, "view.ai", "Toggle AI Assistant", "View & App", {SDLK_I, true, true, false});
+        add(KeyAction::ToggleMarkdownPreview, "view.markdownPreview", "Toggle Markdown Preview", "View & App", {SDLK_V, true, true, false});
         add(KeyAction::OpenSettings, "app.settings", "Open Settings", "View & App", {SDLK_COMMA, true, false, false});
         add(KeyAction::SwitchToTerminal, "app.terminal", "Switch to Terminal Mode", "View & App", {SDLK_T, true, false, false}, {SDLK_GRAVE, true, true, false});
         add(KeyAction::ZoomIn, "app.zoomIn", "Zoom In", "View & App", {SDLK_EQUALS, true, false, false});

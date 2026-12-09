@@ -33,6 +33,8 @@
 #include "../terminal/types.hpp"
 #include "../theme/theme_loader.hpp"
 #include "../ui/file_tree.hpp" // for fileIconForName
+#include "../ui/markdown_view.hpp"
+#include "../ui/editor_minimap.hpp"
 #include "../renderer/ui_renderer.hpp"
 
 namespace xterm
@@ -59,6 +61,8 @@ namespace xterm
         std::unique_ptr<TextBuffer> buffer;
         std::unique_ptr<EditorView> view;
         std::string filePath;
+        bool markdownPreview = false;
+        int mdPreviewScrollY = 0;
     };
 
     // ─── Editor Widget ───────────────────────────────────────────────────
@@ -70,6 +74,7 @@ namespace xterm
             : theme_(theme)
         {
             loadThemeColors();
+            applyUITheme(ThemeRegistry::instance().active());
             // Start with no tabs — user opens files from file tree
         }
 
@@ -388,16 +393,18 @@ namespace xterm
             if (!input_)
                 return EditorAction::NONE;
             // cellRow/cellCol are already in editor-local cell coordinates
-            // Row 0 = tab bar, row 1..h-2 = code, row h-1 = status bar
+            // Row 0 = tab bar, optional row 1 = breadcrumb, then code
             if (showTabBar_ && cellRow == 0)
             {
                 handleTabBarClick(cellCol);
                 return EditorAction::HANDLED;
             }
+            if (showBreadcrumbBar() && cellRow == 1)
+                return EditorAction::HANDLED;
 
             // Check if click is on the scrollbar column (rightmost) — vertical scrollbar
             auto view = activeView();
-            int tabOffset = showTabBar_ ? 1 : 0;
+            int tabOffset = topChromeRows();
             if (view && view->getRect().w > 0)
             {
                 int editorW = view->getRect().w;
@@ -475,12 +482,15 @@ namespace xterm
             if (!input_)
                 return EditorAction::NONE;
 
-            if (showTabBar_ && cellRow == 0 && !draggingVScroll_ && !draggingHScroll_)
-                return EditorAction::HANDLED;
+            if ((showTabBar_ && cellRow == 0) || (showBreadcrumbBar() && cellRow == 1))
+            {
+                if (!draggingVScroll_ && !draggingHScroll_ && !draggingMinimap_)
+                    return EditorAction::HANDLED;
+            }
 
             // Check for scrollbar drag
             auto view = activeView();
-            int tabOffset = showTabBar_ ? 1 : 0;
+            int tabOffset = topChromeRows();
             if (view && view->getRect().w > 0)
             {
                 int editorW = view->getRect().w;
@@ -521,7 +531,7 @@ namespace xterm
                 }
             }
 
-            if (showTabBar_ && cellRow == 0)
+            if ((showTabBar_ && cellRow == 0) || (showBreadcrumbBar() && cellRow == 1))
                 return EditorAction::HANDLED;
 
             return input_->handleMouseDrag(cellRow - tabOffset, cellCol);
@@ -612,10 +622,25 @@ namespace xterm
                 }
             }
 
+            // ── Breadcrumb bar (row 1 when enabled) ───────────────────
+            if (showBreadcrumbBar() && originY + 1 >= 0 && originY + 1 < (int)target.size())
+            {
+                int maxCols = std::min(totalCols_, (int)target[originY + 1].size() - originX);
+                for (int c = 0; c < maxCols; ++c)
+                {
+                    auto &cell = target[originY + 1][originX + c];
+                    cell.ch = U' ';
+                    cell.bg = tabBarBg_;
+                    cell.fg = tabInactiveFg_;
+                    cell.underline = false;
+                    cell.dirty = true;
+                }
+            }
+
             // ── Editor area ──────────────────────────────────────────
             if (activeTab_ >= 0 && activeView())
             {
-                int startRow = showTabBar_ ? 1 : 0;
+                int startRow = topChromeRows();
                 int edCurRow = -1;
                 int edCurCol = -1;
                 activeView()->renderInto(target, originX, originY + startRow, edCurRow, edCurCol);
@@ -636,7 +661,7 @@ namespace xterm
             {
                 cursorScreenRow = -1;
                 cursorScreenCol = -1;
-                int startRow = showTabBar_ ? 1 : 0;
+                int startRow = topChromeRows();
                 int endRow = totalRows_ - (showStatusBar_ ? 1 : 0);
                 Color blankBg = hasUITheme_ ? currentUITheme_.surfaces.editorBg.withAlpha(255) : Color::fromHex(0x0B111CFF);
                 for (int r = startRow; r < endRow; ++r)
@@ -724,6 +749,117 @@ namespace xterm
 
         void setShowTabBar(bool show) { showTabBar_ = show; }
         bool pixelTabBarEnabled() const { return pixelTabBar_; }
+        bool showBreadcrumbBar() const { return showTabBar_ && !tabs_.empty() && totalRows_ >= 4; }
+        int topChromeRows() const { return (showTabBar_ ? 1 : 0) + (showBreadcrumbBar() ? 1 : 0); }
+
+        void toggleMarkdownPreview()
+        {
+            if (activeTab_ >= 0 && activeTab_ < (int)tabs_.size())
+                tabs_[activeTab_].markdownPreview = !tabs_[activeTab_].markdownPreview;
+        }
+        bool isMarkdownPreview() const
+        {
+            return activeTab_ >= 0 && activeTab_ < (int)tabs_.size() && tabs_[activeTab_].markdownPreview;
+        }
+        bool handleMarkdownPreviewWheel(int delta)
+        {
+            if (!isMarkdownPreview())
+                return false;
+            auto &tab = tabs_[activeTab_];
+            tab.mdPreviewScrollY = std::clamp(tab.mdPreviewScrollY - delta * 36, 0, mdMaxScrollY_);
+            return true;
+        }
+        bool handleMarkdownPreviewClick(int px, int py)
+        {
+            if (!isMarkdownPreview())
+                return false;
+            for (const auto &hit : mdCopyHits_)
+            {
+                if (hit.rect.contains(px, py))
+                {
+                    SDL_SetClipboardText(hit.code.c_str());
+                    mdCopiedBlockIdx_ = hit.blockIndex;
+                    mdCopiedUntilMs_ = SDL_GetTicks() + 1400;
+                    return true;
+                }
+            }
+            return true;
+        }
+        void renderMarkdownPreview(UIRenderer &ui, const PixelRect &bodyRect, const UITheme &theme,
+                                   int hoverX = -1, int hoverY = -1) const
+        {
+            if (!isMarkdownPreview() || bodyRect.empty())
+                return;
+            if (mdCopiedBlockIdx_ >= 0 && SDL_GetTicks() > mdCopiedUntilMs_)
+                mdCopiedBlockIdx_ = -1;
+
+            const auto &tab = tabs_[activeTab_];
+            std::string md;
+            for (int r = 0; r < tab.buffer->lineCount(); ++r)
+            {
+                if (r > 0)
+                    md.push_back('\n');
+                md += tab.buffer->getLine(r);
+            }
+
+            ui.pushClip(bodyRect);
+            ui.fillSurface(bodyRect, theme.surfaces.editorBg);
+            PixelRect inner{bodyRect.x + 24, bodyRect.y + 14, std::max(80, bodyRect.w - 48), std::max(20, bodyRect.h - 24)};
+            mdCopyHits_.clear();
+            int totalH = MarkdownView::measureHeight(ui, md, inner.w);
+            mdMaxScrollY_ = std::max(0, totalH - inner.h);
+            int scrollY = std::clamp(tab.mdPreviewScrollY, 0, mdMaxScrollY_);
+            const_cast<EditorTab &>(tabs_[activeTab_]).mdPreviewScrollY = scrollY;
+            MarkdownView::render(ui, inner, scrollY, md, theme, mdCopyHits_, hoverX, hoverY, mdCopiedBlockIdx_);
+            if (mdMaxScrollY_ > 0)
+            {
+                float visRatio = static_cast<float>(inner.h) / static_cast<float>(std::max(1, totalH));
+                float scrRatio = static_cast<float>(scrollY) / static_cast<float>(mdMaxScrollY_);
+                ui.drawScrollbar({bodyRect.x + bodyRect.w - 9, bodyRect.y + 2, 8, bodyRect.h - 4},
+                                 visRatio, scrRatio, theme, false);
+            }
+            ui.popClip();
+        }
+        void renderPixelBreadcrumbBar(UIRenderer &ui, const PixelRect &barRect, const std::string &workspaceRoot,
+                                      const UITheme &theme, int hoverX = -1, int hoverY = -1) const
+        {
+            breadcrumbHits_.clear();
+            if (!showBreadcrumbBar() || barRect.empty())
+                return;
+            const auto &tab = tabs_[activeTab_];
+            std::string sym;
+            int symLine = -1;
+            if (tab.buffer && tab.view)
+                symLine = EditorMinimap::findEnclosingSymbolLine(*tab.buffer, tab.view->cursor().row, &sym);
+            EditorMinimap::renderBreadcrumbBar(ui, barRect, tab.filePath, workspaceRoot, sym, symLine,
+                                               theme, hoverX, hoverY, breadcrumbHits_);
+        }
+        bool isHoveringBreadcrumb(int absX, int absY) const
+        {
+            for (const auto &h : breadcrumbHits_)
+            {
+                if (h.rect.contains(absX, absY))
+                    return true;
+            }
+            return false;
+        }
+        bool handleBreadcrumbClick(int absX, int absY, std::string &revealPathOut, int &jumpLineOut) const
+        {
+            revealPathOut.clear();
+            jumpLineOut = -1;
+            for (const auto &h : breadcrumbHits_)
+            {
+                if (h.rect.contains(absX, absY))
+                {
+                    if (h.isSymbol)
+                        jumpLineOut = h.symbolLine;
+                    else
+                        revealPathOut = h.fullPath;
+                    return true;
+                }
+            }
+            return false;
+        }
 
         void renderPixelTabBar(UIRenderer &ui, const PixelRect &barRect, const UITheme &theme) const
         {
@@ -739,9 +875,9 @@ namespace xterm
 
             const int runBtnSpace = 34;
             const int tabsRightLimit = std::max(barRect.x + 8, barRect.x + barRect.w - runBtnSpace);
-            int x = barRect.x + 6;
-            const int tabH = std::max(14, barRect.h - 4);
-            const int tabY = barRect.y + 2;
+            int x = barRect.x;
+            const int tabH = std::max(14, barRect.h);
+            const int tabY = barRect.y;
             const int textH = ui.lineHeight(UIFontRole::UIRegular);
 
             for (size_t i = 0; i < tabs_.size(); ++i)
@@ -767,35 +903,42 @@ namespace xterm
                 {
                     if (tabDragActive_ && (int)i == tabDragSourceIdx_)
                     {
-                        ui.fillRoundedRect(tr, 6.0f, theme.controls.itemHover.withAlpha(90));
-                        ui.strokeRoundedRect(tr, 6.0f, theme.text.accent.withAlpha(40), 1.0f);
+                        ui.fillRect(tr, theme.controls.itemHover.withAlpha(90));
                     }
                     else
                     {
-                        PixelRect seamlessTr{tr.x, tr.y, tr.w, barRect.y + barRect.h - tr.y};
-                        Color topCol = Color::lerp(theme.controls.tabActiveBg, Color::white(), 0.04f);
-                        Color botCol = theme.surfaces.editorBg;
-                        ui.fillRoundedRectGradient(seamlessTr, 6.0f, topCol, botCol);
-                        ui.drawHairlineH(seamlessTr.x + 4, seamlessTr.y, std::max(0, seamlessTr.w - 8), theme.surfaces.borderSubtle);
+                        Color tabTop = Color::lerp(theme.surfaces.editorBg, theme.text.accent, 0.16f).withAlpha(220);
+                        Color tabBot = Color::lerp(theme.surfaces.editorBg, theme.text.accent, 0.05f).withAlpha(200);
+                        ui.fillRoundedRectGradient(tr, 0.0f, tabTop, tabBot);
+                        ui.fillRect({tr.x, tr.y, tr.w, 2}, theme.text.accent.withAlpha(185));
+                        if (tr.x > barRect.x)
+                            ui.drawHairlineV(tr.x, tr.y, tr.h, theme.surfaces.borderSubtle);
+                        ui.drawHairlineV(tr.x + tr.w - 1, tr.y, tr.h, theme.surfaces.borderSubtle);
                     }
                 }
                 else if (tabDragActive_ && (int)i == tabDragSourceIdx_)
                 {
-                    ui.fillRoundedRect(tr, 6.0f, theme.controls.itemHover.withAlpha(90));
+                    ui.fillRect(tr, theme.controls.itemHover.withAlpha(90));
                 }
                 else if (hovered)
                 {
-                    ui.fillRoundedRect(tr, 6.0f, theme.controls.itemHover);
+                    ui.fillRect(tr, theme.controls.itemHover);
+                    ui.drawHairlineV(tr.x + tr.w - 1, tr.y + 4, std::max(0, tr.h - 8), theme.surfaces.borderSubtle);
+                }
+                else
+                {
+                    ui.drawHairlineV(tr.x + tr.w - 1, tr.y + 5, std::max(0, tr.h - 10), theme.surfaces.borderSubtle);
                 }
 
-                // Vector document icon
+                // Per-extension file icon (Xell PNG or Nerd Font devicon)
                 Color iconCol = fileIconColor(fname, false);
-                int iconY = tr.y + (tr.h - 11) / 2;
-                ui.strokeRoundedRect({tr.x + 9, iconY, 9, 11}, 2.0f, active ? iconCol : theme.text.muted, 1.1f);
-                ui.fillCircle(static_cast<float>(tr.x + 13), static_cast<float>(iconY + 5), 2.0f, iconCol);
+                std::string iconGlyph = fileIconForName(fname, false);
+                int iconY = tr.y + (tr.h - 13) / 2;
+                FileIconRenderer::instance().drawFileIcon(ui, tr.x + 8, iconY, 13, fname, iconGlyph,
+                                                          active ? iconCol : iconCol.withAlpha(190));
 
                 // Filename
-                int textX = tr.x + 24;
+                int textX = tr.x + 25;
                 int textMaxW = std::max(12, tr.w - 46);
                 Color labelCol = active ? theme.text.primary : theme.text.secondary;
                 if (tabDragActive_ && (int)i == tabDragSourceIdx_)
@@ -823,7 +966,7 @@ namespace xterm
                     ui.drawLineThick(cx + 2.8f, cy - 2.8f, cx - 2.8f, cy + 2.8f, 1.2f, xCol);
                 }
 
-                x += tr.w + 4;
+                x += tr.w;
             }
 
             if (tabDragActive_ && tabDragInsertIdx_ >= 0)
@@ -980,6 +1123,136 @@ namespace xterm
         {
             draggingVScroll_ = false;
             draggingHScroll_ = false;
+            draggingMinimap_ = false;
+        }
+        bool isDraggingScrollbar() const { return draggingVScroll_ || draggingHScroll_ || draggingMinimap_; }
+
+        void renderPixelScrollbars(UIRenderer &ui, const PixelRect &bodyRect, const UITheme &theme) const
+        {
+            vScrollRect_ = {};
+            hScrollRect_ = {};
+            minimapRect_ = {};
+            if (bodyRect.empty() || isMarkdownPreview())
+                return;
+            auto *view = activeView();
+            if (!view || activeTab_ < 0 || activeTab_ >= (int)tabs_.size())
+                return;
+
+            lastBodyRect_ = bodyRect;
+            const int maxTop = view->maxScrollTop();
+            const int visLines = std::max(1, view->codeTextHeight());
+            const bool hasH = view->hasHorizontalScrollbar();
+            const int barThick = 8;
+
+            const bool showMini = (bodyRect.w >= 320 && bodyRect.h >= 60);
+            const int miniW = showMini ? 68 : 0;
+            if (showMini)
+            {
+                PixelRect mm{bodyRect.x + bodyRect.w - barThick - miniW - 2, bodyRect.y,
+                             miniW, std::max(16, bodyRect.h - (hasH ? barThick + 2 : 0))};
+                minimapRect_ = {mm.x - bodyRect.x, mm.y - bodyRect.y, mm.w, mm.h};
+                EditorMinimap::renderMinimap(ui, mm, *tabs_[activeTab_].buffer, view,
+                                             view->scrollTopLine(), visLines, view->cursor().row,
+                                             theme, minimapHovered_ || draggingMinimap_);
+            }
+
+            if (maxTop > 0 && bodyRect.h > 16)
+            {
+                PixelRect track{bodyRect.x + bodyRect.w - barThick - 1, bodyRect.y + 2,
+                                barThick, std::max(8, bodyRect.h - (hasH ? barThick + 4 : 4))};
+                vScrollRect_ = {track.x - bodyRect.x, track.y - bodyRect.y, track.w, track.h};
+                float visRatio = static_cast<float>(visLines) / static_cast<float>(visLines + maxTop);
+                float scrRatio = static_cast<float>(view->scrollTopLine()) / static_cast<float>(maxTop);
+                ui.drawScrollbar(track, visRatio, scrRatio, theme, vScrollHovered_ || draggingVScroll_);
+            }
+
+            if (hasH && bodyRect.w > 24)
+            {
+                int codeW = std::max(1, view->codeAreaWidth());
+                int maxW = std::max(codeW + 1, view->maxLineWidth());
+                int gutterPx = 0; // span across bottom of bodyRect cleanly
+                PixelRect track{bodyRect.x + gutterPx + 2, bodyRect.y + bodyRect.h - barThick - 1,
+                                std::max(8, bodyRect.w - gutterPx - (maxTop > 0 ? barThick + 4 : 4)), barThick};
+                hScrollRect_ = {track.x - bodyRect.x, track.y - bodyRect.y, track.w, track.h};
+                float visRatio = static_cast<float>(codeW) / static_cast<float>(maxW);
+                float scrRatio = static_cast<float>(view->scrollLeftCol()) / static_cast<float>(std::max(1, maxW - codeW));
+                ui.drawScrollbarH(track, visRatio, scrRatio, theme, hScrollHovered_ || draggingHScroll_);
+            }
+        }
+
+        bool handlePixelScrollbarClick(int bodyLocalX, int bodyLocalY)
+        {
+            auto *view = activeView();
+            if (!view)
+                return false;
+            if (!vScrollRect_.empty() && vScrollRect_.contains(bodyLocalX, bodyLocalY))
+            {
+                draggingVScroll_ = true;
+                return handlePixelScrollbarDrag(bodyLocalX, bodyLocalY);
+            }
+            if (!minimapRect_.empty() && minimapRect_.contains(bodyLocalX, bodyLocalY))
+            {
+                draggingMinimap_ = true;
+                return handlePixelScrollbarDrag(bodyLocalX, bodyLocalY);
+            }
+            if (!hScrollRect_.empty() && hScrollRect_.contains(bodyLocalX, bodyLocalY))
+            {
+                draggingHScroll_ = true;
+                return handlePixelScrollbarDrag(bodyLocalX, bodyLocalY);
+            }
+            return false;
+        }
+
+        bool handlePixelScrollbarDrag(int bodyLocalX, int bodyLocalY)
+        {
+            auto *view = activeView();
+            if (!view)
+                return false;
+            if (draggingVScroll_ && !vScrollRect_.empty())
+            {
+                int maxTop = view->maxScrollTop();
+                if (maxTop > 0)
+                {
+                    float ratio = std::clamp(static_cast<float>(bodyLocalY - vScrollRect_.y) /
+                                                 static_cast<float>(std::max(1, vScrollRect_.h)),
+                                             0.0f, 1.0f);
+                    view->scrollTo(static_cast<int>(std::lround(ratio * maxTop)));
+                }
+                return true;
+            }
+            if (draggingMinimap_ && !minimapRect_.empty() && activeTab_ >= 0 && activeTab_ < (int)tabs_.size())
+            {
+                int target = EditorMinimap::targetScrollRow(minimapRect_, bodyLocalY,
+                                                            tabs_[activeTab_].buffer->lineCount(),
+                                                            std::max(1, view->codeTextHeight()));
+                view->scrollTo(target);
+                return true;
+            }
+            if (draggingHScroll_ && !hScrollRect_.empty())
+            {
+                int codeW = std::max(1, view->codeAreaWidth());
+                int maxW = view->maxLineWidth();
+                if (maxW > codeW)
+                {
+                    float ratio = std::clamp(static_cast<float>(bodyLocalX - hScrollRect_.x) /
+                                                 static_cast<float>(std::max(1, hScrollRect_.w)),
+                                             0.0f, 1.0f);
+                    view->scrollHorizontalTo(static_cast<int>(std::lround(ratio * (maxW - codeW))));
+                }
+                return true;
+            }
+            return false;
+        }
+
+        bool updatePixelScrollbarHover(int bodyLocalX, int bodyLocalY) const
+        {
+            vScrollHovered_ = (bodyLocalX >= 0 && bodyLocalY >= 0 &&
+                               !vScrollRect_.empty() && vScrollRect_.contains(bodyLocalX, bodyLocalY));
+            hScrollHovered_ = (bodyLocalX >= 0 && bodyLocalY >= 0 &&
+                               !hScrollRect_.empty() && hScrollRect_.contains(bodyLocalX, bodyLocalY));
+            minimapHovered_ = (bodyLocalX >= 0 && bodyLocalY >= 0 &&
+                               !minimapRect_.empty() && minimapRect_.contains(bodyLocalX, bodyLocalY));
+            return vScrollHovered_ || hScrollHovered_ || minimapHovered_;
         }
         bool setScrollbarProximity(bool showV, bool showH)
         {
@@ -1451,6 +1724,7 @@ namespace xterm
         bool isFocusedPane_ = true;
         bool draggingVScroll_ = false;
         bool draggingHScroll_ = false;
+        bool draggingMinimap_ = false;
         std::string statusMessage_;
         int hoverCol_ = -1;
 
@@ -1487,6 +1761,18 @@ namespace xterm
         mutable int hoveredCloseIdx_ = -1;
         mutable PixelRect tabRunBtnRect_{};
         mutable bool tabRunBtnHovered_ = false;
+        mutable PixelRect lastBodyRect_{};
+        mutable PixelRect vScrollRect_{};
+        mutable PixelRect hScrollRect_{};
+        mutable PixelRect minimapRect_{};
+        mutable bool vScrollHovered_ = false;
+        mutable bool hScrollHovered_ = false;
+        mutable bool minimapHovered_ = false;
+        mutable std::vector<MarkdownCopyHit> mdCopyHits_;
+        mutable std::vector<BreadcrumbHit> breadcrumbHits_;
+        mutable int mdMaxScrollY_ = 0;
+        mutable int mdCopiedBlockIdx_ = -1;
+        mutable Uint64 mdCopiedUntilMs_ = 0;
 
         void loadThemeColors()
         {
@@ -1509,7 +1795,7 @@ namespace xterm
 
         Rect editorRect() const
         {
-            int startRow = showTabBar_ ? 1 : 0;
+            int startRow = topChromeRows();
             int statusRows = showStatusBar_ ? 1 : 0;
             int height = totalRows_ - startRow - statusRows;
             return {0, startRow, totalCols_, std::max(1, height)};

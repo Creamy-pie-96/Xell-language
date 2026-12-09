@@ -175,6 +175,18 @@ namespace xterm
         bool enableRoundedCorners = true;
     };
 
+    struct SectionOpacities
+    {
+        int titleBar = 100;    // 0..100 (multiplied by master glassOpacityPct)
+        int statusBar = 100;   // 0..100
+        int activityBar = 100; // 0..100
+        int sidebar = 100;     // 0..100
+        int editor = 100;      // 0..100
+        int terminal = 100;    // 0..100
+        int inspector = 100;   // 0..100
+        int aiPanel = 100;     // 0..100
+    };
+
     struct UITheme
     {
         std::string id;
@@ -192,6 +204,7 @@ namespace xterm
         AIPanelColors ai;
         StatusColors status;
         EffectSettings effects;
+        SectionOpacities opacities;
     };
 
     /// Built-in theme factories

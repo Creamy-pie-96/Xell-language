@@ -72,6 +72,7 @@ namespace xterm
             // This enables shell-like behavior: user@host:cwd prompt,
             // single-Enter execution, etc.
             setenv("XELL_TERMINAL", "1", 1);
+            setenv("XELL_GUI_TERMINAL", "1", 1);
 
             // Provide COLORTERM for true-color support detection
             setenv("COLORTERM", "truecolor", 1);

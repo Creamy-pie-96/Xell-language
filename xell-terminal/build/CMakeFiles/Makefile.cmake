@@ -11,6 +11,15 @@ set(CMAKE_MAKEFILE_DEPENDS
   "CMakeFiles/3.28.3/CMakeCCompiler.cmake"
   "CMakeFiles/3.28.3/CMakeCXXCompiler.cmake"
   "CMakeFiles/3.28.3/CMakeSystem.cmake"
+  "_deps/cmark-gfm-src/CMakeLists.txt"
+  "_deps/cmark-gfm-src/CheckFileOffsetBits.cmake"
+  "_deps/cmark-gfm-src/FindAsan.cmake"
+  "_deps/cmark-gfm-src/extensions/CMakeLists.txt"
+  "_deps/cmark-gfm-src/man/CMakeLists.txt"
+  "_deps/cmark-gfm-src/src/CMakeLists.txt"
+  "_deps/cmark-gfm-src/src/cmark-gfm_version.h.in"
+  "_deps/cmark-gfm-src/src/config.h.in"
+  "_deps/cmark-gfm-src/src/libcmark-gfm.pc.in"
   "_deps/sdl3-build/CMakeFiles/SDL_build_config.h.intermediate"
   "_deps/sdl3-build/CMakeFiles/git-data/grabRef.cmake"
   "_deps/sdl3-src/.git/HEAD"
@@ -58,6 +67,7 @@ set(CMAKE_MAKEFILE_DEPENDS
   "/usr/share/cmake-3.28/Modules/CheckCSourceRuns.cmake"
   "/usr/share/cmake-3.28/Modules/CheckCXXCompilerFlag.cmake"
   "/usr/share/cmake-3.28/Modules/CheckCXXSourceCompiles.cmake"
+  "/usr/share/cmake-3.28/Modules/CheckCompilerFlag.cmake"
   "/usr/share/cmake-3.28/Modules/CheckFunctionExists.cmake"
   "/usr/share/cmake-3.28/Modules/CheckIncludeFile.cmake"
   "/usr/share/cmake-3.28/Modules/CheckLanguage.cmake"
@@ -83,6 +93,8 @@ set(CMAKE_MAKEFILE_DEPENDS
   "/usr/share/cmake-3.28/Modules/FindPkgConfig.cmake"
   "/usr/share/cmake-3.28/Modules/FindX11.cmake"
   "/usr/share/cmake-3.28/Modules/GNUInstallDirs.cmake"
+  "/usr/share/cmake-3.28/Modules/GenerateExportHeader.cmake"
+  "/usr/share/cmake-3.28/Modules/InstallRequiredSystemLibraries.cmake"
   "/usr/share/cmake-3.28/Modules/Internal/CheckCompilerFlag.cmake"
   "/usr/share/cmake-3.28/Modules/Internal/CheckFlagCommonConfig.cmake"
   "/usr/share/cmake-3.28/Modules/Internal/CheckLinkerFlag.cmake"
@@ -96,6 +108,7 @@ set(CMAKE_MAKEFILE_DEPENDS
   "/usr/share/cmake-3.28/Modules/Platform/UnixPaths.cmake"
   "/usr/share/cmake-3.28/Modules/SelectLibraryConfigurations.cmake"
   "/usr/share/cmake-3.28/Modules/WriteBasicConfigVersionFile.cmake"
+  "/usr/share/cmake-3.28/Modules/exportheader.cmake.in"
   )
 
 # The corresponding makefile is:
@@ -108,6 +121,7 @@ set(CMAKE_MAKEFILE_OUTPUTS
 set(CMAKE_MAKEFILE_PRODUCTS
   "_deps/sdl3-subbuild/CMakeLists.txt"
   "_deps/sdl3_ttf-subbuild/CMakeLists.txt"
+  "_deps/cmark-gfm-subbuild/CMakeLists.txt"
   "CMakeFiles/CMakeDirectoryInformation.cmake"
   "_deps/sdl3-build/CMakeFiles/SDL_build_config.h.intermediate"
   "_deps/sdl3-build/CMakeFiles/git-data/HEAD"
@@ -119,6 +133,14 @@ set(CMAKE_MAKEFILE_PRODUCTS
   "_deps/sdl3-build/include-config-release/build_config/SDL_build_config.h"
   "_deps/sdl3-build/CMakeFiles/CMakeDirectoryInformation.cmake"
   "_deps/sdl3_ttf-build/CMakeFiles/CMakeDirectoryInformation.cmake"
+  "_deps/cmark-gfm-build/CMakeFiles/CMakeDirectoryInformation.cmake"
+  "_deps/cmark-gfm-build/src/cmark-gfm_version.h"
+  "_deps/cmark-gfm-build/src/cmark-gfm_export.h"
+  "_deps/cmark-gfm-build/src/libcmark-gfm.pc"
+  "_deps/cmark-gfm-build/src/config.h"
+  "_deps/cmark-gfm-build/src/CMakeFiles/CMakeDirectoryInformation.cmake"
+  "_deps/cmark-gfm-build/extensions/CMakeFiles/CMakeDirectoryInformation.cmake"
+  "_deps/cmark-gfm-build/man/CMakeFiles/CMakeDirectoryInformation.cmake"
   )
 
 # Dependency information for all targets:
@@ -127,4 +149,7 @@ set(CMAKE_DEPEND_INFO_FILES
   "_deps/sdl3-build/CMakeFiles/SDL3-static.dir/DependInfo.cmake"
   "_deps/sdl3-build/CMakeFiles/SDL_uclibc.dir/DependInfo.cmake"
   "_deps/sdl3_ttf-build/CMakeFiles/SDL3_ttf-static.dir/DependInfo.cmake"
+  "_deps/cmark-gfm-build/src/CMakeFiles/cmark-gfm.dir/DependInfo.cmake"
+  "_deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/DependInfo.cmake"
+  "_deps/cmark-gfm-build/extensions/CMakeFiles/libcmark-gfm-extensions_static.dir/DependInfo.cmake"
   )

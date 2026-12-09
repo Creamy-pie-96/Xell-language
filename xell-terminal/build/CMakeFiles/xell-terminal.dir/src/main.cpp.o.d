@@ -286,7 +286,10 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: \
  /home/DATA/CODE/code/Xell/xell-terminal/src/settings/theme_manager.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/settings/keymap_manager.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/settings/settings_panel.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/settings/color_picker_popup.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/ide_shell.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/ui/ai_panel.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/ui/markdown_view.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/layout_manager.hpp \
  /usr/include/c++/13/memory \
  /usr/include/c++/13/bits/stl_raw_storage_iter.h \
@@ -358,6 +361,8 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/editor_input.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/../ui/file_tree.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/../ui/panel.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/../ui/file_icons.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/../ui/editor_minimap.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/repl_panel.hpp \
  /usr/include/c++/13/thread /usr/include/c++/13/bits/this_thread_sleep.h \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/embedded_terminal.hpp \

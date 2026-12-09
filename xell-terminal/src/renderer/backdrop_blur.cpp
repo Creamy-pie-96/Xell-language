@@ -306,7 +306,12 @@ namespace xterm
 
     void BackdropBlur::renderBackdrop(SDL_Window *window, int winW, int winH) const
     {
-        if (!renderer_ || !blurTex_ || !window || winW <= 0 || winH <= 0)
+        renderBackdropRect(window, winW, winH, 0, 0, winW, winH);
+    }
+
+    void BackdropBlur::renderBackdropRect(SDL_Window *window, int winW, int winH, int rx, int ry, int rw, int rh) const
+    {
+        if (!renderer_ || !blurTex_ || !window || winW <= 0 || winH <= 0 || rw <= 0 || rh <= 0)
             return;
 
         SDL_Rect dispBounds{0, 0, 1920, 1080};
@@ -317,10 +322,10 @@ namespace xterm
         int wx = 0, wy = 0;
         SDL_GetWindowPosition(window, &wx, &wy);
 
-        float relX = static_cast<float>(wx - dispBounds.x) / static_cast<float>(std::max(1, dispBounds.w));
-        float relY = static_cast<float>(wy - dispBounds.y) / static_cast<float>(std::max(1, dispBounds.h));
-        float relW = static_cast<float>(winW) / static_cast<float>(std::max(1, dispBounds.w));
-        float relH = static_cast<float>(winH) / static_cast<float>(std::max(1, dispBounds.h));
+        float relX = static_cast<float>(wx + rx - dispBounds.x) / static_cast<float>(std::max(1, dispBounds.w));
+        float relY = static_cast<float>(wy + ry - dispBounds.y) / static_cast<float>(std::max(1, dispBounds.h));
+        float relW = static_cast<float>(rw) / static_cast<float>(std::max(1, dispBounds.w));
+        float relH = static_cast<float>(rh) / static_cast<float>(std::max(1, dispBounds.h));
 
         float sx = std::clamp(relX, 0.0f, 0.98f) * static_cast<float>(texW_);
         float sy = std::clamp(relY, 0.0f, 0.98f) * static_cast<float>(texH_);
@@ -328,7 +333,7 @@ namespace xterm
         float sh = std::clamp(relH * static_cast<float>(texH_), 1.0f, static_cast<float>(texH_) - sy);
 
         SDL_FRect src{sx, sy, sw, sh};
-        SDL_FRect dst{0.0f, 0.0f, static_cast<float>(winW), static_cast<float>(winH)};
+        SDL_FRect dst{static_cast<float>(rx), static_cast<float>(ry), static_cast<float>(rw), static_cast<float>(rh)};
         SDL_RenderTexture(renderer_, blurTex_, &src, &dst);
     }
 } // namespace xterm

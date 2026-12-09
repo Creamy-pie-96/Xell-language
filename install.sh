@@ -288,10 +288,11 @@ if [ -d "$TERMINAL_SRC" ]; then
                 # Copy binary
                 cp "$TERMINAL_BUILD/xell-terminal" "$TMP_TERM/xell-terminal"
 
-                # Copy font & theme assets
-                mkdir -p "$TMP_TERM/fonts" "$TMP_TERM/themes"
+                # Copy font, theme & icon assets
+                mkdir -p "$TMP_TERM/fonts" "$TMP_TERM/themes" "$TMP_TERM/icons"
                 cp "$TERMINAL_SRC"/assets/fonts/*.ttf "$TMP_TERM/fonts/" 2>/dev/null || true
                 cp "$TERMINAL_SRC"/assets/themes/*.xell-theme.json "$TMP_TERM/themes/" 2>/dev/null || true
+                cp "$SCRIPT_DIR/Extensions/xell-vscode/images/icon.png" "$TMP_TERM/icons/xell.png" 2>/dev/null || true
 
                 # Copy terminal_colors.json (theme data)
                 COLORS_SRC="$SCRIPT_DIR/Extensions/xell-vscode/color_customizer/terminal_colors.json"
@@ -308,10 +309,11 @@ if [ -d "$TERMINAL_SRC" ]; then
                 $SUDO mv "$TMP_TERM/xell-terminal" "$BIN_DIR/xell-terminal"
                 $SUDO chmod 755 "$BIN_DIR/xell-terminal"
 
-                # Install fonts & themes
-                $SUDO mkdir -p "$TERM_SHARE_DIR/fonts" "$TERM_SHARE_DIR/themes"
+                # Install fonts, themes & icons
+                $SUDO mkdir -p "$TERM_SHARE_DIR/fonts" "$TERM_SHARE_DIR/themes" "$TERM_SHARE_DIR/icons"
                 $SUDO cp "$TMP_TERM"/fonts/*.ttf "$TERM_SHARE_DIR/fonts/" 2>/dev/null || true
                 $SUDO cp "$TMP_TERM"/themes/*.xell-theme.json "$TERM_SHARE_DIR/themes/" 2>/dev/null || true
+                $SUDO cp "$TMP_TERM/icons/xell.png" "$TERM_SHARE_DIR/icons/xell.png" 2>/dev/null || true
 
                 # Install theme data
                 [ -f "$TMP_TERM/terminal_colors.json" ] && \
@@ -334,9 +336,10 @@ if [ -d "$TERMINAL_SRC" ]; then
                 cp "$TERMINAL_BUILD/xell-terminal" "$BIN_DIR/xell-terminal"
                 chmod 755 "$BIN_DIR/xell-terminal"
 
-                mkdir -p "$TERM_SHARE_DIR/fonts" "$TERM_SHARE_DIR/themes"
+                mkdir -p "$TERM_SHARE_DIR/fonts" "$TERM_SHARE_DIR/themes" "$TERM_SHARE_DIR/icons"
                 cp "$TERMINAL_SRC"/assets/fonts/*.ttf "$TERM_SHARE_DIR/fonts/" 2>/dev/null || true
                 cp "$TERMINAL_SRC"/assets/themes/*.xell-theme.json "$TERM_SHARE_DIR/themes/" 2>/dev/null || true
+                cp "$SCRIPT_DIR/Extensions/xell-vscode/images/icon.png" "$TERM_SHARE_DIR/icons/xell.png" 2>/dev/null || true
 
                 # Install theme data
                 COLORS_SRC="$SCRIPT_DIR/Extensions/xell-vscode/color_customizer/terminal_colors.json"

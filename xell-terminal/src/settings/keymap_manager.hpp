@@ -58,6 +58,7 @@ namespace xterm
         NextBottomTab,
         PrevBottomTab,
         ToggleAI,
+        ToggleMarkdownPreview,
         OpenSettings,
         SwitchToTerminal,
         ZoomIn,

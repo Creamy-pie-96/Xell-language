@@ -16,6 +16,7 @@ set(CMAKE_DEPENDS_DEPENDENCY_FILES
   "/home/DATA/CODE/code/Xell/xell-terminal/src/renderer/ui_renderer.cpp" "CMakeFiles/xell-terminal.dir/src/renderer/ui_renderer.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/renderer/ui_renderer.cpp.o.d"
   "/home/DATA/CODE/code/Xell/xell-terminal/src/renderer/window_backdrop.cpp" "CMakeFiles/xell-terminal.dir/src/renderer/window_backdrop.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/renderer/window_backdrop.cpp.o.d"
   "/home/DATA/CODE/code/Xell/xell-terminal/src/renderer/window_chrome.cpp" "CMakeFiles/xell-terminal.dir/src/renderer/window_chrome.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/renderer/window_chrome.cpp.o.d"
+  "/home/DATA/CODE/code/Xell/xell-terminal/src/settings/color_picker_popup.cpp" "CMakeFiles/xell-terminal.dir/src/settings/color_picker_popup.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/settings/color_picker_popup.cpp.o.d"
   "/home/DATA/CODE/code/Xell/xell-terminal/src/settings/keymap_manager.cpp" "CMakeFiles/xell-terminal.dir/src/settings/keymap_manager.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/settings/keymap_manager.cpp.o.d"
   "/home/DATA/CODE/code/Xell/xell-terminal/src/settings/settings_panel.cpp" "CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.o.d"
   "/home/DATA/CODE/code/Xell/xell-terminal/src/settings/settings_paths.cpp" "CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.o.d"
@@ -24,7 +25,11 @@ set(CMAKE_DEPENDS_DEPENDENCY_FILES
   "/home/DATA/CODE/code/Xell/xell-terminal/src/terminal/screen_buffer.cpp" "CMakeFiles/xell-terminal.dir/src/terminal/screen_buffer.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/terminal/screen_buffer.cpp.o.d"
   "/home/DATA/CODE/code/Xell/xell-terminal/src/terminal/vt_parser.cpp" "CMakeFiles/xell-terminal.dir/src/terminal/vt_parser.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/terminal/vt_parser.cpp.o.d"
   "/home/DATA/CODE/code/Xell/xell-terminal/src/theme/theme.cpp" "CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o.d"
+  "/home/DATA/CODE/code/Xell/xell-terminal/src/ui/ai_panel.cpp" "CMakeFiles/xell-terminal.dir/src/ui/ai_panel.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/ui/ai_panel.cpp.o.d"
+  "/home/DATA/CODE/code/Xell/xell-terminal/src/ui/editor_minimap.cpp" "CMakeFiles/xell-terminal.dir/src/ui/editor_minimap.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/ui/editor_minimap.cpp.o.d"
+  "/home/DATA/CODE/code/Xell/xell-terminal/src/ui/file_icons.cpp" "CMakeFiles/xell-terminal.dir/src/ui/file_icons.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/ui/file_icons.cpp.o.d"
   "/home/DATA/CODE/code/Xell/xell-terminal/src/ui/ide_shell.cpp" "CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o.d"
+  "/home/DATA/CODE/code/Xell/xell-terminal/src/ui/markdown_view.cpp" "CMakeFiles/xell-terminal.dir/src/ui/markdown_view.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/ui/markdown_view.cpp.o.d"
   )
 
 # Targets to which this target links which contain Fortran sources.

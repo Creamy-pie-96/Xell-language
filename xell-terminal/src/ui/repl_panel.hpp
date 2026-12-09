@@ -1028,16 +1028,53 @@ namespace xterm
         void renderPixelTerminalScrollbar(UIRenderer &ui, const PixelRect &contentRect, const UITheme &theme) const
         {
             if (!embeddedTerm_ || contentRect.empty())
+            {
+                termScrollRect_ = {};
                 return;
+            }
             int totalScrollback = embeddedTerm_->scrollbackSize();
             if (totalScrollback <= 0)
+            {
+                termScrollRect_ = {};
                 return;
+            }
 
             int visRows = std::max(1, embeddedTerm_->rows());
             float visibleRatio = static_cast<float>(visRows) / static_cast<float>(visRows + totalScrollback);
             float scrollRatio = 1.0f - (static_cast<float>(embeddedTerm_->scrollOffset()) / static_cast<float>(totalScrollback));
             PixelRect track{contentRect.x + contentRect.w - 8, contentRect.y, 8, contentRect.h};
-            ui.drawScrollbar(track, visibleRatio, scrollRatio, theme, draggingPixelScrollbar_);
+            termScrollRect_ = {track.x - contentRect.x, track.y - contentRect.y, track.w, track.h};
+            ui.drawScrollbar(track, visibleRatio, scrollRatio, theme, termScrollHovered_ || draggingTermScrollbar_);
+        }
+
+        bool handlePixelTerminalScrollbarClick(int localX, int localY)
+        {
+            if (!embeddedTerm_ || termScrollRect_.empty() || !termScrollRect_.contains(localX, localY))
+                return false;
+            draggingTermScrollbar_ = true;
+            return handlePixelTerminalScrollbarDrag(localX, localY);
+        }
+
+        bool handlePixelTerminalScrollbarDrag(int /*localX*/, int localY)
+        {
+            if (!draggingTermScrollbar_ || !embeddedTerm_ || termScrollRect_.empty())
+                return false;
+            int sb = embeddedTerm_->scrollbackSize();
+            if (sb <= 0)
+                return false;
+            float ratio = std::clamp(static_cast<float>(localY - termScrollRect_.y) /
+                                         static_cast<float>(std::max(1, termScrollRect_.h)),
+                                     0.0f, 1.0f);
+            int targetOff = std::clamp(static_cast<int>(std::lround((1.0f - ratio) * sb)), 0, sb);
+            embeddedTerm_->scrollTo(targetOff);
+            return true;
+        }
+
+        bool isHoveringTerminalScrollbar(int localX, int localY) const
+        {
+            termScrollHovered_ = (localX >= 0 && localY >= 0 && !termScrollRect_.empty() &&
+                                  termScrollRect_.contains(localX, localY));
+            return termScrollHovered_;
         }
 
         void renderPixelTabBar(UIRenderer &ui, const PixelRect &barRect, const UITheme &theme) const
@@ -1656,6 +1693,26 @@ namespace xterm
         void handlePixelContentRelease()
         {
             draggingPixelScrollbar_ = false;
+            draggingTermScrollbar_ = false;
+            if (embeddedTerm_)
+                embeddedTerm_->finishSelection();
+        }
+        bool isDraggingPixelScrollbar() const { return draggingPixelScrollbar_ || draggingTermScrollbar_; }
+
+        void handleTerminalMouseDrag(int localRow, int localCol)
+        {
+            if (activeTab_ == BottomTab::TERMINAL && embeddedTerm_ && localRow >= 1)
+                embeddedTerm_->updateSelection(localRow - 1, localCol);
+        }
+
+        bool hasTerminalSelection() const
+        {
+            return activeTab_ == BottomTab::TERMINAL && embeddedTerm_ && embeddedTerm_->hasSelection();
+        }
+
+        std::string getTerminalSelectedText() const
+        {
+            return (activeTab_ == BottomTab::TERMINAL && embeddedTerm_) ? embeddedTerm_->getSelectedText() : "";
         }
 
         bool isPointInStdinBox(int /*localX*/, int localY) const
@@ -2378,6 +2435,12 @@ namespace xterm
             // Row 0 = tab bar — handled by LayoutManager's handleBottomTabClick
             if (row == 0)
                 return false; // let parent handle tab bar
+
+            if (activeTab_ == BottomTab::TERMINAL && embeddedTerm_)
+            {
+                embeddedTerm_->startSelection(row - 1, col);
+                return true;
+            }
 
             int w = rect_.w;
 
@@ -3337,6 +3400,9 @@ namespace xterm
         mutable int pixelContentHoverRow_ = -1;
         mutable bool hoveringPixelScrollbar_ = false;
         bool draggingPixelScrollbar_ = false;
+        mutable PixelRect termScrollRect_{};
+        mutable bool termScrollHovered_ = false;
+        bool draggingTermScrollbar_ = false;
 
         int tabBarTotalWidth() const
         {

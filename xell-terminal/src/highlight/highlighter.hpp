@@ -22,6 +22,7 @@
 #include <unordered_map>
 #include "../terminal/types.hpp"
 #include "../theme/theme_loader.hpp"
+#include "../theme/theme.hpp"
 
 // These are the Xell lexer headers from the main Xell project.
 // They must be on the include path (CMake will handle this).
@@ -62,6 +63,78 @@ namespace xterm
         void resetMultilineState() { inBlockComment_ = false; }
         bool inBlockComment() const { return inBlockComment_; }
         void setBlockComment(bool v) { inBlockComment_ = v; }
+
+        void applySyntaxOverrides(const SyntaxColors &syn)
+        {
+            auto resolveScopeColor = [&](const std::string &scope, Color fallback) -> Color
+            {
+                if (scope.rfind("keyword.operator", 0) == 0)
+                    return syn.operatorToken;
+                if (scope.rfind("keyword.other.special", 0) == 0 || scope.rfind("meta.preprocessor", 0) == 0)
+                    return syn.preprocessor;
+                if (scope.rfind("keyword.", 0) == 0 || scope.rfind("storage.", 0) == 0)
+                    return syn.keyword;
+                if (scope.rfind("entity.name.type", 0) == 0 || scope.rfind("entity.name.class", 0) == 0 ||
+                    scope.rfind("support.type", 0) == 0)
+                    return syn.type;
+                if (scope.rfind("entity.name.function", 0) == 0 || scope.rfind("support.function", 0) == 0)
+                    return syn.function;
+                if (scope.rfind("variable.other.member", 0) == 0 || scope.rfind("variable.other.property", 0) == 0)
+                    return syn.member;
+                if (scope.rfind("variable.", 0) == 0)
+                    return syn.variable;
+                if (scope.rfind("string.", 0) == 0)
+                    return syn.string;
+                if (scope.rfind("constant.numeric", 0) == 0)
+                    return syn.number;
+                if (scope.rfind("constant.", 0) == 0)
+                    return syn.constant;
+                if (scope.rfind("comment.", 0) == 0)
+                    return syn.comment;
+                if (scope.rfind("punctuation.", 0) == 0)
+                    return syn.punctuation;
+                return fallback;
+            };
+
+            blockCommentFg_ = syn.comment;
+            lineCommentFgOverride_ = syn.comment;
+            hasLineCommentOverride_ = true;
+
+            for (const auto &[enumName, scope] : theme_.tokenTypeMap)
+            {
+                auto tokenStyle = getTokenStyle(theme_, scope);
+                int typeInt = enumNameToInt(enumName);
+                if (typeInt >= 0)
+                {
+                    Color fg = resolveScopeColor(scope, tokenStyle.fg);
+                    typeStyleCache_[typeInt] = {fg, tokenStyle.bold, tokenStyle.italic};
+                }
+            }
+
+            for (const auto &[name, scope] : theme_.builtinNames)
+            {
+                auto tokenStyle = getTokenStyle(theme_, scope);
+                builtinStyleCache_[name] = {resolveScopeColor(scope, tokenStyle.fg), tokenStyle.bold, tokenStyle.italic};
+            }
+
+            {
+                auto s = getTokenStyle(theme_, "entity.name.function.call.xell");
+                functionCallStyle_ = {syn.function, s.bold, s.italic};
+            }
+            {
+                auto s = getTokenStyle(theme_, "entity.name.function.method.xell");
+                methodCallStyle_ = {syn.function, s.bold, s.italic};
+            }
+            {
+                auto s = getTokenStyle(theme_, "entity.name.function.definition.xell");
+                fnDefNameStyle_ = {syn.function, s.bold, s.italic};
+            }
+            {
+                auto s = getTokenStyle(theme_, "keyword.other.special.xell");
+                decoratorStyle_ = {syn.preprocessor, s.bold, s.italic};
+            }
+            lineCache_.clear();
+        }
 
         // Highlight a single line of source code → vector of ColoredSpan
         // The spans cover the entire line (gaps filled with default fg)
@@ -252,6 +325,8 @@ namespace xterm
         const ThemeData &theme_;
         Color defaultFg_ = Color::default_fg();
         Color blockCommentFg_{152, 195, 121}; // #98c379 green
+        Color lineCommentFgOverride_{152, 195, 121};
+        bool hasLineCommentOverride_ = false;
 
         bool inBlockComment_ = false;
 
@@ -324,7 +399,8 @@ namespace xterm
                 if (i < line.size() && line[i] == '#')
                 {
                     auto it = theme_.scopeColors.find("comment.line.number-sign.xell");
-                    Color fg = it != theme_.scopeColors.end() ? it->second.fg : Color{92, 99, 112};
+                    Color fg = hasLineCommentOverride_ ? lineCommentFgOverride_
+                                                       : (it != theme_.scopeColors.end() ? it->second.fg : Color{92, 99, 112});
                     bool italic = it != theme_.scopeColors.end() ? it->second.italic : true;
                     spans.push_back({colOffset, colOffset + (int)line.size(), fg, {0, 0, 0, 0}, false, italic});
                     return spans;

@@ -5,4 +5,10 @@ t=5
 m="hello"
 u=6
 v = "hello"
+shell
+{
+pwd
+}
+-->afa<--
+#
 print("ho"+x)

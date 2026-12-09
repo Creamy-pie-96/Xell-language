@@ -1,4 +1,5 @@
 #include "ui_renderer.hpp"
+#include "backdrop_blur.hpp"
 #include "../theme/theme.hpp"
 
 #include <algorithm>
@@ -325,7 +326,15 @@ namespace xterm
     {
         if (!renderer_ || r.empty())
             return;
-        SDL_SetRenderDrawBlendMode(renderer_, compositeOverBackdrop_ ? SDL_BLENDMODE_BLEND : SDL_BLENDMODE_NONE);
+        if (backdropBlur_ && backdropBlur_->isActive() && window_ && frameWinW_ > 0 && frameWinH_ > 0)
+        {
+            backdropBlur_->renderBackdropRect(window_, frameWinW_, frameWinH_, r.x, r.y, r.w, r.h);
+            SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+        }
+        else
+        {
+            SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_NONE);
+        }
         SDL_SetRenderDrawColor(renderer_, c.r, c.g, c.b, c.a);
         SDL_FRect sr{static_cast<float>(r.x), static_cast<float>(r.y), static_cast<float>(r.w), static_cast<float>(r.h)};
         SDL_RenderFillRect(renderer_, &sr);
@@ -500,6 +509,28 @@ namespace xterm
         Color botC = Color::lerp(base, theme.surfaces.windowBackdrop, 0.25f);
         PixelRect thumb{track.x + padX, thumbY, thumbW, thumbH};
         fillRoundedRectGradient(thumb, static_cast<float>(thumbW) * 0.5f, topC, botC);
+    }
+
+    void UIRenderer::drawScrollbarH(PixelRect track, float visibleRatio, float scrollRatio, const UITheme &theme, bool hovered)
+    {
+        if (!renderer_ || track.empty() || visibleRatio >= 1.0f)
+            return;
+
+        if (theme.controls.scrollbarTrack.a > 0)
+            fillRect(track, theme.controls.scrollbarTrack);
+
+        const int padY = std::max(1, (track.h - 6) / 2);
+        const int thumbH = std::min(6, std::max(3, track.h - 2));
+        const int availW = std::max(1, track.w - 8);
+        const int thumbW = std::clamp(static_cast<int>(availW * visibleRatio), 24, availW);
+        const float clampedScroll = std::clamp(scrollRatio, 0.0f, 1.0f);
+        const int thumbX = track.x + 4 + static_cast<int>((availW - thumbW) * clampedScroll);
+
+        Color base = hovered ? theme.controls.scrollbarThumbHover : theme.controls.scrollbarThumb;
+        Color topC = Color::lerp(base, theme.text.accent, hovered ? 0.35f : 0.18f);
+        Color botC = Color::lerp(base, theme.surfaces.windowBackdrop, 0.25f);
+        PixelRect thumb{thumbX, track.y + padY, thumbW, thumbH};
+        fillRoundedRectGradient(thumb, static_cast<float>(thumbH) * 0.5f, topC, botC);
     }
 
     void UIRenderer::strokeRoundedRect(PixelRect r, float radius, Color c, float thickness)
@@ -735,13 +766,16 @@ namespace xterm
     {
         if (!renderer_ || !theme.isDark || winW <= 0 || winH <= 0)
             return;
+        if (theme.surfaces.editorBg.a == 0)
+            return;
 
+        const float alphaScale = static_cast<float>(theme.surfaces.editorBg.a) / 255.0f;
         const float w = static_cast<float>(winW);
         const float h = static_cast<float>(winH);
 
         // 1. Soft multi-point ambient slate-blue frosted light sheen
-        const SDL_FColor cTopLeft{120.0f / 255.0f, 165.0f / 255.0f, 225.0f / 255.0f, 16.0f / 255.0f};
-        const SDL_FColor cBotMid{145.0f / 255.0f, 185.0f / 255.0f, 235.0f / 255.0f, 22.0f / 255.0f};
+        const SDL_FColor cTopLeft{120.0f / 255.0f, 165.0f / 255.0f, 225.0f / 255.0f, (16.0f / 255.0f) * alphaScale};
+        const SDL_FColor cBotMid{145.0f / 255.0f, 185.0f / 255.0f, 235.0f / 255.0f, (22.0f / 255.0f) * alphaScale};
         const SDL_FColor cClear{0.0f, 0.0f, 0.0f, 0.0f};
 
         SDL_Vertex verts[5] = {
@@ -754,7 +788,7 @@ namespace xterm
         SDL_RenderGeometry(renderer_, nullptr, verts, 5, indices, 12);
 
         // 2. Subtle top specular glass sheen
-        const SDL_FColor topSpec{1.0f, 1.0f, 1.0f, 10.0f / 255.0f};
+        const SDL_FColor topSpec{1.0f, 1.0f, 1.0f, (10.0f / 255.0f) * alphaScale};
         SDL_Vertex sheen[4] = {
             {{0.0f, 0.0f}, topSpec, {0.0f, 0.0f}},
             {{w, 0.0f}, topSpec, {0.0f, 0.0f}},
@@ -762,12 +796,12 @@ namespace xterm
             {{0.0f, std::min(48.0f, h)}, cClear, {0.0f, 0.0f}}};
         static constexpr int sheenIdx[6] = {0, 1, 2, 0, 2, 3};
         SDL_RenderGeometry(renderer_, nullptr, sheen, 4, sheenIdx, 6);
-        drawHairlineH(0, 0, winW, Color{255, 255, 255, 18});
+        drawHairlineH(0, 0, winW, Color{255, 255, 255, static_cast<uint8_t>(std::lround(18.0f * alphaScale))});
 
         // 3. Subtle 128x128 frosted grain
         if (frostedNoiseTex_ && grainPct > 0)
         {
-            Uint8 noiseAlpha = static_cast<Uint8>(std::clamp((grainPct * 160) / 100, 0, 255));
+            Uint8 noiseAlpha = static_cast<Uint8>(std::clamp(static_cast<int>(std::lround(((grainPct * 160) / 100) * alphaScale)), 0, 255));
             SDL_SetTextureColorMod(frostedNoiseTex_, 255, 255, 255);
             SDL_SetTextureAlphaMod(frostedNoiseTex_, noiseAlpha);
             for (int ty = 0; ty < winH; ty += 128)

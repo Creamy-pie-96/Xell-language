@@ -1,4 +1,5 @@
 #include "ide_shell.hpp"
+#include "../settings/keymap_manager.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -28,6 +29,11 @@ namespace xterm
             SDL_DestroyCursor(arrowCursor_);
             arrowCursor_ = nullptr;
         }
+        if (pointerCursor_)
+        {
+            SDL_DestroyCursor(pointerCursor_);
+            pointerCursor_ = nullptr;
+        }
         cursorMode_ = 0;
     }
 
@@ -41,7 +47,16 @@ namespace xterm
             ibeamCursor_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_TEXT);
         if (!arrowCursor_)
             arrowCursor_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_DEFAULT);
-        SDL_SetCursor(mode == 1 ? sizeWECursor_ : (mode == 2 ? ibeamCursor_ : arrowCursor_));
+        if (!pointerCursor_)
+            pointerCursor_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_POINTER);
+        SDL_Cursor *cur = arrowCursor_;
+        if (mode == 1)
+            cur = sizeWECursor_;
+        else if (mode == 2)
+            cur = ibeamCursor_;
+        else if (mode == 3)
+            cur = pointerCursor_;
+        SDL_SetCursor(cur);
         cursorMode_ = mode;
     }
 
@@ -155,6 +170,7 @@ namespace xterm
             hoverActivityBtn_ = -1;
             hoverThemePill_ = false;
             hoverDiagPill_ = false;
+            aiPanel_.clearHover();
             return changed ? ShellAction::Consumed : ShellAction::None;
         }
 
@@ -167,6 +183,41 @@ namespace xterm
             {
                 toggleAI();
                 return ShellAction::ToggleAI;
+            }
+            if (!layout_.aiPanel.empty() && aiPanel_.isComposerFocused() &&
+                !KeymapManager::instance().matches(KeyAction::OpenSettings, key))
+            {
+                if (aiPanel_.handleEvent(ev, layout_.aiPanel))
+                    return ShellAction::Consumed;
+            }
+            return ShellAction::None;
+        }
+
+        if (ev.type == SDL_EVENT_TEXT_INPUT)
+        {
+            if (!layout_.aiPanel.empty() && aiPanel_.isComposerFocused())
+            {
+                if (aiPanel_.handleEvent(ev, layout_.aiPanel))
+                    return ShellAction::Consumed;
+            }
+            return ShellAction::None;
+        }
+
+        if (ev.type == SDL_EVENT_MOUSE_WHEEL)
+        {
+            int wx = static_cast<int>(ev.wheel.mouse_x);
+            int wy = static_cast<int>(ev.wheel.mouse_y);
+            if (wx == 0 && wy == 0)
+            {
+                float fmx = -1.0f, fmy = -1.0f;
+                SDL_GetMouseState(&fmx, &fmy);
+                wx = static_cast<int>(fmx);
+                wy = static_cast<int>(fmy);
+            }
+            if (!layout_.aiPanel.empty() && layout_.aiPanel.contains(wx, wy))
+            {
+                if (aiPanel_.handleEvent(ev, layout_.aiPanel))
+                    return ShellAction::Consumed;
             }
             return ShellAction::None;
         }
@@ -183,15 +234,11 @@ namespace xterm
                 return ShellAction::LayoutChanged;
             }
 
-            const bool onAiEdge = !layout_.aiPanel.empty() &&
-                                  y >= layout_.aiPanel.y && y < layout_.aiPanel.y + layout_.aiPanel.h &&
-                                  std::abs(x - layout_.aiPanel.x) <= 6;
-            if (onAiEdge)
-                updateCursor(1);
-            else if (aiComposerRect_.contains(x, y))
-                updateCursor(2);
-            else if (cursorMode_ != 0)
-                updateCursor(0);
+            bool aiChanged = false;
+            if (!layout_.aiPanel.empty() && (aiPanel_.isDraggingScrollbar() || layout_.aiPanel.contains(x, y)))
+                aiChanged = aiPanel_.handleEvent(ev, layout_.aiPanel);
+            else
+                aiPanel_.clearHover();
 
             const int prevTop = hoverTopBtn_;
             const int prevActivity = hoverActivityBtn_;
@@ -221,7 +268,20 @@ namespace xterm
             hoverThemePill_ = themePillRect_.contains(x, y);
             hoverDiagPill_ = diagPillRect_.contains(x, y);
 
-            if (hoverTopBtn_ != prevTop || hoverActivityBtn_ != prevActivity ||
+            const bool onAiEdge = !layout_.aiPanel.empty() &&
+                                  y >= layout_.aiPanel.y && y < layout_.aiPanel.y + layout_.aiPanel.h &&
+                                  std::abs(x - layout_.aiPanel.x) <= 6;
+            const bool onShellClickable = (hoverTopBtn_ != -1 || hoverActivityBtn_ != -1 || hoverThemePill_ || hoverDiagPill_);
+            if (onAiEdge)
+                updateCursor(1);
+            else if (onShellClickable || (!layout_.aiPanel.empty() && aiPanel_.wantsPointerCursor(x, y)))
+                updateCursor(3);
+            else if (!layout_.aiPanel.empty() && aiPanel_.wantsIBeamCursor(x, y))
+                updateCursor(2);
+            else if (cursorMode_ != 0)
+                updateCursor(0);
+
+            if (aiChanged || hoverTopBtn_ != prevTop || hoverActivityBtn_ != prevActivity ||
                 hoverThemePill_ != prevTheme || hoverDiagPill_ != prevDiag)
             {
                 return ShellAction::Consumed;
@@ -231,6 +291,8 @@ namespace xterm
 
         if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP && ev.button.button == SDL_BUTTON_LEFT)
         {
+            if (!layout_.aiPanel.empty() && aiPanel_.handleEvent(ev, layout_.aiPanel))
+                return ShellAction::Consumed;
             if (resizingAI_)
             {
                 resizingAI_ = false;
@@ -254,6 +316,14 @@ namespace xterm
                 updateCursor(1);
                 return ShellAction::Consumed;
             }
+
+            // 1b. Interactive AI Panel events
+            if (!layout_.aiPanel.empty() && layout_.aiPanel.contains(x, y))
+            {
+                aiPanel_.handleEvent(ev, layout_.aiPanel);
+                return ShellAction::Consumed;
+            }
+            aiPanel_.unfocus();
 
             // 2. Top-bar layout toggles
             if (topToggleRects_[0].contains(x, y))
@@ -308,7 +378,7 @@ namespace xterm
         drawTopBarToggles(ui, state, theme);
         drawActivityBar(ui, state, theme);
         if (!layout_.aiPanel.empty())
-            drawAIPanelStub(ui, theme);
+            aiPanel_.render(ui, layout_.aiPanel, theme);
         drawStatusBar(ui, state, theme);
     }
 
@@ -381,7 +451,9 @@ namespace xterm
 
             if (active)
             {
-                ui.fillRoundedRect(r, 8.0f, theme.controls.itemActive);
+                Color actTop = Color::lerp(theme.surfaces.activityBarBg, theme.text.accent, 0.18f).withAlpha(215);
+                Color actBot = Color::lerp(theme.surfaces.activityBarBg, theme.text.accent, 0.07f).withAlpha(190);
+                ui.fillRoundedRectGradient(r, 6.0f, actTop, actBot);
                 ui.fillRect({ab.x, r.y + 7, 2, r.h - 14}, theme.text.accent);
             }
             else if (hovered)
@@ -404,7 +476,8 @@ namespace xterm
             {
                 ui.fillCircle(static_cast<float>(cx - 2), static_cast<float>(cy - 2), 6.5f, iconCol);
                 ui.fillCircle(static_cast<float>(cx - 2), static_cast<float>(cy - 2), 4.7f,
-                              active ? theme.controls.itemActive : theme.surfaces.activityBarBg);
+                              active ? Color::lerp(theme.surfaces.activityBarBg, theme.text.accent, 0.12f)
+                                     : theme.surfaces.activityBarBg);
                 ui.drawLineThick(static_cast<float>(cx + 2), static_cast<float>(cy + 2),
                                  static_cast<float>(cx + 7), static_cast<float>(cy + 7), 1.6f, iconCol);
             }
@@ -433,7 +506,8 @@ namespace xterm
             }
             else // Settings (crisp vector gear)
             {
-                Color bgFill = active ? theme.controls.itemActive : theme.surfaces.activityBarBg;
+                Color bgFill = active ? Color::lerp(theme.surfaces.activityBarBg, theme.text.accent, 0.12f)
+                                      : theme.surfaces.activityBarBg;
                 for (int t = 0; t < 8; ++t)
                 {
                     float ang = static_cast<float>(t) * 0.78539816f;
@@ -465,17 +539,18 @@ namespace xterm
                     "AI ASSISTANT", UIFontRole::UISmall, theme.text.secondary);
         ui.drawHairlineH(ap.x, ap.y + hdrH - 1, ap.w, theme.surfaces.borderSubtle);
 
-        // Welcome assistant message preview (vector sparkle avatar + clean spacing)
+        // Welcome assistant message preview (sleek frosted ring + thin geometric sparkle)
         const int pad = theme.metrics.panelPadding;
         int msgY = ap.y + hdrH + pad;
         const float avCx = static_cast<float>(ap.x + pad + 11);
         const float avCy = static_cast<float>(msgY + 11);
-        ui.fillCircle(avCx, avCy, 11.0f, theme.ai.assistantAvatarBg);
-        // 4-point vector sparkle inside avatar
-        ui.fillTriangle({avCx, avCy - 5.5f}, {avCx - 1.8f, avCy}, {avCx + 1.8f, avCy}, theme.text.accent);
-        ui.fillTriangle({avCx, avCy + 5.5f}, {avCx - 1.8f, avCy}, {avCx + 1.8f, avCy}, theme.text.accent);
-        ui.fillTriangle({avCx - 5.5f, avCy}, {avCx, avCy - 1.8f}, {avCx, avCy + 1.8f}, theme.text.accent);
-        ui.fillTriangle({avCx + 5.5f, avCy}, {avCx, avCy - 1.8f}, {avCx, avCy + 1.8f}, theme.text.accent);
+        ui.fillCircle(avCx, avCy, 11.0f, theme.controls.itemHover);
+        ui.strokeRoundedRect({static_cast<int>(avCx) - 11, static_cast<int>(avCy) - 11, 22, 22}, 11.0f,
+                             theme.surfaces.borderStrong, 1.0f);
+        ui.drawLineThick(avCx, avCy - 5.5f, avCx + 3.8f, avCy, 1.15f, theme.text.accent);
+        ui.drawLineThick(avCx + 3.8f, avCy, avCx, avCy + 5.5f, 1.15f, theme.text.accent);
+        ui.drawLineThick(avCx, avCy + 5.5f, avCx - 3.8f, avCy, 1.15f, theme.text.accent);
+        ui.drawLineThick(avCx - 3.8f, avCy, avCx, avCy - 5.5f, 1.15f, theme.text.accent);
 
         const int textX = ap.x + pad + 32;
         const int textW = std::max(40, ap.w - pad * 2 - 32);
@@ -495,6 +570,7 @@ namespace xterm
 
         PixelRect sendBtn{comp.x + comp.w - 32, comp.y + comp.h - 32, 24, 24};
         ui.fillRoundedRect(sendBtn, 7.0f, theme.ai.sendButtonBg);
+        ui.strokeRoundedRect(sendBtn, 7.0f, theme.surfaces.borderSubtle, 1.0f);
         // Vector paper-plane / send arrow
         const float sx = static_cast<float>(sendBtn.x + sendBtn.w * 0.5f);
         const float sy = static_cast<float>(sendBtn.y + sendBtn.h * 0.5f);

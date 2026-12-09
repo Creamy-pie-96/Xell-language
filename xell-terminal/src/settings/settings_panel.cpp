@@ -25,7 +25,10 @@ namespace xterm
             kResetKeys = 12,
             kKeyPill = 13, // index = binding index
             kToggleBlur = 14,
-            kToggleBackdropMode = 15
+            kToggleBackdropMode = 15,
+            kToggleSectionGlass = 16, // index = 0..7
+            kColorSwatch = 17,        // index = color field index
+            kOpacitySlider = 18       // index = 0 (master), 1..8 (sections)
         };
 
         std::string toLowerStr(std::string s)
@@ -42,17 +45,35 @@ namespace xterm
         scrollY_ = 0;
         activeFieldIdx_ = -1;
         capturingKeyIdx_ = -1;
+        draggingOpacityIdx_ = -1;
+        colorPicker_.close(false);
         statusBanner_.clear();
         caretResetMs_ = SDL_GetTicks();
         syncDraftFromManager();
+        colorPicker_.onColorChanged = [this](int idx, Color col, bool commit)
+        {
+            auto fields = buildColorFields();
+            if (idx >= 0 && idx < static_cast<int>(fields.size()))
+            {
+                *fields[idx].ptr = col;
+                if (activeFieldIdx_ == idx)
+                {
+                    fieldBuffer_ = ThemeManager::colorToHexRGBA(col);
+                    fieldCursor_ = static_cast<int>(fieldBuffer_.size());
+                }
+                applyDraftLive(commit);
+            }
+        };
     }
 
     void SettingsPanel::close()
     {
+        colorPicker_.close(false);
         commitActiveTextField();
         open_ = false;
         activeFieldIdx_ = -1;
         capturingKeyIdx_ = -1;
+        draggingOpacityIdx_ = -1;
     }
 
     void SettingsPanel::toggle()
@@ -77,6 +98,7 @@ namespace xterm
             draftVisual_ = tm.visualSettings();
         }
         hasDraft_ = true;
+        lastSyncedThemeIdx_ = tm.activeIndex();
     }
 
     std::vector<SettingsPanel::ColorFieldRef> SettingsPanel::buildColorFields()
@@ -161,10 +183,45 @@ namespace xterm
         }
     }
 
+    void SettingsPanel::applyOpacityFromMouseX(int mx, bool persist)
+    {
+        if (draggingOpacityIdx_ < 0 || draggingSliderRect_.w <= 0)
+            return;
+        float t = std::clamp(static_cast<float>(mx - draggingSliderRect_.x) /
+                                 static_cast<float>(std::max(1, draggingSliderRect_.w)),
+                             0.0f, 1.0f);
+        if (draggingOpacityIdx_ == 0)
+        {
+            draftVisual_.glassOpacityPct = std::clamp(15 + static_cast<int>(std::lround(t * 85.0f)), 15, 100);
+        }
+        else
+        {
+            int pct = std::clamp(static_cast<int>(std::lround(t * 100.0f)), 0, 100);
+            switch (draggingOpacityIdx_)
+            {
+            case 1: draftTheme_.opacities.titleBar = pct; break;
+            case 2: draftTheme_.opacities.statusBar = pct; break;
+            case 3: draftTheme_.opacities.activityBar = pct; break;
+            case 4: draftTheme_.opacities.sidebar = pct; break;
+            case 5: draftTheme_.opacities.editor = pct; break;
+            case 6: draftTheme_.opacities.terminal = pct; break;
+            case 7: draftTheme_.opacities.inspector = pct; break;
+            case 8: draftTheme_.opacities.aiPanel = pct; break;
+            default: break;
+            }
+        }
+        applyDraftLive(persist);
+    }
+
     bool SettingsPanel::handleEvent(const SDL_Event &event)
     {
         if (!open_)
             return false;
+
+        if (colorPicker_.isOpen())
+        {
+            return colorPicker_.handleEvent(event);
+        }
 
         if (event.type == SDL_EVENT_KEY_DOWN)
         {
@@ -315,6 +372,18 @@ namespace xterm
         {
             hoverPxX_ = static_cast<int>(event.motion.x);
             hoverPxY_ = static_cast<int>(event.motion.y);
+            if (draggingOpacityIdx_ >= 0 && (event.motion.state & SDL_BUTTON_LMASK))
+                applyOpacityFromMouseX(hoverPxX_, false);
+            return true;
+        }
+
+        if (event.type == SDL_EVENT_MOUSE_BUTTON_UP && event.button.button == SDL_BUTTON_LEFT)
+        {
+            if (draggingOpacityIdx_ >= 0)
+            {
+                applyOpacityFromMouseX(static_cast<int>(event.button.x), true);
+                draggingOpacityIdx_ = -1;
+            }
             return true;
         }
 
@@ -426,6 +495,35 @@ namespace xterm
                     draftVisual_.wallpaperBlurMode = !draftVisual_.wallpaperBlurMode;
                     applyDraftLive(true);
                     return true;
+                case kToggleSectionGlass:
+                {
+                    if (it->index == 0 || it->index == 1) draftVisual_.glassTitleBar = !draftVisual_.glassTitleBar;
+                    else if (it->index == 2 || it->index == 3) draftVisual_.glassSidebar = !draftVisual_.glassSidebar;
+                    else if (it->index == 4) draftVisual_.glassEditor = !draftVisual_.glassEditor;
+                    else if (it->index == 5) draftVisual_.glassTerminal = !draftVisual_.glassTerminal;
+                    else if (it->index == 6) draftVisual_.glassInspector = !draftVisual_.glassInspector;
+                    else if (it->index == 7) draftVisual_.glassAI = !draftVisual_.glassAI;
+                    applyDraftLive(true);
+                    return true;
+                }
+                case kOpacitySlider:
+                {
+                    draggingOpacityIdx_ = it->index;
+                    draggingSliderRect_ = it->rect;
+                    applyOpacityFromMouseX(mx, false);
+                    return true;
+                }
+                case kColorSwatch:
+                {
+                    commitActiveTextField();
+                    auto fields = buildColorFields();
+                    if (it->index >= 0 && it->index < static_cast<int>(fields.size()))
+                    {
+                        PixelRect containerLocal{0, 0, lastBounds_.w, lastBounds_.h};
+                        colorPicker_.open(it->index, fields[it->index].label, *fields[it->index].ptr, it->rect, containerLocal);
+                    }
+                    return true;
+                }
                 case kStepper:
                 {
                     int delta = it->sub;
@@ -434,7 +532,7 @@ namespace xterm
                     else if (it->index == 1)
                         draftVisual_.uiFontScale = std::clamp(draftVisual_.uiFontScale + delta * 0.05f, 0.80f, 1.50f);
                     else if (it->index == 2)
-                        draftVisual_.glassOpacityPct = std::clamp(draftVisual_.glassOpacityPct + delta * 4, 35, 100);
+                        draftVisual_.glassOpacityPct = std::clamp(draftVisual_.glassOpacityPct + delta * 5, 0, 100);
                     else if (it->index == 3)
                         draftVisual_.blurRadius = std::clamp(draftVisual_.blurRadius + delta * 2, 0, 40);
                     else if (it->index == 4)
@@ -489,7 +587,7 @@ namespace xterm
         if (!open_ || ws.empty())
             return;
 
-        if (!hasDraft_)
+        if (!hasDraft_ || ThemeManager::instance().activeIndex() != lastSyncedThemeIdx_)
             syncDraftFromManager();
 
         lastBounds_ = ws;
@@ -511,7 +609,7 @@ namespace xterm
         // Header bar
         const int hdrH = 44;
         PixelRect hdr{ws.x, ws.y, ws.w, hdrH};
-        ui.fillRect(hdr, theme.surfaces.titleBarBg);
+        ui.fillSurface(hdr, theme.surfaces.titleBarBg);
         ui.drawHairlineH(hdr.x, hdr.y + hdr.h - 1, hdr.w, theme.surfaces.borderSubtle);
 
         int titleH = ui.lineHeight(UIFontRole::UISemiBold);
@@ -541,7 +639,7 @@ namespace xterm
         // Left category rail
         const int railW = std::min(190, std::max(140, ws.w / 5));
         PixelRect rail{ws.x, ws.y + hdrH, railW, std::max(0, ws.h - hdrH)};
-        ui.fillRect(rail, theme.surfaces.sidebarBg);
+        ui.fillSurface(rail, theme.surfaces.sidebarBg);
         ui.drawHairlineV(rail.x + rail.w - 1, rail.y, rail.h, theme.surfaces.borderSubtle);
 
         const char *kCats[2] = {"Themes & Visuals", "Keybindings"};
@@ -693,11 +791,26 @@ namespace xterm
             StepperDef steppers[7] = {
                 {"Editor & Terminal Font Size", std::to_string(draftVisual_.editorFontSize) + " px"},
                 {"UI Chrome Font Scale", std::string(scaleBuf)},
-                {"Frosted Glass Opacity", std::to_string(draftVisual_.glassOpacityPct) + "%"},
+                {"Master Base Opacity", std::to_string(draftVisual_.glassOpacityPct) + "%"},
                 {"Background Blur Radius", std::to_string(draftVisual_.blurRadius) + " px"},
                 {"Frosted Glass Grain", std::to_string(draftVisual_.frostedGrainPct) + "%"},
                 {"Editor Tab Bar Height", std::to_string(draftTheme_.metrics.tabBarHeight) + " px"},
                 {"Explorer / Panel Row Height", std::to_string(draftTheme_.metrics.treeRowHeight) + " px"}};
+
+            auto drawSliderBar = [&](PixelRect trackR, float ratio, bool enabled, int sliderIdx)
+            {
+                pushTarget(trackR, kOpacitySlider, sliderIdx);
+                int barY = trackR.y + (trackR.h - 6) / 2;
+                PixelRect barR{trackR.x, barY, trackR.w, 6};
+                ui.fillRoundedRect(barR, 3.0f, theme.surfaces.borderSubtle);
+                int fillW = std::clamp(static_cast<int>(std::lround(ratio * static_cast<float>(trackR.w))), 0, trackR.w);
+                if (fillW > 0)
+                    ui.fillRoundedRect({barR.x, barR.y, fillW, barR.h}, 3.0f,
+                                       enabled ? theme.text.accent : theme.text.muted);
+                float knobX = static_cast<float>(barR.x + fillW);
+                float knobY = static_cast<float>(barR.y + 3);
+                ui.fillCircle(knobX, knobY, 5.5f, enabled ? theme.text.primary : theme.text.muted);
+            };
 
             for (int si = 0; si < 7; ++si)
             {
@@ -717,7 +830,53 @@ namespace xterm
                 drawBtn(plusR, "+");
                 y += 36;
             }
-            y += 12;
+            y += 8;
+
+            ui.drawText(padX, y, "PER-SECTION OPACITY & GLASS (MULTIPLIED BY MASTER)", UIFontRole::UISmall, theme.text.muted);
+            y += smallH + 6;
+            {
+                struct SecControl
+                {
+                    const char *label;
+                    int pct;
+                    bool on;
+                };
+                SecControl secs[8] = {
+                    {"Title Bar", draftTheme_.opacities.titleBar, draftVisual_.glassTitleBar},
+                    {"Status Bar", draftTheme_.opacities.statusBar, draftVisual_.glassTitleBar},
+                    {"Activity Bar", draftTheme_.opacities.activityBar, draftVisual_.glassSidebar},
+                    {"Sidebar", draftTheme_.opacities.sidebar, draftVisual_.glassSidebar},
+                    {"Editor", draftTheme_.opacities.editor, draftVisual_.glassEditor},
+                    {"Terminal", draftTheme_.opacities.terminal, draftVisual_.glassTerminal},
+                    {"Inspector", draftTheme_.opacities.inspector, draftVisual_.glassInspector},
+                    {"AI Panel", draftTheme_.opacities.aiPanel, draftVisual_.glassAI}};
+                for (int si = 0; si < 8; ++si)
+                {
+                    PixelRect sr{padX, y, contentW, 32};
+                    ui.fillRoundedRect(sr, 6.0f, theme.controls.inputBg.withAlpha(130));
+                    ui.drawText(sr.x + 12, sr.y + (sr.h - smallH) / 2, secs[si].label, UIFontRole::UISmall, theme.text.primary, 130);
+
+                    PixelRect pill{sr.x + sr.w - 64, sr.y + 4, 56, 24};
+                    pushTarget(pill, kToggleSectionGlass, si);
+                    drawBtn(pill, secs[si].on ? "Glass" : "Solid", secs[si].on);
+
+                    std::string pctStr = std::to_string(secs[si].pct) + "%";
+                    PixelRect pctR{pill.x - 46, sr.y + 4, 40, 24};
+                    int pw = ui.measureText(pctStr, UIFontRole::UISmall).first;
+                    ui.drawText(pctR.x + (pctR.w - pw) / 2, pctR.y + (pctR.h - smallH) / 2, pctStr,
+                                UIFontRole::UISmall, secs[si].on ? theme.text.accent : theme.text.muted);
+
+                    int sliderLeft = sr.x + 136;
+                    int sliderRight = pctR.x - 10;
+                    if (sliderRight - sliderLeft >= 60)
+                    {
+                        PixelRect sRect{sliderLeft, sr.y + 4, sliderRight - sliderLeft, 24};
+                        drawSliderBar(sRect, static_cast<float>(secs[si].pct) / 100.0f, secs[si].on, si + 1);
+                    }
+                    y += 35;
+                }
+            }
+            y += 8;
 
             // 3. Live Color Fields
             auto fields = buildColorFields();
@@ -747,10 +906,12 @@ namespace xterm
                 ui.fillRoundedRect(fr, 6.0f, theme.controls.inputBg.withAlpha(130));
                 ui.drawText(fr.x + 10, fr.y + (fr.h - smallH) / 2, fields[fi].label, UIFontRole::UISmall, theme.text.secondary, colW - 140);
 
-                // Live swatch + hex input box
+                // Live swatch (click to open ColorPickerPopup) + hex input box
                 PixelRect sw{fr.x + colW - 126, fr.y + 6, 18, 18};
+                pushTarget(sw, kColorSwatch, static_cast<int>(fi));
+                bool swActive = isHovered(sw) || (colorPicker_.isOpen() && colorPicker_.fieldIndex() == static_cast<int>(fi));
                 ui.fillRoundedRect(sw, 4.0f, *fields[fi].ptr);
-                ui.strokeRoundedRect(sw, 4.0f, theme.surfaces.borderStrong, 1.0f);
+                ui.strokeRoundedRect(sw, 4.0f, swActive ? theme.text.accent : theme.surfaces.borderStrong, swActive ? 1.5f : 1.0f);
 
                 PixelRect hexBox{fr.x + colW - 102, fr.y + 3, 94, 24};
                 pushTarget(hexBox, kColorField, static_cast<int>(fi));
@@ -856,6 +1017,8 @@ namespace xterm
         }
 
         ui.popClip();
+        if (colorPicker_.isOpen())
+            colorPicker_.render(ui, ws, theme);
         ui.popClip();
     }
 } // namespace xterm

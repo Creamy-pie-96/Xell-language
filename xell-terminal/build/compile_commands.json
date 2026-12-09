@@ -1,103 +1,133 @@
 [
 {
   "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
-  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/main.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/main.cpp",
+  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/main.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/main.cpp",
   "file": "/home/DATA/CODE/code/Xell/xell-terminal/src/main.cpp",
   "output": "CMakeFiles/xell-terminal.dir/src/main.cpp.o"
 },
 {
   "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
-  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/terminal/screen_buffer.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/terminal/screen_buffer.cpp",
+  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/terminal/screen_buffer.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/terminal/screen_buffer.cpp",
   "file": "/home/DATA/CODE/code/Xell/xell-terminal/src/terminal/screen_buffer.cpp",
   "output": "CMakeFiles/xell-terminal.dir/src/terminal/screen_buffer.cpp.o"
 },
 {
   "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
-  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/terminal/vt_parser.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/terminal/vt_parser.cpp",
+  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/terminal/vt_parser.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/terminal/vt_parser.cpp",
   "file": "/home/DATA/CODE/code/Xell/xell-terminal/src/terminal/vt_parser.cpp",
   "output": "CMakeFiles/xell-terminal.dir/src/terminal/vt_parser.cpp.o"
 },
 {
   "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
-  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/terminal/input_handler.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/terminal/input_handler.cpp",
+  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/terminal/input_handler.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/terminal/input_handler.cpp",
   "file": "/home/DATA/CODE/code/Xell/xell-terminal/src/terminal/input_handler.cpp",
   "output": "CMakeFiles/xell-terminal.dir/src/terminal/input_handler.cpp.o"
 },
 {
   "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
-  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/renderer/renderer.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/renderer.cpp",
+  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/renderer/renderer.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/renderer.cpp",
   "file": "/home/DATA/CODE/code/Xell/xell-terminal/src/renderer/renderer.cpp",
   "output": "CMakeFiles/xell-terminal.dir/src/renderer/renderer.cpp.o"
 },
 {
   "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
-  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/renderer/ui_renderer.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/ui_renderer.cpp",
+  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/renderer/ui_renderer.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/ui_renderer.cpp",
   "file": "/home/DATA/CODE/code/Xell/xell-terminal/src/renderer/ui_renderer.cpp",
   "output": "CMakeFiles/xell-terminal.dir/src/renderer/ui_renderer.cpp.o"
 },
 {
   "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
-  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/renderer/window_chrome.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/window_chrome.cpp",
+  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/renderer/window_chrome.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/window_chrome.cpp",
   "file": "/home/DATA/CODE/code/Xell/xell-terminal/src/renderer/window_chrome.cpp",
   "output": "CMakeFiles/xell-terminal.dir/src/renderer/window_chrome.cpp.o"
 },
 {
   "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
-  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/renderer/window_backdrop.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/window_backdrop.cpp",
+  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/renderer/window_backdrop.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/window_backdrop.cpp",
   "file": "/home/DATA/CODE/code/Xell/xell-terminal/src/renderer/window_backdrop.cpp",
   "output": "CMakeFiles/xell-terminal.dir/src/renderer/window_backdrop.cpp.o"
 },
 {
   "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
-  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/renderer/backdrop_blur.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/backdrop_blur.cpp",
+  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/renderer/backdrop_blur.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/backdrop_blur.cpp",
   "file": "/home/DATA/CODE/code/Xell/xell-terminal/src/renderer/backdrop_blur.cpp",
   "output": "CMakeFiles/xell-terminal.dir/src/renderer/backdrop_blur.cpp.o"
 },
 {
   "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
-  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/settings/settings_paths.cpp",
+  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/settings/settings_paths.cpp",
   "file": "/home/DATA/CODE/code/Xell/xell-terminal/src/settings/settings_paths.cpp",
   "output": "CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.o"
 },
 {
   "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
-  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/settings/theme_manager.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/settings/theme_manager.cpp",
+  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/settings/theme_manager.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/settings/theme_manager.cpp",
   "file": "/home/DATA/CODE/code/Xell/xell-terminal/src/settings/theme_manager.cpp",
   "output": "CMakeFiles/xell-terminal.dir/src/settings/theme_manager.cpp.o"
 },
 {
   "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
-  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/settings/keymap_manager.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/settings/keymap_manager.cpp",
+  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/settings/keymap_manager.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/settings/keymap_manager.cpp",
   "file": "/home/DATA/CODE/code/Xell/xell-terminal/src/settings/keymap_manager.cpp",
   "output": "CMakeFiles/xell-terminal.dir/src/settings/keymap_manager.cpp.o"
 },
 {
   "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
-  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/settings/settings_panel.cpp",
+  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/settings/settings_panel.cpp",
   "file": "/home/DATA/CODE/code/Xell/xell-terminal/src/settings/settings_panel.cpp",
   "output": "CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.o"
 },
 {
   "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
-  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/ui/ide_shell.cpp",
+  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/settings/color_picker_popup.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/settings/color_picker_popup.cpp",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/src/settings/color_picker_popup.cpp",
+  "output": "CMakeFiles/xell-terminal.dir/src/settings/color_picker_popup.cpp.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
+  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/ui/ide_shell.cpp",
   "file": "/home/DATA/CODE/code/Xell/xell-terminal/src/ui/ide_shell.cpp",
   "output": "CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o"
 },
 {
   "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
-  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/theme/theme.cpp",
+  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/ui/file_icons.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/ui/file_icons.cpp",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/src/ui/file_icons.cpp",
+  "output": "CMakeFiles/xell-terminal.dir/src/ui/file_icons.cpp.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
+  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/ui/markdown_view.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/ui/markdown_view.cpp",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/src/ui/markdown_view.cpp",
+  "output": "CMakeFiles/xell-terminal.dir/src/ui/markdown_view.cpp.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
+  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/ui/ai_panel.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/ui/ai_panel.cpp",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/src/ui/ai_panel.cpp",
+  "output": "CMakeFiles/xell-terminal.dir/src/ui/ai_panel.cpp.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
+  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/ui/editor_minimap.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/ui/editor_minimap.cpp",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/src/ui/editor_minimap.cpp",
+  "output": "CMakeFiles/xell-terminal.dir/src/ui/editor_minimap.cpp.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
+  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/theme/theme.cpp",
   "file": "/home/DATA/CODE/code/Xell/xell-terminal/src/theme/theme.cpp",
   "output": "CMakeFiles/xell-terminal.dir/src/theme/theme.cpp.o"
 },
 {
   "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
-  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o -c /home/DATA/CODE/code/Xell/src/lexer/lexer.cpp",
+  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o -c /home/DATA/CODE/code/Xell/src/lexer/lexer.cpp",
   "file": "/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp",
   "output": "CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o"
 },
 {
   "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build",
-  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/pty/pty_unix.cpp",
+  "command": "/usr/bin/c++  -I/home/DATA/CODE/code/Xell/xell-terminal/src -I/home/DATA/CODE/code/Xell/xell-terminal/../src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -O3 -DNDEBUG -std=gnu++17 -fPIE -o CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/src/pty/pty_unix.cpp",
   "file": "/home/DATA/CODE/code/Xell/xell-terminal/src/pty/pty_unix.cpp",
   "output": "CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o"
 },
@@ -1954,5 +1984,215 @@
   "command": "/usr/bin/cc -DBUILD_SDL -DSDL_BUILD_MAJOR_VERSION=3 -DSDL_BUILD_MICRO_VERSION=2 -DSDL_BUILD_MINOR_VERSION=2 -DTTF_USE_HARFBUZZ=1 -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/include -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-build/include-revision -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3-src/include -isystem /usr/include/harfbuzz -isystem /usr/include/freetype2 -O3 -DNDEBUG -fPIC -fvisibility=hidden -Wall -Wextra -o CMakeFiles/SDL3_ttf-static.dir/src/SDL_ttf.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/src/SDL_ttf.c",
   "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/sdl3_ttf-src/src/SDL_ttf.c",
   "output": "_deps/sdl3_ttf-build/CMakeFiles/SDL3_ttf-static.dir/src/SDL_ttf.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -fvisibility=hidden -DCMARK_GFM_STATIC_DEFINE -o CMakeFiles/libcmark-gfm_static.dir/cmark.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/cmark.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/cmark.c",
+  "output": "_deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/cmark.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -fvisibility=hidden -DCMARK_GFM_STATIC_DEFINE -o CMakeFiles/libcmark-gfm_static.dir/node.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/node.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/node.c",
+  "output": "_deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/node.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -fvisibility=hidden -DCMARK_GFM_STATIC_DEFINE -o CMakeFiles/libcmark-gfm_static.dir/iterator.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/iterator.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/iterator.c",
+  "output": "_deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/iterator.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -fvisibility=hidden -DCMARK_GFM_STATIC_DEFINE -o CMakeFiles/libcmark-gfm_static.dir/blocks.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/blocks.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/blocks.c",
+  "output": "_deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/blocks.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -fvisibility=hidden -DCMARK_GFM_STATIC_DEFINE -o CMakeFiles/libcmark-gfm_static.dir/inlines.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/inlines.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/inlines.c",
+  "output": "_deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/inlines.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -fvisibility=hidden -DCMARK_GFM_STATIC_DEFINE -o CMakeFiles/libcmark-gfm_static.dir/scanners.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/scanners.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/scanners.c",
+  "output": "_deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/scanners.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -fvisibility=hidden -DCMARK_GFM_STATIC_DEFINE -o CMakeFiles/libcmark-gfm_static.dir/utf8.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/utf8.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/utf8.c",
+  "output": "_deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/utf8.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -fvisibility=hidden -DCMARK_GFM_STATIC_DEFINE -o CMakeFiles/libcmark-gfm_static.dir/buffer.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/buffer.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/buffer.c",
+  "output": "_deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/buffer.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -fvisibility=hidden -DCMARK_GFM_STATIC_DEFINE -o CMakeFiles/libcmark-gfm_static.dir/references.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/references.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/references.c",
+  "output": "_deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/references.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -fvisibility=hidden -DCMARK_GFM_STATIC_DEFINE -o CMakeFiles/libcmark-gfm_static.dir/footnotes.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/footnotes.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/footnotes.c",
+  "output": "_deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/footnotes.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -fvisibility=hidden -DCMARK_GFM_STATIC_DEFINE -o CMakeFiles/libcmark-gfm_static.dir/map.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/map.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/map.c",
+  "output": "_deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/map.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -fvisibility=hidden -DCMARK_GFM_STATIC_DEFINE -o CMakeFiles/libcmark-gfm_static.dir/render.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/render.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/render.c",
+  "output": "_deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/render.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -fvisibility=hidden -DCMARK_GFM_STATIC_DEFINE -o CMakeFiles/libcmark-gfm_static.dir/man.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/man.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/man.c",
+  "output": "_deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/man.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -fvisibility=hidden -DCMARK_GFM_STATIC_DEFINE -o CMakeFiles/libcmark-gfm_static.dir/xml.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/xml.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/xml.c",
+  "output": "_deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/xml.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -fvisibility=hidden -DCMARK_GFM_STATIC_DEFINE -o CMakeFiles/libcmark-gfm_static.dir/html.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/html.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/html.c",
+  "output": "_deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/html.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -fvisibility=hidden -DCMARK_GFM_STATIC_DEFINE -o CMakeFiles/libcmark-gfm_static.dir/commonmark.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/commonmark.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/commonmark.c",
+  "output": "_deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/commonmark.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -fvisibility=hidden -DCMARK_GFM_STATIC_DEFINE -o CMakeFiles/libcmark-gfm_static.dir/plaintext.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/plaintext.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/plaintext.c",
+  "output": "_deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/plaintext.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -fvisibility=hidden -DCMARK_GFM_STATIC_DEFINE -o CMakeFiles/libcmark-gfm_static.dir/latex.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/latex.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/latex.c",
+  "output": "_deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/latex.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -fvisibility=hidden -DCMARK_GFM_STATIC_DEFINE -o CMakeFiles/libcmark-gfm_static.dir/houdini_href_e.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/houdini_href_e.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/houdini_href_e.c",
+  "output": "_deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/houdini_href_e.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -fvisibility=hidden -DCMARK_GFM_STATIC_DEFINE -o CMakeFiles/libcmark-gfm_static.dir/houdini_html_e.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/houdini_html_e.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/houdini_html_e.c",
+  "output": "_deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/houdini_html_e.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -fvisibility=hidden -DCMARK_GFM_STATIC_DEFINE -o CMakeFiles/libcmark-gfm_static.dir/houdini_html_u.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/houdini_html_u.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/houdini_html_u.c",
+  "output": "_deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/houdini_html_u.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -fvisibility=hidden -DCMARK_GFM_STATIC_DEFINE -o CMakeFiles/libcmark-gfm_static.dir/cmark_ctype.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/cmark_ctype.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/cmark_ctype.c",
+  "output": "_deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/cmark_ctype.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -fvisibility=hidden -DCMARK_GFM_STATIC_DEFINE -o CMakeFiles/libcmark-gfm_static.dir/arena.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/arena.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/arena.c",
+  "output": "_deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/arena.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -fvisibility=hidden -DCMARK_GFM_STATIC_DEFINE -o CMakeFiles/libcmark-gfm_static.dir/linked_list.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/linked_list.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/linked_list.c",
+  "output": "_deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/linked_list.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -fvisibility=hidden -DCMARK_GFM_STATIC_DEFINE -o CMakeFiles/libcmark-gfm_static.dir/syntax_extension.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/syntax_extension.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/syntax_extension.c",
+  "output": "_deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/syntax_extension.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -fvisibility=hidden -DCMARK_GFM_STATIC_DEFINE -o CMakeFiles/libcmark-gfm_static.dir/registry.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/registry.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/registry.c",
+  "output": "_deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/registry.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -fvisibility=hidden -DCMARK_GFM_STATIC_DEFINE -o CMakeFiles/libcmark-gfm_static.dir/plugin.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/plugin.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/plugin.c",
+  "output": "_deps/cmark-gfm-build/src/CMakeFiles/libcmark-gfm_static.dir/plugin.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIE -DCMARK_GFM_STATIC_DEFINE -DCMARK_GFM_EXTENSIONS_STATIC_DEFINE -o CMakeFiles/cmark-gfm.dir/main.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/main.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src/main.c",
+  "output": "_deps/cmark-gfm-build/src/CMakeFiles/cmark-gfm.dir/main.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -DCMARK_GFM_STATIC_DEFINE -DCMARK_GFM_EXTENSIONS_STATIC_DEFINE -o CMakeFiles/libcmark-gfm-extensions_static.dir/core-extensions.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions/core-extensions.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions/core-extensions.c",
+  "output": "_deps/cmark-gfm-build/extensions/CMakeFiles/libcmark-gfm-extensions_static.dir/core-extensions.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -DCMARK_GFM_STATIC_DEFINE -DCMARK_GFM_EXTENSIONS_STATIC_DEFINE -o CMakeFiles/libcmark-gfm-extensions_static.dir/table.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions/table.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions/table.c",
+  "output": "_deps/cmark-gfm-build/extensions/CMakeFiles/libcmark-gfm-extensions_static.dir/table.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -DCMARK_GFM_STATIC_DEFINE -DCMARK_GFM_EXTENSIONS_STATIC_DEFINE -o CMakeFiles/libcmark-gfm-extensions_static.dir/strikethrough.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions/strikethrough.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions/strikethrough.c",
+  "output": "_deps/cmark-gfm-build/extensions/CMakeFiles/libcmark-gfm-extensions_static.dir/strikethrough.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -DCMARK_GFM_STATIC_DEFINE -DCMARK_GFM_EXTENSIONS_STATIC_DEFINE -o CMakeFiles/libcmark-gfm-extensions_static.dir/autolink.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions/autolink.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions/autolink.c",
+  "output": "_deps/cmark-gfm-build/extensions/CMakeFiles/libcmark-gfm-extensions_static.dir/autolink.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -DCMARK_GFM_STATIC_DEFINE -DCMARK_GFM_EXTENSIONS_STATIC_DEFINE -o CMakeFiles/libcmark-gfm-extensions_static.dir/tagfilter.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions/tagfilter.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions/tagfilter.c",
+  "output": "_deps/cmark-gfm-build/extensions/CMakeFiles/libcmark-gfm-extensions_static.dir/tagfilter.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -DCMARK_GFM_STATIC_DEFINE -DCMARK_GFM_EXTENSIONS_STATIC_DEFINE -o CMakeFiles/libcmark-gfm-extensions_static.dir/ext_scanners.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions/ext_scanners.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions/ext_scanners.c",
+  "output": "_deps/cmark-gfm-build/extensions/CMakeFiles/libcmark-gfm-extensions_static.dir/ext_scanners.c.o"
+},
+{
+  "directory": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions",
+  "command": "/usr/bin/cc  -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/src -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions/. -I/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-build/extensions  -Wall -Wextra -Wno-unused-parameter -std=c99 -pedantic -O3 -DNDEBUG -fPIC -DCMARK_GFM_STATIC_DEFINE -DCMARK_GFM_EXTENSIONS_STATIC_DEFINE -o CMakeFiles/libcmark-gfm-extensions_static.dir/tasklist.c.o -c /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions/tasklist.c",
+  "file": "/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src/extensions/tasklist.c",
+  "output": "_deps/cmark-gfm-build/extensions/CMakeFiles/libcmark-gfm-extensions_static.dir/tasklist.c.o"
 }
 ]

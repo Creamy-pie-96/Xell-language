@@ -771,15 +771,51 @@ namespace xterm
             }
 
             int visCap = std::max(1, body.h / rowH);
+            lastTotalRows_ = static_cast<int>(flat.size());
+            lastVisCap_ = visCap;
             if ((int)flat.size() > visCap)
             {
+                PixelRect sb{body.x + body.w - 8, body.y, 8, body.h};
+                vScrollRect_ = {sb.x - r.x, sb.y - r.y, sb.w, sb.h};
                 float visRatio = static_cast<float>(visCap) / static_cast<float>(flat.size());
                 float scrRatio = (maxScroll > 0) ? static_cast<float>(scrollOffset_) / static_cast<float>(maxScroll) : 0.0f;
-                ui.drawScrollbar({body.x + body.w - 8, body.y, 8, body.h}, visRatio, scrRatio, theme);
+                ui.drawScrollbar(sb, visRatio, scrRatio, theme, vScrollHovered_ || draggingScrollbar_);
+            }
+            else
+            {
+                vScrollRect_ = {};
             }
 
             ui.popClip();
             ui.popClip();
+        }
+
+        bool handlePixelScrollbarClick(int px, int py)
+        {
+            if (vScrollRect_.empty() || !vScrollRect_.contains(px, py))
+                return false;
+            draggingScrollbar_ = true;
+            return handlePixelScrollbarDrag(px, py);
+        }
+
+        bool handlePixelScrollbarDrag(int /*px*/, int py)
+        {
+            if (!draggingScrollbar_ || vScrollRect_.empty())
+                return false;
+            int maxScroll = std::max(0, lastTotalRows_ - std::max(1, lastVisCap_));
+            float ratio = std::clamp(static_cast<float>(py - vScrollRect_.y) /
+                                         static_cast<float>(std::max(1, vScrollRect_.h)),
+                                     0.0f, 1.0f);
+            scrollOffset_ = std::clamp(static_cast<int>(std::lround(ratio * maxScroll)), 0, maxScroll);
+            return true;
+        }
+
+        void clearScrollbarDrag() { draggingScrollbar_ = false; }
+        bool isDraggingScrollbar() const { return draggingScrollbar_; }
+        bool isHoveringScrollbar(int px, int py) const
+        {
+            vScrollHovered_ = (px >= 0 && py >= 0 && !vScrollRect_.empty() && vScrollRect_.contains(px, py));
+            return vScrollHovered_;
         }
 
         bool handlePixelClick(int /*px*/, int py, bool /*shift*/) override
@@ -990,6 +1026,11 @@ namespace xterm
         mutable int pixelHoveredRow_ = -1;
         mutable int lastPixelHeight_ = 400;
         mutable int lastRowH_ = 24;
+        mutable int lastTotalRows_ = 0;
+        mutable int lastVisCap_ = 1;
+        mutable PixelRect vScrollRect_{};
+        mutable bool vScrollHovered_ = false;
+        bool draggingScrollbar_ = false;
         mutable int hoveredRow_ = -1;
         std::string originFile_; // file path whose symbols are displayed
         std::function<void(int)> onJumpToLine_;

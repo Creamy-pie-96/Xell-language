@@ -119,6 +119,12 @@ namespace xterm
             lineHighlightBg_ = Color::lerp(t.surfaces.editorBg.withAlpha(255), Color::white(), 0.04f);
             selectionBg_ = Color::lerp(t.surfaces.editorBg.withAlpha(255), t.text.accent, 0.25f);
             cursorColor_ = t.editor.cursor;
+            highlighter_.applySyntaxOverrides(t.syntax);
+        }
+
+        const std::vector<ColoredSpan> &lineSyntaxSpans(int bufferRow) const
+        {
+            return getLineSpans(bufferRow);
         }
 
         // ── Cursor ──────────────────────────────────────────────────────
@@ -874,8 +880,8 @@ namespace xterm
                 cursorScreenCol = -1;
             }
 
-            // ── Vertical scrollbar (rightmost column) ────────────────────
-            if (showScrollbar_ && vScrollVisible_ && visibleLines > 0 && rect_.w > 0)
+            // ── Vertical scrollbar (rightmost column — cell fallback only) ──
+            if (showCellScrollbar_ && showScrollbar_ && vScrollVisible_ && visibleLines > 0 && rect_.w > 0)
             {
                 int scrollCol = rect_.w - 1;
                 int maxTop = maxScrollTop();
@@ -949,7 +955,7 @@ namespace xterm
                         cell.dirty = true;
                     }
 
-                    if (hScrollVisible_ && trackWidth > 2)
+                    if (showCellScrollbar_ && hScrollVisible_ && trackWidth > 2)
                     {
                         int thumbWidth = std::max(2, trackWidth * codeW / maxWidth);
                         int maxScrollLeft = std::max(1, maxWidth - codeW);
@@ -1267,6 +1273,7 @@ namespace xterm
         float targetScrollX_ = 0.0f;
         bool showLineNumbers_ = true;
         bool showScrollbar_ = true;
+        bool showCellScrollbar_ = false;
         bool vScrollVisible_ = false;
         bool hScrollVisible_ = false;
 

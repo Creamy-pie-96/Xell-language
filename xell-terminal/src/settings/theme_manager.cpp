@@ -276,7 +276,7 @@ namespace xterm
         if (activeIdx_ >= 0 && activeIdx_ < static_cast<int>(themes_.size()))
         {
             UITheme t = themes_[activeIdx_].theme;
-            applyGlassOpacity(t, visual_.glassOpacityPct);
+            applyGlassOpacity(t, visual_);
             ThemeRegistry::instance().registerTheme(t);
             ThemeRegistry::instance().setActive(t.id);
         }
@@ -357,6 +357,12 @@ namespace xterm
         getBool("visual.wallpaperBlurMode", entry.visual.wallpaperBlurMode);
         getInt("visual.blurRadius", entry.visual.blurRadius);
         getInt("visual.frostedGrainPct", entry.visual.frostedGrainPct);
+        getBool("visual.glassTitleBar", entry.visual.glassTitleBar);
+        getBool("visual.glassSidebar", entry.visual.glassSidebar);
+        getBool("visual.glassEditor", entry.visual.glassEditor);
+        getBool("visual.glassTerminal", entry.visual.glassTerminal);
+        getBool("visual.glassInspector", entry.visual.glassInspector);
+        getBool("visual.glassAI", entry.visual.glassAI);
 
         getInt("metrics.topBarHeight", entry.theme.metrics.topBarHeight);
         getInt("metrics.statusBarHeight", entry.theme.metrics.statusBarHeight);
@@ -367,6 +373,23 @@ namespace xterm
         getInt("metrics.treeIndent", entry.theme.metrics.treeIndent);
         getInt("metrics.windowRadius", entry.theme.metrics.windowRadius);
         getInt("metrics.cardRadius", entry.theme.metrics.cardRadius);
+
+        getInt("opacities.titleBar", entry.theme.opacities.titleBar);
+        getInt("opacities.statusBar", entry.theme.opacities.statusBar);
+        getInt("opacities.activityBar", entry.theme.opacities.activityBar);
+        getInt("opacities.sidebar", entry.theme.opacities.sidebar);
+        getInt("opacities.editor", entry.theme.opacities.editor);
+        getInt("opacities.terminal", entry.theme.opacities.terminal);
+        getInt("opacities.inspector", entry.theme.opacities.inspector);
+        getInt("opacities.aiPanel", entry.theme.opacities.aiPanel);
+        entry.theme.opacities.titleBar = std::clamp(entry.theme.opacities.titleBar, 0, 100);
+        entry.theme.opacities.statusBar = std::clamp(entry.theme.opacities.statusBar, 0, 100);
+        entry.theme.opacities.activityBar = std::clamp(entry.theme.opacities.activityBar, 0, 100);
+        entry.theme.opacities.sidebar = std::clamp(entry.theme.opacities.sidebar, 0, 100);
+        entry.theme.opacities.editor = std::clamp(entry.theme.opacities.editor, 0, 100);
+        entry.theme.opacities.terminal = std::clamp(entry.theme.opacities.terminal, 0, 100);
+        entry.theme.opacities.inspector = std::clamp(entry.theme.opacities.inspector, 0, 100);
+        entry.theme.opacities.aiPanel = std::clamp(entry.theme.opacities.aiPanel, 0, 100);
 
         getCol("surfaces.windowBackdrop", entry.theme.surfaces.windowBackdrop);
         getCol("surfaces.titleBarBg", entry.theme.surfaces.titleBarBg);
@@ -498,7 +521,7 @@ namespace xterm
         {
             try
             {
-                visual_.glassOpacityPct = std::clamp(std::stoi(it->second), 35, 100);
+                visual_.glassOpacityPct = std::clamp(std::stoi(it->second), 0, 100);
             }
             catch (...)
             {
@@ -528,6 +551,18 @@ namespace xterm
             {
             }
         }
+        if (auto it = kv.find("glassTitleBar"); it != kv.end())
+            visual_.glassTitleBar = (it->second == "true");
+        if (auto it = kv.find("glassSidebar"); it != kv.end())
+            visual_.glassSidebar = (it->second == "true");
+        if (auto it = kv.find("glassEditor"); it != kv.end())
+            visual_.glassEditor = (it->second == "true");
+        if (auto it = kv.find("glassTerminal"); it != kv.end())
+            visual_.glassTerminal = (it->second == "true");
+        if (auto it = kv.find("glassInspector"); it != kv.end())
+            visual_.glassInspector = (it->second == "true");
+        if (auto it = kv.find("glassAI"); it != kv.end())
+            visual_.glassAI = (it->second == "true");
     }
 
     bool ThemeManager::saveSettings()
@@ -548,7 +583,13 @@ namespace xterm
           << "  \"blurEnabled\": " << (visual_.blurEnabled ? "true" : "false") << ",\n"
           << "  \"wallpaperBlurMode\": " << (visual_.wallpaperBlurMode ? "true" : "false") << ",\n"
           << "  \"blurRadius\": " << visual_.blurRadius << ",\n"
-          << "  \"frostedGrainPct\": " << visual_.frostedGrainPct << "\n"
+          << "  \"frostedGrainPct\": " << visual_.frostedGrainPct << ",\n"
+          << "  \"glassTitleBar\": " << (visual_.glassTitleBar ? "true" : "false") << ",\n"
+          << "  \"glassSidebar\": " << (visual_.glassSidebar ? "true" : "false") << ",\n"
+          << "  \"glassEditor\": " << (visual_.glassEditor ? "true" : "false") << ",\n"
+          << "  \"glassTerminal\": " << (visual_.glassTerminal ? "true" : "false") << ",\n"
+          << "  \"glassInspector\": " << (visual_.glassInspector ? "true" : "false") << ",\n"
+          << "  \"glassAI\": " << (visual_.glassAI ? "true" : "false") << "\n"
           << "}\n";
         return f.good();
     }
@@ -582,6 +623,16 @@ namespace xterm
         return false;
     }
 
+    bool ThemeManager::cycleTheme()
+    {
+        if (themes_.empty())
+            return false;
+        activeIdx_ = (activeIdx_ + 1) % static_cast<int>(themes_.size());
+        visual_ = themes_[activeIdx_].visual;
+        applyLive(themes_[activeIdx_].theme, visual_, true);
+        return true;
+    }
+
     bool ThemeManager::saveTheme(ThemeEntry &entry)
     {
         if (!settings_paths::ensureUserDirs())
@@ -612,7 +663,13 @@ namespace xterm
           << "    \"blurEnabled\": " << (v.blurEnabled ? "true" : "false") << ",\n"
           << "    \"wallpaperBlurMode\": " << (v.wallpaperBlurMode ? "true" : "false") << ",\n"
           << "    \"blurRadius\": " << v.blurRadius << ",\n"
-          << "    \"frostedGrainPct\": " << v.frostedGrainPct << "\n"
+          << "    \"frostedGrainPct\": " << v.frostedGrainPct << ",\n"
+          << "    \"glassTitleBar\": " << (v.glassTitleBar ? "true" : "false") << ",\n"
+          << "    \"glassSidebar\": " << (v.glassSidebar ? "true" : "false") << ",\n"
+          << "    \"glassEditor\": " << (v.glassEditor ? "true" : "false") << ",\n"
+          << "    \"glassTerminal\": " << (v.glassTerminal ? "true" : "false") << ",\n"
+          << "    \"glassInspector\": " << (v.glassInspector ? "true" : "false") << ",\n"
+          << "    \"glassAI\": " << (v.glassAI ? "true" : "false") << "\n"
           << "  },\n"
           << "  \"metrics\": {\n"
           << "    \"topBarHeight\": " << t.metrics.topBarHeight << ",\n"
@@ -624,6 +681,16 @@ namespace xterm
           << "    \"treeIndent\": " << t.metrics.treeIndent << ",\n"
           << "    \"windowRadius\": " << t.metrics.windowRadius << ",\n"
           << "    \"cardRadius\": " << t.metrics.cardRadius << "\n"
+          << "  },\n"
+          << "  \"opacities\": {\n"
+          << "    \"titleBar\": " << t.opacities.titleBar << ",\n"
+          << "    \"statusBar\": " << t.opacities.statusBar << ",\n"
+          << "    \"activityBar\": " << t.opacities.activityBar << ",\n"
+          << "    \"sidebar\": " << t.opacities.sidebar << ",\n"
+          << "    \"editor\": " << t.opacities.editor << ",\n"
+          << "    \"terminal\": " << t.opacities.terminal << ",\n"
+          << "    \"inspector\": " << t.opacities.inspector << ",\n"
+          << "    \"aiPanel\": " << t.opacities.aiPanel << "\n"
           << "  },\n"
           << "  \"surfaces\": {\n"
           << "    \"windowBackdrop\": \"" << colorToHexRGBA(t.surfaces.windowBackdrop) << "\",\n"
@@ -765,32 +832,44 @@ namespace xterm
         return false;
     }
 
-    void ThemeManager::applyGlassOpacity(UITheme &t, int opacityPct)
+    void ThemeManager::applyGlassOpacity(UITheme &t, const VisualSettings &v)
     {
-        float scale = std::clamp(opacityPct, 35, 100) / 76.0f;
-        auto scaleAlpha = [&](Color &c)
+        auto computeAlpha = [&](bool glassOn, int secPct) -> uint8_t
         {
-            int a = static_cast<int>(std::lround(static_cast<float>(c.a) * scale));
-            c.a = static_cast<uint8_t>(std::clamp(a, 60, 255));
+            if (!glassOn)
+                return 255;
+            float master = static_cast<float>(std::clamp(v.glassOpacityPct, 0, 100)) / 100.0f;
+            float sec = static_cast<float>(std::clamp(secPct, 0, 100)) / 100.0f;
+            float eff = master * sec;
+            float curved = v.wallpaperBlurMode
+                               ? eff
+                               : ((eff <= 0.0f) ? 0.0f : std::pow(eff, 0.55f));
+            int a = static_cast<int>(std::lround(curved * 255.0f));
+            return static_cast<uint8_t>(std::clamp(a, 0, 255));
         };
-        scaleAlpha(t.surfaces.windowBackdrop);
-        scaleAlpha(t.surfaces.titleBarBg);
-        scaleAlpha(t.surfaces.activityBarBg);
-        scaleAlpha(t.surfaces.sidebarBg);
-        scaleAlpha(t.surfaces.editorBg);
-        scaleAlpha(t.surfaces.terminalBg);
-        scaleAlpha(t.surfaces.inspectorBg);
-        scaleAlpha(t.surfaces.aiPanelBg);
-        scaleAlpha(t.surfaces.statusBarBg);
-        scaleAlpha(t.ai.bg);
-        scaleAlpha(t.terminal.bg);
+
+        t.surfaces.titleBarBg.a = computeAlpha(v.glassTitleBar, t.opacities.titleBar);
+        t.surfaces.statusBarBg.a = computeAlpha(v.glassTitleBar, t.opacities.statusBar);
+        t.surfaces.activityBarBg.a = computeAlpha(v.glassSidebar, t.opacities.activityBar);
+        t.surfaces.sidebarBg.a = computeAlpha(v.glassSidebar, t.opacities.sidebar);
+        t.surfaces.editorBg.a = computeAlpha(v.glassEditor, t.opacities.editor);
+        t.surfaces.windowBackdrop.a = computeAlpha(v.glassEditor, t.opacities.editor);
+        uint8_t termA = computeAlpha(v.glassTerminal, t.opacities.terminal);
+        t.surfaces.terminalBg.a = termA;
+        t.terminal.bg.a = termA;
+        t.surfaces.inspectorBg.a = computeAlpha(v.glassInspector, t.opacities.inspector);
+        uint8_t aiA = computeAlpha(v.glassAI, t.opacities.aiPanel);
+        t.surfaces.aiPanelBg.a = aiA;
+        t.ai.bg.a = aiA;
+        t.ai.composerBg.a = v.glassAI ? static_cast<uint8_t>(std::clamp((aiA * 72) / 100, 0, 220)) : 255;
+        t.ai.sendButtonBg.a = v.glassAI ? static_cast<uint8_t>(std::clamp((aiA * 85) / 100, 0, 235)) : 255;
     }
 
     void ThemeManager::applyLive(const UITheme &theme, const VisualSettings &visual, bool persistSettings)
     {
         visual_ = visual;
         UITheme effective = theme;
-        applyGlassOpacity(effective, visual_.glassOpacityPct);
+        applyGlassOpacity(effective, visual_);
         ThemeRegistry::instance().registerTheme(effective);
         ThemeRegistry::instance().setActive(effective.id);
         if (persistSettings)

@@ -5,6 +5,7 @@
 #include <vector>
 #include "../renderer/ui_renderer.hpp"
 #include "../theme/theme.hpp"
+#include "color_picker_popup.hpp"
 #include "keymap_manager.hpp"
 #include "theme_manager.hpp"
 
@@ -68,13 +69,18 @@ namespace xterm
         UITheme draftTheme_{};
         VisualSettings draftVisual_{};
         bool hasDraft_ = false;
+        int lastSyncedThemeIdx_ = -1;
         std::string statusBanner_;
 
         mutable std::vector<ClickRect> clickTargets_;
+        ColorPickerPopup colorPicker_;
+        int draggingOpacityIdx_ = -1; // -1 = none, 0 = master, 1..8 = sections
+        PixelRect draggingSliderRect_{};
 
         void syncDraftFromManager();
         std::vector<ColorFieldRef> buildColorFields();
         void commitActiveTextField();
         void applyDraftLive(bool persist);
+        void applyOpacityFromMouseX(int mx, bool persist);
     };
 } // namespace xterm
