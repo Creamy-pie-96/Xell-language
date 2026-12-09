@@ -23,6 +23,15 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <thread>
+#include <mutex>
+#include <condition_variable>
+#include <queue>
+#include <atomic>
+#include <functional>
+#ifndef _WIN32
+#include <sys/wait.h>
+#endif
 #include "../terminal/types.hpp"
 #include "../theme/theme_loader.hpp"
 #include "../renderer/ui_renderer.hpp"
@@ -72,6 +81,63 @@ namespace xterm
     };
 
     // ─── Shell helper ────────────────────────────────────────────────────
+
+    struct GitCommandResult
+    {
+        int exitCode = -1;
+        std::string output;
+    };
+
+    static inline std::string summarizeGitOutput(const std::string &out)
+    {
+        if (out.empty())
+            return "";
+        std::istringstream iss(out);
+        std::string line, lastNonEmpty;
+        while (std::getline(iss, line))
+        {
+            while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t'))
+                line.pop_back();
+            if (!line.empty())
+                lastNonEmpty = line;
+        }
+        if (lastNonEmpty.size() > 120)
+            return lastNonEmpty.substr(0, 117) + "...";
+        return lastNonEmpty;
+    }
+
+    static inline GitCommandResult gitRunCommand(const std::string &cmd, const std::string &workDir = "")
+    {
+        std::string gitCmd = cmd;
+        if (!workDir.empty() && cmd.substr(0, 4) == "git ")
+            gitCmd = "git -C \"" + workDir + "\" " + cmd.substr(4);
+
+#ifdef _WIN32
+        std::string fullCmd = "set GIT_TERMINAL_PROMPT=0 && " + gitCmd + " <NUL 2>&1";
+#else
+        std::string fullCmd = "GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND=\"${GIT_SSH_COMMAND:-ssh -o BatchMode=yes}\" " + gitCmd + " </dev/null 2>&1";
+#endif
+
+        FILE *fp = popen(fullCmd.c_str(), "r");
+        if (!fp)
+            return {-1, "Failed to invoke git"};
+
+        std::string result;
+        char buf[4096];
+        while (fgets(buf, sizeof(buf), fp))
+            result += buf;
+        int rc = pclose(fp);
+
+#ifndef _WIN32
+        int exitCode = WIFEXITED(rc) ? WEXITSTATUS(rc) : rc;
+#else
+        int exitCode = rc;
+#endif
+
+        while (!result.empty() && (result.back() == '\n' || result.back() == '\r'))
+            result.pop_back();
+        return {exitCode, result};
+    }
 
     static inline std::string gitCapture(const std::string &cmd, const std::string &workDir = "")
     {
@@ -447,20 +513,24 @@ namespace xterm
 
         // ── Commit ───────────────────────────────────────────────────
 
-        bool commit(const std::string &message)
+        GitCommandResult commitWithStatus(const std::string &message)
         {
             if (message.empty())
-                return false;
+                return {-1, "Empty commit message"};
             const std::string &cmdDir = gitRoot_.empty() ? workDir_ : gitRoot_;
             std::string escaped = escapeDoubleQuoted(message);
-            std::string result = gitCapture("git commit -m \"" + escaped + "\"", cmdDir);
-            return !result.empty();
+            return gitRunCommand("git commit -m \"" + escaped + "\"", cmdDir);
         }
 
-        bool commitFiles(const std::string &message, const std::vector<std::string> &paths)
+        bool commit(const std::string &message)
+        {
+            return commitWithStatus(message).exitCode == 0;
+        }
+
+        GitCommandResult commitFilesWithStatus(const std::string &message, const std::vector<std::string> &paths)
         {
             if (message.empty() || paths.empty())
-                return false;
+                return {-1, "Empty commit message or file list"};
             const std::string &cmdDir = gitRoot_.empty() ? workDir_ : gitRoot_;
             std::string pathArgs;
             for (const auto &p : paths)
@@ -471,24 +541,38 @@ namespace xterm
                     pathArgs += " \"" + escapeDoubleQuoted(relPath) + "\"";
             }
             if (pathArgs.empty())
-                return false;
+                return {-1, "No valid file paths"};
             std::string escapedMsg = escapeDoubleQuoted(message);
-            std::string result = gitCapture("git commit -m \"" + escapedMsg + "\" --" + pathArgs, cmdDir);
-            return !result.empty();
+            return gitRunCommand("git commit -m \"" + escapedMsg + "\" --" + pathArgs, cmdDir);
+        }
+
+        bool commitFiles(const std::string &message, const std::vector<std::string> &paths)
+        {
+            return commitFilesWithStatus(message, paths).exitCode == 0;
         }
 
         // ── Push/Pull ────────────────────────────────────────────────
 
-        std::string push()
+        GitCommandResult pushWithStatus()
         {
             const std::string &cmdDir = gitRoot_.empty() ? workDir_ : gitRoot_;
-            return gitCapture("git push", cmdDir);
+            return gitRunCommand("git push", cmdDir);
+        }
+
+        GitCommandResult pullWithStatus()
+        {
+            const std::string &cmdDir = gitRoot_.empty() ? workDir_ : gitRoot_;
+            return gitRunCommand("git pull", cmdDir);
+        }
+
+        std::string push()
+        {
+            return pushWithStatus().output;
         }
 
         std::string pull()
         {
-            const std::string &cmdDir = gitRoot_.empty() ? workDir_ : gitRoot_;
-            return gitCapture("git pull", cmdDir);
+            return pullWithStatus().output;
         }
 
         // ── Log ──────────────────────────────────────────────────────
@@ -648,6 +732,11 @@ namespace xterm
         {
         }
 
+        ~GitPanel() override
+        {
+            shutdownWorker();
+        }
+
         PanelType type() const override { return PanelType::Git; }
         std::string title() const override { return "Git"; }
 
@@ -656,7 +745,30 @@ namespace xterm
             onOpenDiff_ = std::move(cb);
         }
 
-        void setEngine(GitEngine *engine) { engine_ = engine; }
+        void setEngine(GitEngine *engine)
+        {
+            waitForIdle();
+            engine_ = engine;
+        }
+
+        bool isBusy() const { return inFlightCount_.load() > 0; }
+
+        void waitForIdle()
+        {
+            {
+                std::unique_lock<std::mutex> lock(queueMutex_);
+                idleCv_.wait(lock, [this]
+                             { return inFlightCount_.load() == 0 && jobQueue_.empty(); });
+            }
+            pollAsyncResults();
+        }
+
+        void refreshAsync()
+        {
+            if (!engine_ || !engine_->isGitRepo())
+                return;
+            enqueueGitJob("Refreshing...", [](GitEngine &) { return std::string{}; }, true, false);
+        }
 
         // ── Refresh status ──────────────────────────────────────────
 
@@ -719,28 +831,28 @@ namespace xterm
             {
                 if (!commitMsg_.empty() && engine_)
                 {
-                    bool ok = false;
-                    if (!commitTargetPaths_.empty())
-                        ok = engine_->commitFiles(commitMsg_, commitTargetPaths_);
-                    else
-                        ok = engine_->commit(commitMsg_);
+                    std::string msg = commitMsg_;
+                    std::vector<std::string> targets = commitTargetPaths_;
+                    commitMsg_.clear();
+                    msgCursor_ = 0;
+                    commitTargetPaths_.clear();
+                    editingCommit_ = false;
 
-                    if (ok)
-                    {
-                        commitMsg_.clear();
-                        msgCursor_ = 0;
-                        commitTargetPaths_.clear();
-                        selectedPaths_.clear();
-                        editingCommit_ = false;
-                        refresh();
-                        setStatus("Committed!");
-                    }
-                    else
-                    {
-                        setStatus("Commit failed (nothing staged?)");
-                        editingCommit_ = false;
-                        commitTargetPaths_.clear();
-                    }
+                    enqueueGitJob(
+                        "Committing...",
+                        [msg, targets](GitEngine &eng) -> std::string
+                        {
+                            GitCommandResult res = targets.empty()
+                                                       ? eng.commitWithStatus(msg)
+                                                       : eng.commitFilesWithStatus(msg, targets);
+                            if (res.exitCode == 0)
+                                return "Committed!";
+                            std::string summary = summarizeGitOutput(res.output);
+                            return summary.empty() ? "Commit failed (nothing staged?)"
+                                                   : ("Commit failed: " + summary);
+                        },
+                        true,
+                        true);
                 }
                 else
                 {
@@ -767,21 +879,24 @@ namespace xterm
 
         bool tickSmoothScroll(float dt)
         {
+            bool changed = pollAsyncResults();
             float diff = scrollTarget_ - smoothScroll_;
-            if (diff == 0.0f)
-                return false;
-            if (std::abs(diff) < 0.05f)
-                smoothScroll_ = scrollTarget_;
-            else
-                smoothScroll_ += diff * std::min(1.0f, dt * 18.0f);
-            int maxScroll = std::max(0, (int)files_.size() - visibleFileRows());
-            scrollOffset_ = std::clamp((int)std::round(smoothScroll_), 0, maxScroll);
-            return true;
+            if (diff != 0.0f)
+            {
+                if (std::abs(diff) < 0.05f)
+                    smoothScroll_ = scrollTarget_;
+                else
+                    smoothScroll_ += diff * std::min(1.0f, dt * 18.0f);
+                int maxScroll = std::max(0, (int)files_.size() - visibleFileRows());
+                scrollOffset_ = std::clamp((int)std::round(smoothScroll_), 0, maxScroll);
+                changed = true;
+            }
+            return changed || isBusy();
         }
 
         bool hasActiveAnimation() const
         {
-            return std::abs(scrollTarget_ - smoothScroll_) >= 0.05f;
+            return std::abs(scrollTarget_ - smoothScroll_) >= 0.05f || isBusy() || hasPendingResults();
         }
 
         // ── Keyboard ────────────────────────────────────────────────
@@ -837,17 +952,21 @@ namespace xterm
             case SDLK_S:
                 if (!ctrl)
                 {
-                    // Toggle stage/unstage
+                    // Toggle stage/unstage on worker thread
                     if (selectedFile_ >= 0 && selectedFile_ < (int)files_.size() && engine_)
                     {
                         std::string path = files_[selectedFile_].path;
                         bool wasStaged = files_[selectedFile_].staged;
-                        if (wasStaged)
-                            engine_->unstageFile(path);
-                        else
-                            engine_->stageFile(path);
-                        refresh();
-                        setStatus(std::string(wasStaged ? "Unstaged: " : "Staged: ") + path);
+                        enqueueGitJob(
+                            wasStaged ? "Unstaging..." : "Staging...",
+                            [path, wasStaged](GitEngine &eng) -> std::string
+                            {
+                                if (wasStaged)
+                                    eng.unstageFile(path);
+                                else
+                                    eng.stageFile(path);
+                                return std::string(wasStaged ? "Unstaged: " : "Staged: ") + path;
+                            });
                     }
                     return true;
                 }
@@ -866,8 +985,7 @@ namespace xterm
             case SDLK_R:
                 if (!ctrl)
                 {
-                    refresh();
-                    setStatus("Refreshed");
+                    enqueueGitJob("Refreshing...", [](GitEngine &) { return std::string("Refreshed"); });
                     return true;
                 }
                 break;
@@ -875,9 +993,11 @@ namespace xterm
             case SDLK_A:
                 if (ctrl && engine_)
                 {
-                    engine_->stageAll();
-                    refresh();
-                    setStatus("Staged all");
+                    enqueueGitJob("Staging all...", [](GitEngine &eng)
+                                  {
+                                      eng.stageAll();
+                                      return std::string("Staged all");
+                                  });
                     return true;
                 }
                 break;
@@ -885,8 +1005,17 @@ namespace xterm
             case SDLK_P:
                 if (engine_)
                 {
-                    std::string out = engine_->push();
-                    setStatus(out.empty() ? "Pushed" : out);
+                    enqueueGitJob(
+                        "Pushing...",
+                        [](GitEngine &eng) -> std::string
+                        {
+                            GitCommandResult res = eng.pushWithStatus();
+                            std::string summary = summarizeGitOutput(res.output);
+                            if (res.exitCode == 0)
+                                return summary.empty() ? "Pushed" : ("Pushed: " + summary);
+                            return summary.empty() ? "Push failed" : ("Push failed: " + summary);
+                        },
+                        true);
                     return true;
                 }
                 break;
@@ -1086,13 +1215,24 @@ namespace xterm
             }
             ui.popClip();
 
-            // Compact status footer (auto-fades after 5s)
+            // Compact status / busy footer
             if (footerH > 0)
             {
                 int fy = r.y + r.h - commitH - footerH;
                 ui.drawHairlineH(r.x, fy, r.w, theme.surfaces.borderSubtle);
-                ui.drawText(r.x + 10, fy + (footerH - ui.lineHeight(UIFontRole::UISmall)) / 2,
-                            statusMessage_, UIFontRole::UISmall, theme.text.secondary, r.w - 20);
+                if (isBusy())
+                {
+                    float pulse = 0.55f + 0.45f * std::sin(static_cast<float>(SDL_GetTicks()) * 0.01f);
+                    Color dotCol = theme.text.accent.withAlpha(static_cast<uint8_t>(pulse * 255.0f));
+                    ui.fillCircle(static_cast<float>(r.x + 14), static_cast<float>(fy) + footerH * 0.5f, 3.2f, dotCol);
+                    ui.drawText(r.x + 23, fy + (footerH - ui.lineHeight(UIFontRole::UISmall)) / 2,
+                                currentActiveOpLabel(), UIFontRole::UISmall, theme.text.primary, r.w - 32);
+                }
+                else
+                {
+                    ui.drawText(r.x + 10, fy + (footerH - ui.lineHeight(UIFontRole::UISmall)) / 2,
+                                statusMessage_, UIFontRole::UISmall, theme.text.secondary, r.w - 20);
+                }
             }
 
             // Conditional commit input box at bottom (only rendered when Commit is active)
@@ -1291,38 +1431,54 @@ namespace xterm
             if (id == "stage_selected")
             {
                 auto sel = selectedEntries();
-                int count = 0;
-                for (const auto &e : sel)
-                {
-                    if (!e.staged && engine_->stageFile(e.path))
-                        count++;
-                }
-                refresh();
-                setStatus("Staged " + std::to_string(count) + " file(s)");
+                enqueueGitJob(
+                    "Staging selected...",
+                    [sel](GitEngine &eng) -> std::string
+                    {
+                        int count = 0;
+                        for (const auto &e : sel)
+                        {
+                            if (!e.staged && eng.stageFile(e.path))
+                                count++;
+                        }
+                        return "Staged " + std::to_string(count) + " file(s)";
+                    });
             }
             else if (id == "stage_all")
             {
-                engine_->stageAll();
-                refresh();
-                setStatus("Staged all");
+                enqueueGitJob(
+                    "Staging all...",
+                    [](GitEngine &eng) -> std::string
+                    {
+                        eng.stageAll();
+                        return "Staged all";
+                    });
             }
             else if (id == "unstage_selected")
             {
                 auto sel = selectedEntries();
-                int count = 0;
-                for (const auto &e : sel)
-                {
-                    if (e.staged && engine_->unstageFile(e.path))
-                        count++;
-                }
-                refresh();
-                setStatus("Unstaged " + std::to_string(count) + " file(s)");
+                enqueueGitJob(
+                    "Unstaging selected...",
+                    [sel](GitEngine &eng) -> std::string
+                    {
+                        int count = 0;
+                        for (const auto &e : sel)
+                        {
+                            if (e.staged && eng.unstageFile(e.path))
+                                count++;
+                        }
+                        return "Unstaged " + std::to_string(count) + " file(s)";
+                    });
             }
             else if (id == "unstage_all")
             {
-                engine_->unstageAll();
-                refresh();
-                setStatus("Unstaged all");
+                enqueueGitJob(
+                    "Unstaging all...",
+                    [](GitEngine &eng) -> std::string
+                    {
+                        eng.unstageAll();
+                        return "Unstaged all";
+                    });
             }
             else if (id == "commit")
             {
@@ -1350,39 +1506,68 @@ namespace xterm
             }
             else if (id == "push")
             {
-                std::string out = engine_->push();
-                setStatus(out.empty() ? "Pushed" : out);
+                enqueueGitJob(
+                    "Pushing...",
+                    [](GitEngine &eng) -> std::string
+                    {
+                        GitCommandResult res = eng.pushWithStatus();
+                        std::string summary = summarizeGitOutput(res.output);
+                        if (res.exitCode == 0)
+                            return summary.empty() ? "Pushed" : ("Pushed: " + summary);
+                        return summary.empty() ? "Push failed" : ("Push failed: " + summary);
+                    });
             }
             else if (id == "pull")
             {
-                std::string out = engine_->pull();
-                refresh();
-                setStatus(out.empty() ? "Pulled" : out);
+                enqueueGitJob(
+                    "Pulling...",
+                    [](GitEngine &eng) -> std::string
+                    {
+                        GitCommandResult res = eng.pullWithStatus();
+                        std::string summary = summarizeGitOutput(res.output);
+                        if (res.exitCode == 0)
+                            return summary.empty() ? "Pulled" : ("Pulled: " + summary);
+                        return summary.empty() ? "Pull failed" : ("Pull failed: " + summary);
+                    });
             }
             else if (id == "discard_selected")
             {
                 auto sel = selectedEntries();
-                int count = 0;
-                for (const auto &e : sel)
-                {
-                    if (engine_->discardFile(e.path, e.status))
-                        count++;
-                }
-                selectedPaths_.clear();
-                refresh();
-                setStatus("Discarded " + std::to_string(count) + " file(s)");
+                enqueueGitJob(
+                    "Discarding selected...",
+                    [sel](GitEngine &eng) -> std::string
+                    {
+                        int count = 0;
+                        for (const auto &e : sel)
+                        {
+                            if (eng.discardFile(e.path, e.status))
+                                count++;
+                        }
+                        return "Discarded " + std::to_string(count) + " file(s)";
+                    },
+                    true,
+                    true);
             }
             else if (id == "discard_all")
             {
-                engine_->discardAll();
-                selectedPaths_.clear();
-                refresh();
-                setStatus("Discarded all changes");
+                enqueueGitJob(
+                    "Discarding all...",
+                    [](GitEngine &eng) -> std::string
+                    {
+                        eng.discardAll();
+                        return "Discarded all changes";
+                    },
+                    true,
+                    true);
             }
             else if (id == "refresh")
             {
-                refresh();
-                setStatus("Refreshed");
+                enqueueGitJob(
+                    "Refreshing...",
+                    [](GitEngine &) -> std::string
+                    {
+                        return "Refreshed";
+                    });
             }
         }
 
@@ -1497,12 +1682,16 @@ namespace xterm
             {
                 std::string path = files_[idx].path;
                 bool wasStaged = files_[idx].staged;
-                if (wasStaged)
-                    engine_->unstageFile(path);
-                else
-                    engine_->stageFile(path);
-                refresh();
-                setStatus(std::string(wasStaged ? "Unstaged: " : "Staged: ") + path);
+                enqueueGitJob(
+                    wasStaged ? "Unstaging..." : "Staging...",
+                    [path, wasStaged](GitEngine &eng) -> std::string
+                    {
+                        if (wasStaged)
+                            eng.unstageFile(path);
+                        else
+                            eng.stageFile(path);
+                        return std::string(wasStaged ? "Unstaged: " : "Staged: ") + path;
+                    });
                 return true;
             }
 
@@ -1663,6 +1852,194 @@ namespace xterm
         int menuHoverIdx_ = -1;
         std::vector<GitMenuItem> menuItems_;
 
+        // Background worker infrastructure
+        struct GitJob
+        {
+            std::string label;
+            std::function<std::string(GitEngine &)> work;
+            bool refreshAfter = true;
+            bool clearSelectionOnSuccess = false;
+        };
+
+        struct GitResult
+        {
+            bool hasRefresh = false;
+            std::string branch;
+            std::vector<GitFileEntry> files;
+            std::vector<GitEngine::LogEntry> log;
+            std::string statusMsg;
+            bool clearSelection = false;
+        };
+
+        mutable std::thread workerThread_;
+        mutable std::mutex queueMutex_;
+        mutable std::condition_variable workerCv_;
+        mutable std::condition_variable idleCv_;
+        mutable std::queue<GitJob> jobQueue_;
+        mutable bool workerStop_ = false;
+        mutable bool workerStarted_ = false;
+        mutable std::mutex resultMutex_;
+        mutable std::queue<GitResult> pendingResults_;
+        mutable std::atomic<int> inFlightCount_{0};
+        mutable std::mutex activeOpMutex_;
+        mutable std::string activeOpLabel_;
+
+        void ensureWorkerStarted() const
+        {
+            if (workerStarted_)
+                return;
+            workerStarted_ = true;
+            workerStop_ = false;
+            workerThread_ = std::thread(&GitPanel::workerLoop, const_cast<GitPanel *>(this));
+        }
+
+        void shutdownWorker()
+        {
+            {
+                std::lock_guard<std::mutex> lock(queueMutex_);
+                workerStop_ = true;
+            }
+            workerCv_.notify_all();
+            if (workerThread_.joinable())
+                workerThread_.join();
+            workerStarted_ = false;
+        }
+
+        void workerLoop()
+        {
+            while (true)
+            {
+                GitJob job;
+                {
+                    std::unique_lock<std::mutex> lock(queueMutex_);
+                    workerCv_.wait(lock, [this]
+                                   { return workerStop_ || !jobQueue_.empty(); });
+                    if (workerStop_ && jobQueue_.empty())
+                        return;
+                    job = std::move(jobQueue_.front());
+                    jobQueue_.pop();
+                }
+
+                {
+                    std::lock_guard<std::mutex> lk(activeOpMutex_);
+                    activeOpLabel_ = job.label;
+                }
+
+                GitResult res;
+                if (engine_ && engine_->isGitRepo())
+                {
+                    if (job.work)
+                        res.statusMsg = job.work(*engine_);
+                    if (job.refreshAfter)
+                    {
+                        res.hasRefresh = true;
+                        res.branch = engine_->currentBranch();
+                        res.files = engine_->getStatus();
+                        res.log = engine_->getLog(15);
+                    }
+                    res.clearSelection = job.clearSelectionOnSuccess &&
+                                         res.statusMsg.find("failed") == std::string::npos;
+                }
+
+                {
+                    std::lock_guard<std::mutex> lock(resultMutex_);
+                    pendingResults_.push(std::move(res));
+                }
+
+                {
+                    std::lock_guard<std::mutex> lk(activeOpMutex_);
+                    activeOpLabel_.clear();
+                }
+                inFlightCount_.fetch_sub(1);
+                idleCv_.notify_all();
+
+                SDL_Event ev{};
+                ev.type = SDL_EVENT_USER;
+                SDL_PushEvent(&ev);
+            }
+        }
+
+        void enqueueGitJob(std::string label,
+                           std::function<std::string(GitEngine &)> work,
+                           bool refreshAfter = true,
+                           bool clearSelectionOnSuccess = false) const
+        {
+            if (!engine_ || !engine_->isGitRepo())
+                return;
+            {
+                std::lock_guard<std::mutex> lk(activeOpMutex_);
+                if (activeOpLabel_.empty())
+                    activeOpLabel_ = label;
+            }
+            {
+                std::lock_guard<std::mutex> lock(queueMutex_);
+                ensureWorkerStarted();
+                inFlightCount_.fetch_add(1);
+                jobQueue_.push(GitJob{std::move(label), std::move(work), refreshAfter, clearSelectionOnSuccess});
+            }
+            workerCv_.notify_one();
+        }
+
+        bool hasPendingResults() const
+        {
+            std::lock_guard<std::mutex> lock(resultMutex_);
+            return !pendingResults_.empty();
+        }
+
+        bool pollAsyncResults() const
+        {
+            std::queue<GitResult> local;
+            {
+                std::lock_guard<std::mutex> lock(resultMutex_);
+                std::swap(local, pendingResults_);
+            }
+            if (local.empty())
+                return false;
+
+            while (!local.empty())
+            {
+                GitResult res = std::move(local.front());
+                local.pop();
+
+                if (res.hasRefresh)
+                {
+                    branch_ = std::move(res.branch);
+                    files_ = std::move(res.files);
+                    log_ = std::move(res.log);
+
+                    if (res.clearSelection)
+                    {
+                        selectedPaths_.clear();
+                    }
+                    else if (!selectedPaths_.empty())
+                    {
+                        std::unordered_set<std::string> present;
+                        present.reserve(files_.size());
+                        for (const auto &f : files_)
+                            present.insert(f.path);
+                        for (auto it = selectedPaths_.begin(); it != selectedPaths_.end();)
+                        {
+                            if (present.find(*it) == present.end())
+                                it = selectedPaths_.erase(it);
+                            else
+                                ++it;
+                        }
+                    }
+                    ensureVisible();
+                }
+
+                if (!res.statusMsg.empty())
+                    setStatus(res.statusMsg);
+            }
+            return true;
+        }
+
+        std::string currentActiveOpLabel() const
+        {
+            std::lock_guard<std::mutex> lk(activeOpMutex_);
+            return activeOpLabel_.empty() ? std::string("Working...") : activeOpLabel_;
+        }
+
         void setStatus(const std::string &msg) const
         {
             statusMessage_ = msg;
@@ -1673,6 +2050,8 @@ namespace xterm
 
         int activeStatusFooterHeight() const
         {
+            if (isBusy())
+                return 22;
             if (statusMessage_.empty())
                 return 0;
             if ((SDL_GetTicks() - statusMessageTimeMs_) >= 5000)

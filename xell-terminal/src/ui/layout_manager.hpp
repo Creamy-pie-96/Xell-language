@@ -196,7 +196,7 @@ namespace xterm
         {
             fileTree_.setRoot(path);
             gitEngine_.setWorkDir(path);
-            gitPanel_.refresh();
+            gitPanel_.refreshAsync();
         }
 
         // ── Window resize ───────────────────────────────────────────
@@ -361,7 +361,7 @@ namespace xterm
                     {
                         activeEditor().save();
                         activeEditor().setStatusMessage("Auto-saved ✓");
-                        gitPanel_.refresh();
+                        gitPanel_.refreshAsync();
                         changed = true;
                     }
                 }
@@ -609,7 +609,7 @@ namespace xterm
                 showSidebar_ = true;
             sidebarView_ = v;
             if (v == SidebarView::Git)
-                gitPanel_.refresh();
+                gitPanel_.refreshAsync();
             recalcLayout();
         }
         SidebarView sidebarView() const { return sidebarView_; }
@@ -1140,7 +1140,7 @@ namespace xterm
                                                : SidebarView::Explorer;
                         }
                         if (sidebarView_ == SidebarView::Git)
-                            gitPanel_.refresh();
+                            gitPanel_.refreshAsync();
                         setFocus(FocusRegion::Sidebar);
                         return LayoutAction::HANDLED;
                     }
@@ -4509,7 +4509,7 @@ namespace xterm
                 // Run save then lint
                 activeEditor().save();
                 runLintOnCurrentFile();
-                gitPanel_.refresh();
+                gitPanel_.refreshAsync();
                 return LayoutAction::HANDLED; // save is handled internally now
             }
             case EditorAction::SAVE_AS:
