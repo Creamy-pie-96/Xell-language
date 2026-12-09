@@ -448,6 +448,7 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: /home/DATA/CODE/code/Xell/xell-term
   /usr/include/c++/13/bits/stl_map.h \
   /usr/include/c++/13/bits/stl_multimap.h \
   /usr/include/c++/13/bits/stl_pair.h \
+  /usr/include/c++/13/bits/stl_queue.h \
   /usr/include/c++/13/bits/stl_raw_storage_iter.h \
   /usr/include/c++/13/bits/stl_relops.h \
   /usr/include/c++/13/bits/stl_stack.h \
@@ -520,6 +521,7 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: /home/DATA/CODE/code/Xell/xell-term
   /usr/include/c++/13/pstl/glue_algorithm_defs.h \
   /usr/include/c++/13/pstl/glue_memory_defs.h \
   /usr/include/c++/13/pstl/pstl_config.h \
+  /usr/include/c++/13/queue \
   /usr/include/c++/13/ratio \
   /usr/include/c++/13/regex \
   /usr/include/c++/13/sstream \
@@ -5833,6 +5835,7 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
   /usr/include/c++/13/bits/stl_map.h \
   /usr/include/c++/13/bits/stl_multimap.h \
   /usr/include/c++/13/bits/stl_pair.h \
+  /usr/include/c++/13/bits/stl_queue.h \
   /usr/include/c++/13/bits/stl_raw_storage_iter.h \
   /usr/include/c++/13/bits/stl_relops.h \
   /usr/include/c++/13/bits/stl_stack.h \
@@ -5903,6 +5906,7 @@ CMakeFiles/xell-terminal.dir/src/ui/ide_shell.cpp.o: /home/DATA/CODE/code/Xell/x
   /usr/include/c++/13/pstl/glue_algorithm_defs.h \
   /usr/include/c++/13/pstl/glue_memory_defs.h \
   /usr/include/c++/13/pstl/pstl_config.h \
+  /usr/include/c++/13/queue \
   /usr/include/c++/13/ratio \
   /usr/include/c++/13/regex \
   /usr/include/c++/13/sstream \
@@ -6486,6 +6490,8 @@ _deps/cmark-gfm-src/extensions/strikethrough.h:
 
 /usr/include/x86_64-linux-gnu/bits/termios-c_lflag.h:
 
+/usr/include/x86_64-linux-gnu/bits/termios-c_cflag.h:
+
 /usr/include/c++/13/functional:
 
 _deps/sdl3-src/include/SDL3/SDL_events.h:
@@ -6746,8 +6752,6 @@ _deps/sdl3-src/include/SDL3/SDL_init.h:
 
 /usr/include/c++/13/bits/ios_base.h:
 
-/usr/include/x86_64-linux-gnu/bits/termios-c_cflag.h:
-
 /usr/include/asm-generic/errno-base.h:
 
 /usr/include/c++/13/bits/stl_iterator_base_funcs.h:
@@ -6928,6 +6932,10 @@ _deps/cmark-gfm-build/src/cmark-gfm_export.h:
 
 /usr/include/c++/13/bits/stl_construct.h:
 
+/usr/include/x86_64-linux-gnu/bits/termios-c_iflag.h:
+
+/usr/include/c++/13/bits/new_allocator.h:
+
 /usr/include/c++/13/bits/unordered_map.h:
 
 /usr/include/x86_64-linux-gnu/sys/socket.h:
@@ -6995,10 +7003,6 @@ _deps/cmark-gfm-build/src/cmark-gfm_version.h:
 /usr/include/c++/13/cstdio:
 
 /usr/include/c++/13/ctime:
-
-/usr/include/x86_64-linux-gnu/c++/13/bits/ctype_inline.h:
-
-/usr/include/x86_64-linux-gnu/bits/select-decl.h:
 
 /usr/include/c++/13/debug/assertions.h:
 
@@ -7350,6 +7354,8 @@ _deps/cmark-gfm-src/extensions/cmark-gfm-core-extensions.h:
 
 /usr/include/x86_64-linux-gnu/bits/types/sigval_t.h:
 
+/usr/include/c++/13/bits/stl_queue.h:
+
 /usr/include/c++/13/bits/stl_raw_storage_iter.h:
 
 /usr/include/asm-generic/sockios.h:
@@ -7411,6 +7417,12 @@ _deps/sdl3-src/include/SDL3/SDL_bits.h:
 /usr/include/c++/13/memory:
 
 /usr/include/c++/13/pstl/execution_defs.h:
+
+/usr/include/x86_64-linux-gnu/c++/13/bits/ctype_inline.h:
+
+/usr/include/x86_64-linux-gnu/bits/select-decl.h:
+
+/usr/include/c++/13/queue:
 
 /usr/include/x86_64-linux-gnu/bits/posix_opt.h:
 
@@ -7595,7 +7607,3 @@ _deps/sdl3-src/include/SDL3/SDL_platform_defines.h:
 /usr/include/libgen.h:
 
 /usr/include/x86_64-linux-gnu/bits/termios-baud.h:
-
-/usr/include/c++/13/bits/new_allocator.h:
-
-/usr/include/x86_64-linux-gnu/bits/termios-c_iflag.h:

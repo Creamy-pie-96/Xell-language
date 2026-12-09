@@ -408,6 +408,7 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: \
  /usr/include/x86_64-linux-gnu/bits/poll.h \
  /usr/include/x86_64-linux-gnu/bits/poll2.h \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/git_panel.hpp \
+ /usr/include/c++/13/queue /usr/include/c++/13/bits/stl_queue.h \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/visual_effects.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/config_manager.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/autocomplete.hpp \
