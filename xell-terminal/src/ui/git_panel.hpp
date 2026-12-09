@@ -23,6 +23,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <thread>
 #include <mutex>
 #include <condition_variable>
@@ -518,8 +519,13 @@ namespace xterm
             if (message.empty())
                 return {-1, "Empty commit message"};
             const std::string &cmdDir = gitRoot_.empty() ? workDir_ : gitRoot_;
-            std::string escaped = escapeDoubleQuoted(message);
-            return gitRunCommand("git commit -m \"" + escaped + "\"", cmdDir);
+            std::string msgFile = writeTempCommitMsgFile(message);
+            if (msgFile.empty())
+                return {-1, "Failed to write commit message file"};
+            GitCommandResult res = gitRunCommand("git commit -F \"" + escapeDoubleQuoted(msgFile) + "\"", cmdDir);
+            std::error_code ec;
+            std::filesystem::remove(msgFile, ec);
+            return res;
         }
 
         bool commit(const std::string &message)
@@ -542,8 +548,13 @@ namespace xterm
             }
             if (pathArgs.empty())
                 return {-1, "No valid file paths"};
-            std::string escapedMsg = escapeDoubleQuoted(message);
-            return gitRunCommand("git commit -m \"" + escapedMsg + "\" --" + pathArgs, cmdDir);
+            std::string msgFile = writeTempCommitMsgFile(message);
+            if (msgFile.empty())
+                return {-1, "Failed to write commit message file"};
+            GitCommandResult res = gitRunCommand("git commit -F \"" + escapeDoubleQuoted(msgFile) + "\" --" + pathArgs, cmdDir);
+            std::error_code ec;
+            std::filesystem::remove(msgFile, ec);
+            return res;
         }
 
         bool commitFiles(const std::string &message, const std::vector<std::string> &paths)
@@ -618,6 +629,26 @@ namespace xterm
     private:
         std::string workDir_;
         std::string gitRoot_;
+
+        static std::string writeTempCommitMsgFile(const std::string &message)
+        {
+            try
+            {
+                static std::atomic<uint64_t> seq{0};
+                auto p = std::filesystem::temp_directory_path() /
+                         ("xell_commit_msg_" + std::to_string(SDL_GetTicks()) + "_" + std::to_string(seq.fetch_add(1)) + ".txt");
+                std::ofstream out(p, std::ios::binary | std::ios::trunc);
+                if (!out)
+                    return "";
+                out.write(message.data(), static_cast<std::streamsize>(message.size()));
+                out.close();
+                return p.string();
+            }
+            catch (...)
+            {
+                return "";
+            }
+        }
 
         static std::string escapeDoubleQuoted(const std::string &s)
         {
@@ -810,12 +841,62 @@ namespace xterm
             editingCommit_ = true;
             skipNextTextInput_ = false;
             msgCursor_ = static_cast<int>(commitMsg_.size());
+            caretResetMs_ = SDL_GetTicks();
         }
 
         void cancelCommit()
         {
             editingCommit_ = false;
             commitTargetPaths_.clear();
+            lastCommitDockH_ = 0;
+            lastCommitBoxRect_ = {};
+            lastSendBtnRect_ = {};
+            hoverSendBtn_ = false;
+        }
+
+        void submitCommit()
+        {
+            bool hasNonWs = false;
+            for (char c : commitMsg_)
+            {
+                if (c != ' ' && c != '\t' && c != '\n' && c != '\r')
+                {
+                    hasNonWs = true;
+                    break;
+                }
+            }
+            if (!hasNonWs || !engine_)
+            {
+                cancelCommit();
+                return;
+            }
+
+            std::string msg = commitMsg_;
+            std::vector<std::string> targets = commitTargetPaths_;
+            commitMsg_.clear();
+            msgCursor_ = 0;
+            commitTargetPaths_.clear();
+            editingCommit_ = false;
+            lastCommitDockH_ = 0;
+            lastCommitBoxRect_ = {};
+            lastSendBtnRect_ = {};
+            hoverSendBtn_ = false;
+
+            enqueueGitJob(
+                "Committing...",
+                [msg, targets](GitEngine &eng) -> std::string
+                {
+                    GitCommandResult res = targets.empty()
+                                               ? eng.commitWithStatus(msg)
+                                               : eng.commitFilesWithStatus(msg, targets);
+                    if (res.exitCode == 0)
+                        return "Committed!";
+                    std::string summary = summarizeGitOutput(res.output);
+                    return summary.empty() ? "Commit failed (nothing staged?)"
+                                           : ("Commit failed: " + summary);
+                },
+                true,
+                true);
         }
 
         void handleChar(char ch)
@@ -827,37 +908,12 @@ namespace xterm
             }
             if (!editingCommit_)
                 return;
+            caretResetMs_ = SDL_GetTicks();
+            msgCursor_ = std::clamp(msgCursor_, 0, static_cast<int>(commitMsg_.size()));
+
             if (ch == '\n' || ch == '\r')
             {
-                if (!commitMsg_.empty() && engine_)
-                {
-                    std::string msg = commitMsg_;
-                    std::vector<std::string> targets = commitTargetPaths_;
-                    commitMsg_.clear();
-                    msgCursor_ = 0;
-                    commitTargetPaths_.clear();
-                    editingCommit_ = false;
-
-                    enqueueGitJob(
-                        "Committing...",
-                        [msg, targets](GitEngine &eng) -> std::string
-                        {
-                            GitCommandResult res = targets.empty()
-                                                       ? eng.commitWithStatus(msg)
-                                                       : eng.commitFilesWithStatus(msg, targets);
-                            if (res.exitCode == 0)
-                                return "Committed!";
-                            std::string summary = summarizeGitOutput(res.output);
-                            return summary.empty() ? "Commit failed (nothing staged?)"
-                                                   : ("Commit failed: " + summary);
-                        },
-                        true,
-                        true);
-                }
-                else
-                {
-                    cancelCommit();
-                }
+                submitCommit();
             }
             else if (ch == '\b' || ch == 127)
             {
@@ -911,6 +967,10 @@ namespace xterm
 
             if (editingCommit_)
             {
+                caretResetMs_ = SDL_GetTicks();
+                bool shift = (key.mod & SDL_KMOD_SHIFT) != 0;
+                msgCursor_ = std::clamp(msgCursor_, 0, static_cast<int>(commitMsg_.size()));
+
                 if (key.key == SDLK_ESCAPE ||
                     (ctrl && (key.key == SDLK_G || key.key == SDLK_LEFTBRACKET)))
                 {
@@ -919,14 +979,75 @@ namespace xterm
                     return true;
                 }
 
+                if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER)
+                {
+                    if (shift)
+                    {
+                        commitMsg_.insert(msgCursor_, 1, '\n');
+                        msgCursor_++;
+                    }
+                    else
+                    {
+                        submitCommit();
+                    }
+                    return true;
+                }
+
+                if (ctrl && key.key == SDLK_V)
+                {
+                    char *clip = SDL_GetClipboardText();
+                    if (clip)
+                    {
+                        std::string s;
+                        for (const char *p = clip; *p; ++p)
+                        {
+                            if (*p != '\r')
+                                s += *p;
+                        }
+                        SDL_free(clip);
+                        commitMsg_.insert(msgCursor_, s);
+                        msgCursor_ += static_cast<int>(s.size());
+                    }
+                    return true;
+                }
+
                 switch (key.key)
                 {
-                case SDLK_RETURN:
-                case SDLK_KP_ENTER:
-                    handleChar('\n');
-                    return true;
                 case SDLK_BACKSPACE:
                     handleChar('\b');
+                    return true;
+                case SDLK_DELETE:
+                    if (msgCursor_ < static_cast<int>(commitMsg_.size()))
+                    {
+                        int next = msgCursor_ + 1;
+                        while (next < static_cast<int>(commitMsg_.size()) &&
+                               (static_cast<unsigned char>(commitMsg_[next]) & 0xC0) == 0x80)
+                            next++;
+                        commitMsg_.erase(msgCursor_, next - msgCursor_);
+                    }
+                    return true;
+                case SDLK_LEFT:
+                    if (msgCursor_ > 0)
+                    {
+                        msgCursor_--;
+                        while (msgCursor_ > 0 && (static_cast<unsigned char>(commitMsg_[msgCursor_]) & 0xC0) == 0x80)
+                            msgCursor_--;
+                    }
+                    return true;
+                case SDLK_RIGHT:
+                    if (msgCursor_ < static_cast<int>(commitMsg_.size()))
+                    {
+                        msgCursor_++;
+                        while (msgCursor_ < static_cast<int>(commitMsg_.size()) &&
+                               (static_cast<unsigned char>(commitMsg_[msgCursor_]) & 0xC0) == 0x80)
+                            msgCursor_++;
+                    }
+                    return true;
+                case SDLK_HOME:
+                    msgCursor_ = 0;
+                    return true;
+                case SDLK_END:
+                    msgCursor_ = static_cast<int>(commitMsg_.size());
                     return true;
                 default:
                     // Consume plain typing keys so they don't bubble out; SDL_EVENT_TEXT_INPUT will insert them.
@@ -1128,7 +1249,23 @@ namespace xterm
             ui.drawHairlineH(r.x, subY + rowH - 1, r.w, theme.surfaces.borderSubtle);
 
             const int listY = subY + rowH;
-            const int commitH = activeCommitHeight();
+            int commitH = 0;
+            if (editingCommit_)
+            {
+                int compW = std::max(60, r.w - 16);
+                int compH = computeCommitBoxHeight(ui, compW);
+                commitH = compH + 12;
+                lastCommitDockH_ = commitH;
+                lastCommitBoxRect_ = {8, r.h - compH - 6, compW, compH};
+                lastSendBtnRect_ = {lastCommitBoxRect_.x + lastCommitBoxRect_.w - 30,
+                                    lastCommitBoxRect_.y + lastCommitBoxRect_.h - 30, 24, 24};
+            }
+            else
+            {
+                lastCommitDockH_ = 0;
+                lastCommitBoxRect_ = {};
+                lastSendBtnRect_ = {};
+            }
             const int footerH = activeStatusFooterHeight();
             PixelRect listArea{r.x, listY, r.w, std::max(0, r.y + r.h - listY - commitH - footerH)};
             ui.pushClip(listArea);
@@ -1235,27 +1372,104 @@ namespace xterm
                 }
             }
 
-            // Conditional commit input box at bottom (only rendered when Commit is active)
+            // Conditional auto-expanding multi-line commit composer + Send button
             if (editingCommit_)
             {
-                PixelRect comp{r.x + 8, r.y + r.h - commitH + 6, r.w - 16, 30};
-                ui.fillRoundedRect(comp, 6.0f, theme.controls.inputBg);
-                ui.strokeRoundedRect(comp, 6.0f, theme.controls.inputFocusBorder, 1.0f);
-                std::string placeholder = commitTargetPaths_.empty()
-                                              ? "Commit message..."
-                                              : ("Commit " + std::to_string(commitTargetPaths_.size()) + " file(s)...");
-                std::string cText = commitMsg_.empty() ? placeholder : commitMsg_;
-                ui.drawText(comp.x + 8, comp.y + (comp.h - ui.lineHeight(UIFontRole::UIRegular)) / 2,
-                            cText, UIFontRole::UIRegular,
-                            commitMsg_.empty() ? theme.text.muted : theme.text.primary, comp.w - 16);
+                PixelRect comp{r.x + lastCommitBoxRect_.x, r.y + lastCommitBoxRect_.y,
+                               lastCommitBoxRect_.w, lastCommitBoxRect_.h};
+                ui.fillRoundedRect(comp, static_cast<float>(theme.metrics.inputRadius), theme.controls.inputBg);
+                ui.strokeRoundedRect(comp, static_cast<float>(theme.metrics.inputRadius), theme.controls.inputFocusBorder, 1.0f);
 
-                if ((SDL_GetTicks() / 530) % 2 == 0)
+                const int compTextX = comp.x + 10;
+                const int compTextY = comp.y + 8;
+                const int compTextW = std::max(30, comp.w - 46);
+                const int regH = ui.lineHeight(UIFontRole::UIRegular);
+                const bool caretOn = ((SDL_GetTicks() - caretResetMs_) / 530) % 2 == 0;
+
+                if (commitMsg_.empty())
                 {
-                    std::string beforeCaret = commitMsg_.substr(0, std::min(commitMsg_.size(), static_cast<size_t>(std::max(0, msgCursor_))));
-                    int caretX = comp.x + 8 + ui.measureText(beforeCaret, UIFontRole::UIRegular).first;
-                    if (caretX < comp.x + comp.w - 6)
-                        ui.fillRect({caretX, comp.y + 6, 2, std::max(4, comp.h - 12)}, theme.editor.cursor);
+                    std::string placeholder = commitTargetPaths_.empty()
+                                                  ? "Commit msg... (Shift+Enter newline)"
+                                                  : ("Commit " + std::to_string(commitTargetPaths_.size()) + " file(s)...");
+                    ui.drawText(compTextX, compTextY, placeholder, UIFontRole::UIRegular, theme.text.muted, compTextW);
+                    if (caretOn)
+                        ui.fillRect({compTextX, compTextY + 1, 2, std::max(8, regH - 2)}, theme.editor.cursor);
                 }
+                else
+                {
+                    std::vector<size_t> lineStarts;
+                    auto lines = wrapCommitLines(ui, compTextW, &lineStarts);
+                    int maxVis = std::max(1, (comp.h - 16) / (regH + 3));
+                    size_t caret = static_cast<size_t>(std::clamp(msgCursor_, 0, static_cast<int>(commitMsg_.size())));
+
+                    int caretLine = -1;
+                    for (int li = 0; li < static_cast<int>(lines.size()); ++li)
+                    {
+                        size_t ls = lineStarts[li];
+                        size_t le = ls + lines[li].size();
+                        bool isLast = (li + 1 == static_cast<int>(lines.size()));
+                        size_t nextStart = isLast ? (commitMsg_.size() + 1) : lineStarts[li + 1];
+                        if ((caret >= ls && caret < nextStart) || (isLast && caret == le))
+                        {
+                            caretLine = li;
+                            break;
+                        }
+                    }
+
+                    int startLine = std::max(0, static_cast<int>(lines.size()) - maxVis);
+                    if (caretLine >= 0)
+                    {
+                        if (caretLine < startLine)
+                            startLine = caretLine;
+                        else if (caretLine >= startLine + maxVis)
+                            startLine = caretLine - maxVis + 1;
+                    }
+
+                    for (int li = startLine; li < static_cast<int>(lines.size()) && (li - startLine) < maxVis; ++li)
+                    {
+                        int ly = compTextY + (li - startLine) * (regH + 3);
+                        ui.drawText(compTextX, ly, lines[li], UIFontRole::UIRegular, theme.text.primary, compTextW);
+
+                        if (caretOn && li == caretLine)
+                        {
+                            size_t ls = lineStarts[li];
+                            std::string sub = lines[li].substr(0, std::min(lines[li].size(), caret - ls));
+                            int cx = compTextX + ui.measureText(sub, UIFontRole::UIRegular).first;
+                            if (cx < comp.x + comp.w - 36)
+                                ui.fillRect({cx, ly + 1, 2, std::max(8, regH - 2)}, theme.editor.cursor);
+                        }
+                    }
+                }
+
+                // Send button (matches AIPanel vector paper-plane button)
+                PixelRect sendBtn{r.x + lastSendBtnRect_.x, r.y + lastSendBtnRect_.y,
+                                  lastSendBtnRect_.w, lastSendBtnRect_.h};
+                if (hoverSendBtn_)
+                {
+                    Color hovTop = Color::lerp(theme.surfaces.activityBarBg, theme.text.accent, 0.18f).withAlpha(215);
+                    Color hovBot = Color::lerp(theme.surfaces.activityBarBg, theme.text.accent, 0.07f).withAlpha(190);
+                    ui.fillRoundedRectGradient(sendBtn, 7.0f, hovTop, hovBot);
+                    ui.strokeRoundedRect(sendBtn, 7.0f, theme.text.accent.withAlpha(120), 1.0f);
+                }
+                else
+                {
+                    ui.fillRoundedRect(sendBtn, 7.0f, theme.ai.sendButtonBg);
+                    ui.strokeRoundedRect(sendBtn, 7.0f, theme.surfaces.borderSubtle, 1.0f);
+                }
+                bool hasMsg = false;
+                for (char c : commitMsg_)
+                {
+                    if (c != ' ' && c != '\t' && c != '\n' && c != '\r')
+                    {
+                        hasMsg = true;
+                        break;
+                    }
+                }
+                Color iconCol = hasMsg ? theme.ai.sendIcon : theme.text.muted;
+                const float sx = static_cast<float>(sendBtn.x) + sendBtn.w * 0.5f;
+                const float sy = static_cast<float>(sendBtn.y) + sendBtn.h * 0.5f;
+                ui.fillTriangle({sx - 5.0f, sy - 4.5f}, {sx + 5.5f, sy}, {sx - 2.0f, sy}, iconCol);
+                ui.fillTriangle({sx - 5.0f, sy + 4.5f}, {sx + 5.5f, sy}, {sx - 2.0f, sy}, iconCol);
             }
 
             ui.popClip();
@@ -1656,10 +1870,16 @@ namespace xterm
                 return true;
             }
 
-            // 2. Commit input box (when active)
+            // 2. Commit composer Send button & input box (when active)
+            if (editingCommit_ && lastSendBtnRect_.contains(px, py))
+            {
+                submitCommit();
+                return true;
+            }
             if (editingCommit_ && isPointInCommitBox(px, py))
             {
                 editingCommit_ = true;
+                caretResetMs_ = SDL_GetTicks();
                 return true;
             }
             if (editingCommit_)
@@ -1735,15 +1955,19 @@ namespace xterm
             return true;
         }
 
-        bool isPointInCommitBox(int /*localX*/, int localY) const
+        bool isPointInCommitBox(int localX, int localY) const
         {
             if (!editingCommit_)
                 return false;
+            if (!lastCommitBoxRect_.empty())
+                return lastCommitBoxRect_.contains(localX, localY) && !lastSendBtnRect_.contains(localX, localY);
             return localY >= lastPixelHeight_ - activeCommitHeight() && localY < lastPixelHeight_;
         }
 
         bool isPointInInteractiveControl(int px, int py) const
         {
+            if (editingCommit_ && lastSendBtnRect_.contains(px, py))
+                return true;
             if (engine_ && engine_->isGitRepo() &&
                 topActionButtonRect(0, 0, lastPanelW_, lastHdrH_).contains(px, py))
                 return true;
@@ -1759,9 +1983,11 @@ namespace xterm
                 pixelHoverIdx_ = -1;
                 hoverTopActionBtn_ = false;
                 hoverRowActionBtn_ = false;
+                hoverSendBtn_ = false;
                 return;
             }
 
+            hoverSendBtn_ = editingCommit_ && lastSendBtnRect_.contains(px, py);
             hoverTopActionBtn_ = (engine_ && engine_->isGitRepo() &&
                                   topActionButtonRect(0, 0, lastPanelW_, lastHdrH_).contains(px, py));
 
@@ -2046,7 +2272,86 @@ namespace xterm
             statusMessageTimeMs_ = SDL_GetTicks();
         }
 
-        int activeCommitHeight() const { return editingCommit_ ? 44 : 0; }
+        std::vector<std::string> wrapCommitLines(UIRenderer &ui, int textW,
+                                                 std::vector<size_t> *lineStartsOut = nullptr) const
+        {
+            std::vector<std::string> out;
+            if (lineStartsOut)
+                lineStartsOut->clear();
+
+            if (commitMsg_.empty())
+            {
+                out.push_back("");
+                if (lineStartsOut)
+                    lineStartsOut->push_back(0);
+                return out;
+            }
+
+            size_t i = 0;
+            while (i <= commitMsg_.size())
+            {
+                size_t nl = commitMsg_.find('\n', i);
+                size_t segEnd = (nl == std::string::npos) ? commitMsg_.size() : nl;
+                std::string seg = commitMsg_.substr(i, segEnd - i);
+
+                if (seg.empty())
+                {
+                    out.push_back("");
+                    if (lineStartsOut)
+                        lineStartsOut->push_back(i);
+                }
+                else
+                {
+                    size_t pos = 0;
+                    while (pos < seg.size())
+                    {
+                        size_t len = seg.size() - pos;
+                        while (len > 1 && ui.measureText(seg.substr(pos, len), UIFontRole::UIRegular).first > textW)
+                        {
+                            --len;
+                        }
+                        if (pos + len < seg.size())
+                        {
+                            size_t sp = seg.rfind(' ', pos + len);
+                            if (sp != std::string::npos && sp > pos)
+                                len = sp - pos + 1;
+                        }
+                        out.push_back(seg.substr(pos, len));
+                        if (lineStartsOut)
+                            lineStartsOut->push_back(i + pos);
+                        pos += len;
+                    }
+                }
+
+                if (nl == std::string::npos)
+                    break;
+                i = nl + 1;
+            }
+
+            if (out.empty())
+            {
+                out.push_back("");
+                if (lineStartsOut)
+                    lineStartsOut->push_back(0);
+            }
+            return out;
+        }
+
+        int computeCommitBoxHeight(UIRenderer &ui, int availW) const
+        {
+            int lh = ui.lineHeight(UIFontRole::UIRegular);
+            int textW = std::max(40, availW - 46);
+            auto lines = wrapCommitLines(ui, textW);
+            int visLines = std::clamp(static_cast<int>(lines.size()), 1, 5);
+            return std::max(46, visLines * (lh + 3) + 20);
+        }
+
+        int activeCommitHeight() const
+        {
+            if (!editingCommit_)
+                return 0;
+            return lastCommitDockH_ > 0 ? lastCommitDockH_ : 58;
+        }
 
         int activeStatusFooterHeight() const
         {
@@ -2147,9 +2452,14 @@ namespace xterm
         mutable int lastRowH_ = 24;
         mutable int lastTopIdx_ = 0;
         mutable int lastHdrH_ = 32;
+        mutable int lastCommitDockH_ = 0;
+        mutable PixelRect lastCommitBoxRect_{};
+        mutable PixelRect lastSendBtnRect_{};
         mutable int pixelHoverIdx_ = -1;
         mutable bool hoverTopActionBtn_ = false;
         mutable bool hoverRowActionBtn_ = false;
+        mutable bool hoverSendBtn_ = false;
+        mutable Uint64 caretResetMs_ = 0;
 
     };
 
