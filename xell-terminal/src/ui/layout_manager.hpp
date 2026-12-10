@@ -140,6 +140,12 @@ namespace xterm
                                     { activeEditor().openFile(path);
                                       setFocus(FocusRegion::Editor);
                                       syncActivePaneContext(); });
+            fileTree_.setOnOpenFileAtLine([this](const std::string &path, int line)
+                                          { activeEditor().openFile(path);
+                                            if (line > 0)
+                                                activeEditor().goToLine(line - 1);
+                                            setFocus(FocusRegion::Editor);
+                                            syncActivePaneContext(); });
 
             // Wire git engine to git panel
             gitPanel_.setEngine(&gitEngine_);
@@ -416,6 +422,18 @@ namespace xterm
             if (const TextBuffer *buf = activeEditor().activeBuffer())
             {
                 const std::string &path = buf->filePath();
+                const uint64_t curVer = buf->version();
+                if (path == extObservedPath_ && curVer != extObservedVer_)
+                {
+                    extObservedVer_ = curVer;
+                    auto [cx, cy] = activeCaretPixel();
+                    emitExtensionEvent({IdeExtensionEvent::Type::TextEdited, cx, cy, true});
+                }
+                else if (path != extObservedPath_)
+                {
+                    extObservedPath_ = path;
+                    extObservedVer_ = curVer;
+                }
                 if (!path.empty())
                 {
                     uint64_t ver = buf->version();
@@ -600,6 +618,33 @@ namespace xterm
             // Poll debug session for state updates
             if (pollDebugSession())
                 changed = true;
+
+            const bool isDebugPaused = (debugState_.active && debugState_.paused);
+            if (isDebugPaused != wasDebugPaused_)
+            {
+                wasDebugPaused_ = isDebugPaused;
+                if (isDebugPaused)
+                {
+                    auto [bx, by] = editorLineToPixel(std::max(0, debugState_.currentLine - 1), 0);
+                    emitExtensionEvent({IdeExtensionEvent::Type::BreakpointHit, bx, by, true});
+                }
+                else
+                {
+                    auto [cx, cy] = activeCaretPixel();
+                    emitExtensionEvent({IdeExtensionEvent::Type::DebugContinued, cx, cy, true});
+                }
+            }
+
+            const bool isExec = replPanel_.isExecuting();
+            if (isExec != wasExecuting_)
+            {
+                wasExecuting_ = isExec;
+                auto [cx, cy] = activeCaretPixel();
+                if (isExec)
+                    emitExtensionEvent({IdeExtensionEvent::Type::BuildStarted, cx, cy, true});
+                else
+                    emitExtensionEvent({IdeExtensionEvent::Type::BuildCompleted, cx, cy, replPanel_.lastExitCode() == 0});
+            }
 
             // Check if editor had a gutter breakpoint toggle
             int toggledBP = activeEditor().consumeBreakpointToggle();
@@ -835,9 +880,13 @@ namespace xterm
         bool sidebarVisible() const { return showSidebar_; }
         int sidebarWidthCols() const { return sidebarWidth_; }
 
+        using ExtensionEventFn = std::function<void(const IdeExtensionEvent &)>;
+        void setExtensionEventCallback(ExtensionEventFn fn) { extEventFn_ = std::move(fn); }
+
         /// Collect exact rendered pixel panel surfaces (zero hardcoding).
         void collectLayoutSurfaces(const PixelRect &ws, std::vector<SurfaceRect> &out) const
         {
+            lastWorkspacePx_ = ws;
             if (ws.empty() || cellW_ <= 0 || cellH_ <= 0)
                 return;
             const int leftDivX = (showSidebar_ && sidebarRect_.w > 0)
@@ -852,6 +901,17 @@ namespace xterm
                 int sbPxW = std::max(0, leftDivX - ws.x);
                 if (sbPxW > 24)
                     out.push_back({0x100AULL, static_cast<float>(ws.x), static_cast<float>(ws.y), static_cast<float>(sbPxW), 2.0f, SurfaceKind::PanelTop});
+                if (sidebarView_ == SidebarView::Explorer)
+                {
+                    PixelRect selBar = fileTree_.selectedBarRect();
+                    if (!selBar.empty() && selBar.w > 24)
+                    {
+                        out.push_back({0x100BULL, static_cast<float>(selBar.x), static_cast<float>(selBar.y),
+                                       static_cast<float>(selBar.w), static_cast<float>(selBar.h), SurfaceKind::PanelTop});
+                        out.push_back({0x100CULL, static_cast<float>(selBar.x), static_cast<float>(selBar.y),
+                                       static_cast<float>(selBar.w), static_cast<float>(selBar.h), SurfaceKind::Obstacle});
+                    }
+                }
             }
 
             for (std::size_t i = 0; i < panes_.size(); ++i)
@@ -867,6 +927,11 @@ namespace xterm
                 int pw = std::max(0, rightEdge - px);
                 if (pw > 24)
                     out.push_back({0x3000ULL + static_cast<std::uint64_t>(i), static_cast<float>(px), static_cast<float>(py), static_cast<float>(pw), 2.0f, SurfaceKind::PanelTop});
+                if (pane.widget && pane.widget->isNotebook() && pane.widget->activeNotebook())
+                {
+                    const auto &nbSurfaces = pane.widget->activeNotebook()->petSurfaces();
+                    out.insert(out.end(), nbSurfaces.begin(), nbSurfaces.end());
+                }
             }
 
             if (showBottomPanel_ && bottomRect_.w > 0 && bottomRect_.h > 0)
@@ -1837,14 +1902,30 @@ namespace xterm
                         }
                         else
                         {
+                            SDL_Keymod mods = SDL_GetModState();
+                            bool shift = (mods & SDL_KMOD_SHIFT) != 0;
+                            bool ctrl = (mods & SDL_KMOD_CTRL) != 0;
+                            int mx = static_cast<int>(event.button.x) + workspaceOriginX_;
+                            int my = static_cast<int>(event.button.y) + workspaceOriginY_;
+                            if (fileTree_.handleSearchMouseDown(mx, my, shift))
+                            {
+                                if (fileTree_.isPointInSearchInput(mx, my))
+                                    setCursorShape(CursorShape::IBeam);
+                                return LayoutAction::HANDLED;
+                            }
+                            if (fileTree_.isSearchOpen())
+                                return LayoutAction::HANDLED;
+                            if (fileTree_.isEditing() &&
+                                fileTree_.handleEditMouseDown(mx, my, shift))
+                            {
+                                setCursorShape(CursorShape::IBeam);
+                                return LayoutAction::HANDLED;
+                            }
                             if (fileTree_.handlePixelScrollbarClick(event.button.x, event.button.y))
                             {
                                 setCursorShape(CursorShape::Grab);
                                 return LayoutAction::HANDLED;
                             }
-                            SDL_Keymod mods = SDL_GetModState();
-                            bool shift = (mods & SDL_KMOD_SHIFT) != 0;
-                            bool ctrl = (mods & SDL_KMOD_CTRL) != 0;
                             if (ctrl || shift)
                             {
                                 fileTree_.handlePixelClick(static_cast<int>(event.button.x), static_cast<int>(event.button.y), shift, ctrl);
@@ -2321,9 +2402,14 @@ namespace xterm
                             return LayoutAction::HANDLED;
                         }
                         if (showSidebar_ && sidebarView_ == SidebarView::Explorer &&
-                            motionCol < sidebarWidth_ && fileTree_.isHoveringScrollbar(mx, my))
+                            motionCol < sidebarWidth_)
                         {
-                            wantHand = true;
+                            int winMx = mx + workspaceOriginX_;
+                            int winMy = my + workspaceOriginY_;
+                            if (fileTree_.isPointInEditInput(winMx, winMy) || fileTree_.isPointInSearchInput(winMx, winMy))
+                                wantIBeam = true;
+                            else if (fileTree_.isHoveringScrollbar(mx, my) || fileTree_.isPointInSearchInteractive(winMx, winMy))
+                                wantHand = true;
                         }
                         else if (showDashboard_ &&
                                  motionCol >= dashboardRect_.x &&
@@ -2468,7 +2554,14 @@ namespace xterm
                 {
                     if (sidebarView_ == SidebarView::Explorer)
                     {
-                        fileTree_.handlePixelMotion(event.motion.x, event.motion.y);
+                        int winMx = static_cast<int>(event.motion.x) + workspaceOriginX_;
+                        int winMy = static_cast<int>(event.motion.y) + workspaceOriginY_;
+                        if ((event.motion.state & SDL_BUTTON_LMASK) && fileTree_.isSearchDragging())
+                            fileTree_.handleSearchMouseDrag(winMx);
+                        else if ((event.motion.state & SDL_BUTTON_LMASK) && fileTree_.isEditDragging())
+                            fileTree_.handleEditMouseDrag(winMx);
+                        else
+                            fileTree_.handlePixelMotion(winMx, winMy);
                         gitPanel_.handlePixelMotion(-1, -1);
                     }
                     else if (sidebarView_ == SidebarView::Git)
@@ -2661,6 +2754,8 @@ namespace xterm
                 replPanel_.handlePixelContentRelease();
                 replPanel_.handlePixelTerminalRelease();
                 fileTree_.clearScrollbarDrag();
+                fileTree_.clearEditDrag();
+                fileTree_.clearSearchDrag();
                 dashboardPanel_.clearScrollbarDrag();
 
                 if (drag_.active)
@@ -2672,7 +2767,7 @@ namespace xterm
                     else if (drag_.fromFileTree && !drag_.filePath.empty())
                     {
                         activeEditor().openFile(drag_.filePath);
-                        setFocus(FocusRegion::Editor);
+                        // Keep focus in Sidebar so file tree keyboard shortcuts work after clicking a file
                         syncActivePaneContext();
                     }
                     for (auto &pane : panes_)
@@ -2844,11 +2939,13 @@ namespace xterm
                 }
                 if (event.type == SDL_EVENT_KEY_DOWN)
                 {
+                    if (fileTree_.isSearchOpen() && fileTree_.handleSearchKey(event))
+                        return LayoutAction::HANDLED;
                     // If file tree is in inline edit mode, route keys there first
                     if (fileTree_.isEditing())
                     {
                         auto key = event.key.key;
-                        if (key == SDLK_RETURN)
+                        if (key == SDLK_RETURN || key == SDLK_KP_ENTER)
                         {
                             auto mode = fileTree_.editMode();
                             std::string oldPath = fileTree_.selectedFilePath();
@@ -2943,6 +3040,12 @@ namespace xterm
                 }
                 if (event.type == SDL_EVENT_TEXT_INPUT)
                 {
+                    if (fileTree_.isSearchFocused())
+                    {
+                        std::string text = event.text.text;
+                        fileTree_.handleSearchTextInput(text);
+                        return LayoutAction::HANDLED;
+                    }
                     if (fileTree_.isEditing())
                     {
                         std::string text = event.text.text;
@@ -4213,7 +4316,11 @@ namespace xterm
             }
 
             if (!diagMap.empty())
+            {
                 activeEditor().setEditorDiagnostics(diagMap);
+                auto [dx, dy] = editorLineToPixel(diagMap.begin()->first, 0);
+                emitExtensionEvent({IdeExtensionEvent::Type::DiagnosticRaised, dx, dy, false});
+            }
             else
                 activeEditor().clearEditorDiagnostics();
         }
@@ -4342,7 +4449,11 @@ namespace xterm
             }
 
             if (!diagMap.empty())
+            {
                 activeEditor().setEditorDiagnostics(diagMap);
+                auto [dx, dy] = editorLineToPixel(diagMap.begin()->first, 0);
+                emitExtensionEvent({IdeExtensionEvent::Type::DiagnosticRaised, dx, dy, false});
+            }
             else
                 activeEditor().clearEditorDiagnostics();
 
@@ -4600,6 +4711,50 @@ namespace xterm
         bool pendingQuit_ = false;
         std::string compareTargetPath_;
         std::function<void(const std::string &)> onAddFileToChat_;
+        ExtensionEventFn extEventFn_;
+        mutable PixelRect lastWorkspacePx_{};
+        std::string extObservedPath_;
+        uint64_t extObservedVer_ = 0;
+        bool wasDebugPaused_ = false;
+        bool wasExecuting_ = false;
+
+        void emitExtensionEvent(const IdeExtensionEvent &ev) const
+        {
+            if (extEventFn_)
+                extEventFn_(ev);
+        }
+
+        std::pair<float, float> editorLineToPixel(int bufferRow, int bufferCol) const
+        {
+            const Rect paneRect = (activePane_ >= 0 && activePane_ < static_cast<int>(panes_.size()))
+                                      ? panes_[activePane_].rect
+                                      : editorRect_;
+            int scrollRow = 0;
+            int scrollCol = 0;
+            int gutterW = 0;
+            if (const EditorView *v = activeEditor().activeView())
+            {
+                scrollRow = v->scrollTopLine();
+                scrollCol = v->scrollLeftCol();
+                gutterW = v->gutterWidth();
+            }
+            int visRow = std::max(0, bufferRow - scrollRow);
+            int visCol = std::max(0, bufferCol - scrollCol);
+            int screenRow = paneRect.y + 1 + visRow;
+            int screenCol = paneRect.x + gutterW + visCol;
+            return {
+                static_cast<float>(lastWorkspacePx_.x + screenCol * std::max(1, cellW_)),
+                static_cast<float>(lastWorkspacePx_.y + screenRow * std::max(1, cellH_))};
+        }
+
+        std::pair<float, float> activeCaretPixel() const
+        {
+            if (const EditorView *v = activeEditor().activeView())
+                return editorLineToPixel(v->cursor().row, v->cursor().col);
+            return {
+                static_cast<float>(lastWorkspacePx_.x + lastWorkspacePx_.w / 2),
+                static_cast<float>(lastWorkspacePx_.y + lastWorkspacePx_.h / 2)};
+        }
 
         enum class DialogKind
         {
@@ -5673,6 +5828,10 @@ namespace xterm
             {
                 // Run save then lint
                 activeEditor().save();
+                {
+                    auto [cx, cy] = activeCaretPixel();
+                    emitExtensionEvent({IdeExtensionEvent::Type::FileSaved, cx, cy, true});
+                }
                 runLintOnCurrentFile();
                 gitPanel_.refreshAsync();
                 return LayoutAction::HANDLED; // save is handled internally now

@@ -15,6 +15,7 @@
 #include "../theme/theme.hpp"
 #include "../ui/markdown_view.hpp"
 #include "../ui/ui_button.hpp"
+#include "../ui/extension_overlay.hpp"
 
 namespace xterm
 {
@@ -57,6 +58,7 @@ namespace xterm
         bool handleTextInput(const char *utf8);
 
         DesiredCursor desiredCursor(int absX, int absY) const;
+        const std::vector<SurfaceRect> &petSurfaces() const { return petSurfaces_; }
 
     private:
         struct CellEditor
@@ -143,5 +145,6 @@ namespace xterm
         bool lintInFlight_ = false;
         std::future<CellLintResult> lintFuture_;
         uint32_t lastThemeSig_ = 0;
+        std::vector<SurfaceRect> petSurfaces_;
     };
 } // namespace xterm

@@ -1,9 +1,9 @@
 #include "pet_controller.hpp"
 
 #include <SDL3/SDL.h>
+
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
 #include <cstring>
 #include <iostream>
 
@@ -11,53 +11,28 @@ namespace xell::pets
 {
     namespace
     {
-        const char *speciesFilename(PetSpecies s)
+        // Makes the pet GL context current and restores the caller's afterwards.
+        struct GlContextGuard
         {
-            switch (s)
+            SDL_Window *win;
+            SDL_GLContext ctx;
+            explicit GlContextGuard(PetRenderer &r)
+                : win(SDL_GL_GetCurrentWindow()), ctx(SDL_GL_GetCurrentContext())
             {
-            case PetSpecies::Cat: return "animal_cat.glb";
-            case PetSpecies::Fox: return "animal_fox.glb";
-            case PetSpecies::Owl: return "animal_owl.glb";
+                r.makeCurrent();
             }
-            return "animal_cat.glb";
-        }
+            ~GlContextGuard()
+            {
+                if (win && ctx)
+                    SDL_GL_MakeCurrent(win, ctx);
+            }
+            GlContextGuard(const GlContextGuard &) = delete;
+            GlContextGuard &operator=(const GlContextGuard &) = delete;
+        };
 
-        PetPersonality defaultPersonality(PetSpecies s)
-        {
-            PetPersonality p;
-            switch (s)
-            {
-            case PetSpecies::Cat:
-                p.curiosityBase = 1.25f;
-                p.sociability = 0.60f;
-                p.playfulness = 0.65f;
-                p.patrolTendency = 0.55f;
-                p.laziness = 0.45f;
-                p.pounceCooldown = 5.5f;
-                break;
-            case PetSpecies::Fox:
-                p.curiosityBase = 1.40f;
-                p.sociability = 0.80f;
-                p.playfulness = 0.80f;
-                p.patrolTendency = 0.40f;
-                p.laziness = 0.25f;
-                p.pounceCooldown = 4.2f;
-                p.walkSpeed = 130.0f;
-                p.runSpeed = 260.0f;
-                break;
-            case PetSpecies::Owl:
-                p.curiosityBase = 0.95f;
-                p.sociability = 0.50f;
-                p.playfulness = 0.45f;
-                p.patrolTendency = 0.70f;
-                p.laziness = 0.55f;
-                p.pounceCooldown = 7.0f;
-                p.walkSpeed = 95.0f;
-                p.runSpeed = 210.0f;
-                break;
-            }
-            return p;
-        }
+        constexpr PetSpecies kAllSpecies[] = {PetSpecies::Cat, PetSpecies::Fox, PetSpecies::Owl};
+        constexpr float kMaxBrainDt = 0.05f; // clamp hitches so physics doesn't tunnel
+        constexpr float kMaxAnimDt = 0.1f;
     } // namespace
 
     PetController::~PetController()
@@ -65,9 +40,26 @@ namespace xell::pets
         shutdown();
     }
 
+    double PetController::nowSeconds()
+    {
+        return static_cast<double>(SDL_GetTicksNS()) * 1e-9;
+    }
+
+    bool PetController::wants(PetSpecies s) const
+    {
+        switch (s)
+        {
+        case PetSpecies::Cat: return wantCat_;
+        case PetSpecies::Fox: return wantFox_;
+        case PetSpecies::Owl: return wantOwl_;
+        }
+        return false;
+    }
+
+    // ------------------------------------------------------------------ assets
     std::filesystem::path PetController::resolveModelPath(PetSpecies species) const
     {
-        const char *fname = speciesFilename(species);
+        const char *fname = speciesModelFile(species);
         const char *base = SDL_GetBasePath();
         std::vector<std::filesystem::path> candidates;
         if (base)
@@ -91,112 +83,140 @@ namespace xell::pets
         if (it != modelCache_.end())
             return &it->second;
 
-        std::filesystem::path glbPath = resolveModelPath(species);
+        const std::filesystem::path glbPath = resolveModelPath(species);
         if (glbPath.empty())
         {
-            std::cerr << "[PetController] Could not locate " << speciesFilename(species) << "\n";
+            std::cerr << "[PetController] Could not locate " << speciesModelFile(species) << "\n";
             return nullptr;
         }
-
         try
         {
-            SDL_Window *prevWin = SDL_GL_GetCurrentWindow();
-            SDL_GLContext prevCtx = SDL_GL_GetCurrentContext();
-            petRenderer_.makeCurrent();
-
+            GlContextGuard guard(petRenderer_);
             PetModel loaded = LoadPetModel(glbPath);
-
-            if (prevWin && prevCtx)
-                SDL_GL_MakeCurrent(prevWin, prevCtx);
-
             auto [insIt, ok] = modelCache_.emplace(species, std::move(loaded));
             return &insIt->second;
         }
         catch (const std::exception &e)
         {
-            std::cerr << "[PetController] Failed to load " << speciesFilename(species) << ": " << e.what() << "\n";
+            std::cerr << "[PetController] Failed to load " << speciesModelFile(species) << ": " << e.what() << "\n";
             return nullptr;
         }
     }
 
+    // --------------------------------------------------------------- lifecycle
     bool PetController::init(SDL_Window * /*window*/, SDL_Renderer *renderer)
     {
         sdlRenderer_ = renderer;
         if (!petRenderer_.init(128))
             return false;
-
         initialized_ = true;
-        rebuildActivePets();
+        syncActivePets();
         return true;
     }
 
     void PetController::shutdown()
     {
-        auto view = registry_.view<PetComponent>();
-        for (auto entity : view)
-            petRenderer_.destroyTarget(view.get<PetComponent>(entity).renderTarget);
-        registry_.clear();
-
-        if (!modelCache_.empty())
+        if (!initialized_)
+            return;
         {
-            petRenderer_.makeCurrent();
+            GlContextGuard guard(petRenderer_);
+            auto view = registry_.view<PetComponent>();
+            for (auto entity : view)
+                petRenderer_.destroyTarget(view.get<PetComponent>(entity).renderTarget);
+            registry_.clear();
+            social_.clear();
             modelCache_.clear();
         }
         petRenderer_.shutdown();
         initialized_ = false;
     }
 
-    void PetController::spawnPet(PetSpecies species, float startX, float startY)
+    // ------------------------------------------------------------ pet roster
+    entt::entity PetController::findPet(PetSpecies species) const
+    {
+        auto view = registry_.view<const PetComponent>();
+        for (auto e : view)
+            if (view.get<const PetComponent>(e).species == species)
+                return e;
+        return entt::null;
+    }
+
+    glm::vec2 PetController::pickSpawnPoint(PetSpecies species)
+    {
+        const auto idx = static_cast<std::size_t>(species);
+        std::vector<const NavSurface *> panels;
+        for (const auto &s : navigator_.surfaces())
+            if (s.kind == xterm::SurfaceKind::PanelTop && s.w >= 80.0f)
+                panels.push_back(&s);
+        if (!panels.empty())
+        {
+            const NavSurface *s = panels[(idx + rng_()) % panels.size()];
+            return {s->x + s->w * (0.25f + 0.25f * static_cast<float>(idx)), s->y - 40.0f};
+        }
+        return {220.0f + 140.0f * static_cast<float>(idx), 220.0f};
+    }
+
+    void PetController::spawnPet(PetSpecies species)
     {
         const PetModel *model = getOrLoadModel(species);
         if (!model)
             return;
 
-        entt::entity e = registry_.create();
+        const glm::vec2 start = pickSpawnPoint(species);
+        const entt::entity e = registry_.create();
         auto &phys = registry_.emplace<PetPhysicsState>(e);
-        phys.x = startX;
-        phys.y = startY;
+        phys.x = start.x;
+        phys.y = start.y;
         phys.yawDeg = 0.0f;
 
         auto &pet = registry_.emplace<PetComponent>(e);
         pet.species = species;
         pet.personality = defaultPersonality(species);
         pet.personality.baseAwarenessPx = awarenessRadiusPx_;
+        if (auto &saved = savedMemory_[static_cast<std::size_t>(species)])
+        {
+            pet.memory = *saved; // affection, home bed, etc. survive a toggle
+            saved.reset();
+        }
+        pet.rng.seed(static_cast<std::minstd_rand::result_type>(rng_()));
         pet.animator.bindModel(model);
-        pet.renderTarget = petRenderer_.createTarget(sdlRenderer_);
 
-        // Prime double-buffered PBO immediately
+        GlContextGuard guard(petRenderer_);
+        pet.renderTarget = petRenderer_.createTarget(sdlRenderer_);
+        // Prime the double-buffered PBO.
         petRenderer_.renderFrame(pet.renderTarget, *model, pet.animator.jointMatrices(), pet.animator.nodeWorldTransforms(), phys.yawDeg);
         petRenderer_.renderFrame(pet.renderTarget, *model, pet.animator.jointMatrices(), pet.animator.nodeWorldTransforms(), phys.yawDeg);
     }
 
-    void PetController::rebuildActivePets()
+    void PetController::despawnPet(entt::entity e)
+    {
+        if (!registry_.valid(e))
+            return;
+        auto &pet = registry_.get<PetComponent>(e);
+        savedMemory_[static_cast<std::size_t>(pet.species)] = pet.memory;
+        social_.abortFor(e);
+        if (session_.diagnostic.claimedBy == e)
+            session_.diagnostic.claimedBy = entt::null;
+        {
+            GlContextGuard guard(petRenderer_);
+            petRenderer_.destroyTarget(pet.renderTarget);
+        }
+        registry_.destroy(e);
+    }
+
+    // Only adds/removes the species that changed, so the others keep their state.
+    void PetController::syncActivePets()
     {
         if (!initialized_)
             return;
-
-        auto view = registry_.view<PetComponent>();
-        for (auto entity : view)
-            petRenderer_.destroyTarget(view.get<PetComponent>(entity).renderTarget);
-        registry_.clear();
-
-        if (!enabled_)
-            return;
-
-        float xOff = 220.0f;
-        if (wantCat_)
+        for (PetSpecies s : kAllSpecies)
         {
-            spawnPet(PetSpecies::Cat, xOff, 220.0f);
-            xOff += 140.0f;
-        }
-        if (wantFox_)
-        {
-            spawnPet(PetSpecies::Fox, xOff, 220.0f);
-            xOff += 140.0f;
-        }
-        if (wantOwl_)
-        {
-            spawnPet(PetSpecies::Owl, xOff, 220.0f);
+            const bool want = enabled_ && wants(s);
+            const entt::entity e = findPet(s);
+            if (want && e == entt::null)
+                spawnPet(s);
+            else if (!want && e != entt::null)
+                despawnPet(e);
         }
     }
 
@@ -208,9 +228,10 @@ namespace xell::pets
         wantCat_ = cat;
         wantFox_ = fox;
         wantOwl_ = owl;
-        rebuildActivePets();
+        syncActivePets();
     }
 
+    // ------------------------------------------------------------------ config
     void PetController::onConfigChanged(const char *key, bool value)
     {
         if (!key)
@@ -223,6 +244,8 @@ namespace xell::pets
             syncSpeciesSelection(enabled_, wantCat_, value, wantOwl_);
         else if (std::strcmp(key, "petOwl") == 0)
             syncSpeciesSelection(enabled_, wantCat_, wantFox_, value);
+        else if (std::strcmp(key, "petQuiet") == 0)
+            session_.quietMode = value;
     }
 
     void PetController::onConfigChanged(const char *key, float value)
@@ -236,14 +259,108 @@ namespace xell::pets
             for (auto entity : view)
                 view.get<PetComponent>(entity).personality.baseAwarenessPx = awarenessRadiusPx_;
         }
+        else if (std::strcmp(key, "petHeadLookInnerPx") == 0)
+        {
+            const float v = std::clamp(value, 0.0f, 400.0f);
+            auto view = registry_.view<PetComponent>();
+            for (auto entity : view)
+                view.get<PetComponent>(entity).personality.headLookInnerPx = v;
+        }
     }
 
+    // ------------------------------------------------------------------ layout
     void PetController::onLayoutChanged(const xterm::SurfaceRect *rects, std::size_t count)
     {
-        environment_.setSurfaces(rects, count, static_cast<float>(viewportW_), static_cast<float>(viewportH_));
-        auto view = registry_.view<PetPhysicsState>();
-        for (auto entity : view)
-            environment_.syncWithMovedSurfaces(view.get<PetPhysicsState>(entity));
+        struct Before
+        {
+            entt::entity e;
+            NavSurface s;
+        };
+        std::vector<Before> before;
+        {
+            auto view = registry_.view<PetComponent, PetPhysicsState>();
+            for (auto e : view)
+            {
+                const auto &phys = view.get<PetPhysicsState>(e);
+                if (!phys.onGround)
+                    continue;
+                if (const NavSurface *s = navigator_.find(static_cast<SurfaceId>(phys.currentSurfaceId)))
+                    before.push_back({e, *s});
+            }
+        }
+
+        const float vw = static_cast<float>(viewportW_), vh = static_cast<float>(viewportH_);
+        environment_.setSurfaces(rects, count, vw, vh);
+        navigator_.setSurfaces(rects, count, vw, vh);
+
+        auto phView = registry_.view<PetPhysicsState>();
+        for (auto e : phView)
+            environment_.syncWithMovedSurfaces(phView.get<PetPhysicsState>(e));
+
+        // A surface that jumped or vanished under a pet -> startled hop.
+        for (const Before &b : before)
+        {
+            const NavSurface *after = navigator_.find(b.s.id);
+            if (!after || std::abs(after->y - b.s.y) > 24.0f || std::abs(after->x - b.s.x) > 48.0f)
+                registry_.get<PetComponent>(b.e).inbox.push_back({StimulusType::SurfaceShifted, {0.0f, 0.0f}, nowSeconds()});
+        }
+    }
+
+    // ------------------------------------------------------------------ events
+    void PetController::broadcast(const Stimulus &s)
+    {
+        auto view = registry_.view<PetComponent>();
+        for (auto e : view)
+            view.get<PetComponent>(e).inbox.push_back(s);
+    }
+
+    void PetController::assignDiagnostic(glm::vec2 pos)
+    {
+        DiagnosticMemory &d = session_.diagnostic;
+        const bool sameSpot = d.active && glm::length(d.pos - pos) < 40.0f && registry_.valid(d.claimedBy);
+        d.active = true;
+        d.pos = pos;
+        d.ttl = 6.0f;
+        if (sameSpot)
+            return; // the current investigator keeps it
+
+        d.claimedBy = entt::null;
+        entt::entity best = entt::null;
+        float bestScore = 0.0f;
+        auto view = registry_.view<PetComponent, PetPhysicsState>();
+        for (auto e : view)
+        {
+            const auto &pet = view.get<PetComponent>(e);
+            const auto &phys = view.get<PetPhysicsState>(e);
+            const Tier t = tierOf(pet.behaviour);
+            if (t == Tier::Reflex)
+                continue;
+            if (t == Tier::Reactive && urgencyOf(pet.behaviour) > urgencyOf(Behaviour::InspectDiagnostic))
+                continue;
+            float score = pet.personality.curiosityBase / (1.0f + glm::length(glm::vec2(phys.x, phys.y) - pos) / 300.0f);
+            if (pet.species == PetSpecies::Owl)
+                score *= 1.6f; // the sentinel
+            if (brain::isSleeping(pet))
+                score *= 0.3f;
+            if (score > bestScore)
+            {
+                bestScore = score;
+                best = e;
+            }
+        }
+
+        // One pet investigates; the rest just glance, so nobody dogpiles the same pixel.
+        for (auto e : view)
+        {
+            auto &pet = view.get<PetComponent>(e);
+            if (e == best)
+            {
+                d.claimedBy = e;
+                pet.inbox.push_back({StimulusType::DiagnosticAssigned, pos, nowSeconds()});
+            }
+            else if (!brain::isSleeping(pet))
+                pet.memory.glanceAt(pos, 1.2f);
+        }
     }
 
     void PetController::onEvent(const xterm::IdeExtensionEvent &event)
@@ -251,379 +368,123 @@ namespace xell::pets
         if (!isActive())
             return;
 
-        if (event.type == xterm::IdeExtensionEvent::Type::CursorMoved)
-        {
-            glm::vec2 newPos{event.x, event.y};
-            float dist = glm::length(newPos - worldCtx_.cursorPos);
-            worldCtx_.cursorSpeed = dist * 24.0f;
-            worldCtx_.cursorPos = newPos;
-            worldCtx_.cursorActivityFactor = std::clamp(worldCtx_.cursorActivityFactor + 0.35f, 0.5f, 1.8f);
-            worldCtx_.cursorActive = true;
-        }
+        using T = xterm::IdeExtensionEvent::Type;
+        const double now = nowSeconds();
+        const glm::vec2 pos{event.x, event.y};
 
+        switch (event.type)
+        {
+        case T::CursorMoved:
+        {
+            const float moved = cursor_.hasPosition() ? glm::length(pos - cursor_.pos()) : 1.0e9f;
+            cursor_.push(pos, now);
+            if (moved > 4.0f)
+                session_.idleSinceInput = 0.0f; // micro-jitter doesn't count as activity
+            break;
+        }
+        case T::CaretMoved:
+            session_.noteCaret(pos);
+            break;
+        case T::TextEdited:
+            session_.noteTyping(pos);
+            break;
+        case T::FileSaved:
+        {
+            session_.idleSinceInput = 0.0f;
+            const glm::vec2 where = session_.caretKnown ? session_.caretPos : cursor_.pos();
+            if (session_.sinceFileSaved < 2.0f) // autosave / format-on-save spam: no treat
+            {
+                auto view = registry_.view<PetComponent>();
+                for (auto e : view)
+                    if (!brain::isSleeping(view.get<PetComponent>(e)))
+                        view.get<PetComponent>(e).memory.glanceAt(where, 0.4f);
+            }
+            else
+                broadcast({StimulusType::FileSaved, where, now});
+            session_.sinceFileSaved = 0.0f;
+            break;
+        }
+        case T::BuildStarted:
+            session_.idleSinceInput = 0.0f;
+            session_.buildRunning = true;
+            session_.buildElapsed = 0.0f;
+            broadcast({StimulusType::BuildStarted, pos, now});
+            break;
+        case T::BuildCompleted:
+            session_.idleSinceInput = 0.0f;
+            session_.buildRunning = false;
+            session_.sinceBuildEnded = 0.0f;
+            if (event.ok)
+            {
+                const int streakBefore = session_.buildFailStreak;
+                session_.buildFailStreak = 0;
+                if (streakBefore >= 2) // redemption green -> party mode, all pets in sync
+                    broadcast({StimulusType::BuildParty, pos, now + 0.1});
+                else
+                    broadcast({StimulusType::BuildPassed, pos, now});
+                auto view = registry_.view<PetComponent>();
+                for (auto e : view)
+                {
+                    auto &m = view.get<PetComponent>(e).memory;
+                    m.affection = std::min(1.0f, m.affection + (streakBefore >= 2 ? 0.1f : 0.03f));
+                }
+            }
+            else
+            {
+                session_.buildFailStreak += 1;
+                broadcast({session_.buildFailStreak >= 3 ? StimulusType::BuildComfort : StimulusType::BuildFailed, pos, now});
+            }
+            break;
+        case T::DiagnosticRaised:
+            session_.idleSinceInput = 0.0f;
+            assignDiagnostic(pos);
+            break;
+        case T::BreakpointHit:
+            session_.idleSinceInput = 0.0f;
+            session_.breakpointActive = true;
+            session_.breakpointPos = pos;
+            session_.breakpointElapsed = 0.0f;
+            broadcast({StimulusType::BreakpointHit, pos, now});
+            break;
+        case T::DebugContinued:
+            session_.idleSinceInput = 0.0f;
+            session_.breakpointActive = false;
+            broadcast({StimulusType::DebugContinued, pos, now});
+            break;
+        case T::LayoutChanged:
+            break; // handled by onLayoutChanged
+        }
+    }
+
+    // ------------------------------------------------------------------ update
+    BrainWorld PetController::makeWorld(double now)
+    {
+        return BrainWorld{registry_, environment_, navigator_, cursor_, session_, social_,
+                          pendingImpulses_, hardLandings_, now, displaySizePx_};
+    }
+
+    void PetController::handleHardLandings()
+    {
         auto view = registry_.view<PetComponent, PetPhysicsState>();
-        for (auto entity : view)
+        for (entt::entity landed : hardLandings_)
         {
-            auto &pet = view.get<PetComponent>(entity);
-            const auto &phys = view.get<PetPhysicsState>(entity);
-            switch (event.type)
+            if (!registry_.valid(landed))
+                continue;
+            const auto &lp = registry_.get<PetPhysicsState>(landed);
+            for (auto o : view)
             {
-            case xterm::IdeExtensionEvent::Type::CursorMoved:
-                pet.idleSinceInput = 0.0f;
-                if (pet.mood == PetMood::Sleep)
-                {
-                    pet.mood = PetMood::Idle;
-                    pet.moodTimer = 0.5f;
-                }
-                break;
-            case xterm::IdeExtensionEvent::Type::FileSaved:
-                pet.idleSinceInput = 0.0f;
-                pet.mood = PetMood::Eat;
-                pet.moodTimer = 1.6f;
-                pet.animator.play("eat", false);
-                if (phys.onGround)
-                    pendingImpulses_.push_back({phys.currentSurfaceId, phys.x, phys.y, 2.5f, 64.0f});
-                break;
-            case xterm::IdeExtensionEvent::Type::BuildStarted:
-                pet.idleSinceInput = 0.0f;
-                pet.mood = PetMood::Sit;
-                pet.moodTimer = 3.0f;
-                pet.animator.play("sit", true);
-                break;
-            case xterm::IdeExtensionEvent::Type::BuildCompleted:
-                pet.idleSinceInput = 0.0f;
-                if (event.ok)
-                {
-                    pet.mood = PetMood::Celebrate;
-                    pet.moodTimer = 1.8f;
-                    pet.wantJump = true;
-                    pet.animator.play("jump", false);
-                    if (phys.onGround)
-                        pendingImpulses_.push_back({phys.currentSurfaceId, phys.x, phys.y, 5.0f, 80.0f});
-                }
-                else
-                {
-                    pet.mood = PetMood::Hit;
-                    pet.moodTimer = 1.2f;
-                    pet.animator.play("hit", false);
-                }
-                break;
-            case xterm::IdeExtensionEvent::Type::DiagnosticRaised:
-                pet.idleSinceInput = 0.0f;
-                pet.targetX = event.x;
-                pet.targetY = event.y;
-                pet.mood = PetMood::Alert;
-                pet.moodTimer = 1.5f;
-                pet.animator.play("attack", false);
-                if (phys.onGround)
-                    pendingImpulses_.push_back({phys.currentSurfaceId, phys.x, phys.y, 4.0f, 72.0f});
-                break;
-            case xterm::IdeExtensionEvent::Type::BreakpointHit:
-                pet.idleSinceInput = 0.0f;
-                pet.mood = PetMood::Alert;
-                pet.moodTimer = 1.6f;
-                pet.animator.play("call", false);
-                break;
-            case xterm::IdeExtensionEvent::Type::LayoutChanged:
-                break;
-            }
-        }
-    }
-
-    CuriositySignal PetController::evaluateCuriosity(const PetWorldContext &ctx, const PetPersonality &p) const
-    {
-        if (ctx.cursorActive && ctx.cursorActivityFactor > 0.1f)
-            return CuriositySignal{true, ctx.cursorPos, p.curiosityBase * ctx.cursorActivityFactor};
-        return CuriositySignal{false, glm::vec2(0.0f), 0.0f};
-    }
-
-    void PetController::chooseNextBehaviour(PetComponent &pet, PetPhysicsState &phys)
-    {
-        const PetPersonality &p = pet.personality;
-        if (pet.idleSinceInput > 22.0f && pet.energy < p.laziness * 0.6f)
-        {
-            pet.mood = PetMood::Sleep;
-            pet.moodTimer = 6.0f;
-            pet.animator.play("sleep", true);
-            return;
-        }
-
-        float roll = static_cast<float>(std::rand() % 100) / 100.0f;
-        if (roll < 0.45f)
-        {
-            float subRoll = static_cast<float>(std::rand() % 100) / 100.0f;
-            if (subRoll < p.patrolTendency)
-            {
-                // Circle / pace back-and-forth on current surface
-                if (const auto *cur = environment_.getSurfaceById(phys.currentSurfaceId))
-                {
-                    float margin = std::min(20.0f, cur->w * 0.2f);
-                    pet.patrolDirRight = !pet.patrolDirRight;
-                    pet.targetX = pet.patrolDirRight ? (cur->x + cur->w - margin) : (cur->x + margin);
-                    pet.targetY = cur->y;
-                    pet.mood = PetMood::Wander;
-                    pet.moodTimer = 2.5f + static_cast<float>(std::rand() % 3);
-                    return;
-                }
-            }
-            // Jump to one of the 4 nearest neighbor surfaces
-            if (const auto *neigh = environment_.pickRandomNeighbor(phys))
-            {
-                float margin = std::min(20.0f, neigh->w * 0.2f);
-                float span = std::max(1.0f, neigh->w - 2.0f * margin);
-                pet.targetX = neigh->x + margin + static_cast<float>(std::rand() % static_cast<int>(span));
-                pet.targetY = neigh->y;
-                pet.mood = PetMood::Wander;
-                pet.moodTimer = 3.0f + static_cast<float>(std::rand() % 3);
-                if (pet.targetY < phys.y - 28.0f)
-                    pet.wantJump = true;
-                return;
-            }
-        }
-
-        if (roll < 0.68f)
-        {
-            pet.mood = PetMood::Sit;
-            pet.moodTimer = 3.2f;
-            pet.animator.play("sit", true);
-        }
-        else if (roll < 0.85f)
-        {
-            pet.mood = PetMood::IdleAlt;
-            pet.moodTimer = 2.5f;
-            pet.animator.play("idle_alt", true);
-        }
-        else
-        {
-            pet.mood = PetMood::Idle;
-            pet.moodTimer = 2.5f;
-            pet.animator.play("idle", true);
-        }
-    }
-
-    void PetController::updatePetBrain(entt::entity self, PetComponent &pet, PetPhysicsState &phys, float dt)
-    {
-        const PetPersonality &p = pet.personality;
-        pet.idleSinceInput += dt;
-        pet.moodTimer -= dt;
-        pet.pounceTimer = std::max(0.0f, pet.pounceTimer - dt);
-        pet.socialCooldown = std::max(0.0f, pet.socialCooldown - dt);
-        pet.impulseCooldown = std::max(0.0f, pet.impulseCooldown - dt);
-        pet.stepImpulseTimer = std::max(0.0f, pet.stepImpulseTimer - dt);
-
-        const bool isMovingMood = (pet.mood == PetMood::Wander || pet.mood == PetMood::FollowCursor || pet.mood == PetMood::SocialApproach);
-        pet.energy = std::clamp(pet.energy + (isMovingMood ? -0.025f : 0.045f) * dt, 0.0f, 1.0f);
-        pet.socialDrive = std::clamp(pet.socialDrive + 0.03f * dt, 0.0f, 1.0f);
-
-        // 1. Perch on cursor state
-        if (pet.mood == PetMood::PerchOnCursor)
-        {
-            float dCursor = glm::length(glm::vec2(phys.x, phys.y) - worldCtx_.cursorPos);
-            if (worldCtx_.cursorSpeed > p.perchBreakSpeed || dCursor > p.perchBreakDist)
-            {
-                pet.mood = PetMood::Idle;
-                pet.moodTimer = 1.0f;
-                phys.onGround = false; // falls naturally to nearest surface below
-            }
-            else
-            {
-                phys.x = worldCtx_.cursorPos.x;
-                phys.y = worldCtx_.cursorPos.y;
-                phys.vx = 0.0f;
-                phys.vy = 0.0f;
-                pet.animator.aimHeadAt({phys.x, phys.y - 44.0f}, worldCtx_.cursorPos, phys.yawDeg, 0.9f);
-                pet.animator.play("sit", true);
-                return;
-            }
-        }
-
-        // 2. Curiosity tracking -> walk/run closer -> pounce when within pounceTriggerPx
-        CuriositySignal sig = evaluateCuriosity(worldCtx_, p);
-        float awarenessPx = p.baseAwarenessPx * std::max(0.5f, sig.factor);
-        float dCur = glm::length(glm::vec2(phys.x, phys.y) - sig.pos);
-
-        if (sig.active && dCur < awarenessPx)
-        {
-            pet.animator.aimHeadAt({phys.x, phys.y - 44.0f}, sig.pos, phys.yawDeg, 0.95f);
-
-            if (pet.mood == PetMood::PounceCursor && dCur < 26.0f)
-            {
-                pet.mood = PetMood::PerchOnCursor;
-                pet.animator.play("sit", true);
-                return;
-            }
-
-            if ((dCur <= p.pounceTriggerPx || (std::abs(sig.pos.x - phys.x) < 96.0f && sig.pos.y < phys.y - 24.0f)) &&
-                pet.pounceTimer <= 0.0f && sig.factor >= 0.75f && phys.onGround)
-            {
-                pet.mood = PetMood::PounceCursor;
-                pet.moodTimer = 0.9f;
-                pet.pounceTimer = p.pounceCooldown;
-                pet.targetX = sig.pos.x;
-                pet.targetY = sig.pos.y;
-                pet.wantJump = true;
-            }
-            else if (dCur > p.pounceTriggerPx * 0.7f && pet.mood != PetMood::PounceCursor && pet.mood != PetMood::Eat && pet.mood != PetMood::Celebrate)
-            {
-                pet.mood = PetMood::FollowCursor;
-                pet.moodTimer = 1.5f;
-                pet.targetX = sig.pos.x;
-                pet.targetY = sig.pos.y;
-            }
-        }
-        else
-        {
-            pet.animator.clearAllBoneOverrides();
-        }
-
-        // 3. Inter-pet social interaction
-        if (pet.socialCooldown <= 0.0f && pet.mood != PetMood::FollowCursor && pet.mood != PetMood::PounceCursor)
-        {
-            entt::entity bestPartner = entt::null;
-            float bestDist = awarenessPx;
-            auto view = registry_.view<PetComponent, PetPhysicsState>();
-            for (auto other : view)
-            {
-                if (other == self)
+                if (o == landed)
                     continue;
-                const auto &oPhys = view.get<PetPhysicsState>(other);
-                float d = glm::length(glm::vec2(phys.x - oPhys.x, phys.y - oPhys.y));
-                if (d < bestDist)
-                {
-                    bestDist = d;
-                    bestPartner = other;
-                }
-            }
-
-            if (bestPartner != entt::null && pet.socialDrive > (1.0f - p.sociability))
-            {
-                const auto &oPhys = view.get<PetPhysicsState>(bestPartner);
-                if (bestDist > 48.0f)
-                {
-                    pet.mood = PetMood::SocialApproach;
-                    pet.moodTimer = 2.0f;
-                    pet.targetX = oPhys.x;
-                    pet.targetY = oPhys.y;
-                    pet.socialPartner = bestPartner;
-                }
-                else
-                {
-                    pet.mood = PetMood::SocialPlay;
-                    pet.moodTimer = 1.8f;
-                    pet.socialCooldown = 8.0f;
-                    pet.socialDrive = 0.1f;
-                    pet.animator.play(p.playfulness > 0.55f ? "attack" : "call", false);
-                    auto &oPet = view.get<PetComponent>(bestPartner);
-                    if (oPet.socialCooldown <= 0.0f)
-                    {
-                        oPet.mood = PetMood::SocialPlay;
-                        oPet.moodTimer = 1.6f;
-                        oPet.socialCooldown = 8.0f;
-                        oPet.animator.play("call", false);
-                    }
-                }
+                auto &pet = view.get<PetComponent>(o);
+                const auto &phys = view.get<PetPhysicsState>(o);
+                if (brain::isSleeping(pet) || glm::length(glm::vec2(phys.x - lp.x, phys.y - lp.y)) > 450.0f)
+                    continue;
+                pet.memory.glanceAt(landed, 1.2f); // sympathy glance
+                if (pet.species == PetSpecies::Owl && tierOf(pet.behaviour) >= Tier::Goal)
+                    brain::playOverlay(pet, "call", 0.9f); // the watcher hoots
             }
         }
-
-        // 4. Step 2.5D physics
-        bool wantMove = (pet.mood == PetMood::Wander || pet.mood == PetMood::FollowCursor ||
-                         pet.mood == PetMood::PounceCursor || pet.mood == PetMood::SocialApproach);
-        float dx = std::abs(pet.targetX - phys.x);
-        bool wantRun = wantMove && (dx > awarenessPx * 0.65f || pet.mood == PetMood::PounceCursor);
-
-        // Edge-awareness: never walk in place at a platform or window edge
-        if (wantMove && phys.onGround && pet.mood != PetMood::PounceCursor)
-        {
-            const bool movingRight = (pet.targetX > phys.x);
-            const auto *cur = environment_.getSurfaceById(phys.currentSurfaceId);
-            const float minEdge = cur ? (cur->x + 12.0f) : 28.0f;
-            const float maxEdge = cur ? std::max(minEdge, cur->x + cur->w - 12.0f) : (environment_.viewportWidth() - 28.0f);
-            const bool atRightEdge = movingRight && (phys.x >= maxEdge - 2.0f) && (pet.targetX > maxEdge);
-            const bool atLeftEdge = !movingRight && (phys.x <= minEdge + 2.0f) && (pet.targetX < minEdge);
-
-            if (atRightEdge || atLeftEdge)
-            {
-                if (pet.mood == PetMood::Wander)
-                {
-                    pet.patrolDirRight = !movingRight;
-                    pet.targetX = pet.patrolDirRight ? maxEdge : minEdge;
-                    dx = std::abs(pet.targetX - phys.x);
-                }
-                else if (dx < 280.0f && pet.pounceTimer <= 0.0f)
-                {
-                    pet.wantJump = true;
-                }
-                else
-                {
-                    wantMove = false;
-                    pet.mood = PetMood::Sit;
-                    pet.moodTimer = 2.0f;
-                    pet.animator.play("sit", true);
-                }
-            }
-        }
-
-        if (wantMove && dx <= 12.0f && pet.mood != PetMood::PounceCursor)
-        {
-            wantMove = false;
-            pet.mood = PetMood::Sit;
-            pet.moodTimer = 2.5f;
-            pet.animator.play("sit", true);
-        }
-
-        const bool jumpNow = pet.wantJump;
-        pet.wantJump = false;
-
-        const bool wasOnGround = phys.onGround;
-        const float preStepVy = phys.vy;
-
-        if (jumpNow && phys.onGround)
-        {
-            environment_.launchJumpToward(phys, pet.targetX, pet.targetY);
-            float takeoffForce = std::clamp(-phys.vy / 85.0f, 3.5f, 7.5f);
-            pendingImpulses_.push_back({phys.currentSurfaceId, phys.x, phys.y, takeoffForce, 80.0f});
-        }
-
-        environment_.step(phys, dt, pet.targetX, pet.targetY, wantMove && phys.onGround, wantRun, false, p.walkSpeed, p.runSpeed);
-
-        // Emit landing impulse scaled by impact velocity, or walk/run footstep ripples
-        if (!wasOnGround && phys.onGround && preStepVy > 110.0f && pet.impulseCooldown <= 0.0f)
-        {
-            float force = std::clamp(preStepVy / 38.0f, 3.0f, 16.0f);
-            pendingImpulses_.push_back({phys.currentSurfaceId, phys.x, phys.y, force, 92.0f});
-            pet.impulseCooldown = 0.18f;
-        }
-        else if (wantMove && phys.onGround && std::abs(phys.vx) > 20.0f && pet.stepImpulseTimer <= 0.0f)
-        {
-            pendingImpulses_.push_back({phys.currentSurfaceId, phys.x, phys.y, wantRun ? 3.8f : 1.8f, wantRun ? 82.0f : 68.0f});
-            pet.stepImpulseTimer = wantRun ? 0.18f : 0.30f;
-        }
-
-        // Smoothly rotate yaw: 0 deg (face user) when idle/sitting/sleeping, +-68 deg when moving
-        const float targetYaw = wantMove ? (phys.facingRight ? 68.0f : -68.0f) : 0.0f;
-        phys.yawDeg += (targetYaw - phys.yawDeg) * std::min(1.0f, dt * 8.0f);
-
-        // Sync clip with movement state
-        if (!phys.onGround)
-        {
-            pet.animator.play("jump", false, 0.1f);
-        }
-        else if (wantMove)
-        {
-            if (wantRun)
-            {
-                if (!pet.animator.play("run", true, 0.12f))
-                    pet.animator.play("fly", true, 0.12f);
-            }
-            else
-            {
-                pet.animator.play("walk", true, 0.12f);
-            }
-        }
-        else if (pet.moodTimer <= 0.0f)
-        {
-            chooseNextBehaviour(pet, phys);
-        }
+        hardLandings_.clear();
     }
 
     void PetController::update(float dtSeconds)
@@ -631,21 +492,27 @@ namespace xell::pets
         if (!isActive())
             return;
 
-        worldCtx_.cursorActivityFactor = std::max(0.0f, worldCtx_.cursorActivityFactor - dtSeconds * 0.25f);
-        worldCtx_.cursorSpeed *= 0.85f;
-        if (worldCtx_.cursorActivityFactor <= 0.02f)
-            worldCtx_.cursorActive = false;
+        const float dt = std::clamp(dtSeconds, 0.0f, kMaxBrainDt);
+        const double now = nowSeconds();
+
+        cursor_.update(now, dt);
+        session_.update(dt);
+
+        BrainWorld world = makeWorld(now);
+        social_.update(world, dt);
 
         auto view = registry_.view<PetComponent, PetPhysicsState>();
         for (auto entity : view)
-            updatePetBrain(entity, view.get<PetComponent>(entity), view.get<PetPhysicsState>(entity), dtSeconds);
+            brain::tick(world, entity, view.get<PetComponent>(entity), view.get<PetPhysicsState>(entity), dt);
+
+        handleHardLandings();
 
         // 60 FPS skeletal animation + async PBO FBO update
         constexpr float kAnimStep = 1.0f / 60.0f;
-        renderAccum_ += dtSeconds;
+        renderAccum_ += dt;
         if (renderAccum_ >= kAnimStep)
         {
-            float stepDt = renderAccum_;
+            const float stepDt = std::min(renderAccum_, kMaxAnimDt);
             renderAccum_ = 0.0f;
             for (auto entity : view)
             {
@@ -672,10 +539,10 @@ namespace xell::pets
     {
         if (!isActive())
             return;
-        auto view = registry_.view<PetPhysicsState>();
+        auto view = registry_.view<const PetPhysicsState>();
         for (auto entity : view)
         {
-            const auto &phys = view.get<PetPhysicsState>(entity);
+            const auto &phys = view.get<const PetPhysicsState>(entity);
             if (phys.onGround)
                 out.push_back({phys.currentSurfaceId, phys.x, phys.y, 4.5f, 76.0f});
         }
@@ -694,7 +561,7 @@ namespace xell::pets
         {
             const auto &pet = view.get<PetComponent>(entity);
             const auto &phys = view.get<PetPhysicsState>(entity);
-            float footDip = visualOffsetSampler_ ? visualOffsetSampler_(phys.x, phys.y) : 0.0f;
+            const float footDip = visualOffsetSampler_ ? visualOffsetSampler_(phys.x, phys.y) : 0.0f;
             petRenderer_.composite(renderer, pet.renderTarget, phys.x, phys.y + footDip, displaySizePx_);
         }
     }

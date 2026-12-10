@@ -15,6 +15,12 @@
 #include <cmath>
 #include <functional>
 #include <fstream>
+#include <cctype>
+#include <regex>
+#include <thread>
+#include <mutex>
+#include <condition_variable>
+#include <atomic>
 #include "panel.hpp"
 #include "../theme/theme_loader.hpp"
 #include "../renderer/ui_renderer.hpp"
@@ -299,11 +305,27 @@ namespace xterm
     public:
         // Callback when user opens a file
         using OpenFileCallback = std::function<void(const std::string &)>;
+        using OpenFileAtLineCallback = std::function<void(const std::string &, int)>;
 
         FileTreePanel(const ThemeData &theme, OpenFileCallback onOpen = nullptr)
             : theme_(theme), onOpenFile_(onOpen)
         {
+            searchWorker_ = std::thread([this]()
+                                        { searchWorkerLoop(); });
         }
+
+        ~FileTreePanel() override
+        {
+            {
+                std::lock_guard<std::mutex> lk(searchMutex_);
+                searchStop_ = true;
+            }
+            searchCv_.notify_all();
+            if (searchWorker_.joinable())
+                searchWorker_.join();
+        }
+
+        void setOnOpenFileAtLine(OpenFileAtLineCallback cb) { onOpenFileAtLine_ = std::move(cb); }
 
         PanelType type() const override { return PanelType::FileExplorer; }
         std::string title() const override { return "Explorer"; }
@@ -372,20 +394,109 @@ namespace xterm
         {
             auto key = event.key.key;
             bool ctrl = (event.key.mod & SDL_KMOD_CTRL) != 0;
-            (void)ctrl;
+            bool shift = (event.key.mod & SDL_KMOD_SHIFT) != 0;
+            bool alt = (event.key.mod & SDL_KMOD_ALT) != 0;
+
+            if (ctrl && !shift && !alt && key == SDLK_A)
+            {
+                selectedPaths_.clear();
+                for (const auto &n : flatList_)
+                    selectedPaths_.insert(n.fullPath);
+                return !flatList_.empty();
+            }
 
             switch (key)
             {
             case SDLK_UP:
                 if (selectedIdx_ > 0)
+                {
                     selectedIdx_--;
+                    if (!shift)
+                    {
+                        anchorIdx_ = selectedIdx_;
+                        selectedPaths_.clear();
+                        selectedPaths_.insert(flatList_[selectedIdx_].fullPath);
+                    }
+                    else
+                    {
+                        if (anchorIdx_ < 0 || anchorIdx_ >= (int)flatList_.size())
+                            anchorIdx_ = selectedIdx_ + 1;
+                        int lo = std::min(anchorIdx_, selectedIdx_);
+                        int hi = std::max(anchorIdx_, selectedIdx_);
+                        selectedPaths_.clear();
+                        for (int i = lo; i <= hi; ++i)
+                            selectedPaths_.insert(flatList_[i].fullPath);
+                    }
+                }
                 ensureVisible();
                 return true;
 
             case SDLK_DOWN:
                 if (selectedIdx_ < (int)flatList_.size() - 1)
+                {
                     selectedIdx_++;
+                    if (!shift)
+                    {
+                        anchorIdx_ = selectedIdx_;
+                        selectedPaths_.clear();
+                        selectedPaths_.insert(flatList_[selectedIdx_].fullPath);
+                    }
+                    else
+                    {
+                        if (anchorIdx_ < 0 || anchorIdx_ >= (int)flatList_.size())
+                            anchorIdx_ = selectedIdx_ - 1;
+                        int lo = std::min(anchorIdx_, selectedIdx_);
+                        int hi = std::max(anchorIdx_, selectedIdx_);
+                        selectedPaths_.clear();
+                        for (int i = lo; i <= hi; ++i)
+                            selectedPaths_.insert(flatList_[i].fullPath);
+                    }
+                }
                 ensureVisible();
+                return true;
+
+            case SDLK_HOME:
+                if (!flatList_.empty())
+                {
+                    selectedIdx_ = 0;
+                    anchorIdx_ = 0;
+                    selectedPaths_.clear();
+                    selectedPaths_.insert(flatList_[0].fullPath);
+                    ensureVisible();
+                }
+                return true;
+
+            case SDLK_END:
+                if (!flatList_.empty())
+                {
+                    selectedIdx_ = (int)flatList_.size() - 1;
+                    anchorIdx_ = selectedIdx_;
+                    selectedPaths_.clear();
+                    selectedPaths_.insert(flatList_[selectedIdx_].fullPath);
+                    ensureVisible();
+                }
+                return true;
+
+            case SDLK_PAGEUP:
+                if (!flatList_.empty())
+                {
+                    selectedIdx_ = std::max(0, selectedIdx_ - std::max(1, lastVisCap_ - 1));
+                    anchorIdx_ = selectedIdx_;
+                    selectedPaths_.clear();
+                    selectedPaths_.insert(flatList_[selectedIdx_].fullPath);
+                    ensureVisible();
+                }
+                return true;
+
+            case SDLK_PAGEDOWN:
+                if (!flatList_.empty())
+                {
+                    selectedIdx_ = std::min((int)flatList_.size() - 1, selectedIdx_ + std::max(1, lastVisCap_ - 1));
+                    anchorIdx_ = selectedIdx_;
+                    selectedPaths_.clear();
+                    selectedPaths_.insert(flatList_[selectedIdx_].fullPath);
+                    ensureVisible();
+                }
                 return true;
 
             case SDLK_LEFT:
@@ -396,9 +507,28 @@ namespace xterm
                 expandOrChild();
                 return true;
 
+            case SDLK_SPACE:
+                if (selectedIdx_ >= 0 && selectedIdx_ < (int)flatList_.size() && flatList_[selectedIdx_].isDir)
+                {
+                    activateSelected();
+                    return true;
+                }
+                break;
+
             case SDLK_RETURN:
+            case SDLK_KP_ENTER:
                 activateSelected();
                 return true;
+
+            case SDLK_ESCAPE:
+                if (selectedPaths_.size() > 1 && selectedIdx_ >= 0 && selectedIdx_ < (int)flatList_.size())
+                {
+                    selectedPaths_.clear();
+                    selectedPaths_.insert(flatList_[selectedIdx_].fullPath);
+                    anchorIdx_ = selectedIdx_;
+                    return true;
+                }
+                break;
 
             default:
                 break;
@@ -412,7 +542,10 @@ namespace xterm
         {
             if (r.empty())
                 return;
+            lastOriginX_ = r.x;
+            lastOriginY_ = r.y;
             lastPixelHeight_ = r.h;
+            selectedBarRect_ = {};
             ui.pushClip(r);
 
             ui.fillSurface(r, theme.surfaces.sidebarBg);
@@ -427,8 +560,159 @@ namespace xterm
 
             // Header
             int hty = r.y + (hdrH - ui.lineHeight(UIFontRole::UISmall)) / 2;
-            ui.drawText(r.x + 12, hty, "EXPLORER", UIFontRole::UISmall, theme.text.secondary, r.w - 20);
+            ui.drawText(r.x + 12, hty, "EXPLORER", UIFontRole::UISmall, theme.text.secondary, r.w - 48);
+
+            // Search icon button right beside/in EXPLORER header
+            {
+                PixelRect sbBtn{r.x + r.w - 30, r.y + (hdrH - 22) / 2, 22, 22};
+                searchIconRect_ = sbBtn;
+                if (searchOpen_ || searchIconHovered_)
+                {
+                    Color bg = searchOpen_ ? theme.text.accent.withAlpha(55) : theme.controls.itemHover;
+                    ui.fillRoundedRect(sbBtn, 4.0f, bg);
+                    ui.strokeRoundedRect(sbBtn, 4.0f, searchOpen_ ? theme.text.accent.withAlpha(140) : theme.surfaces.borderSubtle, 1.0f);
+                }
+                Color iconCol = searchOpen_ ? theme.text.accent : (searchIconHovered_ ? theme.text.primary : theme.text.secondary);
+                float gx = static_cast<float>(sbBtn.x) + 9.5f;
+                float gy = static_cast<float>(sbBtn.y) + 9.5f;
+                // Vector magnifying glass (jelly-aware circle + handle)
+                ui.fillCircle(gx, gy, 4.6f, iconCol);
+                ui.fillCircle(gx, gy, 3.0f, searchOpen_ ? Color::lerp(theme.surfaces.sidebarBg, theme.text.accent, 0.22f) : (searchIconHovered_ ? Color::lerp(theme.surfaces.sidebarBg, theme.controls.itemHover, 0.6f) : theme.surfaces.sidebarBg));
+                ui.drawLineThick(gx + 3.0f, gy + 3.0f, gx + 6.8f, gy + 6.8f, 1.6f, iconCol);
+            }
+
             ui.drawHairlineH(r.x, r.y + hdrH - 1, r.w, theme.surfaces.borderSubtle);
+
+            if (searchOpen_)
+            {
+                const int searchBarH = 34;
+                PixelRect barArea{r.x, r.y + hdrH, r.w, searchBarH};
+                ui.fillSurface(barArea, theme.surfaces.sidebarBg);
+                ui.drawHairlineH(barArea.x, barArea.y + barArea.h - 1, barArea.w, theme.surfaces.borderSubtle);
+
+                PixelRect inp{barArea.x + 8, barArea.y + 4, std::max(40, barArea.w - 16), searchBarH - 8};
+                searchInputRect_ = inp;
+                ui.fillRoundedRect(inp, 4.0f, theme.controls.inputBg);
+                ui.strokeRoundedRect(inp, 4.0f, searchInputFocused_ ? theme.controls.inputFocusBorder : theme.surfaces.borderSubtle, 1.0f);
+
+                PixelRect clrBtn{inp.x + inp.w - 20, inp.y + (inp.h - 16) / 2, 16, 16};
+                searchClearRect_ = clrBtn;
+                int textX = inp.x + 6;
+                int textH = ui.lineHeight(UIFontRole::UIRegular);
+                int textY = inp.y + (inp.h - textH) / 2;
+
+                PixelRect textClip{inp.x + 3, inp.y + 1, std::max(10, inp.w - 24), inp.h - 2};
+                ui.pushClip(textClip);
+                searchCharXs_.clear();
+                searchCharXs_.reserve(searchQuery_.size() + 1);
+                for (size_t ci = 0; ci <= searchQuery_.size(); ++ci)
+                {
+                    int tw = (ci == 0) ? 0 : ui.measureText(searchQuery_.substr(0, ci), UIFontRole::UIRegular).first;
+                    searchCharXs_.push_back(textX + tw);
+                }
+                int curIdx = std::clamp(searchCursor_, 0, (int)searchQuery_.size());
+                if (searchSelAnchor_ >= 0 && searchSelAnchor_ != curIdx)
+                {
+                    int a = std::clamp(searchSelAnchor_, 0, (int)searchQuery_.size());
+                    int lo = std::min(a, curIdx);
+                    int hi = std::max(a, curIdx);
+                    int sx0 = searchCharXs_[lo];
+                    int sx1 = searchCharXs_[hi];
+                    if (sx1 > sx0)
+                        ui.fillRect({sx0, inp.y + 2, sx1 - sx0, std::max(4, inp.h - 4)}, theme.text.accent.withAlpha(85));
+                }
+                if (searchQuery_.empty())
+                {
+                    ui.drawText(textX, textY, "Search files or text...", UIFontRole::UIRegular, theme.text.muted, textClip.w - 4);
+                }
+                else
+                {
+                    ui.drawText(textX, textY, searchQuery_, UIFontRole::UIRegular, theme.text.primary, -1);
+                }
+                if (searchInputFocused_ && ((SDL_GetTicks() / 530) % 2) == 0)
+                {
+                    int cxPx = std::clamp(searchCharXs_[curIdx], textClip.x, textClip.x + textClip.w - 2);
+                    ui.fillRect({cxPx, inp.y + 3, 2, std::max(4, inp.h - 6)}, theme.text.accent);
+                }
+                ui.popClip();
+
+                // Close/clear 'x' icon in search box
+                Color clrCol = searchClearHovered_ ? theme.text.primary : theme.text.muted;
+                float ccx = clrBtn.x + clrBtn.w * 0.5f;
+                float ccy = clrBtn.y + clrBtn.h * 0.5f;
+                ui.drawLineThick(ccx - 3.2f, ccy - 3.2f, ccx + 3.2f, ccy + 3.2f, 1.3f, clrCol);
+                ui.drawLineThick(ccx + 3.2f, ccy - 3.2f, ccx - 3.2f, ccy + 3.2f, 1.3f, clrCol);
+
+                // Search results area (opaque surface so no background leaks)
+                PixelRect resArea{r.x, r.y + hdrH + searchBarH, r.w, std::max(0, r.h - hdrH - searchBarH)};
+                searchResultsArea_ = resArea;
+                ui.fillSurface(resArea, theme.surfaces.sidebarBg);
+                ui.pushClip(resArea);
+
+                const int resRowH = std::max(rowH, ui.lineHeight(UIFontRole::UISmall) * 2 + 8);
+                lastSearchRowH_ = resRowH;
+                int visRes = std::max(1, resArea.h / resRowH);
+                lastSearchVisCap_ = visRes;
+                int maxResScroll = std::max(0, (int)searchResults_.size() - visRes);
+                int topRes = std::clamp(searchScrollTop_, 0, maxResScroll);
+
+                if (searchQuery_.empty())
+                {
+                    ui.drawText(resArea.x + 12, resArea.y + 12, "Type to search in root...", UIFontRole::UISmall, theme.text.muted, resArea.w - 24);
+                }
+                else if (searchRunning_.load() && searchResults_.empty())
+                {
+                    ui.drawText(resArea.x + 12, resArea.y + 12, "Searching...", UIFontRole::UISmall, theme.text.muted, resArea.w - 24);
+                }
+                else if (searchResults_.empty())
+                {
+                    ui.drawText(resArea.x + 12, resArea.y + 12, "No results found", UIFontRole::UISmall, theme.text.muted, resArea.w - 24);
+                }
+                else
+                {
+                    int smallH = ui.lineHeight(UIFontRole::UISmall);
+                    for (int row = 0; row <= visRes; ++row)
+                    {
+                        int idx = topRes + row;
+                        if (idx >= (int)searchResults_.size())
+                            break;
+                        const auto &res = searchResults_[idx];
+                        int ry = resArea.y + row * resRowH;
+                        if (ry >= resArea.y + resArea.h)
+                            break;
+
+                        bool isSel = (idx == searchSelectedIdx_);
+                        bool isHov = (idx == searchHoverIdx_);
+                        if (isSel)
+                            ui.fillRoundedRect({resArea.x + 4, ry + 1, resArea.w - 14, resRowH - 2}, 3.0f,
+                                               Color::lerp(theme.surfaces.sidebarBg, theme.text.accent, 0.16f).withAlpha(215));
+                        else if (isHov)
+                            ui.fillRoundedRect({resArea.x + 4, ry + 1, resArea.w - 14, resRowH - 2}, 3.0f, theme.controls.itemHover);
+
+                        std::string titleStr = res.relPath;
+                        if (!res.isFileMatch && res.line > 0)
+                            titleStr += ":" + std::to_string(res.line);
+                        ui.drawText(resArea.x + 10, ry + 3, titleStr, UIFontRole::UISmall,
+                                    res.isFileMatch ? theme.text.accent : theme.text.primary, resArea.w - 26);
+
+                        std::string subStr = res.isFileMatch ? "File match" : res.preview;
+                        ui.drawText(resArea.x + 10, ry + 4 + smallH, subStr, UIFontRole::UISmall,
+                                    theme.text.secondary, resArea.w - 26);
+                    }
+
+                    if ((int)searchResults_.size() > visRes)
+                    {
+                        PixelRect sb{resArea.x + resArea.w - 8, resArea.y, 8, resArea.h};
+                        float visRatio = static_cast<float>(visRes) / static_cast<float>(searchResults_.size());
+                        float scrRatio = (maxResScroll > 0) ? static_cast<float>(topRes) / static_cast<float>(maxResScroll) : 0.0f;
+                        ui.drawScrollbar(sb, visRatio, scrRatio, theme, false);
+                    }
+                }
+
+                ui.popClip();
+                ui.popClip();
+                return;
+            }
 
             PixelRect fullTreeArea{r.x, r.y + hdrH, r.w, std::max(0, r.h - hdrH - footerH)};
             const bool creatingNew = (editMode_ == EditMode::NEW_FILE || editMode_ == EditMode::NEW_FOLDER) && fullTreeArea.h >= rowH + 6;
@@ -461,9 +745,12 @@ namespace xterm
 
                 if (isSelected)
                 {
+                    PixelRect selRect{treeArea.x + 4, ry + 1, treeArea.w - 8, rowH - 2};
+                    if (isPrimarySelected)
+                        selectedBarRect_ = selRect;
                     Color selTop = Color::lerp(theme.surfaces.sidebarBg, theme.text.accent, 0.16f).withAlpha(215);
                     Color selBot = Color::lerp(theme.surfaces.sidebarBg, theme.text.accent, 0.06f).withAlpha(190);
-                    ui.fillRoundedRectGradient({treeArea.x + 4, ry + 1, treeArea.w - 8, rowH - 2}, 3.0f, selTop, selBot);
+                    ui.fillRoundedRectGradient(selRect, 3.0f, selTop, selBot);
                     ui.fillRect({treeArea.x + 4, ry + 4, 2, rowH - 8}, theme.text.accent.withAlpha(220));
                 }
                 else if (isHovered)
@@ -515,9 +802,38 @@ namespace xterm
                 if (isPrimarySelected && editMode_ == EditMode::RENAME)
                 {
                     PixelRect inp{x - 2, ry + 2, std::max(40, treeArea.x + treeArea.w - x - 10), rowH - 4};
+                    editInputRect_ = inp;
                     ui.fillRoundedRect(inp, 4.0f, theme.controls.inputBg);
                     ui.strokeRoundedRect(inp, 4.0f, theme.controls.inputFocusBorder, 1.0f);
-                    ui.drawText(inp.x + 4, ry + (rowH - textH) / 2, editText_, UIFontRole::UIRegular, theme.text.primary, inp.w - 8);
+
+                    int textX = inp.x + 4;
+                    int textY = ry + (rowH - textH) / 2;
+                    ui.pushClip(inp.inset(2, 1));
+                    editCharXs_.clear();
+                    editCharXs_.reserve(editText_.size() + 1);
+                    for (size_t ci = 0; ci <= editText_.size(); ++ci)
+                    {
+                        int tw = (ci == 0) ? 0 : ui.measureText(editText_.substr(0, ci), UIFontRole::UIRegular).first;
+                        editCharXs_.push_back(textX + tw);
+                    }
+                    int curIdx = std::clamp(editCursor_, 0, (int)editText_.size());
+                    if (editSelAnchor_ >= 0 && editSelAnchor_ != curIdx)
+                    {
+                        int a = std::clamp(editSelAnchor_, 0, (int)editText_.size());
+                        int lo = std::min(a, curIdx);
+                        int hi = std::max(a, curIdx);
+                        int sx0 = editCharXs_[lo];
+                        int sx1 = editCharXs_[hi];
+                        if (sx1 > sx0)
+                            ui.fillRect({sx0, inp.y + 2, sx1 - sx0, std::max(4, inp.h - 4)}, theme.text.accent.withAlpha(85));
+                    }
+                    ui.drawText(textX, textY, editText_, UIFontRole::UIRegular, theme.text.primary, -1);
+                    if (((SDL_GetTicks() / 530) % 2) == 0)
+                    {
+                        int cxPx = std::clamp(editCharXs_[curIdx], inp.x + 2, inp.x + inp.w - 4);
+                        ui.fillRect({cxPx, inp.y + 3, 2, std::max(4, inp.h - 6)}, theme.text.accent);
+                    }
+                    ui.popClip();
                 }
                 else
                 {
@@ -553,26 +869,47 @@ namespace xterm
                 ui.drawHairlineH(padRect.x, padRect.y, padRect.w, theme.surfaces.borderSubtle);
 
                 PixelRect inp{padRect.x + 8, padRect.y + 4, std::max(40, padRect.w - 16), rowH - 2};
+                editInputRect_ = inp;
                 ui.fillRoundedRect(inp, 4.0f, theme.controls.inputBg);
                 ui.strokeRoundedRect(inp, 4.0f, theme.controls.inputFocusBorder, 1.0f);
 
+                int textX = inp.x + 6;
                 int textY = inp.y + (inp.h - textH) / 2;
+                ui.pushClip(inp.inset(2, 1));
+                editCharXs_.clear();
+                editCharXs_.reserve(editText_.size() + 1);
+                for (size_t ci = 0; ci <= editText_.size(); ++ci)
+                {
+                    int tw = (ci == 0) ? 0 : ui.measureText(editText_.substr(0, ci), UIFontRole::UIRegular).first;
+                    editCharXs_.push_back(textX + tw);
+                }
+                int curIdx = std::clamp(editCursor_, 0, (int)editText_.size());
+                if (editSelAnchor_ >= 0 && editSelAnchor_ != curIdx)
+                {
+                    int a = std::clamp(editSelAnchor_, 0, (int)editText_.size());
+                    int lo = std::min(a, curIdx);
+                    int hi = std::max(a, curIdx);
+                    int sx0 = editCharXs_[lo];
+                    int sx1 = editCharXs_[hi];
+                    if (sx1 > sx0)
+                        ui.fillRect({sx0, inp.y + 2, sx1 - sx0, std::max(4, inp.h - 4)}, theme.text.accent.withAlpha(85));
+                }
                 if (editText_.empty())
                 {
                     std::string ph = (editMode_ == EditMode::NEW_FOLDER) ? "New folder..." : "New file...";
-                    ui.drawText(inp.x + 6, textY, ph, UIFontRole::UIRegular, theme.text.muted, inp.w - 12);
+                    ui.drawText(textX, textY, ph, UIFontRole::UIRegular, theme.text.muted, inp.w - 12);
                 }
                 else
                 {
-                    ui.drawText(inp.x + 6, textY, editText_, UIFontRole::UIRegular, theme.text.primary, inp.w - 12);
+                    ui.drawText(textX, textY, editText_, UIFontRole::UIRegular, theme.text.primary, -1);
                 }
 
                 if (((SDL_GetTicks() / 530) % 2) == 0)
                 {
-                    int tw = editText_.empty() ? 0 : ui.measureText(editText_, UIFontRole::UIRegular).first;
-                    int cx = std::min(inp.x + inp.w - 5, inp.x + 6 + tw);
-                    ui.fillRect({cx, inp.y + 3, 2, std::max(4, inp.h - 6)}, theme.text.accent);
+                    int cxPx = std::clamp(editCharXs_[curIdx], inp.x + 2, inp.x + inp.w - 4);
+                    ui.fillRect({cxPx, inp.y + 3, 2, std::max(4, inp.h - 6)}, theme.text.accent);
                 }
+                ui.popClip();
             }
 
             // Collapsible OUTLINE & TIMELINE footer bars
@@ -713,21 +1050,44 @@ namespace xterm
             return true;
         }
 
-        void handlePixelMotion(int /*px*/, int py)
+        void handlePixelMotion(int px, int py)
         {
-            const int hdrH = lastHdrH_;
-            const int rowH = lastRowH_;
-            const int footerH = (lastPixelHeight_ > 180) ? 48 : 0;
-            if (py < hdrH || py >= lastPixelHeight_ - footerH)
+            searchIconHovered_ = (px >= 0 && !searchIconRect_.empty() && searchIconRect_.contains(px, py));
+            searchClearHovered_ = (searchOpen_ && px >= 0 && !searchClearRect_.empty() && searchClearRect_.contains(px, py));
+            if (searchOpen_)
+            {
+                if (px >= 0 && !searchResultsArea_.empty() && searchResultsArea_.contains(px, py) && lastSearchRowH_ > 0)
+                    searchHoverIdx_ = searchScrollTop_ + (py - searchResultsArea_.y) / lastSearchRowH_;
+                else
+                    searchHoverIdx_ = -1;
+                hoverIdx_ = -1;
+                return;
+            }
+            if (py < 0)
             {
                 hoverIdx_ = -1;
                 return;
             }
-            hoverIdx_ = lastTopIdx_ + (py - hdrH) / rowH;
+            const int localY = py - lastOriginY_;
+            const int hdrH = lastHdrH_;
+            const int rowH = lastRowH_;
+            const int footerH = (lastPixelHeight_ > 180) ? 48 : 0;
+            if (localY < hdrH || localY >= lastPixelHeight_ - footerH)
+            {
+                hoverIdx_ = -1;
+                return;
+            }
+            hoverIdx_ = lastTopIdx_ + (localY - hdrH) / rowH;
         }
 
         bool handlePixelWheel(int delta, int /*px*/, int /*py*/) override
         {
+            if (searchOpen_)
+            {
+                int maxResScroll = std::max(0, (int)searchResults_.size() - lastSearchVisCap_);
+                searchScrollTop_ = std::clamp(searchScrollTop_ - delta * 2, 0, maxResScroll);
+                return true;
+            }
             const int footerH = (lastPixelHeight_ > 180) ? 48 : 0;
             int visRows = std::max(1, (lastPixelHeight_ - lastHdrH_ - footerH) / lastRowH_);
             int maxScroll = std::max(0, (int)flatList_.size() + kBottomPaddingRows - visRows);
@@ -820,6 +1180,18 @@ namespace xterm
 
         bool tickSmoothScroll(float dt)
         {
+            if (hasPendingSearchResults_.load())
+            {
+                std::lock_guard<std::mutex> lk(searchMutex_);
+                if (hasPendingSearchResults_.load())
+                {
+                    searchResults_ = std::move(pendingResults_);
+                    hasPendingSearchResults_.store(false);
+                    searchSelectedIdx_ = 0;
+                    searchScrollTop_ = 0;
+                    return true;
+                }
+            }
             float diff = scrollTarget_ - smoothScroll_;
             if (diff == 0.0f)
                 return false;
@@ -834,7 +1206,8 @@ namespace xterm
 
         bool hasActiveAnimation() const
         {
-            return std::abs(scrollTarget_ - smoothScroll_) >= 0.05f;
+            return std::abs(scrollTarget_ - smoothScroll_) >= 0.05f ||
+                   searchRunning_.load() || hasPendingSearchResults_.load();
         }
 
         // ── Accessors ──────────────────────────────────────────────
@@ -1027,6 +1400,8 @@ namespace xterm
             editMode_ = EditMode::RENAME;
             editText_ = flatList_[selectedIdx_].name;
             editCursor_ = (int)editText_.size();
+            editSelAnchor_ = -1;
+            editDragging_ = false;
         }
 
         void startNewFile()
@@ -1034,6 +1409,8 @@ namespace xterm
             editMode_ = EditMode::NEW_FILE;
             editText_ = "";
             editCursor_ = 0;
+            editSelAnchor_ = -1;
+            editDragging_ = false;
         }
 
         void startNewFolder()
@@ -1041,12 +1418,19 @@ namespace xterm
             editMode_ = EditMode::NEW_FOLDER;
             editText_ = "";
             editCursor_ = 0;
+            editSelAnchor_ = -1;
+            editDragging_ = false;
         }
 
         void cancelEdit()
         {
             editMode_ = EditMode::NONE;
             editText_.clear();
+            editCursor_ = 0;
+            editSelAnchor_ = -1;
+            editDragging_ = false;
+            editInputRect_ = {};
+            editCharXs_.clear();
         }
 
         // Returns the path of the created/renamed file (empty on cancel)
@@ -1109,8 +1493,86 @@ namespace xterm
 
             editMode_ = EditMode::NONE;
             editText_.clear();
+            editCursor_ = 0;
+            editSelAnchor_ = -1;
+            editDragging_ = false;
+            editInputRect_ = {};
+            editCharXs_.clear();
             refresh();
             return result;
+        }
+
+        bool isPointInEditInput(int px, int py) const
+        {
+            return editMode_ != EditMode::NONE && !editInputRect_.empty() && editInputRect_.contains(px, py);
+        }
+
+        bool isEditDragging() const { return editDragging_; }
+        void clearEditDrag() { editDragging_ = false; }
+
+        int editIndexAtPixelX(int px) const
+        {
+            if (editCharXs_.empty())
+                return std::clamp(editCursor_, 0, (int)editText_.size());
+            int bestIdx = 0;
+            int bestDist = std::abs(px - editCharXs_[0]);
+            for (int i = 1; i < (int)editCharXs_.size(); ++i)
+            {
+                int d = std::abs(px - editCharXs_[i]);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    bestIdx = i;
+                }
+            }
+            return std::clamp(bestIdx, 0, (int)editText_.size());
+        }
+
+        bool handleEditMouseDown(int px, int py, bool shift)
+        {
+            if (!isPointInEditInput(px, py))
+                return false;
+            int idx = editIndexAtPixelX(px);
+            if (shift)
+            {
+                if (editSelAnchor_ < 0)
+                    editSelAnchor_ = editCursor_;
+            }
+            else
+            {
+                editSelAnchor_ = idx;
+            }
+            editCursor_ = idx;
+            editDragging_ = true;
+            return true;
+        }
+
+        bool handleEditMouseDrag(int px)
+        {
+            if (editMode_ == EditMode::NONE || !editDragging_)
+                return false;
+            if (editSelAnchor_ < 0)
+                editSelAnchor_ = editCursor_;
+            editCursor_ = editIndexAtPixelX(px);
+            return true;
+        }
+
+        bool hasEditSelection() const
+        {
+            return editSelAnchor_ >= 0 && editSelAnchor_ != editCursor_;
+        }
+
+        void deleteEditSelection()
+        {
+            if (!hasEditSelection())
+                return;
+            int a = std::clamp(editSelAnchor_, 0, (int)editText_.size());
+            int b = std::clamp(editCursor_, 0, (int)editText_.size());
+            int lo = std::min(a, b);
+            int hi = std::max(a, b);
+            editText_.erase(lo, hi - lo);
+            editCursor_ = lo;
+            editSelAnchor_ = -1;
         }
 
         // Handle text input for inline editing
@@ -1120,8 +1582,10 @@ namespace xterm
                 return false;
 
             auto key = event.key.key;
+            bool ctrl = (event.key.mod & SDL_KMOD_CTRL) != 0;
+            bool shift = (event.key.mod & SDL_KMOD_SHIFT) != 0;
 
-            if (key == SDLK_RETURN)
+            if (key == SDLK_RETURN || key == SDLK_KP_ENTER)
             {
                 // commit is handled externally by LayoutManager
                 return true;
@@ -1131,9 +1595,49 @@ namespace xterm
                 cancelEdit();
                 return true;
             }
+            else if (ctrl && key == SDLK_A)
+            {
+                editSelAnchor_ = 0;
+                editCursor_ = (int)editText_.size();
+                return true;
+            }
+            else if (ctrl && (key == SDLK_C || key == SDLK_X))
+            {
+                if (hasEditSelection())
+                {
+                    int lo = std::min(editSelAnchor_, editCursor_);
+                    int hi = std::max(editSelAnchor_, editCursor_);
+                    SDL_SetClipboardText(editText_.substr(lo, hi - lo).c_str());
+                    if (key == SDLK_X)
+                        deleteEditSelection();
+                }
+                return true;
+            }
+            else if (ctrl && key == SDLK_V)
+            {
+                if (SDL_HasClipboardText())
+                {
+                    char *clip = SDL_GetClipboardText();
+                    if (clip)
+                    {
+                        std::string s(clip);
+                        SDL_free(clip);
+                        // Strip newlines for single-line filename input
+                        s.erase(std::remove_if(s.begin(), s.end(), [](char c)
+                                               { return c == '\r' || c == '\n'; }),
+                                s.end());
+                        handleEditTextInput(s);
+                    }
+                }
+                return true;
+            }
             else if (key == SDLK_BACKSPACE)
             {
-                if (editCursor_ > 0 && !editText_.empty())
+                if (hasEditSelection())
+                {
+                    deleteEditSelection();
+                }
+                else if (editCursor_ > 0 && !editText_.empty())
                 {
                     editText_.erase(editCursor_ - 1, 1);
                     editCursor_--;
@@ -1142,29 +1646,83 @@ namespace xterm
             }
             else if (key == SDLK_DELETE)
             {
-                if (editCursor_ < (int)editText_.size())
+                if (hasEditSelection())
+                {
+                    deleteEditSelection();
+                }
+                else if (editCursor_ < (int)editText_.size())
+                {
                     editText_.erase(editCursor_, 1);
+                }
                 return true;
             }
             else if (key == SDLK_LEFT)
             {
+                if (shift)
+                {
+                    if (editSelAnchor_ < 0)
+                        editSelAnchor_ = editCursor_;
+                }
+                else
+                {
+                    if (hasEditSelection())
+                    {
+                        editCursor_ = std::min(editSelAnchor_, editCursor_);
+                        editSelAnchor_ = -1;
+                        return true;
+                    }
+                    editSelAnchor_ = -1;
+                }
                 if (editCursor_ > 0)
                     editCursor_--;
                 return true;
             }
             else if (key == SDLK_RIGHT)
             {
+                if (shift)
+                {
+                    if (editSelAnchor_ < 0)
+                        editSelAnchor_ = editCursor_;
+                }
+                else
+                {
+                    if (hasEditSelection())
+                    {
+                        editCursor_ = std::max(editSelAnchor_, editCursor_);
+                        editSelAnchor_ = -1;
+                        return true;
+                    }
+                    editSelAnchor_ = -1;
+                }
                 if (editCursor_ < (int)editText_.size())
                     editCursor_++;
                 return true;
             }
             else if (key == SDLK_HOME)
             {
+                if (shift)
+                {
+                    if (editSelAnchor_ < 0)
+                        editSelAnchor_ = editCursor_;
+                }
+                else
+                {
+                    editSelAnchor_ = -1;
+                }
                 editCursor_ = 0;
                 return true;
             }
             else if (key == SDLK_END)
             {
+                if (shift)
+                {
+                    if (editSelAnchor_ < 0)
+                        editSelAnchor_ = editCursor_;
+                }
+                else
+                {
+                    editSelAnchor_ = -1;
+                }
                 editCursor_ = (int)editText_.size();
                 return true;
             }
@@ -1175,6 +1733,8 @@ namespace xterm
         {
             if (editMode_ == EditMode::NONE)
                 return false;
+            if (hasEditSelection())
+                deleteEditSelection();
             editText_.insert(editCursor_, text);
             editCursor_ += (int)text.size();
             return true;
@@ -1191,10 +1751,337 @@ namespace xterm
         const std::string &editText() const { return editText_; }
         int editCursor() const { return editCursor_; }
 
+        PixelRect selectedBarRect() const { return selectedBarRect_; }
+
+        bool isSearchOpen() const { return searchOpen_; }
+        bool isSearchFocused() const { return searchOpen_ && searchInputFocused_; }
+        bool isSearchDragging() const { return searchDragging_; }
+        void clearSearchDrag() { searchDragging_ = false; }
+
+        bool isPointInSearchInput(int px, int py) const
+        {
+            return searchOpen_ && !searchInputRect_.empty() && searchInputRect_.contains(px, py) &&
+                   !(!searchClearRect_.empty() && searchClearRect_.contains(px, py));
+        }
+
+        bool isPointInSearchInteractive(int px, int py) const
+        {
+            if (!searchIconRect_.empty() && searchIconRect_.contains(px, py))
+                return true;
+            if (!searchOpen_)
+                return false;
+            if (!searchClearRect_.empty() && searchClearRect_.contains(px, py))
+                return true;
+            if (!searchResultsArea_.empty() && searchResultsArea_.contains(px, py) && lastSearchRowH_ > 0)
+            {
+                int idx = searchScrollTop_ + (py - searchResultsArea_.y) / lastSearchRowH_;
+                if (idx >= 0 && idx < (int)searchResults_.size())
+                    return true;
+            }
+            return false;
+        }
+
+        void openSearch()
+        {
+            searchOpen_ = true;
+            searchInputFocused_ = true;
+            searchCursor_ = (int)searchQuery_.size();
+            searchSelAnchor_ = -1;
+            if (!searchQuery_.empty())
+                runRootSearch();
+        }
+
+        void closeSearch()
+        {
+            searchOpen_ = false;
+            searchInputFocused_ = false;
+            searchDragging_ = false;
+        }
+
+        bool handleSearchMouseDown(int px, int py, bool shift)
+        {
+            if (!searchIconRect_.empty() && searchIconRect_.contains(px, py))
+            {
+                if (searchOpen_)
+                    closeSearch();
+                else
+                    openSearch();
+                return true;
+            }
+            if (!searchOpen_)
+                return false;
+
+            if (!searchClearRect_.empty() && searchClearRect_.contains(px, py))
+            {
+                if (!searchQuery_.empty())
+                {
+                    searchQuery_.clear();
+                    searchCursor_ = 0;
+                    searchSelAnchor_ = -1;
+                    searchResults_.clear();
+                    searchSelectedIdx_ = 0;
+                    searchScrollTop_ = 0;
+                    searchInputFocused_ = true;
+                }
+                else
+                {
+                    closeSearch();
+                }
+                return true;
+            }
+
+            if (!searchInputRect_.empty() && searchInputRect_.contains(px, py))
+            {
+                searchInputFocused_ = true;
+                int idx = searchIndexAtPixelX(px);
+                if (shift)
+                {
+                    if (searchSelAnchor_ < 0)
+                        searchSelAnchor_ = searchCursor_;
+                }
+                else
+                {
+                    searchSelAnchor_ = idx;
+                }
+                searchCursor_ = idx;
+                searchDragging_ = true;
+                return true;
+            }
+
+            if (!searchResultsArea_.empty() && searchResultsArea_.contains(px, py) && lastSearchRowH_ > 0)
+            {
+                searchInputFocused_ = false;
+                int idx = searchScrollTop_ + (py - searchResultsArea_.y) / lastSearchRowH_;
+                if (idx >= 0 && idx < (int)searchResults_.size())
+                {
+                    searchSelectedIdx_ = idx;
+                    openSearchResult(idx);
+                }
+                return true;
+            }
+
+            searchInputFocused_ = false;
+            return false;
+        }
+
+        bool handleSearchMouseDrag(int px)
+        {
+            if (!searchOpen_ || !searchDragging_)
+                return false;
+            if (searchSelAnchor_ < 0)
+                searchSelAnchor_ = searchCursor_;
+            searchCursor_ = searchIndexAtPixelX(px);
+            return true;
+        }
+
+        bool handleSearchKey(const SDL_Event &event)
+        {
+            if (!searchOpen_)
+                return false;
+
+            auto key = event.key.key;
+            bool ctrl = (event.key.mod & SDL_KMOD_CTRL) != 0;
+            bool shift = (event.key.mod & SDL_KMOD_SHIFT) != 0;
+
+            if (key == SDLK_ESCAPE)
+            {
+                closeSearch();
+                return true;
+            }
+
+            if (searchInputFocused_)
+            {
+                if (ctrl && key == SDLK_A)
+                {
+                    searchSelAnchor_ = 0;
+                    searchCursor_ = (int)searchQuery_.size();
+                    return true;
+                }
+                if (ctrl && (key == SDLK_C || key == SDLK_X))
+                {
+                    if (hasSearchSelection())
+                    {
+                        int lo = std::min(searchSelAnchor_, searchCursor_);
+                        int hi = std::max(searchSelAnchor_, searchCursor_);
+                        SDL_SetClipboardText(searchQuery_.substr(lo, hi - lo).c_str());
+                        if (key == SDLK_X)
+                        {
+                            deleteSearchSelection();
+                            runRootSearch();
+                        }
+                    }
+                    return true;
+                }
+                if (ctrl && key == SDLK_V)
+                {
+                    if (SDL_HasClipboardText())
+                    {
+                        char *clip = SDL_GetClipboardText();
+                        if (clip)
+                        {
+                            std::string s(clip);
+                            SDL_free(clip);
+                            s.erase(std::remove_if(s.begin(), s.end(), [](char c)
+                                                   { return c == '\r' || c == '\n'; }),
+                                    s.end());
+                            handleSearchTextInput(s);
+                        }
+                    }
+                    return true;
+                }
+                if (key == SDLK_BACKSPACE)
+                {
+                    if (hasSearchSelection())
+                    {
+                        deleteSearchSelection();
+                        runRootSearch();
+                    }
+                    else if (searchCursor_ > 0 && !searchQuery_.empty())
+                    {
+                        searchQuery_.erase(searchCursor_ - 1, 1);
+                        searchCursor_--;
+                        runRootSearch();
+                    }
+                    return true;
+                }
+                if (key == SDLK_DELETE)
+                {
+                    if (hasSearchSelection())
+                    {
+                        deleteSearchSelection();
+                        runRootSearch();
+                    }
+                    else if (searchCursor_ < (int)searchQuery_.size())
+                    {
+                        searchQuery_.erase(searchCursor_, 1);
+                        runRootSearch();
+                    }
+                    return true;
+                }
+                if (key == SDLK_LEFT)
+                {
+                    if (shift)
+                    {
+                        if (searchSelAnchor_ < 0)
+                            searchSelAnchor_ = searchCursor_;
+                    }
+                    else
+                    {
+                        if (hasSearchSelection())
+                        {
+                            searchCursor_ = std::min(searchSelAnchor_, searchCursor_);
+                            searchSelAnchor_ = -1;
+                            return true;
+                        }
+                        searchSelAnchor_ = -1;
+                    }
+                    if (searchCursor_ > 0)
+                        searchCursor_--;
+                    return true;
+                }
+                if (key == SDLK_RIGHT)
+                {
+                    if (shift)
+                    {
+                        if (searchSelAnchor_ < 0)
+                            searchSelAnchor_ = searchCursor_;
+                    }
+                    else
+                    {
+                        if (hasSearchSelection())
+                        {
+                            searchCursor_ = std::max(searchSelAnchor_, searchCursor_);
+                            searchSelAnchor_ = -1;
+                            return true;
+                        }
+                        searchSelAnchor_ = -1;
+                    }
+                    if (searchCursor_ < (int)searchQuery_.size())
+                        searchCursor_++;
+                    return true;
+                }
+                if (key == SDLK_HOME)
+                {
+                    if (shift)
+                    {
+                        if (searchSelAnchor_ < 0)
+                            searchSelAnchor_ = searchCursor_;
+                    }
+                    else
+                        searchSelAnchor_ = -1;
+                    searchCursor_ = 0;
+                    return true;
+                }
+                if (key == SDLK_END)
+                {
+                    if (shift)
+                    {
+                        if (searchSelAnchor_ < 0)
+                            searchSelAnchor_ = searchCursor_;
+                    }
+                    else
+                        searchSelAnchor_ = -1;
+                    searchCursor_ = (int)searchQuery_.size();
+                    return true;
+                }
+            }
+
+            if (key == SDLK_UP)
+            {
+                if (!searchResults_.empty() && searchSelectedIdx_ > 0)
+                {
+                    searchSelectedIdx_--;
+                    if (searchSelectedIdx_ < searchScrollTop_)
+                        searchScrollTop_ = searchSelectedIdx_;
+                }
+                return true;
+            }
+            if (key == SDLK_DOWN)
+            {
+                if (!searchResults_.empty() && searchSelectedIdx_ < (int)searchResults_.size() - 1)
+                {
+                    searchSelectedIdx_++;
+                    if (searchSelectedIdx_ >= searchScrollTop_ + std::max(1, lastSearchVisCap_))
+                        searchScrollTop_ = searchSelectedIdx_ - std::max(1, lastSearchVisCap_) + 1;
+                }
+                return true;
+            }
+            if (key == SDLK_RETURN || key == SDLK_KP_ENTER)
+            {
+                if (!searchResults_.empty())
+                    openSearchResult(searchSelectedIdx_);
+                return true;
+            }
+
+            return searchInputFocused_;
+        }
+
+        bool handleSearchTextInput(const std::string &text)
+        {
+            if (!searchOpen_ || !searchInputFocused_)
+                return false;
+            if (hasSearchSelection())
+                deleteSearchSelection();
+            searchQuery_.insert(searchCursor_, text);
+            searchCursor_ += (int)text.size();
+            runRootSearch();
+            return true;
+        }
+
     private:
+        struct SearchResult
+        {
+            std::string fullPath;
+            std::string relPath;
+            int line = 0;
+            std::string preview;
+            bool isFileMatch = false;
+        };
+
         const ThemeData &theme_;
 
         OpenFileCallback onOpenFile_;
+        OpenFileAtLineCallback onOpenFileAtLine_;
 
         FileNode root_;
         std::string rootPath_;
@@ -1210,6 +2097,9 @@ namespace xterm
         int hoverIdx_ = -1;
         static constexpr int kBottomPaddingRows = 4;
         mutable int lastPixelHeight_ = 400;
+        mutable int lastOriginX_ = 0;
+        mutable int lastOriginY_ = 0;
+        mutable PixelRect selectedBarRect_{};
         mutable int lastRowH_ = 24;
         mutable int lastVisCap_ = 1;
         mutable int lastTopIdx_ = 0;
@@ -1225,6 +2115,320 @@ namespace xterm
         EditMode editMode_ = EditMode::NONE;
         std::string editText_;
         int editCursor_ = 0;
+        int editSelAnchor_ = -1;
+        bool editDragging_ = false;
+        mutable PixelRect editInputRect_{};
+        mutable std::vector<int> editCharXs_;
+
+        // Root search state
+        bool searchOpen_ = false;
+        bool searchInputFocused_ = false;
+        bool searchDragging_ = false;
+        std::string searchQuery_;
+        int searchCursor_ = 0;
+        int searchSelAnchor_ = -1;
+        std::vector<SearchResult> searchResults_;
+        int searchSelectedIdx_ = 0;
+        int searchScrollTop_ = 0;
+        int searchHoverIdx_ = -1;
+        mutable int lastSearchRowH_ = 36;
+        mutable int lastSearchVisCap_ = 1;
+        mutable PixelRect searchIconRect_{};
+        mutable PixelRect searchInputRect_{};
+        mutable PixelRect searchClearRect_{};
+        mutable PixelRect searchResultsArea_{};
+        mutable bool searchIconHovered_ = false;
+        mutable bool searchClearHovered_ = false;
+        mutable std::vector<int> searchCharXs_;
+
+        int searchIndexAtPixelX(int px) const
+        {
+            if (searchCharXs_.empty())
+                return std::clamp(searchCursor_, 0, (int)searchQuery_.size());
+            int bestIdx = 0;
+            int bestDist = std::abs(px - searchCharXs_[0]);
+            for (int i = 1; i < (int)searchCharXs_.size(); ++i)
+            {
+                int d = std::abs(px - searchCharXs_[i]);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    bestIdx = i;
+                }
+            }
+            return std::clamp(bestIdx, 0, (int)searchQuery_.size());
+        }
+
+        bool hasSearchSelection() const
+        {
+            return searchSelAnchor_ >= 0 && searchSelAnchor_ != searchCursor_;
+        }
+
+        void deleteSearchSelection()
+        {
+            if (!hasSearchSelection())
+                return;
+            int a = std::clamp(searchSelAnchor_, 0, (int)searchQuery_.size());
+            int b = std::clamp(searchCursor_, 0, (int)searchQuery_.size());
+            int lo = std::min(a, b);
+            int hi = std::max(a, b);
+            searchQuery_.erase(lo, hi - lo);
+            searchCursor_ = lo;
+            searchSelAnchor_ = -1;
+        }
+
+        void openSearchResult(int idx)
+        {
+            if (idx < 0 || idx >= (int)searchResults_.size())
+                return;
+            const auto &res = searchResults_[idx];
+            if (onOpenFileAtLine_)
+                onOpenFileAtLine_(res.fullPath, res.line);
+            else if (onOpenFile_)
+                onOpenFile_(res.fullPath);
+        }
+
+        static std::string toLowerCopy(const std::string &s)
+        {
+            std::string out = s;
+            for (char &c : out)
+                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            return out;
+        }
+
+        static bool isSkippedSearchDir(const std::string &name)
+        {
+            return name == ".git" || name == "build" || name == "build_asan" ||
+                   name == "build_release" || name == "build_release_fixed" ||
+                   name == "build_tsan" || name == "build-nopet" ||
+                   name == "node_modules" || name == ".cache" || name == "tmp";
+        }
+
+        static bool isBinaryExt(const std::string &ext)
+        {
+            std::string e = toLowerCopy(ext);
+            return e == ".png" || e == ".jpg" || e == ".jpeg" || e == ".gif" ||
+                   e == ".glb" || e == ".gltf" || e == ".ttf" || e == ".otf" ||
+                   e == ".o" || e == ".a" || e == ".so" || e == ".pdf" ||
+                   e == ".zip" || e == ".tar" || e == ".gz" || e == ".exe";
+        }
+
+        // Async root search worker state
+        std::thread searchWorker_;
+        std::mutex searchMutex_;
+        std::condition_variable searchCv_;
+        bool searchStop_ = false;
+        bool searchRequested_ = false;
+        std::string pendingSearchQuery_;
+        std::string pendingSearchRoot_;
+        std::vector<SearchResult> pendingResults_;
+        std::atomic<uint64_t> searchGen_{0};
+        std::atomic<bool> searchRunning_{false};
+        std::atomic<bool> hasPendingSearchResults_{false};
+
+        static bool containsCaseInsensitive(const std::string &haystack, const std::string &needleLower)
+        {
+            if (needleLower.empty())
+                return true;
+            auto it = std::search(
+                haystack.begin(), haystack.end(),
+                needleLower.begin(), needleLower.end(),
+                [](char a, char b)
+                { return std::tolower(static_cast<unsigned char>(a)) == b; });
+            return it != haystack.end();
+        }
+
+        void runRootSearch()
+        {
+            uint64_t gen = ++searchGen_;
+            if (searchQuery_.empty() || rootPath_.empty())
+            {
+                std::lock_guard<std::mutex> lk(searchMutex_);
+                searchRequested_ = false;
+                pendingResults_.clear();
+                searchResults_.clear();
+                searchSelectedIdx_ = 0;
+                searchScrollTop_ = 0;
+                searchRunning_.store(false);
+                hasPendingSearchResults_.store(false);
+                return;
+            }
+            {
+                std::lock_guard<std::mutex> lk(searchMutex_);
+                pendingSearchQuery_ = searchQuery_;
+                pendingSearchRoot_ = rootPath_;
+                searchRequested_ = true;
+                searchRunning_.store(true);
+                (void)gen;
+            }
+            searchCv_.notify_one();
+        }
+
+        void searchWorkerLoop()
+        {
+            while (true)
+            {
+                std::string query;
+                std::string root;
+                uint64_t gen = 0;
+                {
+                    std::unique_lock<std::mutex> lk(searchMutex_);
+                    searchCv_.wait(lk, [this]()
+                                   { return searchStop_ || searchRequested_; });
+                    if (searchStop_)
+                        return;
+                    query = pendingSearchQuery_;
+                    root = pendingSearchRoot_;
+                    searchRequested_ = false;
+                    gen = searchGen_.load();
+                }
+
+                std::vector<SearchResult> localRes;
+                executeSearch(query, root, gen, localRes);
+
+                if (searchStop_)
+                    return;
+                if (searchGen_.load() == gen)
+                {
+                    std::lock_guard<std::mutex> lk(searchMutex_);
+                    if (searchGen_.load() == gen)
+                    {
+                        pendingResults_ = std::move(localRes);
+                        hasPendingSearchResults_.store(true);
+                        searchRunning_.store(false);
+                    }
+                }
+            }
+        }
+
+        void executeSearch(const std::string &query, const std::string &root, uint64_t gen,
+                           std::vector<SearchResult> &out) const
+        {
+            if (query.empty() || root.empty())
+                return;
+
+            constexpr size_t kMaxResults = 300;
+            constexpr uintmax_t kMaxFileSize = 256 * 1024;
+
+            bool useRegex = false;
+            std::regex rx;
+            std::string queryLower = toLowerCopy(query);
+            if (query.rfind("re:", 0) == 0 && query.size() > 3)
+            {
+                try
+                {
+                    rx = std::regex(query.substr(3), std::regex::icase);
+                    useRegex = true;
+                }
+                catch (...)
+                {
+                    useRegex = false;
+                }
+            }
+            else if (query.find('*') != std::string::npos || query.find('?') != std::string::npos)
+            {
+                std::string rxStr;
+                for (char ch : query)
+                {
+                    if (ch == '*')
+                        rxStr += ".*";
+                    else if (ch == '?')
+                        rxStr += '.';
+                    else if (std::string(".^$+()[]{}|\\").find(ch) != std::string::npos)
+                    {
+                        rxStr += '\\';
+                        rxStr += ch;
+                    }
+                    else
+                        rxStr += ch;
+                }
+                try
+                {
+                    rx = std::regex(rxStr, std::regex::icase);
+                    useRegex = true;
+                }
+                catch (...)
+                {
+                    useRegex = false;
+                }
+            }
+
+            auto matchesText = [&](const std::string &haystack) -> bool
+            {
+                if (useRegex)
+                    return std::regex_search(haystack, rx);
+                return containsCaseInsensitive(haystack, queryLower);
+            };
+
+            size_t rootPrefixLen = root.size();
+            if (rootPrefixLen > 0 && root.back() != '/' && root.back() != '\\')
+                ++rootPrefixLen;
+
+            std::error_code ec;
+            fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec);
+            for (const auto &entry : it)
+            {
+                if (searchStop_ || searchGen_.load() != gen || out.size() >= kMaxResults)
+                    break;
+                std::string fname = entry.path().filename().string();
+                if (entry.is_directory(ec))
+                {
+                    if (isSkippedSearchDir(fname) || (!fname.empty() && fname[0] == '.'))
+                        it.disable_recursion_pending();
+                    continue;
+                }
+                if (!entry.is_regular_file(ec))
+                    continue;
+
+                std::string fullPath = entry.path().string();
+                std::string relPath = (fullPath.size() > rootPrefixLen) ? fullPath.substr(rootPrefixLen) : fname;
+
+                if (matchesText(relPath))
+                {
+                    out.push_back({fullPath, relPath, 0, "", true});
+                    if (out.size() >= kMaxResults)
+                        break;
+                }
+
+                if (isBinaryExt(entry.path().extension().string()))
+                    continue;
+                auto fsize = entry.file_size(ec);
+                if (ec || fsize > kMaxFileSize)
+                    continue;
+
+                std::ifstream fin(fullPath, std::ios::binary);
+                if (!fin.is_open())
+                    continue;
+
+                std::string line;
+                int lineNum = 0;
+                bool checkedBinary = false;
+                while (std::getline(fin, line))
+                {
+                    ++lineNum;
+                    if ((lineNum & 63) == 0 && (searchStop_ || searchGen_.load() != gen))
+                        return;
+                    if (!checkedBinary)
+                    {
+                        checkedBinary = true;
+                        if (line.find('\0') != std::string::npos)
+                            break;
+                    }
+                    if (!line.empty() && line.back() == '\r')
+                        line.pop_back();
+                    if (matchesText(line))
+                    {
+                        size_t firstNonWs = line.find_first_not_of(" \t");
+                        std::string trimmed = (firstNonWs == std::string::npos) ? "" : line.substr(firstNonWs);
+                        if (trimmed.size() > 140)
+                            trimmed = trimmed.substr(0, 140) + "...";
+                        out.push_back({fullPath, relPath, lineNum, trimmed, false});
+                        if (out.size() >= kMaxResults)
+                            break;
+                    }
+                }
+            }
+        }
 
         bool isPathSelected(const std::string &path) const
         {

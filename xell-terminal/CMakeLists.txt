@@ -207,6 +207,14 @@ if(XELL_ENABLE_PET)
         extentions/PetsSystem/runtime/pet_animator.cpp
         extentions/PetsSystem/runtime/pet_renderer.cpp
         extentions/PetsSystem/runtime/pet_environment.cpp
+        extentions/PetsSystem/runtime/pet_types.cpp
+        extentions/PetsSystem/runtime/pet_memory.cpp
+        extentions/PetsSystem/runtime/pet_cursor.cpp
+        extentions/PetsSystem/runtime/pet_cursor_zones.cpp
+        extentions/PetsSystem/runtime/pet_navigator.cpp
+        extentions/PetsSystem/runtime/pet_locomotion.cpp
+        extentions/PetsSystem/runtime/pet_social.cpp
+        extentions/PetsSystem/runtime/pet_brain.cpp
         extentions/PetsSystem/runtime/pet_controller.cpp
     )
 

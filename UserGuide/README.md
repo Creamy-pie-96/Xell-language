@@ -32,5 +32,5 @@ This guide teaches Xell in small, focused sections so you can learn one topic at
 ## Notes
 
 - Examples are written in Xell.
-- `;` ends blocks/statements explicitly when needed.
+ m - `;` ends blocks/statements explicitly when needed.
 - Use this guide with `LANGUAGE_FEATURES.md` and `VERIFIED_LANGUAGE_FEATURES.md` for deep reference.

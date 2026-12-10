@@ -122,7 +122,8 @@ namespace xterm
 
     void UIRenderer::shutdown()
     {
-        if (circleTex_)
+        const bool doJelly = (jellyField_ && jellyField_->hasActiveSprings());
+        if (circleTex_ && !doJelly)
         {
             SDL_DestroyTexture(circleTex_);
             circleTex_ = nullptr;
@@ -466,7 +467,8 @@ namespace xterm
             return;
         }
 
-        if (circleTex_)
+        const bool doJelly = (jellyField_ && jellyField_->hasActiveSprings());
+        if (circleTex_ && !doJelly)
         {
             const float x = static_cast<float>(r.x);
             const float y = static_cast<float>(r.y);
@@ -504,7 +506,6 @@ namespace xterm
             return;
         }
 
-        const bool doJelly = (jellyField_ && jellyField_->hasActiveSprings());
         const int segsH = doJelly ? std::clamp(r.w / 10, 1, 96) : 1;
         const int segsV = doJelly ? std::clamp(r.h / 10, 1, 96) : 1;
         auto loop = buildRoundedRectLoop(
@@ -763,7 +764,8 @@ namespace xterm
 
     bool UIRenderer::initCircleTexture()
     {
-        if (circleTex_)
+        const bool doJelly = (jellyField_ && jellyField_->hasActiveSprings());
+        if (circleTex_ && !doJelly)
             return true;
         constexpr int size = 64;
         circleTex_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888,
@@ -1119,9 +1121,9 @@ namespace xterm
         float ny = (dx / len) * (thickness * 0.5f);
 
         const SDL_FColor sc = toSDLFColor(col);
-        if (jellyField_ && jellyField_->hasActiveSprings() && len > 8.0f)
+        if (jellyField_ && jellyField_->hasActiveSprings())
         {
-            const int segs = std::clamp(static_cast<int>(std::ceil(len / 10.0f)), 2, 128);
+            const int segs = std::clamp(static_cast<int>(std::ceil(len / 10.0f)), 1, 128);
             std::vector<SDL_Vertex> verts(static_cast<size_t>((segs + 1) * 2));
             std::vector<int> indices(static_cast<size_t>(segs * 6));
             for (int i = 0; i <= segs; ++i)

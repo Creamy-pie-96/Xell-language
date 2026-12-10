@@ -151,8 +151,8 @@ namespace xterm
                 return;
             }
 
-            // Exponential ease-out
-            float speed = smoothSpeed_ * (float)deltaMs / 16.0f;
+            // Exponential ease-out (clamped to [0, 1] so frame spikes never overshoot)
+            float speed = std::clamp(smoothSpeed_ * (float)deltaMs / 16.0f, 0.0f, 1.0f);
             currentY_ += ((float)targetY_ - currentY_) * speed;
 
             // Snap if very close

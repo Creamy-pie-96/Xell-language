@@ -602,10 +602,9 @@ namespace xterm
                 int gutterW = view->gutterWidth();
                 int codeW = view->codeAreaWidth();
 
-                // Vertical scrollbar drag
-                if (draggingVScroll_ || (!draggingHScroll_ && cellCol >= editorW - 1))
+                // Vertical scrollbar drag (only if already initiated on scrollbar)
+                if (draggingVScroll_)
                 {
-                    draggingVScroll_ = true;
                     int codeRow = cellRow - tabOffset;
                     int maxTop = view->maxScrollTop();
                     if (maxTop > 0 && visibleH > 0)
@@ -617,12 +616,9 @@ namespace xterm
                     return EditorAction::HANDLED;
                 }
 
-                // Horizontal scrollbar drag
-                int hBarRow = tabOffset + view->getRect().h - 1;
-                if (draggingHScroll_ || (view->hasHorizontalScrollbar() && cellRow == hBarRow &&
-                                         cellCol >= gutterW && cellCol < gutterW + codeW - 1))
+                // Horizontal scrollbar drag (only if already initiated on scrollbar)
+                if (draggingHScroll_)
                 {
-                    draggingHScroll_ = true;
                     int maxWidth = view->maxLineWidth();
                     if (maxWidth > codeW)
                     {
@@ -723,7 +719,7 @@ namespace xterm
             }
 
             // ── Editor area ──────────────────────────────────────────
-            if (activeTab_ >= 0 && activeView())
+            if (activeTab_ >= 0 && activeView() && !isMarkdownPreview() && !isNotebook())
             {
                 int startRow = topChromeRows();
                 int edCurRow = -1;

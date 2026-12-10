@@ -35,6 +35,8 @@ namespace xterm
         int jellyWobblinessPct = 100; // 25..200
         int jellyMouseSensitivityPct = 100; // 10..200
         int petAwarenessRadiusPx = 140; // 30..800
+        bool petQuiet = false;
+        int petHeadLookInnerPx = 46; // 0..400
     };
 
     struct ThemeEntry

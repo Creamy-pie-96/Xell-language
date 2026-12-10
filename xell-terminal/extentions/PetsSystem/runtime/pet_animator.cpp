@@ -222,7 +222,7 @@ namespace xell::pets
         if (idx < 0)
             return false;
 
-        if (idx == currentClip_ && loop_ == loop && !finished_)
+        if (loop && idx == currentClip_ && loop_ == loop && !finished_)
             return true;
 
         if (currentClip_ >= 0 && blendSeconds > 0.0f)

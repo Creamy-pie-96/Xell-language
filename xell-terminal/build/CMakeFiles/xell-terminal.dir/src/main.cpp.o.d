@@ -455,6 +455,7 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../settings/workspace_config.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/task_picker_modal.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_controller.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_brain.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_animator.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/xell_pet_loader/include/xell/pets/pet_model.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/glm-src/glm/glm.hpp \
@@ -647,10 +648,18 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: \
  /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/glm-src/glm/gtc/epsilon.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/glm-src/glm/gtc/../detail/setup.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/glm-src/glm/gtc/epsilon.inl \
+ /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_cursor.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_types.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_cursor_zones.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_environment.hpp \
- /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_renderer.hpp \
- /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/engine_core/Transform/Transform.hpp \
- /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/xell_pet_loader/include/xell/pets/pet_loader.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_locomotion.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_navigator.hpp \
+ /usr/include/c++/13/random /usr/include/c++/13/bits/random.h \
+ /usr/include/x86_64-linux-gnu/c++/13/bits/opt_random.h \
+ /usr/include/c++/13/bits/random.tcc /usr/include/c++/13/numeric \
+ /usr/include/c++/13/bits/stl_numeric.h \
+ /usr/include/c++/13/pstl/glue_numeric_defs.h \
+ /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_memory.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/entt-src/src/entt/entt.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/entt-src/src/entt/config/config.h \
  /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/entt-src/src/entt/config/version.h \
@@ -827,7 +836,12 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: \
  /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/entt-src/src/entt/signal/sigh.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/entt-src/src/entt/signal/emitter.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/entt-src/src/entt/signal/sigh.hpp \
- /usr/include/c++/13/csignal /usr/include/x86_64-linux-gnu/sys/stat.h \
+ /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_renderer.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/engine_core/Transform/Transform.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_social.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/xell_pet_loader/include/xell/pets/pet_loader.hpp \
+ /usr/include/c++/13/optional /usr/include/c++/13/csignal \
+ /usr/include/x86_64-linux-gnu/sys/stat.h \
  /usr/include/x86_64-linux-gnu/bits/statx.h /usr/include/linux/stat.h \
  /usr/include/linux/types.h /usr/include/x86_64-linux-gnu/asm/types.h \
  /usr/include/asm-generic/types.h /usr/include/asm-generic/int-ll64.h \

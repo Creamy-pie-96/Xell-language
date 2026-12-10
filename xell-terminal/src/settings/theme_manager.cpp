@@ -590,6 +590,12 @@ namespace xterm
         {
             try { visual_.petAwarenessRadiusPx = std::clamp(std::stoi(it->second), 30, 800); } catch (...) {}
         }
+        if (auto it = kv.find("petQuiet"); it != kv.end())
+            visual_.petQuiet = (it->second == "true");
+        if (auto it = kv.find("petHeadLookInnerPx"); it != kv.end())
+        {
+            try { visual_.petHeadLookInnerPx = std::clamp(std::stoi(it->second), 0, 400); } catch (...) {}
+        }
     }
 
     bool ThemeManager::saveSettings()
@@ -625,7 +631,9 @@ namespace xterm
           << "  \"jellyTextEnabled\": " << (visual_.jellyTextEnabled ? "true" : "false") << ",\n"
           << "  \"jellyWobblinessPct\": " << visual_.jellyWobblinessPct << ",\n"
           << "  \"jellyMouseSensitivityPct\": " << visual_.jellyMouseSensitivityPct << ",\n"
-          << "  \"petAwarenessRadiusPx\": " << visual_.petAwarenessRadiusPx << "\n"
+          << "  \"petAwarenessRadiusPx\": " << visual_.petAwarenessRadiusPx << ",\n"
+          << "  \"petQuiet\": " << (visual_.petQuiet ? "true" : "false") << ",\n"
+          << "  \"petHeadLookInnerPx\": " << visual_.petHeadLookInnerPx << "\n"
           << "}\n";
         return f.good();
     }

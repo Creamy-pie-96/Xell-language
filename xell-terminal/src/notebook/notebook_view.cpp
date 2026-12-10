@@ -374,6 +374,7 @@ namespace xterm
         buttonHits_.clear();
         mdCopyHits_.clear();
         cellHits_.clear();
+        petSurfaces_.clear();
 
         const uint64_t nowMs = SDL_GetTicks();
         if (mdCopiedBlockIdx_ >= 0 && nowMs > mdCopiedUntilMs_)
@@ -460,6 +461,18 @@ namespace xterm
                           dotCol.withAlpha(static_cast<uint8_t>(255 * pulse)));
             ui.drawText(pill.x + 19, pill.y + (pill.h - ui.lineHeight(UIFontRole::UISmall)) / 2,
                         statusText, UIFontRole::UISmall, theme.text.secondary);
+            if (pill.w > 24)
+                petSurfaces_.push_back({0x40099ULL, static_cast<float>(pill.x), static_cast<float>(pill.y),
+                                        static_cast<float>(pill.w), 2.0f, SurfaceKind::PanelTop});
+        }
+
+        // Emit toolbar buttons as walkable upper surfaces
+        for (const auto &bh : buttonHits_)
+        {
+            if (bh.id < 100 && bh.rect.w > 16)
+                petSurfaces_.push_back({0x40000ULL + static_cast<std::uint64_t>(bh.id),
+                                        static_cast<float>(bh.rect.x), static_cast<float>(bh.rect.y),
+                                        static_cast<float>(bh.rect.w), 2.0f, SurfaceKind::PanelTop});
         }
 
         // 3. Scrollable cells viewport
@@ -563,6 +576,11 @@ namespace xterm
                                                : (isFocused ? theme.text.accent.withAlpha(180)
                                                             : (cardHovered ? theme.surfaces.borderStrong : theme.surfaces.borderSubtle));
                 ui.strokeRoundedRect(cardRect, 8.0f, borderCol, isFocused || cell.running ? 1.4f : 1.0f);
+
+                if (cardRect.y >= contentArea.y && cardRect.y < contentArea.y + contentArea.h && cardRect.w > 24)
+                    petSurfaces_.push_back({0x41000ULL + static_cast<std::uint64_t>(ci),
+                                            static_cast<float>(cardRect.x), static_cast<float>(cardRect.y),
+                                            static_cast<float>(cardRect.w), 2.0f, SurfaceKind::PanelTop});
 
                 // Left focus accent strip
                 if (isFocused || cell.running)
@@ -764,6 +782,52 @@ namespace xterm
                             int col = std::clamp(ed.cursor.col, 0, static_cast<int>(line.size()));
                             int cx = textStartX + (col > 0 ? ui.measureText(line.substr(0, col), UIFontRole::MonoCode).first : 0);
                             ui.fillRect({cx, ly + 1, 2, codeLineH - 3}, theme.text.accent);
+                        }
+
+                        // Emit walkable non-whitespace code segments (ignoring >= 3-space gaps)
+                        if ((r & 1) == 0 && ly >= clipTop && ly + codeLineH <= clipBot)
+                        {
+                            int len = static_cast<int>(line.size());
+                            int c = 0;
+                            int segIdx = 0;
+                            while (c < len)
+                            {
+                                while (c < len && (line[c] == ' ' || line[c] == '\t'))
+                                    ++c;
+                                if (c >= len)
+                                    break;
+                                int segStart = c;
+                                int segEnd = c;
+                                int spaceRun = 0;
+                                while (c < len)
+                                {
+                                    if (line[c] == ' ' || line[c] == '\t')
+                                    {
+                                        ++spaceRun;
+                                        if (spaceRun >= 3)
+                                            break;
+                                    }
+                                    else
+                                    {
+                                        spaceRun = 0;
+                                        segEnd = c;
+                                    }
+                                    ++c;
+                                }
+                                if (segEnd - segStart + 1 >= 3)
+                                {
+                                    int sx0 = textStartX + (segStart > 0 ? ui.measureText(line.substr(0, segStart), UIFontRole::MonoCode).first : 0);
+                                    int sw = ui.measureText(line.substr(segStart, segEnd - segStart + 1), UIFontRole::MonoCode).first;
+                                    if (sw > 16)
+                                    {
+                                        std::uint64_t sid = 0x420000ULL + (static_cast<std::uint64_t>(ci) << 14) +
+                                                            (static_cast<std::uint64_t>(r) << 6) + static_cast<std::uint64_t>(segIdx++);
+                                        petSurfaces_.push_back({sid, static_cast<float>(sx0), static_cast<float>(ly),
+                                                                static_cast<float>(sw), static_cast<float>(codeLineH),
+                                                                SurfaceKind::CodeLineWalkable});
+                                    }
+                                }
+                            }
                         }
                         }
                         ui.popClip();

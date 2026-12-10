@@ -544,6 +544,8 @@ int main(int argc, char *argv[])
         }
         pet->syncSpeciesSelection(pEn, pCat, pFox, pOwl);
         pet->onConfigChanged("petAwarenessRadiusPx", static_cast<float>(vis.petAwarenessRadiusPx));
+        pet->onConfigChanged("petQuiet", vis.petQuiet);
+        pet->onConfigChanged("petHeadLookInnerPx", static_cast<float>(vis.petHeadLookInnerPx));
         if (pet->init(renderer.get_window(), renderer.get_sdl_renderer()))
             extensionOverlay = std::move(pet);
     }
@@ -750,6 +752,11 @@ int main(int argc, char *argv[])
                                            syncShellLayout();
                                            ideShell.aiPanel().addFileContext(path);
                                        });
+            layout->setExtensionEventCallback([&](const xterm::IdeExtensionEvent &ev)
+                                              {
+                                                  if (extensionOverlay && extensionOverlay->isActive())
+                                                      extensionOverlay->onEvent(ev);
+                                              });
             layout->setCellSize(cell_w, cell_h);
             layout->resize(term_cols, term_rows);
             // Resolve CWD from explicit --ide target, PTY child shell, or parent CWD
@@ -990,6 +997,8 @@ int main(int argc, char *argv[])
             extensionOverlay->onConfigChanged("petFox", vis.petFox);
             extensionOverlay->onConfigChanged("petOwl", vis.petOwl);
             extensionOverlay->onConfigChanged("petAwarenessRadiusPx", static_cast<float>(vis.petAwarenessRadiusPx));
+            extensionOverlay->onConfigChanged("petQuiet", vis.petQuiet);
+            extensionOverlay->onConfigChanged("petHeadLookInnerPx", static_cast<float>(vis.petHeadLookInnerPx));
         }
 #endif
         syncShellLayout();
@@ -1580,6 +1589,14 @@ int main(int argc, char *argv[])
                     selection.clear();
                     commandBuffer += bytes; // Track for :ide/:terminal detection
                     pty.write(bytes);
+                    if (extensionOverlay && extensionOverlay->isActive())
+                    {
+                        int cw = 8, ch = 16;
+                        renderer.get_cell_size(cw, ch);
+                        float cx = static_cast<float>(buffer.cursor_col * cw);
+                        float cy = static_cast<float>(topBarH + buffer.cursor_row * ch);
+                        extensionOverlay->onEvent({xterm::IdeExtensionEvent::Type::TextEdited, cx, cy, true});
+                    }
                 }
                 break;
             }
@@ -2148,12 +2165,23 @@ int main(int argc, char *argv[])
                         {
                             // Active activity bar button upper surface(s)
                             const auto &actRects = ideShell.activityRects();
-                            const int actIdx = std::clamp(layout ? static_cast<int>(layout->sidebarView()) : 0, 0, 4);
-                            const xterm::PixelRect &ab = actRects[static_cast<std::size_t>(actIdx)];
-                            if (ab.w > 0)
-                                surfaces.push_back({0x1005ULL, static_cast<float>(ab.x), static_cast<float>(ab.y), static_cast<float>(ab.w), 2.0f, xterm::SurfaceKind::PanelTop});
-                            if (actRects[5].w > 0)
-                                surfaces.push_back({0x1008ULL, static_cast<float>(actRects[5].x), static_cast<float>(actRects[5].y), static_cast<float>(actRects[5].w), 2.0f, xterm::SurfaceKind::PanelTop});
+                            const bool actOn[6] = {
+                                layout && layout->sidebarVisible() && layout->sidebarView() == xterm::SidebarView::Explorer,
+                                false,
+                                layout && layout->sidebarVisible() && layout->sidebarView() == xterm::SidebarView::Git,
+                                false,
+                                layout && layout->dashboardVisible(),
+                                settingsPanel.isOpen()};
+                            for (int ai = 0; ai < 6; ++ai)
+                            {
+                                if (actOn[ai] && actRects[static_cast<std::size_t>(ai)].w > 0)
+                                {
+                                    const xterm::PixelRect &ab = actRects[static_cast<std::size_t>(ai)];
+                                    surfaces.push_back({0x10050ULL + static_cast<std::uint64_t>(ai),
+                                                        static_cast<float>(ab.x), static_cast<float>(ab.y),
+                                                        static_cast<float>(ab.w), 2.0f, xterm::SurfaceKind::PanelTop});
+                                }
+                            }
                         }
                         if (sh.aiPanel.w > 0)
                         {
@@ -2236,12 +2264,23 @@ int main(int argc, char *argv[])
                         }
                     }
 
-                    // Cursor obstacle
+                    // Cursor obstacle + CaretMoved tracking
                     if (activeBuf->cursor_visible)
                     {
                         float curX = static_cast<float>(originX + activeBuf->cursor_col * cw);
                         float curY = static_cast<float>(originY + activeBuf->cursor_row * ch);
                         surfaces.push_back({0x2001ULL, curX, curY, static_cast<float>(cw * 2), static_cast<float>(ch), xterm::SurfaceKind::Obstacle});
+
+                        static int lastCaretRow = -1;
+                        static int lastCaretCol = -1;
+                        static bool lastCaretIde = false;
+                        if (activeBuf->cursor_row != lastCaretRow || activeBuf->cursor_col != lastCaretCol || isIde != lastCaretIde)
+                        {
+                            lastCaretRow = activeBuf->cursor_row;
+                            lastCaretCol = activeBuf->cursor_col;
+                            lastCaretIde = isIde;
+                            extensionOverlay->onEvent({xterm::IdeExtensionEvent::Type::CaretMoved, curX, curY, true});
+                        }
                     }
 
                     extensionOverlay->onLayoutChanged(surfaces.data(), surfaces.size());

@@ -2693,6 +2693,7 @@ namespace xterm
                 {
                     std::lock_guard<std::mutex> lock(execMutex_);
                     pendingResult_.exitCode = exitCode;
+                    lastExitCode_.store(exitCode);
                     pendingResult_.output.clear();
                     pendingResult_.errors.clear();
                     pendingResult_.variables = session_.inspectVariablesFromFile(tmpFile);
@@ -2731,6 +2732,7 @@ namespace xterm
                 {
                     std::lock_guard<std::mutex> lock(execMutex_);
                     pendingResult_.exitCode = exitCode;
+                    lastExitCode_.store(exitCode);
                     pendingResult_.output.clear();
                     pendingResult_.errors.clear();
                     pendingResult_.variables.clear();
@@ -2775,6 +2777,7 @@ namespace xterm
                 {
                     std::lock_guard<std::mutex> lock(execMutex_);
                     pendingResult_.exitCode = exitCode;
+                    lastExitCode_.store(exitCode);
                     pendingResult_.output.clear();
                     pendingResult_.errors.clear();
                     // Inspect variables from the file
@@ -2786,6 +2789,7 @@ namespace xterm
 
         // Check if code is currently executing
         bool isExecuting() const { return isExecuting_.load(); }
+        int lastExitCode() const { return lastExitCode_.load(); }
 
         // Check if a child process is running and has stdin open (waiting for input)
         bool isWaitingForInput() const
@@ -4153,6 +4157,7 @@ namespace xterm
         mutable std::mutex execMutex_;
         mutable std::mutex outputMutex_; // protects fileOutputLog_ during streaming
         mutable std::atomic<bool> isExecuting_{false};
+        mutable std::atomic<int> lastExitCode_{0};
         mutable std::atomic<bool> resultReady_{false};
         mutable REPLSession::ExecResult pendingResult_;
 

@@ -472,6 +472,30 @@ extentions/PetsSystem/runtime/pet_animator.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_animator.cpp.s
 .PHONY : extentions/PetsSystem/runtime/pet_animator.cpp.s
 
+extentions/PetsSystem/runtime/pet_brain.o: extentions/PetsSystem/runtime/pet_brain.cpp.o
+.PHONY : extentions/PetsSystem/runtime/pet_brain.o
+
+# target to build an object file
+extentions/PetsSystem/runtime/pet_brain.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_brain.cpp.o
+.PHONY : extentions/PetsSystem/runtime/pet_brain.cpp.o
+
+extentions/PetsSystem/runtime/pet_brain.i: extentions/PetsSystem/runtime/pet_brain.cpp.i
+.PHONY : extentions/PetsSystem/runtime/pet_brain.i
+
+# target to preprocess a source file
+extentions/PetsSystem/runtime/pet_brain.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_brain.cpp.i
+.PHONY : extentions/PetsSystem/runtime/pet_brain.cpp.i
+
+extentions/PetsSystem/runtime/pet_brain.s: extentions/PetsSystem/runtime/pet_brain.cpp.s
+.PHONY : extentions/PetsSystem/runtime/pet_brain.s
+
+# target to generate assembly for a file
+extentions/PetsSystem/runtime/pet_brain.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_brain.cpp.s
+.PHONY : extentions/PetsSystem/runtime/pet_brain.cpp.s
+
 extentions/PetsSystem/runtime/pet_controller.o: extentions/PetsSystem/runtime/pet_controller.cpp.o
 .PHONY : extentions/PetsSystem/runtime/pet_controller.o
 
@@ -495,6 +519,54 @@ extentions/PetsSystem/runtime/pet_controller.s: extentions/PetsSystem/runtime/pe
 extentions/PetsSystem/runtime/pet_controller.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_controller.cpp.s
 .PHONY : extentions/PetsSystem/runtime/pet_controller.cpp.s
+
+extentions/PetsSystem/runtime/pet_cursor.o: extentions/PetsSystem/runtime/pet_cursor.cpp.o
+.PHONY : extentions/PetsSystem/runtime/pet_cursor.o
+
+# target to build an object file
+extentions/PetsSystem/runtime/pet_cursor.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_cursor.cpp.o
+.PHONY : extentions/PetsSystem/runtime/pet_cursor.cpp.o
+
+extentions/PetsSystem/runtime/pet_cursor.i: extentions/PetsSystem/runtime/pet_cursor.cpp.i
+.PHONY : extentions/PetsSystem/runtime/pet_cursor.i
+
+# target to preprocess a source file
+extentions/PetsSystem/runtime/pet_cursor.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_cursor.cpp.i
+.PHONY : extentions/PetsSystem/runtime/pet_cursor.cpp.i
+
+extentions/PetsSystem/runtime/pet_cursor.s: extentions/PetsSystem/runtime/pet_cursor.cpp.s
+.PHONY : extentions/PetsSystem/runtime/pet_cursor.s
+
+# target to generate assembly for a file
+extentions/PetsSystem/runtime/pet_cursor.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_cursor.cpp.s
+.PHONY : extentions/PetsSystem/runtime/pet_cursor.cpp.s
+
+extentions/PetsSystem/runtime/pet_cursor_zones.o: extentions/PetsSystem/runtime/pet_cursor_zones.cpp.o
+.PHONY : extentions/PetsSystem/runtime/pet_cursor_zones.o
+
+# target to build an object file
+extentions/PetsSystem/runtime/pet_cursor_zones.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_cursor_zones.cpp.o
+.PHONY : extentions/PetsSystem/runtime/pet_cursor_zones.cpp.o
+
+extentions/PetsSystem/runtime/pet_cursor_zones.i: extentions/PetsSystem/runtime/pet_cursor_zones.cpp.i
+.PHONY : extentions/PetsSystem/runtime/pet_cursor_zones.i
+
+# target to preprocess a source file
+extentions/PetsSystem/runtime/pet_cursor_zones.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_cursor_zones.cpp.i
+.PHONY : extentions/PetsSystem/runtime/pet_cursor_zones.cpp.i
+
+extentions/PetsSystem/runtime/pet_cursor_zones.s: extentions/PetsSystem/runtime/pet_cursor_zones.cpp.s
+.PHONY : extentions/PetsSystem/runtime/pet_cursor_zones.s
+
+# target to generate assembly for a file
+extentions/PetsSystem/runtime/pet_cursor_zones.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_cursor_zones.cpp.s
+.PHONY : extentions/PetsSystem/runtime/pet_cursor_zones.cpp.s
 
 extentions/PetsSystem/runtime/pet_environment.o: extentions/PetsSystem/runtime/pet_environment.cpp.o
 .PHONY : extentions/PetsSystem/runtime/pet_environment.o
@@ -520,6 +592,78 @@ extentions/PetsSystem/runtime/pet_environment.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_environment.cpp.s
 .PHONY : extentions/PetsSystem/runtime/pet_environment.cpp.s
 
+extentions/PetsSystem/runtime/pet_locomotion.o: extentions/PetsSystem/runtime/pet_locomotion.cpp.o
+.PHONY : extentions/PetsSystem/runtime/pet_locomotion.o
+
+# target to build an object file
+extentions/PetsSystem/runtime/pet_locomotion.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_locomotion.cpp.o
+.PHONY : extentions/PetsSystem/runtime/pet_locomotion.cpp.o
+
+extentions/PetsSystem/runtime/pet_locomotion.i: extentions/PetsSystem/runtime/pet_locomotion.cpp.i
+.PHONY : extentions/PetsSystem/runtime/pet_locomotion.i
+
+# target to preprocess a source file
+extentions/PetsSystem/runtime/pet_locomotion.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_locomotion.cpp.i
+.PHONY : extentions/PetsSystem/runtime/pet_locomotion.cpp.i
+
+extentions/PetsSystem/runtime/pet_locomotion.s: extentions/PetsSystem/runtime/pet_locomotion.cpp.s
+.PHONY : extentions/PetsSystem/runtime/pet_locomotion.s
+
+# target to generate assembly for a file
+extentions/PetsSystem/runtime/pet_locomotion.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_locomotion.cpp.s
+.PHONY : extentions/PetsSystem/runtime/pet_locomotion.cpp.s
+
+extentions/PetsSystem/runtime/pet_memory.o: extentions/PetsSystem/runtime/pet_memory.cpp.o
+.PHONY : extentions/PetsSystem/runtime/pet_memory.o
+
+# target to build an object file
+extentions/PetsSystem/runtime/pet_memory.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_memory.cpp.o
+.PHONY : extentions/PetsSystem/runtime/pet_memory.cpp.o
+
+extentions/PetsSystem/runtime/pet_memory.i: extentions/PetsSystem/runtime/pet_memory.cpp.i
+.PHONY : extentions/PetsSystem/runtime/pet_memory.i
+
+# target to preprocess a source file
+extentions/PetsSystem/runtime/pet_memory.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_memory.cpp.i
+.PHONY : extentions/PetsSystem/runtime/pet_memory.cpp.i
+
+extentions/PetsSystem/runtime/pet_memory.s: extentions/PetsSystem/runtime/pet_memory.cpp.s
+.PHONY : extentions/PetsSystem/runtime/pet_memory.s
+
+# target to generate assembly for a file
+extentions/PetsSystem/runtime/pet_memory.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_memory.cpp.s
+.PHONY : extentions/PetsSystem/runtime/pet_memory.cpp.s
+
+extentions/PetsSystem/runtime/pet_navigator.o: extentions/PetsSystem/runtime/pet_navigator.cpp.o
+.PHONY : extentions/PetsSystem/runtime/pet_navigator.o
+
+# target to build an object file
+extentions/PetsSystem/runtime/pet_navigator.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_navigator.cpp.o
+.PHONY : extentions/PetsSystem/runtime/pet_navigator.cpp.o
+
+extentions/PetsSystem/runtime/pet_navigator.i: extentions/PetsSystem/runtime/pet_navigator.cpp.i
+.PHONY : extentions/PetsSystem/runtime/pet_navigator.i
+
+# target to preprocess a source file
+extentions/PetsSystem/runtime/pet_navigator.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_navigator.cpp.i
+.PHONY : extentions/PetsSystem/runtime/pet_navigator.cpp.i
+
+extentions/PetsSystem/runtime/pet_navigator.s: extentions/PetsSystem/runtime/pet_navigator.cpp.s
+.PHONY : extentions/PetsSystem/runtime/pet_navigator.s
+
+# target to generate assembly for a file
+extentions/PetsSystem/runtime/pet_navigator.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_navigator.cpp.s
+.PHONY : extentions/PetsSystem/runtime/pet_navigator.cpp.s
+
 extentions/PetsSystem/runtime/pet_renderer.o: extentions/PetsSystem/runtime/pet_renderer.cpp.o
 .PHONY : extentions/PetsSystem/runtime/pet_renderer.o
 
@@ -543,6 +687,54 @@ extentions/PetsSystem/runtime/pet_renderer.s: extentions/PetsSystem/runtime/pet_
 extentions/PetsSystem/runtime/pet_renderer.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_renderer.cpp.s
 .PHONY : extentions/PetsSystem/runtime/pet_renderer.cpp.s
+
+extentions/PetsSystem/runtime/pet_social.o: extentions/PetsSystem/runtime/pet_social.cpp.o
+.PHONY : extentions/PetsSystem/runtime/pet_social.o
+
+# target to build an object file
+extentions/PetsSystem/runtime/pet_social.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_social.cpp.o
+.PHONY : extentions/PetsSystem/runtime/pet_social.cpp.o
+
+extentions/PetsSystem/runtime/pet_social.i: extentions/PetsSystem/runtime/pet_social.cpp.i
+.PHONY : extentions/PetsSystem/runtime/pet_social.i
+
+# target to preprocess a source file
+extentions/PetsSystem/runtime/pet_social.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_social.cpp.i
+.PHONY : extentions/PetsSystem/runtime/pet_social.cpp.i
+
+extentions/PetsSystem/runtime/pet_social.s: extentions/PetsSystem/runtime/pet_social.cpp.s
+.PHONY : extentions/PetsSystem/runtime/pet_social.s
+
+# target to generate assembly for a file
+extentions/PetsSystem/runtime/pet_social.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_social.cpp.s
+.PHONY : extentions/PetsSystem/runtime/pet_social.cpp.s
+
+extentions/PetsSystem/runtime/pet_types.o: extentions/PetsSystem/runtime/pet_types.cpp.o
+.PHONY : extentions/PetsSystem/runtime/pet_types.o
+
+# target to build an object file
+extentions/PetsSystem/runtime/pet_types.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_types.cpp.o
+.PHONY : extentions/PetsSystem/runtime/pet_types.cpp.o
+
+extentions/PetsSystem/runtime/pet_types.i: extentions/PetsSystem/runtime/pet_types.cpp.i
+.PHONY : extentions/PetsSystem/runtime/pet_types.i
+
+# target to preprocess a source file
+extentions/PetsSystem/runtime/pet_types.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_types.cpp.i
+.PHONY : extentions/PetsSystem/runtime/pet_types.cpp.i
+
+extentions/PetsSystem/runtime/pet_types.s: extentions/PetsSystem/runtime/pet_types.cpp.s
+.PHONY : extentions/PetsSystem/runtime/pet_types.s
+
+# target to generate assembly for a file
+extentions/PetsSystem/runtime/pet_types.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_types.cpp.s
+.PHONY : extentions/PetsSystem/runtime/pet_types.cpp.s
 
 extentions/PetsSystem/xell_pet_loader/src/pet_loader.o: extentions/PetsSystem/xell_pet_loader/src/pet_loader.cpp.o
 .PHONY : extentions/PetsSystem/xell_pet_loader/src/pet_loader.o
@@ -1404,15 +1596,39 @@ help:
 	@echo "... extentions/PetsSystem/runtime/pet_animator.o"
 	@echo "... extentions/PetsSystem/runtime/pet_animator.i"
 	@echo "... extentions/PetsSystem/runtime/pet_animator.s"
+	@echo "... extentions/PetsSystem/runtime/pet_brain.o"
+	@echo "... extentions/PetsSystem/runtime/pet_brain.i"
+	@echo "... extentions/PetsSystem/runtime/pet_brain.s"
 	@echo "... extentions/PetsSystem/runtime/pet_controller.o"
 	@echo "... extentions/PetsSystem/runtime/pet_controller.i"
 	@echo "... extentions/PetsSystem/runtime/pet_controller.s"
+	@echo "... extentions/PetsSystem/runtime/pet_cursor.o"
+	@echo "... extentions/PetsSystem/runtime/pet_cursor.i"
+	@echo "... extentions/PetsSystem/runtime/pet_cursor.s"
+	@echo "... extentions/PetsSystem/runtime/pet_cursor_zones.o"
+	@echo "... extentions/PetsSystem/runtime/pet_cursor_zones.i"
+	@echo "... extentions/PetsSystem/runtime/pet_cursor_zones.s"
 	@echo "... extentions/PetsSystem/runtime/pet_environment.o"
 	@echo "... extentions/PetsSystem/runtime/pet_environment.i"
 	@echo "... extentions/PetsSystem/runtime/pet_environment.s"
+	@echo "... extentions/PetsSystem/runtime/pet_locomotion.o"
+	@echo "... extentions/PetsSystem/runtime/pet_locomotion.i"
+	@echo "... extentions/PetsSystem/runtime/pet_locomotion.s"
+	@echo "... extentions/PetsSystem/runtime/pet_memory.o"
+	@echo "... extentions/PetsSystem/runtime/pet_memory.i"
+	@echo "... extentions/PetsSystem/runtime/pet_memory.s"
+	@echo "... extentions/PetsSystem/runtime/pet_navigator.o"
+	@echo "... extentions/PetsSystem/runtime/pet_navigator.i"
+	@echo "... extentions/PetsSystem/runtime/pet_navigator.s"
 	@echo "... extentions/PetsSystem/runtime/pet_renderer.o"
 	@echo "... extentions/PetsSystem/runtime/pet_renderer.i"
 	@echo "... extentions/PetsSystem/runtime/pet_renderer.s"
+	@echo "... extentions/PetsSystem/runtime/pet_social.o"
+	@echo "... extentions/PetsSystem/runtime/pet_social.i"
+	@echo "... extentions/PetsSystem/runtime/pet_social.s"
+	@echo "... extentions/PetsSystem/runtime/pet_types.o"
+	@echo "... extentions/PetsSystem/runtime/pet_types.i"
+	@echo "... extentions/PetsSystem/runtime/pet_types.s"
 	@echo "... extentions/PetsSystem/xell_pet_loader/src/pet_loader.o"
 	@echo "... extentions/PetsSystem/xell_pet_loader/src/pet_loader.i"
 	@echo "... extentions/PetsSystem/xell_pet_loader/src/pet_loader.s"

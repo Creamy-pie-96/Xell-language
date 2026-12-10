@@ -32,11 +32,14 @@ namespace xterm
         enum class Type : std::uint8_t
         {
             CursorMoved = 0,
+            CaretMoved,
+            TextEdited,
             FileSaved,
             BuildStarted,
             BuildCompleted,
             DiagnosticRaised,
             BreakpointHit,
+            DebugContinued,
             LayoutChanged
         };
 

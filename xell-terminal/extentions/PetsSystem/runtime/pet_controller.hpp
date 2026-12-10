@@ -1,73 +1,27 @@
 #pragma once
 
 #include "ui/extension_overlay.hpp"
-#include "pet_animator.hpp"
+#include "pet_brain.hpp"
+#include "pet_cursor.hpp"
 #include "pet_environment.hpp"
+#include "pet_memory.hpp"
+#include "pet_navigator.hpp"
 #include "pet_renderer.hpp"
+#include "pet_social.hpp"
+#include "pet_types.hpp"
 #include "xell/pets/pet_loader.hpp"
+
 #include <entt/entt.hpp>
+
+#include <array>
 #include <filesystem>
-#include <string>
+#include <optional>
+#include <random>
 #include <unordered_map>
+#include <vector>
 
 namespace xell::pets
 {
-    enum class PetSpecies : std::uint8_t
-    {
-        Cat = 0,
-        Fox = 1,
-        Owl = 2
-    };
-
-    enum class PetMood : std::uint8_t
-    {
-        Idle = 0,
-        IdleAlt,
-        Wander,
-        FollowCursor,
-        PounceCursor,
-        PerchOnCursor,
-        Sit,
-        Sleep,
-        SocialApproach,
-        SocialPlay,
-        Celebrate,
-        Alert,
-        Eat,
-        Hit
-    };
-
-    struct PetPersonality
-    {
-        float baseAwarenessPx = 140.0f;
-        float curiosityBase = 1.0f;
-        float pounceTriggerPx = 52.0f;
-        float pounceCooldown = 6.0f;
-        float perchBreakDist = 36.0f;
-        float perchBreakSpeed = 480.0f;
-        float sociability = 0.65f;
-        float playfulness = 0.60f;
-        float patrolTendency = 0.55f;
-        float laziness = 0.40f;
-        float walkSpeed = 110.0f;
-        float runSpeed = 230.0f;
-    };
-
-    struct CuriositySignal
-    {
-        bool active = false;
-        glm::vec2 pos{0.0f};
-        float factor = 0.0f;
-    };
-
-    struct PetWorldContext
-    {
-        glm::vec2 cursorPos{0.0f};
-        float cursorSpeed = 0.0f;
-        float cursorActivityFactor = 0.0f;
-        bool cursorActive = false;
-    };
-
     class PetController final : public xterm::IExtensionOverlay
     {
     public:
@@ -91,51 +45,43 @@ namespace xell::pets
 
         void syncSpeciesSelection(bool enabled, bool cat, bool fox, bool owl);
 
+        // Read-only access for debug overlays / tests.
+        const entt::registry &debugRegistry() const { return registry_; }
+
     private:
-        struct PetComponent
-        {
-            PetSpecies species = PetSpecies::Cat;
-            PetPersonality personality{};
-            PetMood mood = PetMood::Idle;
-
-            float moodTimer = 0.0f;
-            float idleSinceInput = 0.0f;
-            float pounceTimer = 0.0f;
-            float socialCooldown = 0.0f;
-            float impulseCooldown = 0.0f;
-            float stepImpulseTimer = 0.0f;
-            float energy = 1.0f;
-            float socialDrive = 0.3f;
-
-            float targetX = 320.0f;
-            float targetY = 200.0f;
-            bool wantJump = false;
-            bool patrolDirRight = true;
-            entt::entity socialPartner = entt::null;
-
-            PetAnimator animator;
-            PetRenderTarget renderTarget;
-        };
-
         bool hasAnySpeciesEnabled() const { return wantCat_ || wantFox_ || wantOwl_; }
+        bool wants(PetSpecies s) const;
+
         const PetModel *getOrLoadModel(PetSpecies species);
         std::filesystem::path resolveModelPath(PetSpecies species) const;
-        void rebuildActivePets();
-        void spawnPet(PetSpecies species, float startX, float startY);
 
-        CuriositySignal evaluateCuriosity(const PetWorldContext &ctx, const PetPersonality &p) const;
-        void updatePetBrain(entt::entity self, PetComponent &pet, PetPhysicsState &phys, float dt);
-        void chooseNextBehaviour(PetComponent &pet, PetPhysicsState &phys);
+        void syncActivePets();
+        void spawnPet(PetSpecies species);
+        void despawnPet(entt::entity e);
+        entt::entity findPet(PetSpecies species) const;
+        glm::vec2 pickSpawnPoint(PetSpecies species);
+
+        BrainWorld makeWorld(double now);
+        void broadcast(const Stimulus &s);
+        void assignDiagnostic(glm::vec2 pos);
+        void handleHardLandings();
+        static double nowSeconds();
 
         SDL_Renderer *sdlRenderer_ = nullptr;
         entt::registry registry_;
         std::unordered_map<PetSpecies, PetModel> modelCache_;
+        std::array<std::optional<PetMemory>, kSpeciesCount> savedMemory_{};
 
         PetEnvironment environment_;
+        PetNavigator navigator_;
         PetRenderer petRenderer_;
-        PetWorldContext worldCtx_;
+        CursorTracker cursor_;
+        SessionMemory session_;
+        SocialDirector social_;
         std::vector<xterm::SurfaceImpulse> pendingImpulses_;
+        std::vector<entt::entity> hardLandings_;
         VisualOffsetFn visualOffsetSampler_;
+        std::minstd_rand rng_{std::random_device{}()};
 
         bool initialized_ = false;
         bool enabled_ = true;

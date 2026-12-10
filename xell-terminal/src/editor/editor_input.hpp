@@ -277,7 +277,12 @@ namespace xterm
         // Handle mouse drag (extending selection)
         EditorAction handleMouseDrag(int screenRow, int screenCol)
         {
-            auto pos = view_.screenToBuffer(screenRow, screenCol);
+            int textH = std::max(1, view_.codeTextHeight());
+            int gutterW = view_.gutterWidth();
+            int codeW = std::max(1, view_.codeAreaWidth());
+            int clampedRow = std::clamp(screenRow, -1, textH);
+            int clampedCol = std::clamp(screenCol, gutterW - 1, gutterW + codeW);
+            auto pos = view_.screenToBuffer(clampedRow, clampedCol);
             if (!view_.selection().active)
             {
                 view_.selection().active = true;

@@ -1878,7 +1878,7 @@ namespace xterm
                 scrollTopLine_ = cursor_.row - textH + 1;
 
             // Horizontal scroll (display columns) with comfortable right-edge margin
-            int codeW = codeAreaWidth();
+            int codeW = std::max(3, codeAreaWidth());
             int cursorCharCol = utf8ByteToCol(buffer_.getLine(cursor_.row), cursor_.col);
             if (cursorCharCol < scrollLeftCol_)
                 scrollLeftCol_ = cursorCharCol;
