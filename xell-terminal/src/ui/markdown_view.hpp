@@ -14,6 +14,12 @@ namespace xterm
         int blockIndex = -1;
     };
 
+    struct MarkdownLinkHit
+    {
+        PixelRect rect{};
+        std::string url;
+    };
+
     // Shared Markdown parser & pixel renderer used by AIPanel and Editor Markdown Preview.
     class MarkdownView
     {
@@ -31,6 +37,7 @@ namespace xterm
                           int hoverX = -1,
                           int hoverY = -1,
                           int copiedBlockIdx = -1,
-                          Color baseTextColor = Color{0, 0, 0, 0});
+                          Color baseTextColor = Color{0, 0, 0, 0},
+                          std::vector<MarkdownLinkHit> *linkHitsOut = nullptr);
     };
 } // namespace xterm

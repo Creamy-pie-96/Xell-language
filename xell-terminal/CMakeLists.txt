@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(XellTerminal LANGUAGES CXX)
+project(XellTerminal LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -59,6 +59,27 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(cmark-gfm)
 
+# ---- Find or Fetch tree-sitter (C runtime for incremental AST & queries) -----
+find_package(tree-sitter CONFIG QUIET)
+if(NOT TARGET tree-sitter::tree-sitter AND NOT TARGET tree-sitter)
+    FetchContent_Declare(
+        treesitter
+        GIT_REPOSITORY https://github.com/tree-sitter/tree-sitter.git
+        GIT_TAG        v0.25.3
+        GIT_SHALLOW    TRUE
+    )
+    FetchContent_Populate(treesitter)
+    add_library(tree-sitter STATIC
+        "${treesitter_SOURCE_DIR}/lib/src/lib.c"
+    )
+    target_include_directories(tree-sitter PUBLIC
+        "${treesitter_SOURCE_DIR}/lib/include"
+    )
+    target_include_directories(tree-sitter PRIVATE
+        "${treesitter_SOURCE_DIR}/lib/src"
+    )
+endif()
+
 # ---- Source files ------------------------------------------------------------
 
 # Xell core sources needed by the terminal IDE (lexer for syntax highlighting)
@@ -79,6 +100,7 @@ set(TERMINAL_SOURCES
     src/renderer/window_backdrop.cpp
     src/renderer/backdrop_blur.cpp
     src/settings/settings_paths.cpp
+    src/settings/workspace_config.cpp
     src/settings/theme_manager.cpp
     src/settings/keymap_manager.cpp
     src/settings/settings_panel.cpp
@@ -93,6 +115,11 @@ set(TERMINAL_SOURCES
     src/notebook/nxel_kernel_client.cpp
     src/notebook/notebook_view.cpp
     src/theme/theme.cpp
+    src/lang/jsonrpc_transport.cpp
+    src/lang/treesitter_engine.cpp
+    src/lang/lsp_client.cpp
+    src/lang/dap_client.cpp
+    src/lang/tool_manager.cpp
     ${XELL_CORE_SOURCES}
 )
 
@@ -125,7 +152,7 @@ target_include_directories(xell-terminal PRIVATE
 
 # ---- Link libraries ----------------------------------------------------------
 
-target_link_libraries(xell-terminal PRIVATE SDL3::SDL3 SDL3_ttf::SDL3_ttf libcmark-gfm-extensions_static libcmark-gfm_static)
+target_link_libraries(xell-terminal PRIVATE SDL3::SDL3 SDL3_ttf::SDL3_ttf libcmark-gfm-extensions_static libcmark-gfm_static tree-sitter ${CMAKE_DL_LIBS})
 
 # Platform-specific libraries
 if(WIN32)
@@ -183,6 +210,24 @@ add_custom_command(TARGET xell-terminal POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SNIPPETS_SRC}" "${SNIPPETS_DST}"
     COMMENT "Copying xell_snippets.json to build directory"
 )
+
+# ---- Copy languages.json to build directory (language registry) ------------
+
+set(LANGREG_SRC "${CMAKE_CURRENT_SOURCE_DIR}/assets/languages.json")
+set(LANGREG_DST "${CMAKE_CURRENT_BINARY_DIR}/assets/languages.json")
+
+add_custom_command(TARGET xell-terminal POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${LANGREG_SRC}" "${LANGREG_DST}"
+    COMMENT "Copying languages.json to build directory"
+)
+
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/assets/tree-sitter")
+    add_custom_command(TARGET xell-terminal POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/assets/tree-sitter"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/assets/tree-sitter" "${CMAKE_CURRENT_BINARY_DIR}/assets/tree-sitter"
+        COMMENT "Copying Tree-sitter grammars and queries to build directory"
+    )
+endif()
 
 # ---- Copy .xell-theme.json files to build directory -------------------------
 

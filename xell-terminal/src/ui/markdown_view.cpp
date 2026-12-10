@@ -23,12 +23,14 @@ namespace xterm
             bool code = false;
             bool strike = false;
             bool link = false;
+            std::string url;
         };
 
         void collectInlineRuns(cmark_node *node,
                                bool bold,
                                bool strike,
                                bool link,
+                               const std::string &linkUrl,
                                std::vector<InlineRun> &out)
         {
             for (cmark_node *ch = cmark_node_first_child(node); ch; ch = cmark_node_next(ch))
@@ -38,41 +40,43 @@ namespace xterm
                 {
                     const char *lit = cmark_node_get_literal(ch);
                     if (lit && *lit)
-                        out.push_back({lit, bold, false, strike, link});
+                        out.push_back({lit, bold, false, strike, link, linkUrl});
                 }
                 else if (t == CMARK_NODE_CODE)
                 {
                     const char *lit = cmark_node_get_literal(ch);
                     if (lit && *lit)
-                        out.push_back({lit, false, true, strike, false});
+                        out.push_back({lit, false, true, strike, link, link ? linkUrl : std::string{}});
                 }
                 else if (t == CMARK_NODE_SOFTBREAK)
                 {
-                    out.push_back({" ", bold, false, strike, link});
+                    out.push_back({" ", bold, false, strike, link, linkUrl});
                 }
                 else if (t == CMARK_NODE_LINEBREAK)
                 {
-                    out.push_back({"\n", bold, false, strike, link});
+                    out.push_back({"\n", bold, false, strike, link, linkUrl});
                 }
                 else if (t == CMARK_NODE_STRONG)
                 {
-                    collectInlineRuns(ch, true, strike, link, out);
+                    collectInlineRuns(ch, true, strike, link, linkUrl, out);
                 }
                 else if (t == CMARK_NODE_EMPH)
                 {
-                    collectInlineRuns(ch, bold, strike, link, out);
+                    collectInlineRuns(ch, bold, strike, link, linkUrl, out);
                 }
                 else if (t == CMARK_NODE_LINK)
                 {
-                    collectInlineRuns(ch, bold, strike, true, out);
+                    const char *u = cmark_node_get_url(ch);
+                    std::string nextUrl = (u && *u) ? u : linkUrl;
+                    collectInlineRuns(ch, bold, strike, true, nextUrl, out);
                 }
                 else if (t == CMARK_NODE_STRIKETHROUGH)
                 {
-                    collectInlineRuns(ch, bold, true, link, out);
+                    collectInlineRuns(ch, bold, true, link, linkUrl, out);
                 }
                 else
                 {
-                    collectInlineRuns(ch, bold, strike, link, out);
+                    collectInlineRuns(ch, bold, strike, link, linkUrl, out);
                 }
             }
         }
@@ -113,6 +117,7 @@ namespace xterm
                     lines.back().back().code == style.code &&
                     lines.back().back().strike == style.strike &&
                     lines.back().back().link == style.link &&
+                    lines.back().back().url == style.url &&
                     !style.code)
                 {
                     lines.back().back().text += tok;
@@ -169,7 +174,10 @@ namespace xterm
                             UIFontRole baseRole,
                             Color baseCol,
                             const UITheme &theme,
-                            int lineExtraGap = 4)
+                            int lineExtraGap = 4,
+                            std::vector<MarkdownLinkHit> *linkHitsOut = nullptr,
+                            int hoverX = -1,
+                            int hoverY = -1)
         {
             const int baseH = ui.lineHeight(baseRole);
             const int codeH = ui.lineHeight(UIFontRole::MonoSmall);
@@ -189,18 +197,25 @@ namespace xterm
                             int cy = drawY + std::max(0, (baseH - codeH) / 2);
                             ui.fillRoundedRect({curX, cy - 1, w + 8, codeH + 2}, 4.0f, theme.ai.codeBlockBg);
                             ui.drawText(curX + 4, cy, sp.text, UIFontRole::MonoSmall, theme.text.accent);
+                            if (sp.link && !sp.url.empty() && linkHitsOut)
+                                linkHitsOut->push_back({{curX, cy - 1, w + 8, codeH + 2}, sp.url});
                             curX += w + 10;
                         }
                         else
                         {
                             UIFontRole role = sp.bold ? UIFontRole::UISemiBold : baseRole;
-                            Color col = sp.link ? theme.text.accent : (sp.bold ? theme.text.primary : baseCol);
                             int w = ui.measureText(sp.text, role).first;
+                            PixelRect hitR{curX, drawY, w, baseH};
+                            bool linkHov = (sp.link && !sp.url.empty() && hoverX >= 0 && hoverY >= 0 && hitR.contains(hoverX, hoverY));
+                            Color col = sp.link ? (linkHov ? theme.text.primary : theme.text.accent)
+                                                : (sp.bold ? theme.text.primary : baseCol);
                             ui.drawText(curX, drawY, sp.text, role, col);
                             if (sp.strike && w > 0)
                                 ui.drawHairlineH(curX, drawY + baseH / 2, w, col);
                             if (sp.link && w > 0)
-                                ui.drawHairlineH(curX, drawY + baseH - 1, w, col.withAlpha(150));
+                                ui.drawHairlineH(curX, drawY + baseH - 1, w, col.withAlpha(linkHov ? 230 : 150));
+                            if (sp.link && !sp.url.empty() && linkHitsOut)
+                                linkHitsOut->push_back({hitR, sp.url});
                             curX += w;
                         }
                     }
@@ -224,6 +239,7 @@ namespace xterm
             bool actuallyDraw;
             int y = 0;
             int codeBlockIndex = 0;
+            std::vector<MarkdownLinkHit> *linkHits = nullptr;
         };
 
         void renderBlockNode(RenderCtx &ctx, cmark_node *node, int xOffset, int maxW, bool insideQuote);
@@ -325,7 +341,7 @@ namespace xterm
                             ctx.ui.drawHairlineV(tableX + cIdx * colW, ry, rowH, ctx.theme.surfaces.borderSubtle);
 
                         std::vector<InlineRun> runs;
-                        collectInlineRuns(cell, isHdr, false, false, runs);
+                        collectInlineRuns(cell, isHdr, false, false, "", runs);
                         std::string flat;
                         for (const auto &rn : runs)
                             flat += rn.text;
@@ -419,11 +435,12 @@ namespace xterm
             {
                 int lvl = cmark_node_get_heading_level(node);
                 std::vector<InlineRun> runs;
-                collectInlineRuns(node, true, false, false, runs);
+                collectInlineRuns(node, true, false, false, "", runs);
                 auto wrapped = wrapInlineRuns(ctx.ui, runs, UIFontRole::UISemiBold, maxW);
                 Color hCol = (lvl == 2) ? ctx.theme.text.accent : ctx.theme.text.primary;
                 ctx.y += drawWrappedRuns(ctx.ui, ctx.area.x + xOffset, ctx.y, ctx.scrollY, ctx.area,
-                                         ctx.actuallyDraw, wrapped, UIFontRole::UISemiBold, hCol, ctx.theme, 4);
+                                         ctx.actuallyDraw, wrapped, UIFontRole::UISemiBold, hCol, ctx.theme, 4,
+                                         ctx.linkHits, ctx.hoverX, ctx.hoverY);
                 if (lvl == 1)
                 {
                     int hrY = ctx.area.y + ctx.y - ctx.scrollY;
@@ -438,11 +455,12 @@ namespace xterm
             if (t == CMARK_NODE_PARAGRAPH)
             {
                 std::vector<InlineRun> runs;
-                collectInlineRuns(node, false, false, false, runs);
+                collectInlineRuns(node, false, false, false, "", runs);
                 auto wrapped = wrapInlineRuns(ctx.ui, runs, UIFontRole::UIRegular, maxW);
                 Color pCol = insideQuote ? ctx.theme.text.secondary : ctx.bodyCol;
                 ctx.y += drawWrappedRuns(ctx.ui, ctx.area.x + xOffset, ctx.y, ctx.scrollY, ctx.area,
-                                         ctx.actuallyDraw, wrapped, UIFontRole::UIRegular, pCol, ctx.theme, 4);
+                                         ctx.actuallyDraw, wrapped, UIFontRole::UIRegular, pCol, ctx.theme, 4,
+                                         ctx.linkHits, ctx.hoverX, ctx.hoverY);
                 ctx.y += 5;
                 return;
             }
@@ -508,7 +526,8 @@ namespace xterm
                              int hoverX,
                              int hoverY,
                              int copiedBlockIdx,
-                             Color baseTextColor)
+                             Color baseTextColor,
+                             std::vector<MarkdownLinkHit> *linkHitsOut)
     {
         if (area.empty())
             return 0;
@@ -519,7 +538,7 @@ namespace xterm
 
         Color bodyCol = (baseTextColor.a > 0) ? baseTextColor : theme.text.primary;
         cmark_node *doc = parseGfmDocument(md);
-        RenderCtx ctx{ui, area, scrollY, theme, copyHitsOut, hoverX, hoverY, copiedBlockIdx, bodyCol, actuallyDraw};
+        RenderCtx ctx{ui, area, scrollY, theme, copyHitsOut, hoverX, hoverY, copiedBlockIdx, bodyCol, actuallyDraw, 0, 0, linkHitsOut};
 
         if (doc)
         {

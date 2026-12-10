@@ -21,7 +21,6 @@ namespace xterm
         constexpr int kLastAscii = 126;
         constexpr int kNumGlyphs = kLastAscii - kFirstAscii + 1;
         constexpr int kMaxMinimapCols = 120;
-        constexpr int kLargeFileLineCap = 10000;
 
         struct MinimapGpuCache
         {
@@ -131,6 +130,21 @@ namespace xterm
             return cache;
         }
 
+        struct EnclosingSymbolCache
+        {
+            const TextBuffer *buf = nullptr;
+            uint64_t version = 0;
+            int cursorLine = -1;
+            int symbolLine = -1;
+            std::string symbolName;
+        };
+
+        EnclosingSymbolCache &symbolCache()
+        {
+            static EnclosingSymbolCache cache;
+            return cache;
+        }
+
         std::string trimLeftCopy(const std::string &s)
         {
             size_t i = 0;
@@ -189,6 +203,14 @@ namespace xterm
             return -1;
         int start = std::clamp(cursorLine, 0, total - 1);
 
+        auto &sc = symbolCache();
+        if (sc.buf == &buf && sc.version == buf.version() && sc.cursorLine == start)
+        {
+            if (nameOut)
+                *nameOut = sc.symbolName;
+            return sc.symbolLine;
+        }
+
         for (int r = start; r >= 0; --r)
         {
             std::string trimmed = trimLeftCopy(buf.getLine(r));
@@ -201,12 +223,23 @@ namespace xterm
                 std::string name = extractIdentAfterPrefix(trimmed, pfx);
                 if (!name.empty())
                 {
+                    sc.buf = &buf;
+                    sc.version = buf.version();
+                    sc.cursorLine = start;
+                    sc.symbolLine = r;
+                    sc.symbolName = name;
                     if (nameOut)
-                        *nameOut = name;
+                        *nameOut = std::move(name);
                     return r;
                 }
             }
         }
+
+        sc.buf = &buf;
+        sc.version = buf.version();
+        sc.cursorLine = start;
+        sc.symbolLine = -1;
+        sc.symbolName.clear();
         return -1;
     }
 
@@ -363,7 +396,7 @@ namespace xterm
         ui.drawHairlineV(mm.x, mm.y, mm.h, theme.surfaces.borderSubtle);
 
         constexpr int kLinePitch = 5; // 4px glyph + 1px row gap
-        const bool useGlyphAtlas = (totalLines <= kLargeFileLineCap && gpuCache().ensureAtlas(ui.sdlRenderer()));
+        const bool useGlyphAtlas = gpuCache().ensureAtlas(ui.sdlRenderer());
         const int pitch = useGlyphAtlas ? kLinePitch : 3;
         const int maxDrawLines = std::max(1, mm.h / pitch);
 

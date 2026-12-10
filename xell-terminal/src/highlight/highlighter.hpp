@@ -23,6 +23,7 @@
 #include "../terminal/types.hpp"
 #include "../theme/theme_loader.hpp"
 #include "../theme/theme.hpp"
+#include "../editor/sum_tree.hpp"
 
 // These are the Xell lexer headers from the main Xell project.
 // They must be on the include path (CMake will handle this).
@@ -253,6 +254,32 @@ namespace xterm
             return result;
         }
 
+        /// Detect @grammar directive in a TextSnapshot without materializing all lines.
+        bool updateDialectFromSnapshot(const TextSnapshot &snap,
+                                       const std::string &sourceFilePath = "")
+        {
+            std::ostringstream top;
+            int nonBlank = 0;
+            int total = snap.lineCount();
+            for (int r = 0; r < total; ++r)
+            {
+                std::string ln = snap.getLine(r);
+                top << ln << "\n";
+                bool hasNonWs = false;
+                for (char ch : ln)
+                {
+                    if (ch != ' ' && ch != '\t' && ch != '\r')
+                    {
+                        hasNonWs = true;
+                        break;
+                    }
+                }
+                if (hasNonWs && ++nonBlank >= 6)
+                    break;
+            }
+            return updateDialectFromTopText(top.str(), sourceFilePath);
+        }
+
         /// Detect @grammar directive in the buffer and map custom [KeyWords] to
         /// their canonical keyword highlight styles. Returns true if the active
         /// dialect changed (so callers can invalidate cached lines).
@@ -277,7 +304,13 @@ namespace xterm
                     break;
             }
 
-            auto gd = dialect::parseGrammarDirective(top.str());
+            return updateDialectFromTopText(top.str(), sourceFilePath);
+        }
+
+        bool updateDialectFromTopText(const std::string &topText,
+                                      const std::string &sourceFilePath = "")
+        {
+            auto gd = dialect::parseGrammarDirective(topText);
             std::string key = sourceFilePath + "|" + (gd.found ? gd.xesyPath : "");
             if (key == lastDialectKey_)
                 return false;

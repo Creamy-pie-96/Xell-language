@@ -838,15 +838,7 @@ namespace xterm
         {
             if (activeTab_ < 0 || activeTab_ >= (int)tabs_.size() || !tabs_[activeTab_].buffer)
                 return "";
-            const auto &buf = *tabs_[activeTab_].buffer;
-            std::string s;
-            for (int r = 0; r < buf.lineCount(); ++r)
-            {
-                if (r > 0)
-                    s.push_back('\n');
-                s += buf.getLine(r);
-            }
-            return s;
+            return tabs_[activeTab_].buffer->getText();
         }
         void syncContentFromPath(const std::string &path, const std::string &content)
         {
@@ -905,8 +897,22 @@ namespace xterm
             tab.mdPreviewScrollY = std::clamp(tab.mdPreviewScrollY - delta * 36, 0, mdMaxScrollY_);
             return true;
         }
-        bool handleMarkdownPreviewClick(int px, int py)
+        bool isHoveringMarkdownPreviewTarget(int absX, int absY) const
         {
+            if (!isMarkdownPreview())
+                return false;
+            for (const auto &hit : mdLinkHits_)
+                if (hit.rect.contains(absX, absY))
+                    return true;
+            for (const auto &hit : mdCopyHits_)
+                if (hit.rect.contains(absX, absY))
+                    return true;
+            return false;
+        }
+        bool handleMarkdownPreviewClick(int px, int py, std::string *linkUrlOut = nullptr)
+        {
+            if (linkUrlOut)
+                linkUrlOut->clear();
             if (!isMarkdownPreview())
                 return false;
             for (const auto &hit : mdCopyHits_)
@@ -919,7 +925,87 @@ namespace xterm
                     return true;
                 }
             }
+            for (const auto &hit : mdLinkHits_)
+            {
+                if (hit.rect.contains(px, py))
+                {
+                    if (linkUrlOut)
+                        *linkUrlOut = hit.url;
+                    return true;
+                }
+            }
             return true;
+        }
+        static std::string extractLinkInLine(const std::string &line, int byteCol)
+        {
+            if (line.empty() || byteCol < 0 || byteCol > static_cast<int>(line.size()))
+                return "";
+
+            // 1. Check Markdown inline links: [label](target)
+            size_t pos = 0;
+            while (pos < line.size())
+            {
+                size_t lb = line.find('[', pos);
+                if (lb == std::string::npos)
+                    break;
+                size_t rb = line.find("](", lb + 1);
+                if (rb == std::string::npos)
+                    break;
+                size_t rp = line.find(')', rb + 2);
+                if (rp == std::string::npos)
+                    break;
+                if (byteCol >= static_cast<int>(lb) && byteCol <= static_cast<int>(rp))
+                {
+                    std::string target = line.substr(rb + 2, rp - (rb + 2));
+                    // Trim leading/trailing spaces and optional "title"
+                    while (!target.empty() && (target.front() == ' ' || target.front() == '\t'))
+                        target.erase(target.begin());
+                    size_t sp = target.find_first_of(" \t");
+                    if (sp != std::string::npos)
+                        target = target.substr(0, sp);
+                    if (target.size() >= 2 && target.front() == '<' && target.back() == '>')
+                        target = target.substr(1, target.size() - 2);
+                    if (!target.empty())
+                        return target;
+                }
+                pos = rp + 1;
+            }
+
+            // 2. Check bare http:// or https:// URLs
+            for (const char *scheme : {"https://", "http://"})
+            {
+                size_t u = 0;
+                while ((u = line.find(scheme, u)) != std::string::npos)
+                {
+                    size_t end = u;
+                    while (end < line.size())
+                    {
+                        unsigned char c = static_cast<unsigned char>(line[end]);
+                        if (c <= ' ' || c == ')' || c == ']' || c == '>' || c == '"' || c == '\'')
+                            break;
+                        ++end;
+                    }
+                    while (end > u && (line[end - 1] == '.' || line[end - 1] == ',' || line[end - 1] == ';'))
+                        --end;
+                    if (byteCol >= static_cast<int>(u) && byteCol < static_cast<int>(end))
+                        return line.substr(u, end - u);
+                    u = end;
+                }
+            }
+            return "";
+        }
+        std::string linkAtScreenPos(int localRow, int localCol) const
+        {
+            const EditorView *view = currentView();
+            const TextBuffer *buf = activeBuffer();
+            if (!view || !buf)
+                return "";
+            if (localCol < view->gutterWidth())
+                return "";
+            BufferPos bp = view->screenToBuffer(localRow, localCol);
+            if (bp.row < 0 || bp.row >= buf->lineCount())
+                return "";
+            return extractLinkInLine(buf->getLine(bp.row), bp.col);
         }
         void renderMarkdownPreview(UIRenderer &ui, const PixelRect &bodyRect, const UITheme &theme,
                                    int hoverX = -1, int hoverY = -1) const
@@ -930,23 +1016,19 @@ namespace xterm
                 mdCopiedBlockIdx_ = -1;
 
             const auto &tab = tabs_[activeTab_];
-            std::string md;
-            for (int r = 0; r < tab.buffer->lineCount(); ++r)
-            {
-                if (r > 0)
-                    md.push_back('\n');
-                md += tab.buffer->getLine(r);
-            }
+            std::string md = tab.buffer->getText();
 
             ui.pushClip(bodyRect);
             ui.fillSurface(bodyRect, theme.surfaces.editorBg);
             PixelRect inner{bodyRect.x + 24, bodyRect.y + 14, std::max(80, bodyRect.w - 48), std::max(20, bodyRect.h - 24)};
             mdCopyHits_.clear();
+            mdLinkHits_.clear();
             int totalH = MarkdownView::measureHeight(ui, md, inner.w);
             mdMaxScrollY_ = std::max(0, totalH - inner.h);
             int scrollY = std::clamp(tab.mdPreviewScrollY, 0, mdMaxScrollY_);
             const_cast<EditorTab &>(tabs_[activeTab_]).mdPreviewScrollY = scrollY;
-            MarkdownView::render(ui, inner, scrollY, md, theme, mdCopyHits_, hoverX, hoverY, mdCopiedBlockIdx_);
+            MarkdownView::render(ui, inner, scrollY, md, theme, mdCopyHits_, hoverX, hoverY, mdCopiedBlockIdx_,
+                                 Color{0, 0, 0, 0}, &mdLinkHits_);
             if (mdMaxScrollY_ > 0)
             {
                 float visRatio = static_cast<float>(inner.h) / static_cast<float>(std::max(1, totalH));
@@ -1487,6 +1569,13 @@ namespace xterm
             return nullptr;
         }
 
+        EditorView *activeViewMut()
+        {
+            if (activeTab_ >= 0 && activeTab_ < (int)tabs_.size())
+                return tabs_[activeTab_].view.get();
+            return nullptr;
+        }
+
         bool cursorScreenPos(int &outRow, int &outCol) const
         {
             auto view = activeView();
@@ -1526,31 +1615,16 @@ namespace xterm
             if (!view || activeTab_ < 0)
                 return "";
             auto &buf = *tabs_[activeTab_].buffer;
-            int endRow = view->cursor().row;
-            std::string result;
-            for (int r = 0; r <= endRow && r < buf.lineCount(); r++)
-            {
-                if (r > 0)
-                    result += '\n';
-                result += buf.getLine(r);
-            }
-            return result;
+            int endRow = std::clamp(view->cursor().row, 0, std::max(0, buf.lineCount() - 1));
+            return buf.extractText({0, 0}, {endRow, buf.lineLength(endRow)});
         }
 
         // Get the full buffer content (all lines)
         std::string getFullBufferText() const
         {
-            if (activeTab_ < 0 || activeTab_ >= (int)tabs_.size())
+            if (activeTab_ < 0 || activeTab_ >= (int)tabs_.size() || !tabs_[activeTab_].buffer)
                 return "";
-            auto &buf = *tabs_[activeTab_].buffer;
-            std::string result;
-            for (int r = 0; r < buf.lineCount(); r++)
-            {
-                if (r > 0)
-                    result += '\n';
-                result += buf.getLine(r);
-            }
-            return result;
+            return tabs_[activeTab_].buffer->getText();
         }
 
         // ── Inline diagnostics ──────────────────────────────────────
@@ -1745,6 +1819,7 @@ namespace xterm
         mutable bool hScrollHovered_ = false;
         mutable bool minimapHovered_ = false;
         mutable std::vector<MarkdownCopyHit> mdCopyHits_;
+        mutable std::vector<MarkdownLinkHit> mdLinkHits_;
         mutable std::vector<BreadcrumbHit> breadcrumbHits_;
         mutable int mdMaxScrollY_ = 0;
         mutable int mdCopiedBlockIdx_ = -1;

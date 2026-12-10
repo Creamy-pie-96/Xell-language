@@ -1051,6 +1051,27 @@ namespace xterm
             termMgr_.createSession(rows, cols);
         }
 
+        void runShellInTerminal(const std::string &cmd, const std::string &cwd = "")
+        {
+            if (cmd.empty())
+                return;
+            setActiveTab(BottomTab::TERMINAL);
+            EmbeddedTerminal *t = activeTerm();
+            if (!t)
+            {
+                int rows = std::max(2, rect_.h - 1);
+                int cols = std::max(4, rect_.w);
+                termMgr_.createSession(rows, cols);
+                t = activeTerm();
+            }
+            if (!t)
+                return;
+            if (!cwd.empty())
+                t->write("cd \"" + cwd + "\" && " + cmd + "\n");
+            else
+                t->write(cmd + "\n");
+        }
+
         void forceKillTerminal(int sessionId)
         {
             termMgr_.killSession(sessionId);
@@ -2680,6 +2701,44 @@ namespace xterm
                 isExecuting_.store(false); });
         }
 
+        void runShellCommand(const std::string &label, const std::string &cmd, const std::string &cwd = "")
+        {
+            if (cmd.empty() || isExecuting_.load())
+                return;
+
+            fileOutputLog_.clear();
+            maxOutputLineWidth_ = 0;
+            stdinInputBuffer_.clear();
+            stdinCursor_ = 0;
+
+            REPLLine header;
+            header.text = "⏳ [" + label + "]";
+            header.kind = REPLLine::INFO;
+            fileOutputLog_.push_back(header);
+
+            activeTab_ = BottomTab::OUTPUT;
+            fileScrollOffset_ = 0;
+            isExecuting_.store(true);
+
+            if (execThread_.joinable())
+                execThread_.join();
+
+            execThread_ = std::thread([this, cmd, cwd]()
+                                      {
+                std::string fullCmd = cwd.empty() ? cmd : ("cd \"" + cwd + "\" && " + cmd);
+                int exitCode = 0;
+                runCommandStreaming(fullCmd, exitCode);
+                {
+                    std::lock_guard<std::mutex> lock(execMutex_);
+                    pendingResult_.exitCode = exitCode;
+                    pendingResult_.output.clear();
+                    pendingResult_.errors.clear();
+                    pendingResult_.variables.clear();
+                    resultReady_.store(true);
+                }
+                isExecuting_.store(false); });
+        }
+
         // ── Run file — async ─────────────────────────
 
         void runFile(const std::string &filePath)
@@ -3597,6 +3656,7 @@ namespace xterm
         // ── Accessors ────────────────────────────────────────────────
 
         const std::vector<VarEntry> &variables() const { return variables_; }
+        void setVariables(std::vector<VarEntry> vars) { variables_ = std::move(vars); }
         const std::deque<REPLLine> &outputLog() const { return outputLog_; }
         const std::vector<REPLLine> &fileOutputLog() const { return fileOutputLog_; }
 

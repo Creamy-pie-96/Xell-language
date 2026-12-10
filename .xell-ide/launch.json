@@ -1,0 +1,14 @@
+{
+  "version": "1.0",
+  "configurations": [
+    {
+      "name": "Debug xell-terminal",
+      "type": "cpp",
+      "request": "launch",
+      "program": "${workspaceFolder}/xell-terminal/build/xell-terminal",
+      "args": ["--ide"],
+      "cwd": "${workspaceFolder}",
+      "preLaunchTask": "Build xell-terminal"
+    }
+  ]
+}

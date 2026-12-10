@@ -9,6 +9,11 @@ set(CMAKE_DEPENDS_LANGUAGES
 # The set of dependency files which are needed:
 set(CMAKE_DEPENDS_DEPENDENCY_FILES
   "/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp" "CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o.d"
+  "/home/DATA/CODE/code/Xell/xell-terminal/src/lang/dap_client.cpp" "CMakeFiles/xell-terminal.dir/src/lang/dap_client.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/lang/dap_client.cpp.o.d"
+  "/home/DATA/CODE/code/Xell/xell-terminal/src/lang/jsonrpc_transport.cpp" "CMakeFiles/xell-terminal.dir/src/lang/jsonrpc_transport.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/lang/jsonrpc_transport.cpp.o.d"
+  "/home/DATA/CODE/code/Xell/xell-terminal/src/lang/lsp_client.cpp" "CMakeFiles/xell-terminal.dir/src/lang/lsp_client.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/lang/lsp_client.cpp.o.d"
+  "/home/DATA/CODE/code/Xell/xell-terminal/src/lang/tool_manager.cpp" "CMakeFiles/xell-terminal.dir/src/lang/tool_manager.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/lang/tool_manager.cpp.o.d"
+  "/home/DATA/CODE/code/Xell/xell-terminal/src/lang/treesitter_engine.cpp" "CMakeFiles/xell-terminal.dir/src/lang/treesitter_engine.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/lang/treesitter_engine.cpp.o.d"
   "/home/DATA/CODE/code/Xell/xell-terminal/src/main.cpp" "CMakeFiles/xell-terminal.dir/src/main.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/main.cpp.o.d"
   "/home/DATA/CODE/code/Xell/xell-terminal/src/notebook/notebook_view.cpp" "CMakeFiles/xell-terminal.dir/src/notebook/notebook_view.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/notebook/notebook_view.cpp.o.d"
   "/home/DATA/CODE/code/Xell/xell-terminal/src/notebook/nxel_document.cpp" "CMakeFiles/xell-terminal.dir/src/notebook/nxel_document.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/notebook/nxel_document.cpp.o.d"
@@ -24,6 +29,7 @@ set(CMAKE_DEPENDS_DEPENDENCY_FILES
   "/home/DATA/CODE/code/Xell/xell-terminal/src/settings/settings_panel.cpp" "CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/settings/settings_panel.cpp.o.d"
   "/home/DATA/CODE/code/Xell/xell-terminal/src/settings/settings_paths.cpp" "CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/settings/settings_paths.cpp.o.d"
   "/home/DATA/CODE/code/Xell/xell-terminal/src/settings/theme_manager.cpp" "CMakeFiles/xell-terminal.dir/src/settings/theme_manager.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/settings/theme_manager.cpp.o.d"
+  "/home/DATA/CODE/code/Xell/xell-terminal/src/settings/workspace_config.cpp" "CMakeFiles/xell-terminal.dir/src/settings/workspace_config.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/settings/workspace_config.cpp.o.d"
   "/home/DATA/CODE/code/Xell/xell-terminal/src/terminal/input_handler.cpp" "CMakeFiles/xell-terminal.dir/src/terminal/input_handler.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/terminal/input_handler.cpp.o.d"
   "/home/DATA/CODE/code/Xell/xell-terminal/src/terminal/screen_buffer.cpp" "CMakeFiles/xell-terminal.dir/src/terminal/screen_buffer.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/terminal/screen_buffer.cpp.o.d"
   "/home/DATA/CODE/code/Xell/xell-terminal/src/terminal/vt_parser.cpp" "CMakeFiles/xell-terminal.dir/src/terminal/vt_parser.cpp.o" "gcc" "CMakeFiles/xell-terminal.dir/src/terminal/vt_parser.cpp.o.d"

@@ -1,0 +1,20 @@
+{
+  "version": "1.0",
+  "tasks": [
+    {
+      "label": "Build xell-terminal",
+      "type": "shell",
+      "command": "cmake --build build -j$(nproc)",
+      "cwd": "${workspaceFolder}/xell-terminal",
+      "group": "build",
+      "isDefault": true
+    },
+    {
+      "label": "Build Xell",
+      "type": "shell",
+      "command": "cmake --build build -j$(nproc)",
+      "cwd": "${workspaceFolder}",
+      "group": "build"
+    }
+  ]
+}

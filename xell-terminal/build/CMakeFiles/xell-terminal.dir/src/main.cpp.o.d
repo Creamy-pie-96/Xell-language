@@ -345,6 +345,7 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: \
  /usr/include/c++/13/tr1/poly_laguerre.tcc \
  /usr/include/c++/13/tr1/riemann_zeta.tcc \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/text_buffer.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/sum_tree.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/../ui/git_diff_engine.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/../highlight/highlighter.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/../src/lexer/lexer.hpp \
@@ -359,6 +360,11 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: \
  /usr/include/c++/13/cstring \
  /home/DATA/CODE/code/Xell/xell-terminal/../src/common/../lib/errors/error.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/../src/common/../lib/errors/../../common/source_span.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/../lang/treesitter_engine.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/build/_deps/treesitter-src/lib/include/tree_sitter/api.h \
+ /usr/include/c++/13/stdlib.h \
+ /usr/lib/gcc/x86_64-linux-gnu/13/include/stdbool.h \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/../lang/language_registry.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/editor_widget.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/../notebook/notebook_view.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../editor/../notebook/nxel_document.hpp \
@@ -437,8 +443,16 @@ CMakeFiles/xell-terminal.dir/src/main.cpp.o: \
  /usr/include/asm-generic/sockios.h \
  /usr/include/x86_64-linux-gnu/bits/types/struct_osockaddr.h \
  /usr/include/x86_64-linux-gnu/bits/socket2.h \
- /usr/include/x86_64-linux-gnu/sys/un.h /usr/include/c++/13/csignal \
- /usr/include/x86_64-linux-gnu/sys/stat.h \
+ /usr/include/x86_64-linux-gnu/sys/un.h \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../lang/formatter.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../lang/jsonrpc_transport.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../lang/lsp_client.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../lang/dap_client.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../lang/tool_manager.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../settings/settings_paths.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/ui/../settings/workspace_config.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/ui/task_picker_modal.hpp \
+ /usr/include/c++/13/csignal /usr/include/x86_64-linux-gnu/sys/stat.h \
  /usr/include/x86_64-linux-gnu/bits/statx.h /usr/include/linux/stat.h \
  /usr/include/linux/types.h /usr/include/x86_64-linux-gnu/asm/types.h \
  /usr/include/asm-generic/types.h /usr/include/asm-generic/int-ll64.h \

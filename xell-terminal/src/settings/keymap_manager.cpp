@@ -105,10 +105,17 @@ namespace xterm
         add(KeyAction::Find, "search.find", "Find", "Search & Navigation", {SDLK_F, true, false, false});
         add(KeyAction::FindReplace, "search.replace", "Find & Replace", "Search & Navigation", {SDLK_H, true, false, false});
         add(KeyAction::GotoLine, "nav.gotoLine", "Go to Line", "Search & Navigation", {SDLK_G, true, false, false});
+        add(KeyAction::GotoDefinition, "lsp.gotoDefinition", "Go to Definition", "Search & Navigation", {SDLK_F12, false, false, false});
+        add(KeyAction::FindReferences, "lsp.findReferences", "Find All References", "Search & Navigation", {SDLK_F12, false, true, false});
+        add(KeyAction::HoverInfo, "lsp.hoverInfo", "Hover Documentation (Ctrl+K Ctrl+I)", "Search & Navigation", {SDLK_K, true, false, false});
+        add(KeyAction::RenameSymbol, "lsp.renameSymbol", "Rename Symbol", "Edit", {SDLK_F2, false, false, false});
+        add(KeyAction::FormatDocument, "edit.formatDocument", "Format Document", "Edit", {SDLK_I, true, true, false});
         add(KeyAction::CommandPalette, "nav.commandPalette", "Command Palette", "Search & Navigation", {SDLK_P, true, true, false});
 
         // Run & Debug
         add(KeyAction::RunFile, "run.file", "Run Current File", "Run & Debug", {SDLK_R, true, false, false});
+        add(KeyAction::RunBuildTask, "run.buildTask", "Run Build Task", "Run & Debug", {SDLK_B, true, true, false});
+        add(KeyAction::RunWith, "run.with", "Run With / Tasks...", "Run & Debug", {SDLK_R, true, false, true});
         add(KeyAction::RunSelection, "run.selection", "Run Selection in REPL", "Run & Debug", {SDLK_RETURN, true, false, false});
         add(KeyAction::DebugRun, "run.debugRun", "Debug Run (Lifecycle)", "Run & Debug", {SDLK_R, true, true, false});
         add(KeyAction::InlineEval, "run.inlineEval", "Inline Evaluate", "Run & Debug", {SDLK_E, true, true, false});

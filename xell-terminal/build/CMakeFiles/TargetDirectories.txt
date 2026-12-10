@@ -1,3 +1,4 @@
+/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/tree-sitter.dir
 /home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/xell-terminal.dir
 /home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/edit_cache.dir
 /home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles/rebuild_cache.dir

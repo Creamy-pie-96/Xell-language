@@ -621,6 +621,45 @@ namespace xterm
                       { return a.startLine < b.startLine; });
         }
 
+        // Populate fold regions directly from Tree-sitter AST ranges
+        void setRegionsFromRanges(const TextBuffer &buffer,
+                                  const std::vector<std::pair<int, int>> &ranges)
+        {
+            if (!enabled_)
+                return;
+
+            std::unordered_map<int, bool> oldState;
+            for (const auto &r : regions_)
+                oldState[r.startLine] = r.collapsed;
+
+            regions_.clear();
+            int totalLines = buffer.lineCount();
+            for (const auto &[startLine, endLine] : ranges)
+            {
+                if (startLine < 0 || endLine <= startLine || endLine >= totalLines)
+                    continue;
+                FoldRegion region;
+                region.startLine = startLine;
+                region.endLine = endLine;
+                region.depth = 0;
+                region.preview = buffer.getLine(startLine);
+                if (region.preview.size() > 60)
+                    region.preview = region.preview.substr(0, 57) + "...";
+                auto it = oldState.find(startLine);
+                if (it != oldState.end())
+                    region.collapsed = it->second;
+                regions_.push_back(std::move(region));
+            }
+
+            std::sort(regions_.begin(), regions_.end(),
+                      [](const FoldRegion &a, const FoldRegion &b)
+                      {
+                          if (a.startLine != b.startLine)
+                              return a.startLine < b.startLine;
+                          return a.endLine > b.endLine;
+                      });
+        }
+
         // Toggle fold at a line
         bool toggleFold(int line)
         {

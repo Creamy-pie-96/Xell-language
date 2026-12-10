@@ -122,6 +122,7 @@ set(CMAKE_MAKEFILE_PRODUCTS
   "_deps/sdl3-subbuild/CMakeLists.txt"
   "_deps/sdl3_ttf-subbuild/CMakeLists.txt"
   "_deps/cmark-gfm-subbuild/CMakeLists.txt"
+  "_deps/treesitter-subbuild/CMakeLists.txt"
   "CMakeFiles/CMakeDirectoryInformation.cmake"
   "_deps/sdl3-build/CMakeFiles/SDL_build_config.h.intermediate"
   "_deps/sdl3-build/CMakeFiles/git-data/HEAD"
@@ -145,6 +146,7 @@ set(CMAKE_MAKEFILE_PRODUCTS
 
 # Dependency information for all targets:
 set(CMAKE_DEPEND_INFO_FILES
+  "CMakeFiles/tree-sitter.dir/DependInfo.cmake"
   "CMakeFiles/xell-terminal.dir/DependInfo.cmake"
   "_deps/sdl3-build/CMakeFiles/SDL3-static.dir/DependInfo.cmake"
   "_deps/sdl3-build/CMakeFiles/SDL_uclibc.dir/DependInfo.cmake"

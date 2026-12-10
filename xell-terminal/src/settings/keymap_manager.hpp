@@ -36,10 +36,17 @@ namespace xterm
         Find,
         FindReplace,
         GotoLine,
+        GotoDefinition,
+        FindReferences,
+        HoverInfo,
+        RenameSymbol,
+        FormatDocument,
         CommandPalette,
 
         // Run & Debug
         RunFile,
+        RunBuildTask,
+        RunWith,
         RunSelection,
         DebugRun,
         InlineEval,

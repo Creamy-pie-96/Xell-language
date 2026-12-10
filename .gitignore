@@ -31,3 +31,6 @@ Thumbs.db
 
 # Temporary test files
 /tmp/
+
+# Tree-sitter cloned grammar sources (built into assets/tree-sitter/*.so)
+xell-terminal/tmp/ts-grammars-build/

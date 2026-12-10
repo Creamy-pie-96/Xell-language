@@ -162,6 +162,19 @@ depend:
 .PHONY : depend
 
 #=============================================================================
+# Target rules for targets named tree-sitter
+
+# Build rule for target.
+tree-sitter: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 tree-sitter
+.PHONY : tree-sitter
+
+# fast build rule for target.
+tree-sitter/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tree-sitter.dir/build.make CMakeFiles/tree-sitter.dir/build
+.PHONY : tree-sitter/fast
+
+#=============================================================================
 # Target rules for targets named xell-terminal
 
 # Build rule for target.
@@ -252,6 +265,30 @@ libcmark-gfm-extensions_static/fast:
 	$(MAKE) $(MAKESILENT) -f _deps/cmark-gfm-build/extensions/CMakeFiles/libcmark-gfm-extensions_static.dir/build.make _deps/cmark-gfm-build/extensions/CMakeFiles/libcmark-gfm-extensions_static.dir/build
 .PHONY : libcmark-gfm-extensions_static/fast
 
+_deps/treesitter-src/lib/src/lib.o: _deps/treesitter-src/lib/src/lib.c.o
+.PHONY : _deps/treesitter-src/lib/src/lib.o
+
+# target to build an object file
+_deps/treesitter-src/lib/src/lib.c.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tree-sitter.dir/build.make CMakeFiles/tree-sitter.dir/_deps/treesitter-src/lib/src/lib.c.o
+.PHONY : _deps/treesitter-src/lib/src/lib.c.o
+
+_deps/treesitter-src/lib/src/lib.i: _deps/treesitter-src/lib/src/lib.c.i
+.PHONY : _deps/treesitter-src/lib/src/lib.i
+
+# target to preprocess a source file
+_deps/treesitter-src/lib/src/lib.c.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tree-sitter.dir/build.make CMakeFiles/tree-sitter.dir/_deps/treesitter-src/lib/src/lib.c.i
+.PHONY : _deps/treesitter-src/lib/src/lib.c.i
+
+_deps/treesitter-src/lib/src/lib.s: _deps/treesitter-src/lib/src/lib.c.s
+.PHONY : _deps/treesitter-src/lib/src/lib.s
+
+# target to generate assembly for a file
+_deps/treesitter-src/lib/src/lib.c.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/tree-sitter.dir/build.make CMakeFiles/tree-sitter.dir/_deps/treesitter-src/lib/src/lib.c.s
+.PHONY : _deps/treesitter-src/lib/src/lib.c.s
+
 home/DATA/CODE/code/Xell/src/lexer/lexer.o: home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o
 .PHONY : home/DATA/CODE/code/Xell/src/lexer/lexer.o
 
@@ -275,6 +312,126 @@ home/DATA/CODE/code/Xell/src/lexer/lexer.s: home/DATA/CODE/code/Xell/src/lexer/l
 home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.s
 .PHONY : home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.s
+
+src/lang/dap_client.o: src/lang/dap_client.cpp.o
+.PHONY : src/lang/dap_client.o
+
+# target to build an object file
+src/lang/dap_client.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/lang/dap_client.cpp.o
+.PHONY : src/lang/dap_client.cpp.o
+
+src/lang/dap_client.i: src/lang/dap_client.cpp.i
+.PHONY : src/lang/dap_client.i
+
+# target to preprocess a source file
+src/lang/dap_client.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/lang/dap_client.cpp.i
+.PHONY : src/lang/dap_client.cpp.i
+
+src/lang/dap_client.s: src/lang/dap_client.cpp.s
+.PHONY : src/lang/dap_client.s
+
+# target to generate assembly for a file
+src/lang/dap_client.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/lang/dap_client.cpp.s
+.PHONY : src/lang/dap_client.cpp.s
+
+src/lang/jsonrpc_transport.o: src/lang/jsonrpc_transport.cpp.o
+.PHONY : src/lang/jsonrpc_transport.o
+
+# target to build an object file
+src/lang/jsonrpc_transport.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/lang/jsonrpc_transport.cpp.o
+.PHONY : src/lang/jsonrpc_transport.cpp.o
+
+src/lang/jsonrpc_transport.i: src/lang/jsonrpc_transport.cpp.i
+.PHONY : src/lang/jsonrpc_transport.i
+
+# target to preprocess a source file
+src/lang/jsonrpc_transport.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/lang/jsonrpc_transport.cpp.i
+.PHONY : src/lang/jsonrpc_transport.cpp.i
+
+src/lang/jsonrpc_transport.s: src/lang/jsonrpc_transport.cpp.s
+.PHONY : src/lang/jsonrpc_transport.s
+
+# target to generate assembly for a file
+src/lang/jsonrpc_transport.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/lang/jsonrpc_transport.cpp.s
+.PHONY : src/lang/jsonrpc_transport.cpp.s
+
+src/lang/lsp_client.o: src/lang/lsp_client.cpp.o
+.PHONY : src/lang/lsp_client.o
+
+# target to build an object file
+src/lang/lsp_client.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/lang/lsp_client.cpp.o
+.PHONY : src/lang/lsp_client.cpp.o
+
+src/lang/lsp_client.i: src/lang/lsp_client.cpp.i
+.PHONY : src/lang/lsp_client.i
+
+# target to preprocess a source file
+src/lang/lsp_client.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/lang/lsp_client.cpp.i
+.PHONY : src/lang/lsp_client.cpp.i
+
+src/lang/lsp_client.s: src/lang/lsp_client.cpp.s
+.PHONY : src/lang/lsp_client.s
+
+# target to generate assembly for a file
+src/lang/lsp_client.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/lang/lsp_client.cpp.s
+.PHONY : src/lang/lsp_client.cpp.s
+
+src/lang/tool_manager.o: src/lang/tool_manager.cpp.o
+.PHONY : src/lang/tool_manager.o
+
+# target to build an object file
+src/lang/tool_manager.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/lang/tool_manager.cpp.o
+.PHONY : src/lang/tool_manager.cpp.o
+
+src/lang/tool_manager.i: src/lang/tool_manager.cpp.i
+.PHONY : src/lang/tool_manager.i
+
+# target to preprocess a source file
+src/lang/tool_manager.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/lang/tool_manager.cpp.i
+.PHONY : src/lang/tool_manager.cpp.i
+
+src/lang/tool_manager.s: src/lang/tool_manager.cpp.s
+.PHONY : src/lang/tool_manager.s
+
+# target to generate assembly for a file
+src/lang/tool_manager.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/lang/tool_manager.cpp.s
+.PHONY : src/lang/tool_manager.cpp.s
+
+src/lang/treesitter_engine.o: src/lang/treesitter_engine.cpp.o
+.PHONY : src/lang/treesitter_engine.o
+
+# target to build an object file
+src/lang/treesitter_engine.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/lang/treesitter_engine.cpp.o
+.PHONY : src/lang/treesitter_engine.cpp.o
+
+src/lang/treesitter_engine.i: src/lang/treesitter_engine.cpp.i
+.PHONY : src/lang/treesitter_engine.i
+
+# target to preprocess a source file
+src/lang/treesitter_engine.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/lang/treesitter_engine.cpp.i
+.PHONY : src/lang/treesitter_engine.cpp.i
+
+src/lang/treesitter_engine.s: src/lang/treesitter_engine.cpp.s
+.PHONY : src/lang/treesitter_engine.s
+
+# target to generate assembly for a file
+src/lang/treesitter_engine.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/lang/treesitter_engine.cpp.s
+.PHONY : src/lang/treesitter_engine.cpp.s
 
 src/main.o: src/main.cpp.o
 .PHONY : src/main.o
@@ -636,6 +793,30 @@ src/settings/theme_manager.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/settings/theme_manager.cpp.s
 .PHONY : src/settings/theme_manager.cpp.s
 
+src/settings/workspace_config.o: src/settings/workspace_config.cpp.o
+.PHONY : src/settings/workspace_config.o
+
+# target to build an object file
+src/settings/workspace_config.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/settings/workspace_config.cpp.o
+.PHONY : src/settings/workspace_config.cpp.o
+
+src/settings/workspace_config.i: src/settings/workspace_config.cpp.i
+.PHONY : src/settings/workspace_config.i
+
+# target to preprocess a source file
+src/settings/workspace_config.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/settings/workspace_config.cpp.i
+.PHONY : src/settings/workspace_config.cpp.i
+
+src/settings/workspace_config.s: src/settings/workspace_config.cpp.s
+.PHONY : src/settings/workspace_config.s
+
+# target to generate assembly for a file
+src/settings/workspace_config.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/src/settings/workspace_config.cpp.s
+.PHONY : src/settings/workspace_config.cpp.s
+
 src/terminal/input_handler.o: src/terminal/input_handler.cpp.o
 .PHONY : src/terminal/input_handler.o
 
@@ -894,10 +1075,29 @@ help:
 	@echo "... cmark-gfm"
 	@echo "... libcmark-gfm-extensions_static"
 	@echo "... libcmark-gfm_static"
+	@echo "... tree-sitter"
 	@echo "... xell-terminal"
+	@echo "... _deps/treesitter-src/lib/src/lib.o"
+	@echo "... _deps/treesitter-src/lib/src/lib.i"
+	@echo "... _deps/treesitter-src/lib/src/lib.s"
 	@echo "... home/DATA/CODE/code/Xell/src/lexer/lexer.o"
 	@echo "... home/DATA/CODE/code/Xell/src/lexer/lexer.i"
 	@echo "... home/DATA/CODE/code/Xell/src/lexer/lexer.s"
+	@echo "... src/lang/dap_client.o"
+	@echo "... src/lang/dap_client.i"
+	@echo "... src/lang/dap_client.s"
+	@echo "... src/lang/jsonrpc_transport.o"
+	@echo "... src/lang/jsonrpc_transport.i"
+	@echo "... src/lang/jsonrpc_transport.s"
+	@echo "... src/lang/lsp_client.o"
+	@echo "... src/lang/lsp_client.i"
+	@echo "... src/lang/lsp_client.s"
+	@echo "... src/lang/tool_manager.o"
+	@echo "... src/lang/tool_manager.i"
+	@echo "... src/lang/tool_manager.s"
+	@echo "... src/lang/treesitter_engine.o"
+	@echo "... src/lang/treesitter_engine.i"
+	@echo "... src/lang/treesitter_engine.s"
 	@echo "... src/main.o"
 	@echo "... src/main.i"
 	@echo "... src/main.s"
@@ -943,6 +1143,9 @@ help:
 	@echo "... src/settings/theme_manager.o"
 	@echo "... src/settings/theme_manager.i"
 	@echo "... src/settings/theme_manager.s"
+	@echo "... src/settings/workspace_config.o"
+	@echo "... src/settings/workspace_config.i"
+	@echo "... src/settings/workspace_config.s"
 	@echo "... src/terminal/input_handler.o"
 	@echo "... src/terminal/input_handler.i"
 	@echo "... src/terminal/input_handler.s"

@@ -350,6 +350,10 @@ FETCHCONTENT_SOURCE_DIR_SDL3:PATH=
 // for SDL3_ttf
 FETCHCONTENT_SOURCE_DIR_SDL3_TTF:PATH=
 
+//When not empty, overrides where to find pre-populated content
+// for treesitter
+FETCHCONTENT_SOURCE_DIR_TREESITTER:PATH=
+
 //Enables UPDATE_DISCONNECTED behavior for all content population
 FETCHCONTENT_UPDATES_DISCONNECTED:BOOL=ON
 
@@ -361,6 +365,9 @@ FETCHCONTENT_UPDATES_DISCONNECTED_SDL3:BOOL=OFF
 
 //Enables UPDATE_DISCONNECTED behavior just for population of SDL3_ttf
 FETCHCONTENT_UPDATES_DISCONNECTED_SDL3_TTF:BOOL=OFF
+
+//Enables UPDATE_DISCONNECTED behavior just for population of treesitter
+FETCHCONTENT_UPDATES_DISCONNECTED_TREESITTER:BOOL=OFF
 
 //Path to a file.
 FREETYPE_INCLUDE_DIR_freetype2:PATH=/usr/include/freetype2
@@ -1408,6 +1415,9 @@ pkgcfg_lib_SDL2_TTF_SDL2:FILEPATH=/usr/lib/x86_64-linux-gnu/libSDL2.so
 
 //Path to a library.
 pkgcfg_lib_SDL2_TTF_SDL2_ttf:FILEPATH=/usr/lib/x86_64-linux-gnu/libSDL2_ttf.so
+
+//The directory containing a CMake configuration file for tree-sitter.
+tree-sitter_DIR:PATH=tree-sitter_DIR-NOTFOUND
 
 
 ########################

@@ -3,32 +3,49 @@
 // =============================================================================
 // text_buffer.hpp — Text storage for the Xell Terminal IDE editor
 // =============================================================================
-// A line-based text buffer with:
-//   - Line-indexed access (getLine, insertLine, deleteLine)
-//   - Character-level editing (insertAt, deleteAt, deleteRange)
-//   - Undo/redo stack (command pattern)
-//   - Save/load from disk
-//   - Modified flag tracking
-//   - UTF-8 aware (stores raw UTF-8 strings)
-//
-// Uses a simple vector<string> for now — can be upgraded to a rope or
-// piece table later for very large files.
+// Facade over a Persistent Copy-on-Write SumTree / Rope (sum_tree.hpp):
+//   - Line-indexed access (getLine, lineCount, lineLength) in O(log N)
+//   - Character-level editing (insertAt, deleteAt, deleteRange) in O(log N)
+//   - O(1) Undo/Redo stack storing immutable root snapshots
+//   - Immutable TextSnapshot for lock-free background LSP, Save, & Git diff
+//   - Multi-metric summaries { byteLen, lineCount, utf16Len }
+//   - UTF-8 aware (stores raw UTF-8 bytes)
 // =============================================================================
 
-#include <string>
-#include <vector>
-#include <fstream>
-#include <sstream>
-#include <memory>
-#include <filesystem>
-#include <functional>
-#include <unordered_map>
+#include "sum_tree.hpp"
+
+#include <algorithm>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <functional>
 #include <limits>
+#include <memory>
+#include <sstream>
+#include <string>
+#include <unordered_map>
+#include <vector>
 
 namespace xterm
 {
     using BufferChangeListener = std::function<void(int startRow, int oldLineCount, int newLineCount)>;
+
+    struct BufferPos;
+
+    struct BufferEditDelta
+    {
+        uint32_t startByte = 0;
+        uint32_t oldEndByte = 0;
+        uint32_t newEndByte = 0;
+        int startRow = 0;
+        int startCol = 0;
+        int oldEndRow = 0;
+        int oldEndCol = 0;
+        int newEndRow = 0;
+        int newEndCol = 0;
+        bool isFullReload = false;
+    };
+    using BufferEditDeltaListener = std::function<void(const BufferEditDelta &)>;
 
     // ─── Cursor position in the buffer ───────────────────────────────────────
 
@@ -48,22 +65,18 @@ namespace xterm
         bool operator>=(const BufferPos &o) const { return o <= *this; }
     };
 
-    // ─── Undo/Redo command types ─────────────────────────────────────────────
-
-    enum class EditAction
-    {
-        Insert,  // inserted text at position
-        Delete,  // deleted text at position
-        Replace, // replaced text range
-    };
+    // ─── O(1) Persistent Undo/Redo command ───────────────────────────────────
 
     struct EditCommand
     {
-        EditAction action;
-        BufferPos pos;            // position where edit happened
-        BufferPos endPos;         // end position (for delete/replace)
-        std::string text;         // inserted/deleted text
-        std::string replacedText; // old text (for replace/undo)
+        TextSnapshot prevSnapshot;
+        TextSnapshot nextSnapshot;
+        BufferPos cursorBefore;
+        BufferPos cursorAfter;
+        int changeStartRow = 0;
+        int changeOldLineCount = 1;
+        int changeNewLineCount = 1;
+        BufferEditDelta forwardDelta;
     };
 
     // ─── Text Buffer ─────────────────────────────────────────────────────────
@@ -71,9 +84,12 @@ namespace xterm
     class TextBuffer
     {
     public:
-        TextBuffer() { lines_.push_back(""); }
+        TextBuffer() = default;
 
-        // ── Change Listeners ───────────────────────────────────────────
+        // ── Immutable Snapshot Access (Thread-Safe) ─────────────────────
+        TextSnapshot snapshot() const { return snapshot_; }
+
+        // ── Change Listeners ────────────────────────────────────────────
         int addChangeListener(BufferChangeListener listener)
         {
             int id = nextListenerId_++;
@@ -86,87 +102,126 @@ namespace xterm
             changeListeners_.erase(id);
         }
 
+        int addEditDeltaListener(BufferEditDeltaListener listener)
+        {
+            int id = nextDeltaListenerId_++;
+            deltaListeners_[id] = std::move(listener);
+            return id;
+        }
+
+        void removeEditDeltaListener(int id)
+        {
+            deltaListeners_.erase(id);
+        }
+
+        uint32_t byteOffsetOf(int row, int col) const
+        {
+            return static_cast<uint32_t>(snapshot_.posToByte(row, col));
+        }
+
+        uint32_t utf16ToByteOffset(int row, int utf16Col) const
+        {
+            return static_cast<uint32_t>(snapshot_.utf16PosToByte(row, utf16Col));
+        }
+
+        std::pair<int, int> byteOffsetToUtf16(size_t byteOffset) const
+        {
+            return snapshot_.byteToUtf16Pos(byteOffset);
+        }
+
         // ── File I/O ────────────────────────────────────────────────────
 
         bool loadFromFile(const std::string &path)
         {
-            std::ifstream f(path);
+            std::ifstream f(path, std::ios::binary);
             if (!f.is_open())
                 return false;
 
-            int oldTotal = (int)lines_.size();
-            lines_.clear();
+            int oldTotal = lineCount();
+            std::string normalized;
             std::string line;
+            bool first = true;
             while (std::getline(f, line))
             {
-                // Remove \r from Windows line endings
                 if (!line.empty() && line.back() == '\r')
                     line.pop_back();
-                lines_.push_back(std::move(line));
+                if (!first)
+                    normalized.push_back('\n');
+                normalized.append(line);
+                first = false;
             }
 
-            if (lines_.empty())
-                lines_.push_back("");
-
+            snapshot_ = TextSnapshot::fromString(normalized, version_ + 1);
             filePath_ = path;
             modified_ = false;
             undoStack_.clear();
             redoStack_.clear();
             savedUndoSize_ = 0;
-            notifyChange(0, oldTotal, (int)lines_.size());
+            notifyChange(0, oldTotal, lineCount());
+            notifyDelta({0, 0, 0, 0, 0, 0, 0, 0, 0, true});
             return true;
         }
 
         void loadFromString(const std::string &content, const std::string &virtualPath)
         {
-            int oldTotal = (int)lines_.size();
-            lines_.clear();
+            int oldTotal = lineCount();
+            std::string normalized;
+            normalized.reserve(content.size());
+
             size_t start = 0;
+            bool first = true;
             while (start <= content.size())
             {
                 size_t nl = content.find('\n', start);
                 if (nl == std::string::npos)
                 {
                     if (start < content.size())
-                        lines_.push_back(content.substr(start));
+                    {
+                        if (!first)
+                            normalized.push_back('\n');
+                        normalized.append(content, start, content.size() - start);
+                    }
                     break;
                 }
                 size_t len = nl - start;
                 if (len > 0 && content[start + len - 1] == '\r')
                     len--;
-                lines_.push_back(content.substr(start, len));
+                if (!first)
+                    normalized.push_back('\n');
+                normalized.append(content, start, len);
+                first = false;
                 start = nl + 1;
                 if (start == content.size())
                     break;
             }
-            if (lines_.empty())
-                lines_.push_back("");
+
+            snapshot_ = TextSnapshot::fromString(normalized, version_ + 1);
             filePath_ = virtualPath;
             modified_ = false;
             undoStack_.clear();
             redoStack_.clear();
             savedUndoSize_ = 0;
-            notifyChange(0, oldTotal, (int)lines_.size());
+            notifyChange(0, oldTotal, lineCount());
+            notifyDelta({0, 0, 0, 0, 0, 0, 0, 0, 0, true});
         }
 
         bool saveToFile(const std::string &path = "") const
         {
-            std::string savePath = path.empty() ? filePath_ : path;
+            return saveSnapshotToFile(snapshot_, path.empty() ? filePath_ : path);
+        }
+
+        static bool saveSnapshotToFile(const TextSnapshot &snap, const std::string &savePath)
+        {
             if (savePath.empty())
                 return false;
 
-            std::ofstream f(savePath);
+            std::ofstream f(savePath, std::ios::binary);
             if (!f.is_open())
                 return false;
 
-            for (size_t i = 0; i < lines_.size(); i++)
-            {
-                f << lines_[i];
-                if (i + 1 < lines_.size())
-                    f << '\n';
-            }
-
-            return true;
+            snap.forEachChunk([&f](std::string_view chunk)
+                              { f.write(chunk.data(), static_cast<std::streamsize>(chunk.size())); });
+            return f.good();
         }
 
         void markSaved()
@@ -177,58 +232,72 @@ namespace xterm
 
         // ── Line access ─────────────────────────────────────────────────
 
-        int lineCount() const { return (int)lines_.size(); }
+        int lineCount() const { return snapshot_.lineCount(); }
 
-        const std::string &getLine(int row) const
+        std::string getLine(int row) const
         {
-            static const std::string empty;
-            if (row < 0 || row >= (int)lines_.size())
-                return empty;
-            return lines_[row];
+            return snapshot_.getLine(row);
         }
 
         int lineLength(int row) const
         {
-            if (row < 0 || row >= (int)lines_.size())
-                return 0;
-            return (int)lines_[row].size();
+            return snapshot_.lineLength(row);
         }
 
-        const std::vector<std::string> &lines() const { return lines_; }
+        std::vector<std::string> lines() const
+        {
+            int count = lineCount();
+            std::vector<std::string> result;
+            result.reserve(static_cast<size_t>(count));
+            for (int i = 0; i < count; ++i)
+                result.push_back(getLine(i));
+            return result;
+        }
 
         // ── Character editing ───────────────────────────────────────────
 
-        // Insert a single character at position
         void insertChar(BufferPos pos, char ch)
         {
             insertText(pos, std::string(1, ch));
         }
 
-        // Insert text (may contain newlines) at position
         void insertText(BufferPos pos, const std::string &text)
         {
             if (text.empty())
                 return;
 
             clampPos(pos);
+            BufferPos endPos = calcEndPos(pos, text);
+            uint32_t startByte = byteOffsetOf(pos.row, pos.col);
+            uint32_t newEndByte = startByte + static_cast<uint32_t>(text.size());
 
-            // Record for undo
+            int insertedNewlines = countNewlines(text);
+            TextSnapshot prev = snapshot_;
+            TextSnapshot next = prev.insertBytes(startByte, text, version_ + 1);
+
+            BufferEditDelta delta{
+                startByte, startByte, newEndByte,
+                pos.row, pos.col, pos.row, pos.col,
+                endPos.row, endPos.col, false};
+
             EditCommand cmd;
-            cmd.action = EditAction::Insert;
-            cmd.pos = pos;
-            cmd.text = text;
+            cmd.prevSnapshot = prev;
+            cmd.nextSnapshot = next;
+            cmd.cursorBefore = pos;
+            cmd.cursorAfter = endPos;
+            cmd.changeStartRow = pos.row;
+            cmd.changeOldLineCount = 1;
+            cmd.changeNewLineCount = 1 + insertedNewlines;
+            cmd.forwardDelta = delta;
 
-            // Perform the insert
-            doInsert(pos, text);
-
-            // Calculate end position after insert
-            cmd.endPos = calcEndPos(pos, text);
-
-            pushUndo(cmd);
+            snapshot_ = std::move(next);
+            pushUndo(std::move(cmd));
             modified_ = true;
+
+            notifyChange(pos.row, 1, 1 + insertedNewlines);
+            notifyDelta(delta);
         }
 
-        // Delete a single character at position (backspace-like: deletes char before pos)
         void deleteCharBefore(BufferPos pos)
         {
             clampPos(pos);
@@ -239,13 +308,11 @@ namespace xterm
             }
             else if (pos.row > 0)
             {
-                // Join with previous line
                 BufferPos from = {pos.row - 1, lineLength(pos.row - 1)};
                 deleteRange(from, pos);
             }
         }
 
-        // Delete character at position (delete key: deletes char at pos)
         void deleteCharAt(BufferPos pos)
         {
             clampPos(pos);
@@ -256,13 +323,11 @@ namespace xterm
             }
             else if (pos.row + 1 < lineCount())
             {
-                // Join with next line
                 BufferPos to = {pos.row + 1, 0};
                 deleteRange(pos, to);
             }
         }
 
-        // Delete text in range [from, to)
         void deleteRange(BufferPos from, BufferPos to)
         {
             clampPos(from);
@@ -272,28 +337,41 @@ namespace xterm
             if (from == to)
                 return;
 
-            // Extract deleted text for undo
-            std::string deleted = extractText(from, to);
+            uint32_t startByte = byteOffsetOf(from.row, from.col);
+            uint32_t oldEndByte = byteOffsetOf(to.row, to.col);
+            int oldLineSpan = to.row - from.row + 1;
+
+            TextSnapshot prev = snapshot_;
+            TextSnapshot next = prev.deleteBytes(startByte, oldEndByte, version_ + 1);
+
+            BufferEditDelta delta{
+                startByte, oldEndByte, startByte,
+                from.row, from.col, to.row, to.col,
+                from.row, from.col, false};
 
             EditCommand cmd;
-            cmd.action = EditAction::Delete;
-            cmd.pos = from;
-            cmd.endPos = to;
-            cmd.text = deleted;
+            cmd.prevSnapshot = prev;
+            cmd.nextSnapshot = next;
+            cmd.cursorBefore = to;
+            cmd.cursorAfter = from;
+            cmd.changeStartRow = from.row;
+            cmd.changeOldLineCount = oldLineSpan;
+            cmd.changeNewLineCount = 1;
+            cmd.forwardDelta = delta;
 
-            doDelete(from, to);
-
-            pushUndo(cmd);
+            snapshot_ = std::move(next);
+            pushUndo(std::move(cmd));
             modified_ = true;
+
+            notifyChange(from.row, oldLineSpan, 1);
+            notifyDelta(delta);
         }
 
-        // Insert a newline at position (Enter key)
         void insertNewline(BufferPos pos)
         {
             insertText(pos, "\n");
         }
 
-        // Delete an entire line
         void deleteLine(int row)
         {
             if (row < 0 || row >= lineCount())
@@ -301,7 +379,6 @@ namespace xterm
 
             if (lineCount() == 1)
             {
-                // Can't delete the last line — just clear it
                 deleteRange({0, 0}, {0, lineLength(0)});
                 return;
             }
@@ -314,38 +391,61 @@ namespace xterm
             }
             else
             {
-                // Last line — delete including the preceding newline
                 from = {row - 1, lineLength(row - 1)};
                 to = {row, lineLength(row)};
             }
             deleteRange(from, to);
         }
 
-        // Replace text in range
         void replaceRange(BufferPos from, BufferPos to, const std::string &newText)
         {
             clampPos(from);
             clampPos(to);
             if (to < from)
                 std::swap(from, to);
+            if (from == to && newText.empty())
+                return;
 
-            std::string oldText = extractText(from, to);
+            uint32_t startByte = byteOffsetOf(from.row, from.col);
+            uint32_t oldEndByte = byteOffsetOf(to.row, to.col);
+            uint32_t newEndByte = startByte + static_cast<uint32_t>(newText.size());
+            BufferPos newEnd = calcEndPos(from, newText);
+
+            int oldLineSpan = to.row - from.row + 1;
+            int newLineSpan = 1 + countNewlines(newText);
+
+            TextSnapshot prev = snapshot_;
+            TextSnapshot mid = (startByte < oldEndByte)
+                                   ? prev.deleteBytes(startByte, oldEndByte, version_ + 1)
+                                   : prev;
+            TextSnapshot next = newText.empty()
+                                    ? mid
+                                    : mid.insertBytes(startByte, newText, version_ + 1);
+
+            BufferEditDelta delta{
+                startByte, oldEndByte, newEndByte,
+                from.row, from.col, to.row, to.col,
+                newEnd.row, newEnd.col, false};
 
             EditCommand cmd;
-            cmd.action = EditAction::Replace;
-            cmd.pos = from;
-            cmd.endPos = to;
-            cmd.text = newText;
-            cmd.replacedText = oldText;
+            cmd.prevSnapshot = prev;
+            cmd.nextSnapshot = next;
+            cmd.cursorBefore = to;
+            cmd.cursorAfter = newEnd;
+            cmd.changeStartRow = from.row;
+            cmd.changeOldLineCount = oldLineSpan;
+            cmd.changeNewLineCount = newLineSpan;
+            cmd.forwardDelta = delta;
 
-            doDelete(from, to);
-            doInsert(from, newText);
-
-            pushUndo(cmd);
+            snapshot_ = std::move(next);
+            pushUndo(std::move(cmd));
             modified_ = true;
+
+            notifyChange(from.row, oldLineSpan, newLineSpan);
+            notifyDelta(delta);
         }
 
-        // ── Undo / Redo ─────────────────────────────────────────────────
+        // ── O(1) Undo / Redo ────────────────────────────────────────────
 
         bool canUndo() const { return !undoStack_.empty(); }
         bool canRedo() const { return !redoStack_.empty(); }
@@ -355,31 +455,28 @@ namespace xterm
             if (undoStack_.empty())
                 return {0, 0};
 
-            auto cmd = undoStack_.back();
+            EditCommand cmd = std::move(undoStack_.back());
             undoStack_.pop_back();
 
-            switch (cmd.action)
-            {
-            case EditAction::Insert:
-                doDelete(cmd.pos, cmd.endPos);
-                redoStack_.push_back(cmd);
-                modified_ = (undoStack_.size() != savedUndoSize_);
-                return cmd.pos;
+            snapshot_ = TextSnapshot(cmd.prevSnapshot.root(), version_ + 1);
+            redoStack_.push_back(cmd);
+            modified_ = (undoStack_.size() != savedUndoSize_);
 
-            case EditAction::Delete:
-                doInsert(cmd.pos, cmd.text);
-                redoStack_.push_back(cmd);
-                modified_ = (undoStack_.size() != savedUndoSize_);
-                return cmd.endPos;
+            notifyChange(cmd.changeStartRow, cmd.changeNewLineCount, cmd.changeOldLineCount);
+            BufferEditDelta inv{
+                cmd.forwardDelta.startByte,
+                cmd.forwardDelta.newEndByte,
+                cmd.forwardDelta.oldEndByte,
+                cmd.forwardDelta.startRow,
+                cmd.forwardDelta.startCol,
+                cmd.forwardDelta.newEndRow,
+                cmd.forwardDelta.newEndCol,
+                cmd.forwardDelta.oldEndRow,
+                cmd.forwardDelta.oldEndCol,
+                false};
+            notifyDelta(inv);
 
-            case EditAction::Replace:
-                doDelete(cmd.pos, calcEndPos(cmd.pos, cmd.text));
-                doInsert(cmd.pos, cmd.replacedText);
-                redoStack_.push_back(cmd);
-                modified_ = (undoStack_.size() != savedUndoSize_);
-                return cmd.endPos;
-            }
-            return {0, 0};
+            return cmd.cursorBefore;
         }
 
         BufferPos redo()
@@ -387,31 +484,17 @@ namespace xterm
             if (redoStack_.empty())
                 return {0, 0};
 
-            auto cmd = redoStack_.back();
+            EditCommand cmd = std::move(redoStack_.back());
             redoStack_.pop_back();
 
-            switch (cmd.action)
-            {
-            case EditAction::Insert:
-                doInsert(cmd.pos, cmd.text);
-                undoStack_.push_back(cmd);
-                modified_ = (undoStack_.size() != savedUndoSize_);
-                return cmd.endPos;
+            snapshot_ = TextSnapshot(cmd.nextSnapshot.root(), version_ + 1);
+            undoStack_.push_back(cmd);
+            modified_ = (undoStack_.size() != savedUndoSize_);
 
-            case EditAction::Delete:
-                doDelete(cmd.pos, cmd.endPos);
-                undoStack_.push_back(cmd);
-                modified_ = (undoStack_.size() != savedUndoSize_);
-                return cmd.pos;
+            notifyChange(cmd.changeStartRow, cmd.changeOldLineCount, cmd.changeNewLineCount);
+            notifyDelta(cmd.forwardDelta);
 
-            case EditAction::Replace:
-                doDelete(cmd.pos, calcEndPos(cmd.pos, cmd.replacedText));
-                doInsert(cmd.pos, cmd.text);
-                undoStack_.push_back(cmd);
-                modified_ = (undoStack_.size() != savedUndoSize_);
-                return calcEndPos(cmd.pos, cmd.text);
-            }
-            return {0, 0};
+            return cmd.cursorAfter;
         }
 
         // ── Text extraction ─────────────────────────────────────────────
@@ -423,40 +506,14 @@ namespace xterm
             if (to < from)
                 std::swap(from, to);
 
-            if (from.row == to.row)
-            {
-                return lines_[from.row].substr(from.col, to.col - from.col);
-            }
-
-            std::string result;
-            // First line (from col to end)
-            result += lines_[from.row].substr(from.col);
-            result += '\n';
-
-            // Middle lines (full)
-            for (int r = from.row + 1; r < to.row; r++)
-            {
-                result += lines_[r];
-                result += '\n';
-            }
-
-            // Last line (start to col)
-            result += lines_[to.row].substr(0, to.col);
-
-            return result;
+            size_t startByte = snapshot_.posToByte(from.row, from.col);
+            size_t endByte = snapshot_.posToByte(to.row, to.col);
+            return snapshot_.extractByteRange(startByte, endByte);
         }
 
-        // Get entire buffer as a string
         std::string getText() const
         {
-            std::string result;
-            for (size_t i = 0; i < lines_.size(); i++)
-            {
-                result += lines_[i];
-                if (i + 1 < lines_.size())
-                    result += '\n';
-            }
-            return result;
+            return snapshot_.getText();
         }
 
         // ── Word navigation helpers ─────────────────────────────────────
@@ -464,31 +521,28 @@ namespace xterm
         static int charClass(char ch)
         {
             if (ch == ' ' || ch == '\t')
-                return 0; // whitespace
+                return 0;
             if (isWordChar(ch))
-                return 1; // identifier / alphanumeric
-            return 2;     // punctuation / special chars
+                return 1;
+            return 2;
         }
 
-        // Find the start of the word at or before pos
         BufferPos wordStart(BufferPos pos) const
         {
             clampPosConst(pos);
             if (pos.col == 0)
             {
                 if (pos.row > 0)
-                    return {pos.row - 1, static_cast<int>(lines_[pos.row - 1].size())};
+                    return {pos.row - 1, lineLength(pos.row - 1)};
                 return pos;
             }
 
-            const auto &line = lines_[pos.row];
-            int c = pos.col;
+            std::string line = getLine(pos.row);
+            int c = std::min(pos.col, static_cast<int>(line.size()));
 
-            // Skip whitespace backwards
             while (c > 0 && charClass(line[c - 1]) == 0)
                 c--;
 
-            // Skip contiguous token of the same class (word OR special-char run)
             if (c > 0)
             {
                 int cls = charClass(line[c - 1]);
@@ -499,22 +553,20 @@ namespace xterm
             return {pos.row, c};
         }
 
-        // Find the end of the word at or after pos
         BufferPos wordEnd(BufferPos pos) const
         {
             clampPosConst(pos);
-            const auto &line = lines_[pos.row];
+            std::string line = getLine(pos.row);
             int len = static_cast<int>(line.size());
             int c = pos.col;
 
             if (c >= len)
             {
-                if (pos.row + 1 < static_cast<int>(lines_.size()))
+                if (pos.row + 1 < lineCount())
                     return {pos.row + 1, 0};
                 return pos;
             }
 
-            // Skip leading whitespace forward, then skip contiguous token of same class
             while (c < len && charClass(line[c]) == 0)
                 c++;
 
@@ -534,7 +586,7 @@ namespace xterm
         {
             if (row < 0 || row >= lineCount())
                 return 0;
-            const auto &line = lines_[row];
+            std::string line = getLine(row);
             int indent = 0;
             for (char ch : line)
             {
@@ -553,14 +605,12 @@ namespace xterm
             return std::string(spaces, ' ');
         }
 
-        // Check if a line ends with ':' (Xell block opener)
         bool lineEndsWithColon(int row) const
         {
             if (row < 0 || row >= lineCount())
                 return false;
-            const auto &line = lines_[row];
-            // Find last non-whitespace character
-            for (int i = (int)line.size() - 1; i >= 0; i--)
+            std::string line = getLine(row);
+            for (int i = static_cast<int>(line.size()) - 1; i >= 0; i--)
             {
                 if (line[i] == ' ' || line[i] == '\t')
                     continue;
@@ -586,7 +636,7 @@ namespace xterm
         }
 
     private:
-        std::vector<std::string> lines_;
+        TextSnapshot snapshot_;
         std::string filePath_;
         bool modified_ = false;
         int tabSize_ = 4;
@@ -598,6 +648,18 @@ namespace xterm
 
         int nextListenerId_ = 1;
         std::unordered_map<int, BufferChangeListener> changeListeners_;
+        int nextDeltaListenerId_ = 1;
+        std::unordered_map<int, BufferEditDeltaListener> deltaListeners_;
+
+        void notifyDelta(const BufferEditDelta &delta)
+        {
+            auto copy = deltaListeners_;
+            for (const auto &[id, fn] : copy)
+            {
+                if (fn)
+                    fn(delta);
+            }
+        }
 
         void notifyChange(int startRow, int oldLineCount, int newLineCount)
         {
@@ -610,85 +672,15 @@ namespace xterm
             }
         }
 
-        // ── Internal operations (no undo tracking) ──────────────────────
-
-        void doInsert(BufferPos pos, const std::string &text)
+        static int countNewlines(const std::string &text)
         {
-            if (text.empty())
-                return;
-
-            // Split text into lines
-            std::vector<std::string> newLines;
-            std::istringstream ss(text);
-            std::string segment;
-            bool first = true;
-            while (std::getline(ss, segment, '\n'))
+            int count = 0;
+            for (char ch : text)
             {
-                if (!first)
-                    newLines.push_back(segment);
-                else
-                {
-                    newLines.push_back(segment);
-                    first = false;
-                }
+                if (ch == '\n')
+                    ++count;
             }
-            // If text ends with newline, add empty line
-            if (!text.empty() && text.back() == '\n')
-                newLines.push_back("");
-
-            if (newLines.size() == 1)
-            {
-                // Single line insert — just splice into the line
-                lines_[pos.row].insert(pos.col, newLines[0]);
-                notifyChange(pos.row, 1, 1);
-            }
-            else
-            {
-                // Multi-line insert
-                std::string tail = lines_[pos.row].substr(pos.col);
-                lines_[pos.row] = lines_[pos.row].substr(0, pos.col) + newLines[0];
-
-                for (size_t i = 1; i < newLines.size() - 1; i++)
-                {
-                    lines_.insert(lines_.begin() + pos.row + i, newLines[i]);
-                }
-
-                // Last new line + tail of original line
-                lines_.insert(lines_.begin() + pos.row + newLines.size() - 1,
-                              newLines.back() + tail);
-
-                notifyChange(pos.row, 1, (int)newLines.size());
-            }
-        }
-
-        void doDelete(BufferPos from, BufferPos to)
-        {
-            if (from == to)
-                return;
-            if (to < from)
-                std::swap(from, to);
-
-            if (from.row == to.row)
-            {
-                // Same line — simple erase
-                lines_[from.row].erase(from.col, to.col - from.col);
-                notifyChange(from.row, 1, 1);
-            }
-            else
-            {
-                // Multi-line delete
-                std::string merged = lines_[from.row].substr(0, from.col) +
-                                     lines_[to.row].substr(to.col);
-
-                int oldLines = to.row - from.row + 1;
-
-                // Remove lines from from.row+1 to to.row (inclusive)
-                lines_.erase(lines_.begin() + from.row + 1,
-                             lines_.begin() + to.row + 1);
-
-                lines_[from.row] = merged;
-                notifyChange(from.row, oldLines, 1);
-            }
+            return count;
         }
 
         BufferPos calcEndPos(BufferPos start, const std::string &text) const
@@ -712,34 +704,29 @@ namespace xterm
 
         void clampPos(BufferPos &pos) const
         {
-            if (pos.row < 0)
-                pos.row = 0;
-            if (pos.row >= (int)lines_.size())
-                pos.row = (int)lines_.size() - 1;
-            if (pos.col < 0)
-                pos.col = 0;
-            if (pos.col > (int)lines_[pos.row].size())
-                pos.col = (int)lines_[pos.row].size();
+            clampPosConst(pos);
         }
 
         void clampPosConst(BufferPos &pos) const
         {
+            int count = lineCount();
             if (pos.row < 0)
                 pos.row = 0;
-            if (pos.row >= (int)lines_.size())
-                pos.row = (int)lines_.size() - 1;
+            if (pos.row >= count)
+                pos.row = count - 1;
+            int len = lineLength(pos.row);
             if (pos.col < 0)
                 pos.col = 0;
-            if (pos.col > (int)lines_[pos.row].size())
-                pos.col = (int)lines_[pos.row].size();
+            if (pos.col > len)
+                pos.col = len;
         }
 
-        void pushUndo(const EditCommand &cmd)
+        void pushUndo(EditCommand cmd)
         {
             if (undoStack_.size() < savedUndoSize_)
                 savedUndoSize_ = std::numeric_limits<size_t>::max();
-            undoStack_.push_back(cmd);
-            redoStack_.clear(); // any new edit invalidates redo
+            undoStack_.push_back(std::move(cmd));
+            redoStack_.clear();
         }
 
         static bool isWordChar(char ch)

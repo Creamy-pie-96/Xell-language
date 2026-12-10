@@ -50,6 +50,15 @@
 #include "autocomplete.hpp"
 #include "dashboard_panel.hpp"
 #include "debug_client.hpp"
+#include "../lang/language_registry.hpp"
+#include "../lang/formatter.hpp"
+#include "../lang/treesitter_engine.hpp"
+#include "../lang/lsp_client.hpp"
+#include "../lang/dap_client.hpp"
+#include "../lang/tool_manager.hpp"
+#include "../settings/settings_paths.hpp"
+#include "../settings/workspace_config.hpp"
+#include "task_picker_modal.hpp"
 
 namespace xterm
 {
@@ -202,9 +211,55 @@ namespace xterm
                 std::cerr << "[autocomplete] loaded " << snippetEngine_.snippets().size()
                           << " snippets\n";
             }
+
+            // Load Language Registry (bundled + user overrides)
+            {
+                std::string regPath = resolveAssetPath("languages.json");
+                if (langRegistry_.loadFromFile(regPath))
+                    std::cerr << "[lang] loaded registry: " << regPath
+                              << " (" << langRegistry_.allLanguages().size() << " languages)\n";
+                std::string userReg = settings_paths::getUserConfigDir() + "/languages.json";
+                if (std::filesystem::exists(userReg))
+                    langRegistry_.loadFromFile(userReg);
+
+                tsLoader_.addSearchPath(resolveAssetPath("tree-sitter"));
+                tsLoader_.addSearchPath(settings_paths::getUserConfigDir() + "/tree-sitter");
+                toolManager_.init(settings_paths::getUserConfigDir());
+            }
+
+            // Wire LSP diagnostics handler
+            lspManager_.setDiagnosticsHandler(
+                [this](const std::string &uri, const std::vector<LspDiagnostic> &diags)
+                {
+                    std::string path = LspClient::fileUriToPath(uri);
+                    const TextBuffer *buf = activeEditor().activeBuffer();
+                    if (!buf || buf->filePath() != path)
+                        return;
+
+                    std::unordered_map<int, int> lineSev;
+                    std::vector<std::string> diagLines;
+                    for (const auto &d : diags)
+                    {
+                        int sev = (d.severity <= 1) ? 0 : 1;
+                        auto it = lineSev.find(d.range.start.line);
+                        if (it == lineSev.end() || sev < it->second)
+                            lineSev[d.range.start.line] = sev;
+
+                        std::string prefix = (sev == 0) ? "error" : "warning";
+                        diagLines.push_back(prefix + " line " + std::to_string(d.range.start.line + 1) +
+                                            ": " + d.message);
+                    }
+                    if (EditorView *view = activeEditor().activeViewMut())
+                        view->setDiagnostics(lineSev);
+                    replPanel_.setDiagnosticLines(diagLines);
+                });
         }
 
-        ~LayoutManager() { endDebugSession(); }
+        ~LayoutManager()
+        {
+            endDebugSession();
+            lspManager_.shutdownAll();
+        }
 
         // ── Initialization ──────────────────────────────────────────
 
@@ -238,6 +293,9 @@ namespace xterm
 
             if (!path.empty())
             {
+                workspaceConfig_.loadWorkspace(path);
+                if (TextBuffer *buf = activeEditor().activeBufferMut())
+                    buf->setTabSize(workspaceConfig_.tabSize(buf->tabSize()));
                 configManager_.addRecentFolder(path);
                 configManager_.save();
                 activeEditor().setStatusMessage("Opened folder: " + std::filesystem::path(path).filename().string());
@@ -327,6 +385,94 @@ namespace xterm
             // Poll async lint worker first so hasErrors_ and diagnostics are fresh.
             if (pollLintWorker())
                 changed = true;
+
+            // Poll active LSP servers
+            if (lspManager_.pollAll() > 0)
+                changed = true;
+
+            // Poll background tool installer
+            {
+                ToolInstallResult instRes;
+                if (toolManager_.poll(instRes))
+                {
+                    changed = true;
+                    if (!instRes.outputLog.empty())
+                        replPanel_.appendOutputLine(instRes.outputLog,
+                                                    instRes.success ? REPLLine::INFO : REPLLine::ERROR);
+                    if (instRes.success)
+                    {
+                        activeEditor().setStatusMessage("✓ Installed " + instRes.languageName + " tools (" + instRes.toolName + ")");
+                        attachLanguageSystemsForActiveTab();
+                    }
+                    else
+                    {
+                        activeEditor().setStatusMessage("✗ Install failed: " + instRes.errorMessage);
+                    }
+                }
+            }
+
+            // Debounced (150ms) LSP didChange sync & Tree-sitter fold sync for active buffer
+            if (const TextBuffer *buf = activeEditor().activeBuffer())
+            {
+                const std::string &path = buf->filePath();
+                if (!path.empty())
+                {
+                    uint64_t ver = buf->version();
+                    auto obsIt = lspObservedVersion_.find(path);
+                    if (obsIt == lspObservedVersion_.end() || obsIt->second != ver)
+                    {
+                        lspObservedVersion_[path] = ver;
+                        lspPendingEditTime_[path] = Clock::now();
+                        if (const EditorView *view = activeEditor().activeView())
+                        {
+                            if (const TsDocument *tsDoc = view->treeSitterDoc(); tsDoc && tsDoc->isAttached())
+                                effects_.codeFolding.setRegionsFromRanges(*buf, tsDoc->queryFoldRanges());
+                        }
+                    }
+
+                    const LanguageConfig *lang = langRegistry_.detectByPath(path);
+                    if (lang && !lang->lsp.command.empty())
+                    {
+                        auto syncedIt = lspLastSyncedVersion_.find(path);
+                        auto timeIt = lspPendingEditTime_.find(path);
+                        if (syncedIt != lspLastSyncedVersion_.end() && syncedIt->second != ver &&
+                            timeIt != lspPendingEditTime_.end() &&
+                            std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - timeIt->second).count() >= 150)
+                        {
+                            if (LspClient *client = lspManager_.findClientForFile(*lang, path, fileTree_.rootPath()))
+                            {
+                                int docVer = ++lspDocVersions_[path];
+                                client->didChange(LspClient::pathToFileUri(path), docVer, buf->snapshot());
+                                requestLspInlayHints(client, path, buf);
+                            }
+                            syncedIt->second = ver;
+                        }
+                    }
+                }
+            }
+
+            // Poll async code formatter
+            {
+                FormatResult fmtRes;
+                if (formatter_.poll(fmtRes))
+                {
+                    changed = true;
+                    if (fmtRes.success)
+                    {
+                        TextBuffer *buf = activeEditor().activeBufferMut();
+                        if (buf && buf->filePath() == fmtRes.filePath && buf->getText() != fmtRes.formattedText)
+                        {
+                            int lastRow = std::max(0, buf->lineCount() - 1);
+                            buf->replaceRange({0, 0}, {lastRow, buf->lineLength(lastRow)}, fmtRes.formattedText);
+                            activeEditor().setStatusMessage("Formatted " + std::filesystem::path(fmtRes.filePath).filename().string());
+                        }
+                    }
+                    else if (!fmtRes.errorMessage.empty())
+                    {
+                        activeEditor().setStatusMessage("Format failed: " + fmtRes.errorMessage);
+                    }
+                }
+            }
 
             auto now = Clock::now();
             float dt = 0.016f;
@@ -458,11 +604,18 @@ namespace xterm
             int toggledBP = activeEditor().consumeBreakpointToggle();
             if (toggledBP >= 0 && debugState_.active)
             {
-                auto bps = activeEditor().breakpoints();
-                if (bps && bps->count(toggledBP))
-                    debugClient_.sendAddBreakpoint(toggledBP + 1); // 1-based for interpreter
+                if (usingDap_)
+                {
+                    syncDapBreakpoints();
+                }
                 else
-                    debugClient_.sendRemoveBreakpoint(toggledBP + 1);
+                {
+                    auto bps = activeEditor().breakpoints();
+                    if (bps && bps->count(toggledBP))
+                        debugClient_.sendAddBreakpoint(toggledBP + 1); // 1-based for interpreter
+                    else
+                        debugClient_.sendRemoveBreakpoint(toggledBP + 1);
+                }
                 changed = true;
             }
 
@@ -694,6 +847,22 @@ namespace xterm
         SidebarView sidebarView() const { return sidebarView_; }
 
         void runCurrentFile() { handleRunFile(); }
+        void runBuildTask() { handleRunBuildTask(); }
+        void runWith() { handleRunWith(); }
+        void configureWorkspace()
+        {
+            std::string root = fileTree_.rootPath().empty() ? std::filesystem::current_path().string() : fileTree_.rootPath();
+            if (workspaceConfig_.scaffoldWorkspace(root))
+            {
+                fileTree_.refresh();
+                activeEditor().setStatusMessage("Configured .xell-ide/ workspace");
+                openFile((std::filesystem::path(root) / ".xell-ide" / "tasks.json").string());
+            }
+            else
+            {
+                activeEditor().setStatusMessage("Failed to create .xell-ide/ workspace");
+            }
+        }
 
         bool isFindReplaceActive() const { return findReplaceActive_; }
 
@@ -767,6 +936,14 @@ namespace xterm
                 info.col = std::max(1, st.cursorCol);
                 if (!st.language.empty())
                     info.language = st.language;
+                if (const TextBuffer *buf = panes_[activePane_].widget->activeBuffer())
+                {
+                    if (const LanguageConfig *lang = langRegistry_.detectByPath(buf->filePath()))
+                    {
+                        info.language = lang->name;
+                        info.tabSize = lang->tabSize;
+                    }
+                }
             }
             return info;
         }
@@ -799,6 +976,45 @@ namespace xterm
 
         LayoutAction handleEvent(const SDL_Event &event)
         {
+            // ── Update link hover cursor immediately on Ctrl press/release ──
+            if ((event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP) &&
+                (event.key.key == SDLK_LCTRL || event.key.key == SDLK_RCTRL) &&
+                hoverRow_ >= 0 && hoverCol_ >= 0)
+            {
+                bool ctrl = (event.type == SDL_EVENT_KEY_DOWN) || ((SDL_GetModState() & SDL_KMOD_CTRL) != 0);
+                for (const auto &p : panes_)
+                {
+                    const Rect &r = p.rect;
+                    if (hoverCol_ >= r.x && hoverCol_ < r.x + r.w &&
+                        hoverRow_ > r.y && hoverRow_ < r.y + r.h &&
+                        p.widget && !p.widget->isMarkdownPreview() && !p.widget->isNotebook())
+                    {
+                        int topRows = p.widget->topChromeRows();
+                        int gutterW = p.widget->currentView() ? p.widget->currentView()->gutterWidth() : 0;
+                        if (hoverCol_ - r.x >= gutterW && hoverRow_ - r.y >= topRows)
+                        {
+                            bool onLink = ctrl && !p.widget->linkAtScreenPos(hoverRow_ - r.y - topRows, hoverCol_ - r.x).empty();
+                            setCursorShape(onLink ? CursorShape::Hand : CursorShape::IBeam);
+                        }
+                        break;
+                    }
+                }
+            }
+
+            // ── Task Picker modal intercept ─────────────────────────
+            if (taskPicker_.isOpen())
+            {
+                taskPicker_.handleEvent(event);
+                if (event.type == SDL_EVENT_MOUSE_MOTION)
+                {
+                    setCursorShape(taskPicker_.isPointInInteractive(
+                                       static_cast<int>(event.motion.x), static_cast<int>(event.motion.y))
+                                       ? CursorShape::Hand
+                                       : CursorShape::Arrow);
+                }
+                return LayoutAction::HANDLED;
+            }
+
             // ── Confirm modal intercept ──────────────────────────────
             if (confirmModal_.isOpen())
             {
@@ -825,6 +1041,47 @@ namespace xterm
             {
                 gitPanel_.closeMenu();
                 return LayoutAction::HANDLED;
+            }
+
+            // ── Rename-symbol dialog intercept ──────────────────────
+            if (showRenameDialog_)
+            {
+                if (event.type == SDL_EVENT_KEY_DOWN)
+                {
+                    const auto &key = event.key;
+                    if (key.key == SDLK_ESCAPE)
+                    {
+                        showRenameDialog_ = false;
+                    }
+                    else if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER)
+                    {
+                        if (!renameInput_.empty())
+                            requestLspRename(renameInput_);
+                        showRenameDialog_ = false;
+                    }
+                    else if (key.key == SDLK_BACKSPACE)
+                    {
+                        if (!renameInput_.empty() && renameCursor_ > 0)
+                        {
+                            renameInput_.erase(renameCursor_ - 1, 1);
+                            renameCursor_--;
+                        }
+                    }
+                    return LayoutAction::HANDLED;
+                }
+                else if (event.type == SDL_EVENT_TEXT_INPUT)
+                {
+                    std::string text = event.text.text;
+                    for (char c : text)
+                    {
+                        if (std::isalnum(static_cast<unsigned char>(c)) || c == '_')
+                        {
+                            renameInput_.insert(renameCursor_, 1, c);
+                            renameCursor_++;
+                        }
+                    }
+                    return LayoutAction::HANDLED;
+                }
             }
 
             // ── Goto-line dialog intercept ───────────────────────────
@@ -1098,7 +1355,8 @@ namespace xterm
                     {
                         if (debugState_.active && debugState_.paused)
                         {
-                            debugClient_.sendContinue();
+                            if (usingDap_) dapClient_.sendContinue();
+                            else debugClient_.sendContinue();
                             activeEditor().setStatusMessage("▶ Continue");
                         }
                         else if (!debugState_.active)
@@ -1115,11 +1373,18 @@ namespace xterm
                             activeEditor().toggleBreakpoint(row);
                             if (debugState_.active)
                             {
-                                auto bps = activeEditor().breakpoints();
-                                if (bps && bps->count(row))
-                                    debugClient_.sendAddBreakpoint(row + 1);
+                                if (usingDap_)
+                                {
+                                    syncDapBreakpoints();
+                                }
                                 else
-                                    debugClient_.sendRemoveBreakpoint(row + 1);
+                                {
+                                    auto bps = activeEditor().breakpoints();
+                                    if (bps && bps->count(row))
+                                        debugClient_.sendAddBreakpoint(row + 1);
+                                    else
+                                        debugClient_.sendRemoveBreakpoint(row + 1);
+                                }
                             }
                             activeEditor().setStatusMessage("Breakpoint toggled at line " + std::to_string(row + 1));
                         }
@@ -1129,7 +1394,8 @@ namespace xterm
                     {
                         if (debugState_.active && debugState_.paused)
                         {
-                            debugClient_.sendStepOver();
+                            if (usingDap_) dapClient_.sendStepOver();
+                            else debugClient_.sendStepOver();
                             activeEditor().setStatusMessage("⤳ Step Over");
                         }
                         return LayoutAction::HANDLED;
@@ -1138,7 +1404,8 @@ namespace xterm
                     {
                         if (debugState_.active && debugState_.paused)
                         {
-                            debugClient_.sendStepOut();
+                            if (usingDap_) dapClient_.sendStepOut();
+                            else debugClient_.sendStepOut();
                             activeEditor().setStatusMessage("⤴ Step Out");
                         }
                         return LayoutAction::HANDLED;
@@ -1147,7 +1414,8 @@ namespace xterm
                     {
                         if (debugState_.active && debugState_.paused)
                         {
-                            debugClient_.sendStepInto();
+                            if (usingDap_) dapClient_.sendStepInto();
+                            else debugClient_.sendStepInto();
                             activeEditor().setStatusMessage("⤵ Step Into");
                         }
                         return LayoutAction::HANDLED;
@@ -1156,10 +1424,48 @@ namespace xterm
                     {
                         if (debugState_.active)
                         {
-                            debugClient_.sendStop();
+                            if (usingDap_) dapClient_.stop();
+                            else debugClient_.sendStop();
                             endDebugSession();
                             activeEditor().setStatusMessage("⏹ Debug Stopped");
+                            return LayoutAction::HANDLED;
                         }
+                    }
+                    // Chord completion for Ctrl+K Ctrl+I (Hover Documentation)
+                    if (awaitingCtrlKChord_)
+                    {
+                        awaitingCtrlKChord_ = false;
+                        if (ctrl && key.key == SDLK_I &&
+                            std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - ctrlKTime_).count() <= 1500)
+                        {
+                            requestLspHover();
+                            return LayoutAction::HANDLED;
+                        }
+                    }
+                    if (km.matches(KeyAction::HoverInfo, key) && focus_ == FocusRegion::Editor)
+                    {
+                        awaitingCtrlKChord_ = true;
+                        ctrlKTime_ = Clock::now();
+                        return LayoutAction::HANDLED;
+                    }
+                    if (km.matches(KeyAction::GotoDefinition, key) && focus_ == FocusRegion::Editor)
+                    {
+                        requestLspGotoDefinition();
+                        return LayoutAction::HANDLED;
+                    }
+                    if (km.matches(KeyAction::FindReferences, key) && focus_ == FocusRegion::Editor)
+                    {
+                        requestLspReferences();
+                        return LayoutAction::HANDLED;
+                    }
+                    if (km.matches(KeyAction::FormatDocument, key) && focus_ == FocusRegion::Editor)
+                    {
+                        formatActiveDocument();
+                        return LayoutAction::HANDLED;
+                    }
+                    if (km.matches(KeyAction::RenameSymbol, key) && focus_ == FocusRegion::Editor)
+                    {
+                        openRenameDialog();
                         return LayoutAction::HANDLED;
                     }
                     if (km.matches(KeyAction::Autocomplete, key) && focus_ == FocusRegion::Editor)
@@ -1283,6 +1589,16 @@ namespace xterm
                     {
                         handleRunFile();
                         return LayoutAction::RUN_FILE;
+                    }
+                    if (km.matches(KeyAction::RunBuildTask, key))
+                    {
+                        handleRunBuildTask();
+                        return LayoutAction::HANDLED;
+                    }
+                    if (km.matches(KeyAction::RunWith, key))
+                    {
+                        handleRunWith();
+                        return LayoutAction::HANDLED;
                     }
                     if (km.matches(KeyAction::SwitchToTerminal, key))
                     {
@@ -1707,15 +2023,29 @@ namespace xterm
                                     }
                                     if (panes_[paneIdx].widget->isMarkdownPreview())
                                     {
+                                        std::string linkUrl;
                                         panes_[paneIdx].widget->handleMarkdownPreviewClick(
                                             static_cast<int>(event.button.x) + workspaceOriginX_,
-                                            static_cast<int>(event.button.y) + workspaceOriginY_);
+                                            static_cast<int>(event.button.y) + workspaceOriginY_,
+                                            &linkUrl);
+                                        if (!linkUrl.empty())
+                                            openLinkTarget(linkUrl, panes_[paneIdx].widget->activeFilePath());
                                         return LayoutAction::HANDLED;
                                     }
                                     if (panes_[paneIdx].widget->handlePixelScrollbarClick(bodyLocalX, bodyLocalY))
                                     {
                                         setCursorShape(CursorShape::Grab);
                                         return LayoutAction::HANDLED;
+                                    }
+                                    if ((SDL_GetModState() & SDL_KMOD_CTRL) != 0)
+                                    {
+                                        int codeRow = localRow - panes_[paneIdx].widget->topChromeRows();
+                                        std::string linkUrl = (codeRow >= 0) ? panes_[paneIdx].widget->linkAtScreenPos(codeRow, localCol) : "";
+                                        if (!linkUrl.empty())
+                                        {
+                                            openLinkTarget(linkUrl, panes_[paneIdx].widget->activeFilePath());
+                                            return LayoutAction::HANDLED;
+                                        }
                                     }
                                 panes_[paneIdx].widget->handleLocalClick(localRow, localCol, (SDL_GetModState() & SDL_KMOD_SHIFT) != 0);
                                 return LayoutAction::HANDLED;
@@ -2008,9 +2338,21 @@ namespace xterm
                                             wantIBeam = true;
                                         break;
                                     }
+                                    if (p.widget && p.widget->isMarkdownPreview())
+                                    {
+                                        if (p.widget->isHoveringMarkdownPreviewTarget(mx + workspaceOriginX_, my + workspaceOriginY_))
+                                            wantHand = true;
+                                        break;
+                                    }
                                     int gutterW = (p.widget && p.widget->currentView()) ? p.widget->currentView()->gutterWidth() : 0;
                                     if (motionCol - r.x >= gutterW)
-                                        wantIBeam = true;
+                                    {
+                                        bool ctrl = (SDL_GetModState() & SDL_KMOD_CTRL) != 0;
+                                        if (ctrl && p.widget && !p.widget->linkAtScreenPos(motionRow - r.y - topRows, motionCol - r.x).empty())
+                                            wantHand = true;
+                                        else
+                                            wantIBeam = true;
+                                    }
                                     break;
                                 }
                             }
@@ -2809,6 +3151,10 @@ namespace xterm
             {
                 renderGotoLineDialog(out.cells);
             }
+            if (showRenameDialog_)
+            {
+                renderTopPromptBar(out.cells, "Rename to: ", renameInput_, renameCursor_);
+            }
 
             // ── Autocomplete popup overlay ───────────────────────────
             if (acPopup_.isVisible())
@@ -3108,6 +3454,12 @@ namespace xterm
                 confirmModal_.render(ui, ws, theme, true);
             }
 
+            // 10. Task / Run With picker modal
+            if (taskPicker_.isOpen())
+            {
+                taskPicker_.render(ui, ws, theme);
+            }
+
             ui.popClip();
         }
 
@@ -3137,6 +3489,172 @@ namespace xterm
         }
         EditorWidget &editor() { return activeEditor(); }
         const EditorWidget &editor() const { return activeEditor(); }
+        void attachLanguageSystemsForActiveTab()
+        {
+            const TextBuffer *buf = activeEditor().activeBuffer();
+            if (!buf || buf->filePath().empty())
+                return;
+            const std::string &path = buf->filePath();
+            const LanguageConfig *lang = langRegistry_.detectByPath(path);
+            if (!lang)
+                return;
+
+            bool hasTs = false;
+            if (EditorView *view = activeEditor().activeViewMut())
+            {
+                if (!view->treeSitterDoc() || !view->treeSitterDoc()->isAttached())
+                {
+                    if (const TsLanguageHandle *tsLang = tsLoader_.getOrLoad(*lang))
+                        view->attachTreeSitter(tsLang);
+                }
+                if (const TsDocument *tsDoc = view->treeSitterDoc(); tsDoc && tsDoc->isAttached())
+                {
+                    hasTs = true;
+                    effects_.codeFolding.setRegionsFromRanges(*buf, tsDoc->queryFoldRanges());
+                }
+                else
+                {
+                    effects_.codeFolding.scanRegions(*buf);
+                }
+            }
+
+            if (!lang->lsp.command.empty() && lspLastSyncedVersion_.find(path) == lspLastSyncedVersion_.end())
+            {
+                std::string resolvedExe = toolManager_.resolveTool(lang->lsp.command[0]);
+                if (!resolvedExe.empty())
+                {
+                    LanguageConfig resolvedCfg = *lang;
+                    resolvedCfg.lsp.command[0] = resolvedExe;
+                    if (LspClient *client = lspManager_.clientForFile(resolvedCfg, path, fileTree_.rootPath()))
+                    {
+                        int docVer = ++lspDocVersions_[path];
+                        lspLastSyncedVersion_[path] = buf->version();
+                        lspObservedVersion_[path] = buf->version();
+                        client->didOpen(LspClient::pathToFileUri(path), lang->id, docVer, buf->snapshot());
+                        requestLspInlayHints(client, path, buf);
+                    }
+                }
+                else if (lang->id != "xell" && !toolManager_.isDismissed(lang->id) &&
+                         ToolManager::canInstall(*lang) && !toolManager_.isInstalling() && !confirmModal_.isOpen())
+                {
+                    LanguageConfig langCopy = *lang;
+                    std::string exeName = lang->lsp.command[0];
+                    bool needGrammar = !lang->treeSitter.grammar.empty() && !hasTs;
+                    std::string scriptPath = resolveAssetPath("../scripts/build_ts_grammars.sh");
+                    confirmModal_.open(
+                        "Missing " + lang->name + " Tools",
+                        lang->name + " tools (" + exeName + ") were not found on PATH.\nInstall into " +
+                            toolManager_.toolsDir() + "?",
+                        "Install", false,
+                        [this, langCopy, exeName, scriptPath, needGrammar]()
+                        {
+                            if (toolManager_.startInstall(langCopy, exeName, scriptPath, needGrammar))
+                                activeEditor().setStatusMessage("Installing " + langCopy.name + " tools (" + exeName + ")...");
+                            else
+                                activeEditor().setStatusMessage("No supported installer found for " + exeName);
+                        },
+                        "Close",
+                        [this, langId = lang->id]()
+                        {
+                            toolManager_.setDismissed(langId, true);
+                        });
+                }
+            }
+        }
+
+        void openLinkTarget(const std::string &target, const std::string &baseFilePath)
+        {
+            if (target.empty())
+                return;
+            if (target.rfind("http://", 0) == 0 || target.rfind("https://", 0) == 0 || target.rfind("mailto:", 0) == 0)
+            {
+                SDL_OpenURL(target.c_str());
+                activeEditor().setStatusMessage("Opened link: " + target);
+                return;
+            }
+            if (target[0] == '#')
+            {
+                // Jump to matching markdown heading in current buffer
+                if (const TextBuffer *buf = activeEditor().activeBuffer())
+                {
+                    std::string slug = target.substr(1);
+                    for (char &c : slug)
+                        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                    for (int r = 0; r < buf->lineCount(); ++r)
+                    {
+                        std::string ln = buf->getLine(r);
+                        size_t h = 0;
+                        while (h < ln.size() && ln[h] == '#')
+                            ++h;
+                        if (h == 0 || h >= ln.size())
+                            continue;
+                        std::string norm;
+                        for (size_t i = h; i < ln.size(); ++i)
+                        {
+                            unsigned char ch = static_cast<unsigned char>(ln[i]);
+                            if (std::isalnum(ch))
+                                norm.push_back(static_cast<char>(std::tolower(ch)));
+                            else if ((ch == ' ' || ch == '-' || ch == '_') && (norm.empty() || norm.back() != '-'))
+                                norm.push_back('-');
+                        }
+                        while (!norm.empty() && norm.back() == '-')
+                            norm.pop_back();
+                        if (norm == slug)
+                        {
+                            activeEditor().goToLine(r);
+                            return;
+                        }
+                    }
+                }
+                activeEditor().setStatusMessage("Heading not found: " + target);
+                return;
+            }
+
+            std::string pathPart = target;
+            if (pathPart.rfind("file://", 0) == 0)
+                pathPart = pathPart.substr(7);
+
+            int jumpLine = -1;
+            if (auto hashPos = pathPart.find('#'); hashPos != std::string::npos)
+            {
+                std::string frag = pathPart.substr(hashPos + 1);
+                pathPart = pathPart.substr(0, hashPos);
+                if (!frag.empty() && (frag[0] == 'L' || frag[0] == 'l'))
+                    frag = frag.substr(1);
+                try { if (!frag.empty()) jumpLine = std::stoi(frag); } catch (...) {}
+            }
+
+            namespace fs = std::filesystem;
+            std::error_code ec;
+            fs::path p(pathPart);
+            if (p.is_relative())
+            {
+                fs::path candidate;
+                if (!baseFilePath.empty())
+                {
+                    candidate = fs::path(baseFilePath).parent_path() / p;
+                    if (fs::exists(candidate, ec))
+                        p = candidate;
+                }
+                if (!fs::exists(p, ec) && !fileTree_.rootPath().empty())
+                {
+                    candidate = fs::path(fileTree_.rootPath()) / p;
+                    if (fs::exists(candidate, ec))
+                        p = candidate;
+                }
+            }
+            if (fs::exists(p, ec) && !fs::is_directory(p, ec))
+            {
+                openFile(fs::weakly_canonical(p, ec).string());
+                if (jumpLine > 0)
+                    activeEditor().goToLine(jumpLine - 1);
+            }
+            else
+            {
+                activeEditor().setStatusMessage("Link target not found: " + target);
+            }
+        }
+
         void openFile(const std::string &path)
         {
             activeEditor().openFile(path);
@@ -3236,6 +3754,241 @@ namespace xterm
             }
 
             startLintWorker(fullContent, filePath);
+        }
+
+        void notifyLspDidSave(const std::string &path)
+        {
+            if (path.empty())
+                return;
+            const LanguageConfig *lang = langRegistry_.detectByPath(path);
+            if (!lang || lang->lsp.command.empty())
+                return;
+            if (LspClient *client = lspManager_.findClientForFile(*lang, path, fileTree_.rootPath()))
+            {
+                if (const TextBuffer *buf = activeEditor().activeBuffer())
+                    client->didSave(LspClient::pathToFileUri(path), buf->snapshot());
+            }
+        }
+
+        void notifyLspDidClose(const std::string &path)
+        {
+            if (path.empty())
+                return;
+            lspDocVersions_.erase(path);
+            lspLastSyncedVersion_.erase(path);
+            lspObservedVersion_.erase(path);
+            lspPendingEditTime_.erase(path);
+            const LanguageConfig *lang = langRegistry_.detectByPath(path);
+            if (!lang || lang->lsp.command.empty())
+                return;
+            if (LspClient *client = lspManager_.findClientForFile(*lang, path, fileTree_.rootPath()))
+                client->didClose(LspClient::pathToFileUri(path));
+        }
+
+        void requestLspInlayHints(LspClient *client, const std::string &path, const TextBuffer *buf)
+        {
+            if (!client || !buf)
+                return;
+            int endLine = std::max(0, buf->lineCount() - 1);
+            client->requestInlayHints(
+                LspClient::pathToFileUri(path), 0, endLine,
+                [this, path](const std::vector<LspInlayHint> &hints)
+                {
+                    const TextBuffer *curBuf = activeEditor().activeBuffer();
+                    if (!curBuf || curBuf->filePath() != path)
+                        return;
+                    std::unordered_map<int, std::string> byLine;
+                    for (const auto &h : hints)
+                    {
+                        auto &s = byLine[h.position.line];
+                        if (!s.empty())
+                            s += " ";
+                        s += h.label;
+                    }
+                    if (EditorView *view = activeEditor().activeViewMut())
+                        view->setInlayHints(std::move(byLine));
+                });
+        }
+
+        void openRenameDialog()
+        {
+            const TextBuffer *buf = activeEditor().activeBuffer();
+            const EditorView *view = activeEditor().activeView();
+            if (!buf || !view)
+                return;
+            BufferPos cur = view->cursor();
+            const std::string &line = buf->getLine(cur.row);
+            int s = cur.col;
+            int e = cur.col;
+            auto isId = [](char c) {
+                return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+            };
+            while (s > 0 && isId(line[s - 1])) s--;
+            while (e < static_cast<int>(line.size()) && isId(line[e])) e++;
+            renameInput_ = (e > s) ? line.substr(s, e - s) : "";
+            renameCursor_ = static_cast<int>(renameInput_.size());
+            showRenameDialog_ = true;
+        }
+
+        void requestLspRename(const std::string &newName)
+        {
+            const TextBuffer *buf = activeEditor().activeBuffer();
+            const EditorView *view = activeEditor().activeView();
+            if (!buf || !view || newName.empty())
+                return;
+            const LanguageConfig *lang = langRegistry_.detectByPath(buf->filePath());
+            if (!lang || lang->lsp.command.empty())
+                return;
+            LspClient *client = lspManager_.findClientForFile(*lang, buf->filePath(), fileTree_.rootPath());
+            if (!client)
+                return;
+            BufferPos cur = view->cursor();
+            client->requestRename(
+                LspClient::pathToFileUri(buf->filePath()), cur.row, cur.col, newName,
+                [this](const LspWorkspaceEdits &edits)
+                {
+                    if (edits.empty())
+                    {
+                        activeEditor().setStatusMessage("No rename edits returned");
+                        return;
+                    }
+                    applyLspWorkspaceEdits(edits);
+                });
+        }
+
+        void applyLspWorkspaceEdits(const LspWorkspaceEdits &edits)
+        {
+            int totalEdits = 0;
+            for (const auto &[uri, list] : edits)
+            {
+                std::string targetPath = LspClient::fileUriToPath(uri);
+                if (targetPath.empty())
+                    continue;
+                openFile(targetPath);
+                TextBuffer *buf = activeEditor().activeBufferMut();
+                if (!buf || buf->filePath() != targetPath)
+                    continue;
+
+                // Apply in reverse order so earlier line/col positions stay valid
+                std::vector<LspTextEdit> sorted = list;
+                std::sort(sorted.begin(), sorted.end(), [](const LspTextEdit &a, const LspTextEdit &b) {
+                    if (a.range.start.line != b.range.start.line)
+                        return a.range.start.line > b.range.start.line;
+                    return a.range.start.character > b.range.start.character;
+                });
+                for (const auto &ed : sorted)
+                {
+                    buf->replaceRange({ed.range.start.line, ed.range.start.character},
+                                      {ed.range.end.line, ed.range.end.character},
+                                      ed.newText);
+                    totalEdits++;
+                }
+            }
+            activeEditor().setStatusMessage("Renamed (" + std::to_string(totalEdits) + " edit(s))");
+        }
+
+        void requestLspGotoDefinition()
+        {
+            const TextBuffer *buf = activeEditor().activeBuffer();
+            const EditorView *view = activeEditor().activeView();
+            if (!buf || !view)
+                return;
+            const LanguageConfig *lang = langRegistry_.detectByPath(buf->filePath());
+            if (!lang || lang->lsp.command.empty())
+                return;
+            LspClient *client = lspManager_.findClientForFile(*lang, buf->filePath(), fileTree_.rootPath());
+            if (!client)
+                return;
+            BufferPos cur = view->cursor();
+            client->requestDefinition(
+                LspClient::pathToFileUri(buf->filePath()), cur.row, cur.col,
+                [this](const std::vector<LspLocation> &locs)
+                {
+                    if (locs.empty())
+                    {
+                        activeEditor().setStatusMessage("No definition found");
+                        return;
+                    }
+                    std::string targetPath = LspClient::fileUriToPath(locs[0].uri);
+                    if (!targetPath.empty())
+                    {
+                        openFile(targetPath);
+                        activeEditor().goToLine(locs[0].range.start.line);
+                    }
+                });
+        }
+
+        void requestLspHover()
+        {
+            const TextBuffer *buf = activeEditor().activeBuffer();
+            const EditorView *view = activeEditor().activeView();
+            if (!buf || !view)
+                return;
+            const LanguageConfig *lang = langRegistry_.detectByPath(buf->filePath());
+            if (!lang || lang->lsp.command.empty())
+                return;
+            LspClient *client = lspManager_.findClientForFile(*lang, buf->filePath(), fileTree_.rootPath());
+            if (!client)
+                return;
+            BufferPos cur = view->cursor();
+            client->requestHover(
+                LspClient::pathToFileUri(buf->filePath()), cur.row, cur.col,
+                [this](const LspHoverResult &hover)
+                {
+                    if (!hover.valid)
+                        return;
+                    std::string singleLine = hover.contents;
+                    for (char &c : singleLine)
+                        if (c == '\n' || c == '\r') c = ' ';
+                    if (singleLine.size() > 120)
+                        singleLine.resize(117), singleLine += "...";
+                    activeEditor().setStatusMessage(singleLine);
+                });
+        }
+
+        void requestLspReferences()
+        {
+            const TextBuffer *buf = activeEditor().activeBuffer();
+            const EditorView *view = activeEditor().activeView();
+            if (!buf || !view)
+                return;
+            const LanguageConfig *lang = langRegistry_.detectByPath(buf->filePath());
+            if (!lang || lang->lsp.command.empty())
+                return;
+            LspClient *client = lspManager_.findClientForFile(*lang, buf->filePath(), fileTree_.rootPath());
+            if (!client)
+                return;
+            BufferPos cur = view->cursor();
+            client->requestReferences(
+                LspClient::pathToFileUri(buf->filePath()), cur.row, cur.col,
+                [this](const std::vector<LspLocation> &locs)
+                {
+                    std::vector<std::string> lines;
+                    for (const auto &l : locs)
+                    {
+                        lines.push_back(LspClient::fileUriToPath(l.uri) + ":" +
+                                        std::to_string(l.range.start.line + 1) + ":" +
+                                        std::to_string(l.range.start.character + 1));
+                    }
+                    replPanel_.setDiagnosticLines(lines);
+                    activeEditor().setStatusMessage(std::to_string(locs.size()) + " reference(s) found");
+                });
+        }
+
+        void formatActiveDocument()
+        {
+            const TextBuffer *buf = activeEditor().activeBuffer();
+            if (!buf)
+                return;
+            const std::string &path = buf->filePath();
+            const LanguageConfig *lang = langRegistry_.detectByPath(path);
+            if (!lang || lang->formatter.command.empty())
+            {
+                activeEditor().setStatusMessage("No formatter configured for this file type");
+                return;
+            }
+            if (formatter_.startFormat(*lang, path, buf->getText()))
+                activeEditor().setStatusMessage("Formatting with " + lang->formatter.command[0] + "...");
         }
 
         void startLintWorker(const std::string &fullContent, const std::string &filePath)
@@ -3675,6 +4428,11 @@ namespace xterm
         std::string gotoLineInput_;
         int gotoLineCursor_ = 0;
 
+        // Rename-symbol dialog state
+        bool showRenameDialog_ = false;
+        std::string renameInput_;
+        int renameCursor_ = 0;
+
         // Find/Replace dialog state
         struct FindMatch
         {
@@ -3760,7 +4518,20 @@ namespace xterm
         std::string traceJsonCache_; // raw JSON from --trace-vars
 
         // ── Debug session state ──────────────────────────────────────
+        LanguageRegistry langRegistry_;
+        CodeFormatter formatter_;
+        TsGrammarLoader tsLoader_;
+        LspManager lspManager_;
+        ToolManager toolManager_;
+        std::unordered_map<std::string, int> lspDocVersions_;
+        std::unordered_map<std::string, uint64_t> lspLastSyncedVersion_;
+        std::unordered_map<std::string, uint64_t> lspObservedVersion_;
+        std::unordered_map<std::string, Clock::time_point> lspPendingEditTime_;
+        bool awaitingCtrlKChord_ = false;
+        Clock::time_point ctrlKTime_ = Clock::now();
         DebugClient debugClient_;
+        DapClient dapClient_;
+        bool usingDap_ = false;
         DebugState debugState_;
         std::string debugSocketPath_;
         pid_t debugChildPid_ = 0;
@@ -3769,6 +4540,8 @@ namespace xterm
         // Glassmorphic File Explorer context menu & confirmation modal
         PixelPopupMenu fileContextMenu_;
         PixelConfirmModal confirmModal_;
+        TaskPickerModal taskPicker_;
+        WorkspaceConfigManager workspaceConfig_;
         SDL_Window *window_ = nullptr;
         bool autoSaveEnabled_ = true;
         bool pendingQuit_ = false;
@@ -4209,6 +4982,7 @@ namespace xterm
             {
                 lintDirty_ = true;
                 lastEditTime_ = Clock::now() - std::chrono::milliseconds(LINT_DELAY_MS);
+                attachLanguageSystemsForActiveTab();
             }
             else
             {
@@ -4590,7 +5364,54 @@ namespace xterm
             }
             else
             {
-                acPopup_.show(screenRow, screenCol - (int)acPrefix_.size(), acPrefix_, acDB_);
+                const TextBuffer *buf = activeEditor().activeBuffer();
+                const LanguageConfig *lang = buf ? langRegistry_.detectByPath(buf->filePath()) : nullptr;
+                const bool isNonXell = (lang && lang->id != "xell");
+
+                if (!isNonXell)
+                    acPopup_.show(screenRow, screenCol - (int)acPrefix_.size(), acPrefix_, acDB_);
+
+                // If active file has an LSP server, request semantic completions
+                if (isNonXell && !lang->lsp.command.empty())
+                {
+                    if (LspClient *client = lspManager_.findClientForFile(*lang, buf->filePath(), fileTree_.rootPath()))
+                    {
+                        if (const EditorView *view = activeEditor().activeView())
+                        {
+                            BufferPos cur = view->cursor();
+                            std::string capturedPrefix = prefix;
+                            client->requestCompletion(
+                                LspClient::pathToFileUri(buf->filePath()), cur.row, cur.col,
+                                [this, screenRow, screenCol, capturedPrefix](const std::vector<LspCompletionItem> &items)
+                                {
+                                    if (items.empty())
+                                        return;
+                                    std::vector<CompletionItem> converted;
+                                    converted.reserve(items.size());
+                                    for (const auto &it : items)
+                                    {
+                                        CompletionItem ci;
+                                        ci.label = it.label;
+                                        ci.detail = it.detail;
+                                        ci.insertText = it.insertText;
+                                        if (it.kind == 2 || it.kind == 3 || it.kind == 4)
+                                            ci.kind = CompletionKind::Function;
+                                        else if (it.kind == 7 || it.kind == 8 || it.kind == 22)
+                                            ci.kind = CompletionKind::Class;
+                                        else if (it.kind == 14)
+                                            ci.kind = CompletionKind::Keyword;
+                                        else if (it.kind == 15 || it.isSnippet)
+                                            ci.kind = CompletionKind::Snippet;
+                                        else
+                                            ci.kind = CompletionKind::Variable;
+                                        converted.push_back(std::move(ci));
+                                    }
+                                    acPopup_.showItems(screenRow, screenCol - (int)capturedPrefix.size(),
+                                                       capturedPrefix, converted);
+                                });
+                        }
+                    }
+                }
             }
 
             acManualTrigger_ = false;
@@ -4979,6 +5800,19 @@ namespace xterm
             }
             if (activeEditor().save())
             {
+                const std::string savedPath = activeEditor().getCurrentFilePath();
+                if (workspaceConfig_.reloadIfConfigFile(savedPath))
+                {
+                    if (TextBuffer *buf = activeEditor().activeBufferMut())
+                        buf->setTabSize(workspaceConfig_.tabSize(buf->tabSize()));
+                    activeEditor().setStatusMessage("Reloaded .xell-ide configuration");
+                }
+                notifyLspDidSave(savedPath);
+                if (const LanguageConfig *lang = langRegistry_.detectByPath(savedPath))
+                {
+                    if (lang->formatter.formatOnSave && !lang->formatter.command.empty())
+                        formatActiveDocument();
+                }
                 runLintOnCurrentFile();
                 gitPanel_.refreshAsync();
             }
@@ -5034,6 +5868,7 @@ namespace xterm
 
         void closeActiveTabNow()
         {
+            notifyLspDidClose(activeEditor().getCurrentFilePath());
             activeEditor().closeTab();
             if (activeEditor().tabCount() == 0 && panes_.size() > 1)
                 collapseEmptyPane(activePane_);
@@ -5061,6 +5896,11 @@ namespace xterm
 
         void closeWorkspace()
         {
+            lspManager_.shutdownAll();
+            lspDocVersions_.clear();
+            lspLastSyncedVersion_.clear();
+            lspObservedVersion_.clear();
+            lspPendingEditTime_.clear();
             fileTree_.clearRoot();
             gitEngine_.setWorkDir("");
             activeEditor().setStatusMessage("Closed workspace folder");
@@ -5216,6 +6056,19 @@ namespace xterm
                 handleCloseTab();
             else if (cmd == "close_folder")
                 closeWorkspace();
+            else if (cmd == "format_document")
+                formatActiveDocument();
+            else if (cmd == "goto_definition")
+                requestLspGotoDefinition();
+            else if (cmd == "hover_info")
+                requestLspHover();
+            else if (cmd == "find_references")
+                requestLspReferences();
+            else if (cmd == "recheck_tools")
+            {
+                toolManager_.clearDismissed();
+                attachLanguageSystemsForActiveTab();
+            }
             else if (cmd == "exit")
             {
                 if (requestExit())
@@ -5318,6 +6171,77 @@ namespace xterm
             }
         }
 
+        void executeWorkspaceTask(const WorkspaceTask &task, const std::string &activeFilePath = "")
+        {
+            if (!showBottomPanel_)
+            {
+                showBottomPanel_ = true;
+                recalcLayout();
+            }
+            std::string cmd = workspaceConfig_.expandVariables(task.command, activeFilePath);
+            std::string cwd = task.cwd.empty()
+                                  ? workspaceConfig_.workspaceRoot()
+                                  : workspaceConfig_.expandVariables(task.cwd, activeFilePath);
+            replPanel_.runShellCommand(task.label, cmd, cwd);
+            activeEditor().setStatusMessage("Running task: " + task.label);
+        }
+
+        void handleRunBuildTask()
+        {
+            std::string fullPath = activeEditor().getCurrentFilePath();
+            if (const WorkspaceTask *bt = workspaceConfig_.defaultBuildTask())
+            {
+                executeWorkspaceTask(*bt, fullPath);
+                return;
+            }
+            handleRunWith();
+        }
+
+        void handleRunWith()
+        {
+            std::string fullPath = activeEditor().getCurrentFilePath();
+            std::vector<TaskPickerItem> items;
+
+            for (const auto &t : workspaceConfig_.tasks())
+            {
+                WorkspaceTask copy = t;
+                std::string expanded = workspaceConfig_.expandVariables(t.command, fullPath);
+                items.push_back({t.label, expanded, t.group.empty() ? "task" : t.group,
+                                 [this, copy, fullPath]() { executeWorkspaceTask(copy, fullPath); }});
+            }
+
+            if (!fullPath.empty())
+            {
+                const LanguageConfig *lang = langRegistry_.detectByPath(fullPath);
+                if (!lang || lang->id == "xell")
+                {
+                    items.push_back({"Run in Xell REPL", fullPath, "xell",
+                                     [this, fullPath]() {
+                                         if (!showBottomPanel_) { showBottomPanel_ = true; recalcLayout(); }
+                                         replPanel_.runFile(fullPath);
+                                     }});
+                }
+                else if (!lang->run.command.empty())
+                {
+                    std::string cmd = workspaceConfig_.expandVariables(lang->run.command, fullPath);
+                    std::string cwd = std::filesystem::path(fullPath).parent_path().string();
+                    std::string lbl = "Running " + lang->name + ": " + std::filesystem::path(fullPath).filename().string();
+                    items.push_back({"Run with " + lang->name, cmd, lang->id,
+                                     [this, lbl, cmd, cwd]() {
+                                         if (!showBottomPanel_) { showBottomPanel_ = true; recalcLayout(); }
+                                         replPanel_.runShellCommand(lbl, cmd, cwd);
+                                     }});
+                }
+            }
+
+            items.push_back({"Configure Workspace (.xell-ide/)",
+                             "Generate starter settings.json, tasks.json, launch.json",
+                             "setup",
+                             [this]() { configureWorkspace(); }});
+
+            taskPicker_.open("Run With / Tasks...", std::move(items));
+        }
+
         void handleRunFile()
         {
             if (activeEditor().activeTabIndex() < 0)
@@ -5330,6 +6254,13 @@ namespace xterm
                 return;
             }
 
+            // 1. Check .xell-ide/tasks.json default "run" task
+            if (const WorkspaceTask *rt = workspaceConfig_.defaultRunTask())
+            {
+                executeWorkspaceTask(*rt, fullPath);
+                return;
+            }
+
             // Show bottom panel
             if (!showBottomPanel_)
             {
@@ -5337,8 +6268,24 @@ namespace xterm
                 recalcLayout();
             }
 
-            // Run the file using its full path (no lifecycle trace — use Ctrl+Shift+D for that)
-            replPanel_.runFile(fullPath);
+            // 2. Route by language
+            const LanguageConfig *lang = langRegistry_.detectByPath(fullPath);
+            if (!lang || lang->id == "xell")
+            {
+                replPanel_.runFile(fullPath);
+                return;
+            }
+            if (!lang->run.command.empty())
+            {
+                std::string cmd = workspaceConfig_.expandVariables(lang->run.command, fullPath);
+                std::string cwd = std::filesystem::path(fullPath).parent_path().string();
+                std::string fname = std::filesystem::path(fullPath).filename().string();
+                replPanel_.runShellCommand("Running " + lang->name + ": " + fname, cmd, cwd);
+                activeEditor().setStatusMessage("Running " + lang->name + ": " + fname);
+                return;
+            }
+
+            activeEditor().setStatusMessage("No runner configured for " + lang->name + " — use Ctrl+Alt+R to configure .xell-ide/");
         }
 
         // Collect trace data lazily after file execution
@@ -5477,6 +6424,104 @@ namespace xterm
             replPanel_.clearTimeline();
             replPanel_.clearCallStack();
             activeEditor().clearDebugLine();
+
+            // Route via .xell-ide/launch.json if a matching configuration exists
+            const LanguageConfig *detectedLang = langRegistry_.detectByPath(filePath);
+            std::string langId = detectedLang ? detectedLang->id : "";
+            if (const LaunchConfig *lcfg = workspaceConfig_.defaultLaunchConfig(langId))
+            {
+                if (!lcfg->preLaunchTask.empty())
+                {
+                    if (const WorkspaceTask *preTask = workspaceConfig_.findTaskByLabel(lcfg->preLaunchTask))
+                    {
+                        std::string preCmd = workspaceConfig_.expandVariables(preTask->command, filePath);
+                        int preExit = 0;
+                        captureCommand(preCmd, preExit);
+                        if (preExit != 0)
+                        {
+                            activeEditor().setStatusMessage("❌ preLaunchTask failed: " + lcfg->preLaunchTask);
+                            return;
+                        }
+                    }
+                }
+                std::string resolvedProg = workspaceConfig_.expandVariables(lcfg->program, filePath);
+                if (!resolvedProg.empty())
+                    filePath = resolvedProg;
+            }
+
+            // Route non-Xell languages with configured DAP adapter to DapClient
+            if (const LanguageConfig *lang = detectedLang)
+            {
+                if (lang->id != "xell" && !lang->dap.adapter.empty())
+                {
+                    std::vector<int> bps1;
+                    if (auto bps = activeEditor().breakpoints())
+                    {
+                        for (const auto &[line, type] : *bps)
+                            bps1.push_back(line + 1);
+                    }
+                    std::string cwd = std::filesystem::path(filePath).parent_path().string();
+
+                    dapClient_.setStoppedHandler([this](const DapStoppedState &st) {
+                        debugState_.active = true;
+                        debugState_.paused = true;
+                        debugState_.currentLine = st.line;
+                        if (st.line > 0)
+                        {
+                            if (!st.filePath.empty() &&
+                                (!activeEditor().activeBuffer() || activeEditor().activeBuffer()->filePath() != st.filePath))
+                            {
+                                openFile(st.filePath);
+                            }
+                            activeEditor().setDebugLine(st.line - 1);
+                            activeEditor().goToLine(st.line - 1);
+                        }
+                        std::vector<std::string> frames;
+                        for (const auto &f : st.frames)
+                            frames.push_back(f.name + ":" + std::to_string(f.line));
+                        replPanel_.setCallStack(frames);
+
+                        std::vector<VarEntry> vars;
+                        for (const auto &v : st.variables)
+                        {
+                            VarEntry ve;
+                            ve.name = v.name;
+                            ve.type = v.type;
+                            ve.value = v.value;
+                            ve.scope = v.scope;
+                            ve.kind = "variable";
+                            vars.push_back(std::move(ve));
+                        }
+                        replPanel_.setVariables(std::move(vars));
+                        replPanel_.appendTimelineEvent("[" + st.reason + "] line " + std::to_string(st.line));
+                        activeEditor().setStatusMessage("⏸ Paused (" + st.reason + ") at line " + std::to_string(st.line));
+                    });
+                    dapClient_.setOutputHandler([this](const std::string &cat, const std::string &txt) {
+                        if (!txt.empty())
+                            replPanel_.appendTimelineEvent("[" + cat + "] " + txt);
+                    });
+                    dapClient_.setTerminatedHandler([this]() {
+                        replPanel_.appendTimelineEvent("[session] DAP debug session ended");
+                        endDebugSession();
+                        activeEditor().setStatusMessage("✓ Debug session finished");
+                    });
+
+                    if (dapClient_.start(*lang, filePath, cwd, filePath, bps1))
+                    {
+                        usingDap_ = true;
+                        debugState_.active = true;
+                        debugState_.paused = false;
+                        replPanel_.setActiveTab(BottomTab::TIMELINE);
+                        replPanel_.appendTimelineEvent("[dap] Started " + lang->dap.adapter[0] + " for " + filePath);
+                        activeEditor().setStatusMessage("🐛 DAP session started — F5:Continue F10:StepOver F11:StepIn/Out F12:Stop");
+                    }
+                    else
+                    {
+                        activeEditor().setStatusMessage("❌ Failed to start DAP adapter: " + lang->dap.adapter[0]);
+                    }
+                    return;
+                }
+            }
 
             std::string xellBin = findXellBinary();
             std::string sourceDir = std::filesystem::path(filePath).parent_path().string();
@@ -5625,8 +6670,29 @@ namespace xterm
             activeEditor().setStatusMessage("🐛 Debug session started — F5:Continue F10:StepOver F11:StepIn/Out F12:Stop");
         }
 
+        void syncDapBreakpoints()
+        {
+            if (!usingDap_)
+                return;
+            const TextBuffer *buf = activeEditor().activeBuffer();
+            if (!buf)
+                return;
+            std::vector<int> bps1;
+            if (auto bps = activeEditor().breakpoints())
+            {
+                for (const auto &[line, type] : *bps)
+                    bps1.push_back(line + 1);
+            }
+            dapClient_.setBreakpoints(buf->filePath(), bps1);
+        }
+
         void endDebugSession()
         {
+            if (usingDap_)
+            {
+                dapClient_.stop();
+                usingDap_ = false;
+            }
             debugClient_.disconnect();
             // Kill the debug child process if still running
             if (debugChildPid_ > 0)
@@ -5648,6 +6714,9 @@ namespace xterm
         {
             if (!debugState_.active)
                 return false;
+
+            if (usingDap_)
+                return dapClient_.poll() > 0;
 
             bool changed = false;
 
@@ -6142,6 +7211,45 @@ namespace xterm
         }
 
         // ── Overlay dialog rendering ─────────────────────────────────
+
+        void renderTopPromptBar(std::vector<std::vector<Cell>> &cells,
+                                const std::string &label,
+                                const std::string &input,
+                                int cursorPos) const
+        {
+            int barRow = editorRect_.y;
+            int barStartCol = editorRect_.x;
+            int barWidth = std::min(48, editorRect_.w);
+            if (barRow < 0 || barRow >= totalRows_)
+                return;
+            Color barBg = {60, 60, 60};
+            Color barFg = {220, 220, 220};
+            Color labelFg = {180, 180, 220};
+            for (int c = barStartCol; c < barStartCol + barWidth && c < totalCols_; c++)
+            {
+                cells[barRow][c].bg = barBg;
+                cells[barRow][c].ch = U' ';
+                cells[barRow][c].dirty = true;
+            }
+            int col = barStartCol + 1;
+            for (char ch : label)
+            {
+                if (col < barStartCol + barWidth && col < totalCols_)
+                {
+                    cells[barRow][col].ch = static_cast<char32_t>(ch);
+                    cells[barRow][col].fg = labelFg;
+                    cells[barRow][col].bg = barBg;
+                    col++;
+                }
+            }
+            for (int i = 0; i < static_cast<int>(input.size()) && col < barStartCol + barWidth && col < totalCols_; ++i)
+            {
+                cells[barRow][col].ch = static_cast<char32_t>(input[i]);
+                cells[barRow][col].fg = barFg;
+                cells[barRow][col].bg = (i == cursorPos) ? Color{100, 130, 180} : barBg;
+                col++;
+            }
+        }
 
         void renderGotoLineDialog(std::vector<std::vector<Cell>> &cells) const
         {

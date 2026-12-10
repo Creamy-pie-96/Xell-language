@@ -8,6 +8,7 @@
 #include <cassert>
 #include <iostream>
 #include <fstream>
+#include <thread>
 
 // Pull in all components
 #include "src/terminal/screen_buffer.hpp"
@@ -1126,11 +1127,105 @@ void testFindXellBinarySmoothScrollAndTabDragPreview()
     std::cout << " OK" << std::endl;
 }
 
+void testSumTreeAndPersistentUndo()
+{
+    std::cout << "  SumTree & O(1) Persistent Undo..." << std::flush;
+
+    // 1. Multi-chunk (>512 byte) insert, delete, and line access
+    TextBuffer buf;
+    std::string big;
+    for (int i = 0; i < 120; ++i)
+        big += "line_" + std::to_string(i) + "_padding_text_for_chunk_splitting\n";
+    buf.insertText({0, 0}, big);
+    assert(buf.lineCount() == 121);
+    assert(buf.getLine(0) == "line_0_padding_text_for_chunk_splitting");
+    assert(buf.getLine(119) == "line_119_padding_text_for_chunk_splitting");
+    assert(buf.getLine(120) == "");
+    assert(buf.getText() == big);
+
+    // 2. chunkAtByte streaming reconstructs exact text (TSInput contract)
+    {
+        TextSnapshot snap = buf.snapshot();
+        std::string streamed;
+        uint32_t idx = 0;
+        while (true)
+        {
+            auto [ptr, len] = snap.chunkAtByte(idx);
+            if (!ptr || len == 0)
+                break;
+            streamed.append(ptr, len);
+            idx += len;
+        }
+        assert(streamed == big);
+    }
+
+    // 3. UTF-8 & 4-byte emoji UTF-16 coordinate conversion
+    {
+        TextBuffer ubuf;
+        // "a😀b\nc" -> 'a' (1B, 1 u16), '😀' (4B, 2 u16), 'b' (1B, 1 u16)
+        ubuf.insertText({0, 0}, "a\xF0\x9F\x98\x80" "b\nc");
+        assert(ubuf.byteOffsetOf(0, 5) == 5); // before 'b'
+        assert(ubuf.utf16ToByteOffset(0, 3) == 5); // 1 ('a') + 2 ('😀') = 3 u16 -> byte 5
+        assert(ubuf.utf16ToByteOffset(1, 1) == 8); // line 1, col 1 -> byte 8
+        auto [r1, c1] = ubuf.byteOffsetToUtf16(5);
+        assert(r1 == 0 && c1 == 3);
+    }
+
+    // 4. O(1) Undo/Redo + BufferEditDelta + isModified()
+    {
+        TextBuffer ebuf;
+        std::vector<BufferEditDelta> deltas;
+        ebuf.addEditDeltaListener([&](const BufferEditDelta &d) { deltas.push_back(d); });
+
+        ebuf.insertText({0, 0}, "hello world");
+        assert(ebuf.isModified());
+        ebuf.markSaved();
+        assert(!ebuf.isModified());
+
+        ebuf.insertText({0, 5}, " big");
+        assert(ebuf.getText() == "hello big world");
+        assert(ebuf.isModified());
+
+        BufferPos uPos = ebuf.undo();
+        assert(uPos == (BufferPos{0, 5}));
+        assert(ebuf.getText() == "hello world");
+        assert(!ebuf.isModified());
+        assert(deltas.back().startByte == 5);
+        assert(deltas.back().oldEndByte == 9);
+        assert(deltas.back().newEndByte == 5);
+
+        BufferPos rPos = ebuf.redo();
+        assert(rPos == (BufferPos{0, 9}));
+        assert(ebuf.getText() == "hello big world");
+        assert(ebuf.isModified());
+        assert(deltas.back().startByte == 5);
+        assert(deltas.back().oldEndByte == 5);
+        assert(deltas.back().newEndByte == 9);
+    }
+
+    // 5. Concurrent immutable TextSnapshot read while main thread mutates TextBuffer
+    {
+        TextSnapshot frozen = buf.snapshot();
+        std::string expected = frozen.getText();
+        std::thread worker([frozen, expected]() {
+            assert(frozen.getText() == expected);
+            assert(frozen.lineCount() == 121);
+        });
+        for (int i = 0; i < 50; ++i)
+            buf.insertText({0, 0}, "x");
+        worker.join();
+        assert(frozen.getText() == expected);
+    }
+
+    std::cout << " OK" << std::endl;
+}
+
 int main()
 {
     std::cout << "=== Xell IDE Tests ===" << std::endl;
 
     testTextBuffer();
+    testSumTreeAndPersistentUndo();
     testEditorView();
     testEditorViewEditing();
     testEditorWidget();

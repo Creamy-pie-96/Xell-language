@@ -333,13 +333,17 @@ namespace xterm
     {
     public:
         void open(std::string title, std::string message, std::string confirmLabel,
-                  bool danger, std::function<void()> onConfirm)
+                  bool danger, std::function<void()> onConfirm,
+                  std::string cancelLabel = "Cancel",
+                  std::function<void()> onCancel = nullptr)
         {
             title_ = std::move(title);
             message_ = std::move(message);
             confirmLabel_ = std::move(confirmLabel);
+            cancelLabel_ = std::move(cancelLabel);
             danger_ = danger;
             onConfirm_ = std::move(onConfirm);
+            onCancel_ = std::move(onCancel);
             hoverConfirm_ = false;
             hoverCancel_ = false;
             open_ = true;
@@ -349,6 +353,7 @@ namespace xterm
         {
             open_ = false;
             onConfirm_ = nullptr;
+            onCancel_ = nullptr;
             hoverConfirm_ = false;
             hoverCancel_ = false;
         }
@@ -368,7 +373,10 @@ namespace xterm
             {
                 if (ev.key.key == SDLK_ESCAPE)
                 {
+                    auto cb = std::move(onCancel_);
                     close();
+                    if (cb)
+                        cb();
                     return true;
                 }
                 if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER)
@@ -405,7 +413,10 @@ namespace xterm
                 }
                 if (cancelBtnRect_.contains(mx, my) || !cardRect_.contains(mx, my))
                 {
+                    auto cb = std::move(onCancel_);
                     close();
+                    if (cb)
+                        cb();
                     return true;
                 }
                 return true;
@@ -456,7 +467,7 @@ namespace xterm
 
             // Cancel button
             ButtonSpec cancelSpec;
-            cancelSpec.label = "Cancel";
+            cancelSpec.label = cancelLabel_.empty() ? "Cancel" : cancelLabel_;
             cancelSpec.variant = ButtonVariant::Secondary;
             cancelSpec.radius = 6.0f;
             UIButton::draw(ui, drawCancel, cancelSpec, {hoverCancel_}, theme);
@@ -474,8 +485,10 @@ namespace xterm
         std::string title_;
         std::string message_;
         std::string confirmLabel_ = "Confirm";
+        std::string cancelLabel_ = "Cancel";
         bool danger_ = false;
         std::function<void()> onConfirm_;
+        std::function<void()> onCancel_;
         bool hoverConfirm_ = false;
         bool hoverCancel_ = false;
         mutable PixelRect cardRect_{};

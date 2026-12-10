@@ -24,6 +24,7 @@
 #include "../terminal/types.hpp"
 #include "../ui/git_diff_engine.hpp"
 #include "../highlight/highlighter.hpp"
+#include "../lang/treesitter_engine.hpp"
 #include "../theme/theme_loader.hpp"
 
 namespace xterm
@@ -81,6 +82,10 @@ namespace xterm
             {
                 buffer_.removeChangeListener(changeListenerId_);
             }
+            if (editDeltaListenerId_ != -1)
+            {
+                buffer_.removeEditDeltaListener(editDeltaListenerId_);
+            }
         }
 
         EditorView(const EditorView &) = delete;
@@ -120,8 +125,66 @@ namespace xterm
             lineHighlightBg_ = Color::lerp(t.surfaces.editorBg.withAlpha(255), Color::white(), 0.04f);
             selectionBg_ = Color::lerp(t.surfaces.editorBg.withAlpha(255), t.text.accent, 0.25f);
             cursorColor_ = t.editor.cursor;
+            syntaxColors_ = t.syntax;
             highlighter_.applySyntaxOverrides(t.syntax);
+            for (auto &entry : lineCache_)
+                entry.valid = false;
         }
+
+        void attachTreeSitter(const TsLanguageHandle *lang)
+        {
+            if (!lang)
+            {
+                detachTreeSitter();
+                return;
+            }
+            if (!tsDoc_)
+                tsDoc_ = std::make_unique<TsDocument>();
+            if (!tsDoc_->attach(lang, buffer_.snapshot()))
+            {
+                tsDoc_.reset();
+                return;
+            }
+            if (editDeltaListenerId_ == -1)
+            {
+                editDeltaListenerId_ = buffer_.addEditDeltaListener(
+                    [this](const BufferEditDelta &d)
+                    {
+                        if (!tsDoc_ || !tsDoc_->isAttached())
+                            return;
+                        if (d.isFullReload)
+                        {
+                            tsDoc_->reparseFull(buffer_.snapshot());
+                        }
+                        else
+                        {
+                            tsDoc_->applyEdit(
+                                d.startByte, d.oldEndByte, d.newEndByte,
+                                {static_cast<uint32_t>(d.startRow), static_cast<uint32_t>(d.startCol)},
+                                {static_cast<uint32_t>(d.oldEndRow), static_cast<uint32_t>(d.oldEndCol)},
+                                {static_cast<uint32_t>(d.newEndRow), static_cast<uint32_t>(d.newEndCol)},
+                                buffer_.snapshot());
+                        }
+                        for (auto &entry : lineCache_)
+                            entry.valid = false;
+                    });
+            }
+            for (auto &entry : lineCache_)
+                entry.valid = false;
+        }
+
+        void detachTreeSitter()
+        {
+            if (tsDoc_)
+            {
+                tsDoc_->detach();
+                tsDoc_.reset();
+            }
+            for (auto &entry : lineCache_)
+                entry.valid = false;
+        }
+
+        const TsDocument *treeSitterDoc() const { return tsDoc_.get(); }
 
         const std::vector<ColoredSpan> &lineSyntaxSpans(int bufferRow) const
         {
@@ -399,10 +462,11 @@ namespace xterm
             if (selection_.active)
                 deleteSelected();
 
-            // Auto-indent: if current line ends with ':', add indent.
-            // Auto-dedent: if current line is a block terminator ';', outdent.
+            // Auto-indent: use Tree-sitter enclosingRange + delimiter heuristics when attached,
+            // otherwise use Xell ':' / ';' block heuristics.
             int currentIndent = buffer_.getIndentLevel(cursor_.row);
-            bool addIndent = buffer_.lineEndsWithColon(cursor_.row);
+            bool addIndent = false;
+            bool dedentAfterTerminator = false;
 
             auto trim = [](const std::string &s) -> std::string
             {
@@ -413,7 +477,30 @@ namespace xterm
                 return s.substr(start, end - start + 1);
             };
             std::string currentLine = buffer_.getLine(cursor_.row);
-            bool dedentAfterTerminator = (trim(currentLine) == ";");
+            std::string trimmed = trim(currentLine);
+
+            if (tsDoc_ && tsDoc_->isAttached())
+            {
+                TSPoint encStart{}, encEnd{};
+                bool hasEnc = tsDoc_->enclosingRange(
+                    static_cast<uint32_t>(cursor_.row),
+                    static_cast<uint32_t>(cursor_.col),
+                    encStart, encEnd);
+                if (!trimmed.empty())
+                {
+                    char lastCh = trimmed.back();
+                    if (lastCh == '{' || lastCh == '(' || lastCh == '[' || lastCh == ':')
+                        addIndent = true;
+                    else if (hasEnc && encStart.row < static_cast<uint32_t>(cursor_.row) &&
+                             (trimmed == "}" || trimmed == ")" || trimmed == "]"))
+                        dedentAfterTerminator = true;
+                }
+            }
+            else
+            {
+                addIndent = buffer_.lineEndsWithColon(cursor_.row);
+                dedentAfterTerminator = (trimmed == ";");
+            }
 
             buffer_.insertNewline(cursor_);
             cursor_.row++;
@@ -843,6 +930,35 @@ namespace xterm
                             gCol++;
                         }
                     }
+
+                    // ── Inlay hints (dim virtual text at end of line) ────
+                    auto hintIt = inlayHints_.find(bufferRow);
+                    if (hintIt != inlayHints_.end() && !hintIt->second.empty() &&
+                        !(bufferRow == ghostLine_ && !ghostText_.empty()))
+                    {
+                        int startCol = utf8Len(line) - scrollLeftCol_ + 1;
+                        Color hintFg = {115, 125, 140};
+                        size_t hi = 0;
+                        int hCol = 0;
+                        while (hi < hintIt->second.size())
+                        {
+                            char32_t hcp = utf8Decode(hintIt->second, hi);
+                            int screenCol2 = gutterW + startCol + hCol;
+                            if (screenCol2 >= gutterW && screenCol2 < rect_.w)
+                            {
+                                int destX = originX + screenCol2;
+                                if (destX >= 0 && destX < destCols)
+                                {
+                                    auto &hc = destRow[destX];
+                                    hc.ch = hcp;
+                                    hc.fg = hintFg;
+                                    hc.italic = true;
+                                    hc.dirty = true;
+                                }
+                            }
+                            hCol++;
+                        }
+                    }
                 }
                 else
                 {
@@ -1073,14 +1189,33 @@ namespace xterm
         // Max line width in display columns (for horizontal scrollbar sizing)
         int maxLineWidth() const
         {
+            uint64_t ver = buffer_.version();
+            if (cachedMaxLineWidthVersion_ == ver)
+                return cachedMaxLineWidth_;
+
             int maxW = 0;
-            int lineCount = buffer_.lineCount();
-            for (int i = 0; i < lineCount; i++)
-            {
-                int len = utf8Len(buffer_.getLine(i));
-                if (len > maxW)
-                    maxW = len;
-            }
+            int curW = 0;
+            buffer_.snapshot().forEachChunk([&](std::string_view chunk)
+                                            {
+                                                for (unsigned char b : chunk)
+                                                {
+                                                    if (b == '\n')
+                                                    {
+                                                        if (curW > maxW)
+                                                            maxW = curW;
+                                                        curW = 0;
+                                                    }
+                                                    else if ((b & 0xC0) != 0x80)
+                                                    {
+                                                        ++curW;
+                                                    }
+                                                }
+                                            });
+            if (curW > maxW)
+                maxW = curW;
+
+            cachedMaxLineWidth_ = maxW;
+            cachedMaxLineWidthVersion_ = ver;
             return maxW;
         }
 
@@ -1222,6 +1357,13 @@ namespace xterm
             ghostCol_ = -1;
         }
 
+        void setInlayHints(std::unordered_map<int, std::string> hintsByLine)
+        {
+            inlayHints_ = std::move(hintsByLine);
+        }
+
+        void clearInlayHints() { inlayHints_.clear(); }
+
         bool hasGhostText() const { return !ghostText_.empty() && ghostLine_ >= 0; }
         const std::string &ghostText() const { return ghostText_; }
         int ghostLine() const { return ghostLine_; }
@@ -1261,6 +1403,9 @@ namespace xterm
         TextBuffer &buffer_;
         const ThemeData &theme_;
         mutable Highlighter highlighter_;
+        SyntaxColors syntaxColors_;
+        std::unique_ptr<TsDocument> tsDoc_;
+        int editDeltaListenerId_ = -1;
 
         Rect rect_ = {0, 0, 80, 24};
         BufferPos cursor_ = {0, 0};
@@ -1277,6 +1422,9 @@ namespace xterm
         bool showCellScrollbar_ = false;
         bool vScrollVisible_ = false;
         bool hScrollVisible_ = false;
+
+        mutable uint64_t cachedMaxLineWidthVersion_ = std::numeric_limits<uint64_t>::max();
+        mutable int cachedMaxLineWidth_ = 0;
 
         static Color blendColor(Color a, Color b, float t)
         {
@@ -1298,6 +1446,7 @@ namespace xterm
         std::string ghostText_;
         int ghostLine_ = -1;
         int ghostCol_ = -1;
+        std::unordered_map<int, std::string> inlayHints_;
 
         // Active snippet tab stop highlight
         int tabStopLine_ = -1;
@@ -1439,11 +1588,14 @@ namespace xterm
                 firstInvalidCommentRow_ = 0;
             }
 
+            if (tsDoc_ && tsDoc_->isAttached())
+                return;
+
             int limit = std::min(maxRow, buffer_.lineCount() - 1);
             int start = std::max(0, firstInvalidCommentRow_);
             if (start == 0)
             {
-                if (highlighter_.updateDialectFromBuffer(buffer_.lines(), buffer_.filePath()))
+                if (highlighter_.updateDialectFromSnapshot(buffer_.snapshot(), buffer_.filePath()))
                 {
                     for (auto &e : lineCache_)
                         e.valid = false;
@@ -1477,6 +1629,119 @@ namespace xterm
             firstInvalidCommentRow_ = limit + 1;
         }
 
+        void overlayMarkdownInlineSpans(const std::string &line, std::vector<ColoredSpan> &spans) const
+        {
+            const int len = static_cast<int>(line.size());
+            if (len == 0)
+                return;
+
+            std::vector<Color> fg(len, fgColor_);
+            std::vector<bool> bold(len, false);
+            std::vector<bool> italic(len, false);
+            for (const auto &sp : spans)
+            {
+                for (int i = std::max(0, sp.startCol); i < std::min(len, sp.endCol); ++i)
+                {
+                    fg[i] = sp.fg;
+                    bold[i] = sp.bold;
+                    italic[i] = sp.italic;
+                }
+            }
+
+            auto paintRange = [&](int s, int e, Color c, bool b = false, bool it = false)
+            {
+                for (int i = std::max(0, s); i < std::min(len, e); ++i)
+                {
+                    fg[i] = c;
+                    if (b) bold[i] = true;
+                    if (it) italic[i] = true;
+                }
+            };
+
+            for (int i = 0; i < len;)
+            {
+                // Inline code: `...`
+                if (line[i] == '`')
+                {
+                    size_t end = line.find('`', i + 1);
+                    if (end != std::string::npos)
+                    {
+                        paintRange(i, static_cast<int>(end) + 1, syntaxColors_.string);
+                        i = static_cast<int>(end) + 1;
+                        continue;
+                    }
+                }
+                // Markdown link: [label](url)
+                if (line[i] == '[')
+                {
+                    size_t rb = line.find("](", i + 1);
+                    if (rb != std::string::npos)
+                    {
+                        size_t rp = line.find(')', rb + 2);
+                        if (rp != std::string::npos)
+                        {
+                            paintRange(i, i + 1, syntaxColors_.punctuation);
+                            paintRange(i + 1, static_cast<int>(rb), syntaxColors_.function);
+                            paintRange(static_cast<int>(rb), static_cast<int>(rb) + 2, syntaxColors_.punctuation);
+                            paintRange(static_cast<int>(rb) + 2, static_cast<int>(rp), syntaxColors_.type);
+                            paintRange(static_cast<int>(rp), static_cast<int>(rp) + 1, syntaxColors_.punctuation);
+                            i = static_cast<int>(rp) + 1;
+                            continue;
+                        }
+                    }
+                }
+                // Bare URL: https://... or http://...
+                if ((i + 8 <= len && line.compare(i, 8, "https://") == 0) ||
+                    (i + 7 <= len && line.compare(i, 7, "http://") == 0))
+                {
+                    int end = i;
+                    while (end < len && static_cast<unsigned char>(line[end]) > ' ' &&
+                           line[end] != ')' && line[end] != ']' && line[end] != '>')
+                        ++end;
+                    paintRange(i, end, syntaxColors_.type);
+                    i = end;
+                    continue;
+                }
+                // Bold: **...**
+                if (i + 1 < len && line[i] == '*' && line[i + 1] == '*')
+                {
+                    size_t end = line.find("**", i + 2);
+                    if (end != std::string::npos)
+                    {
+                        paintRange(i, static_cast<int>(end) + 2, syntaxColors_.keyword, true, false);
+                        i = static_cast<int>(end) + 2;
+                        continue;
+                    }
+                }
+                // Italic: *...*
+                if (line[i] == '*' && (i + 1 >= len || line[i + 1] != '*'))
+                {
+                    size_t end = line.find('*', i + 1);
+                    if (end != std::string::npos && end > static_cast<size_t>(i + 1))
+                    {
+                        paintRange(i, static_cast<int>(end) + 1, syntaxColors_.variable, false, true);
+                        i = static_cast<int>(end) + 1;
+                        continue;
+                    }
+                }
+                ++i;
+            }
+
+            spans.clear();
+            int start = 0;
+            for (int i = 1; i <= len; ++i)
+            {
+                if (i == len ||
+                    fg[i].r != fg[start].r || fg[i].g != fg[start].g ||
+                    fg[i].b != fg[start].b || fg[i].a != fg[start].a ||
+                    bold[i] != bold[start] || italic[i] != italic[start])
+                {
+                    spans.push_back({start, i, fg[start], Color(0, 0, 0, 0), bold[start], italic[start]});
+                    start = i;
+                }
+            }
+        }
+
         const std::vector<ColoredSpan> &getLineSpans(int bufferRow) const
         {
             static const std::vector<ColoredSpan> emptySpans;
@@ -1488,10 +1753,22 @@ namespace xterm
             auto &entry = lineCache_[bufferRow];
             if (!entry.valid)
             {
-                highlighter_.setBlockComment(entry.startInComment);
-                entry.spans = highlighter_.highlightLine(buffer_.getLine(bufferRow));
-                entry.endInComment = highlighter_.inBlockComment();
-                entry.valid = true;
+                if (tsDoc_ && tsDoc_->isAttached())
+                {
+                    uint32_t lineStart = buffer_.byteOffsetOf(bufferRow, 0);
+                    uint32_t lineLen = static_cast<uint32_t>(buffer_.lineLength(bufferRow));
+                    entry.spans = tsDoc_->highlightLine(lineStart, lineLen, syntaxColors_, fgColor_);
+                    if (tsDoc_->language() && tsDoc_->language()->languageId == "markdown" && lineLen > 0)
+                        overlayMarkdownInlineSpans(buffer_.getLine(bufferRow), entry.spans);
+                    entry.valid = true;
+                }
+                else
+                {
+                    highlighter_.setBlockComment(entry.startInComment);
+                    entry.spans = highlighter_.highlightLine(buffer_.getLine(bufferRow));
+                    entry.endInComment = highlighter_.inBlockComment();
+                    entry.valid = true;
+                }
             }
             return entry.spans;
         }
