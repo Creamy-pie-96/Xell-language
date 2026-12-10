@@ -4599,7 +4599,8 @@ namespace xterm
 
             // Ensure a 2-column horizontal split in row 0
             if (splitGrid_[0].size() < 2)
-                splitOrAttachPane(0, DropZone::RIGHT);
+                splitPane(0, DropZone::RIGHT);
+            recalcLayout();
 
             if (splitGrid_[0].size() < 2)
                 return;

@@ -60,6 +60,7 @@ namespace xterm
         int activeFieldIdx_ = -1;
         std::string fieldBuffer_;
         int fieldCursor_ = 0;
+        int fieldSelAnchor_ = -1;
 
         // Keymap capture state
         int capturingKeyIdx_ = -1;

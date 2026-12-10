@@ -269,64 +269,164 @@ namespace xterm
                 std::string &buf = (activeFieldIdx_ == -3) ? keyFilter_ : fieldBuffer_;
                 int &cur = fieldCursor_;
                 cur = std::clamp(cur, 0, static_cast<int>(buf.size()));
+                bool ctrl = (key.mod & SDL_KMOD_CTRL) != 0;
+                bool shift = (key.mod & SDL_KMOD_SHIFT) != 0;
+
+                auto hasSel = [&]() { return fieldSelAnchor_ >= 0 && fieldSelAnchor_ != cur; };
+                auto selRange = [&]() -> std::pair<int, int> {
+                    int a = std::clamp(fieldSelAnchor_, 0, static_cast<int>(buf.size()));
+                    return {std::min(a, cur), std::max(a, cur)};
+                };
+                auto deleteSel = [&]() {
+                    if (!hasSel()) return false;
+                    auto [s, e] = selRange();
+                    buf.erase(s, e - s);
+                    cur = s;
+                    fieldSelAnchor_ = -1;
+                    return true;
+                };
+                auto notifyChanged = [&]() {
+                    if (activeFieldIdx_ >= 0)
+                    {
+                        Color parsed;
+                        auto fields = buildColorFields();
+                        if (activeFieldIdx_ < static_cast<int>(fields.size()) &&
+                            ThemeManager::parseHexColor(buf, parsed))
+                        {
+                            *fields[activeFieldIdx_].ptr = parsed;
+                            applyDraftLive(false);
+                        }
+                    }
+                    else if (activeFieldIdx_ == -2 && !buf.empty())
+                    {
+                        draftTheme_.displayName = buf;
+                    }
+                };
+                auto isWord = [](char c) {
+                    return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+                };
 
                 if (key.key == SDLK_ESCAPE)
                 {
+                    fieldSelAnchor_ = -1;
                     activeFieldIdx_ = -1;
                     return true;
                 }
                 if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER)
                 {
+                    fieldSelAnchor_ = -1;
                     commitActiveTextField();
                     activeFieldIdx_ = -1;
                     return true;
                 }
+                if (ctrl && key.key == SDLK_A)
+                {
+                    fieldSelAnchor_ = 0;
+                    cur = static_cast<int>(buf.size());
+                    return true;
+                }
+                if (ctrl && key.key == SDLK_C)
+                {
+                    if (hasSel())
+                    {
+                        auto [s, e] = selRange();
+                        SDL_SetClipboardText(buf.substr(s, e - s).c_str());
+                    }
+                    return true;
+                }
+                if (ctrl && key.key == SDLK_X)
+                {
+                    if (hasSel())
+                    {
+                        auto [s, e] = selRange();
+                        SDL_SetClipboardText(buf.substr(s, e - s).c_str());
+                        deleteSel();
+                        notifyChanged();
+                    }
+                    return true;
+                }
+                if (ctrl && key.key == SDLK_V)
+                {
+                    if (char *clip = SDL_GetClipboardText())
+                    {
+                        std::string paste(clip);
+                        SDL_free(clip);
+                        // Strip newlines for single-line field
+                        paste.erase(std::remove(paste.begin(), paste.end(), '\n'), paste.end());
+                        paste.erase(std::remove(paste.begin(), paste.end(), '\r'), paste.end());
+                        deleteSel();
+                        buf.insert(cur, paste);
+                        cur += static_cast<int>(paste.size());
+                        notifyChanged();
+                    }
+                    return true;
+                }
                 if (key.key == SDLK_BACKSPACE)
                 {
-                    if (!buf.empty() && cur > 0)
+                    if (deleteSel())
+                    {
+                        notifyChanged();
+                    }
+                    else if (!buf.empty() && cur > 0)
                     {
                         buf.erase(cur - 1, 1);
                         --cur;
-                        if (activeFieldIdx_ >= 0)
-                        {
-                            Color parsed;
-                            auto fields = buildColorFields();
-                            if (activeFieldIdx_ < static_cast<int>(fields.size()) &&
-                                ThemeManager::parseHexColor(buf, parsed))
-                            {
-                                *fields[activeFieldIdx_].ptr = parsed;
-                                applyDraftLive(false);
-                            }
-                        }
+                        notifyChanged();
                     }
                     return true;
                 }
                 if (key.key == SDLK_DELETE)
                 {
-                    if (cur < static_cast<int>(buf.size()))
+                    if (deleteSel())
+                    {
+                        notifyChanged();
+                    }
+                    else if (cur < static_cast<int>(buf.size()))
+                    {
                         buf.erase(cur, 1);
+                        notifyChanged();
+                    }
                     return true;
                 }
                 if (key.key == SDLK_LEFT)
                 {
-                    if (cur > 0)
-                        --cur;
+                    if (shift && fieldSelAnchor_ < 0) fieldSelAnchor_ = cur;
+                    if (!shift && hasSel()) { cur = selRange().first; fieldSelAnchor_ = -1; return true; }
+                    if (ctrl)
+                    {
+                        while (cur > 0 && !isWord(buf[cur - 1])) --cur;
+                        while (cur > 0 && isWord(buf[cur - 1])) --cur;
+                    }
+                    else if (cur > 0) --cur;
+                    if (!shift) fieldSelAnchor_ = -1;
                     return true;
                 }
                 if (key.key == SDLK_RIGHT)
                 {
-                    if (cur < static_cast<int>(buf.size()))
-                        ++cur;
+                    if (shift && fieldSelAnchor_ < 0) fieldSelAnchor_ = cur;
+                    if (!shift && hasSel()) { cur = selRange().second; fieldSelAnchor_ = -1; return true; }
+                    int len = static_cast<int>(buf.size());
+                    if (ctrl)
+                    {
+                        while (cur < len && !isWord(buf[cur])) ++cur;
+                        while (cur < len && isWord(buf[cur])) ++cur;
+                    }
+                    else if (cur < len) ++cur;
+                    if (!shift) fieldSelAnchor_ = -1;
                     return true;
                 }
                 if (key.key == SDLK_HOME)
                 {
+                    if (shift && fieldSelAnchor_ < 0) fieldSelAnchor_ = cur;
                     cur = 0;
+                    if (!shift) fieldSelAnchor_ = -1;
                     return true;
                 }
                 if (key.key == SDLK_END)
                 {
+                    if (shift && fieldSelAnchor_ < 0) fieldSelAnchor_ = cur;
                     cur = static_cast<int>(buf.size());
+                    if (!shift) fieldSelAnchor_ = -1;
                     return true;
                 }
                 return true;
@@ -350,6 +450,15 @@ namespace xterm
                 std::string &buf = (activeFieldIdx_ == -3) ? keyFilter_ : fieldBuffer_;
                 std::string text = event.text.text;
                 fieldCursor_ = std::clamp(fieldCursor_, 0, static_cast<int>(buf.size()));
+                if (fieldSelAnchor_ >= 0 && fieldSelAnchor_ != fieldCursor_)
+                {
+                    int a = std::clamp(fieldSelAnchor_, 0, static_cast<int>(buf.size()));
+                    int s = std::min(a, fieldCursor_);
+                    int e = std::max(a, fieldCursor_);
+                    buf.erase(s, e - s);
+                    fieldCursor_ = s;
+                    fieldSelAnchor_ = -1;
+                }
                 buf.insert(fieldCursor_, text);
                 fieldCursor_ += static_cast<int>(text.size());
 
@@ -923,6 +1032,16 @@ namespace xterm
                 ui.fillRoundedRect(hexBox, 4.0f, theme.controls.inputBg);
                 ui.strokeRoundedRect(hexBox, 4.0f, editingHex ? theme.controls.inputFocusBorder : theme.controls.inputBorder, 1.0f);
                 std::string hexText = editingHex ? fieldBuffer_ : ThemeManager::colorToHexRGBA(*fields[fi].ptr);
+                if (editingHex && fieldSelAnchor_ >= 0 && fieldSelAnchor_ != fieldCursor_)
+                {
+                    int len = static_cast<int>(hexText.size());
+                    int a = std::clamp(fieldSelAnchor_, 0, len);
+                    int b = std::clamp(fieldCursor_, 0, len);
+                    int s = std::min(a, b), e = std::max(a, b);
+                    int sx = hexBox.x + 6 + ui.measureText(hexText.substr(0, s), UIFontRole::MonoSmall).first;
+                    int ex = hexBox.x + 6 + ui.measureText(hexText.substr(0, e), UIFontRole::MonoSmall).first;
+                    ui.fillRect({sx, hexBox.y + 4, std::max(2, ex - sx), hexBox.h - 8}, theme.text.accent.withAlpha(75));
+                }
                 ui.drawText(hexBox.x + 6, hexBox.y + (hexBox.h - smallH) / 2, hexText, UIFontRole::MonoSmall, theme.text.primary, hexBox.w - 10);
 
                 if (editingHex && caretOn)

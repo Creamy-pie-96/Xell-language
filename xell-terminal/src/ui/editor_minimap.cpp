@@ -409,6 +409,30 @@ namespace xterm
         }
         const int endLine = std::min(totalLines, startLine + maxDrawLines);
 
+        // Translucent git diff bands behind minimap glyphs
+        if (view && !view->diffMarkers().empty())
+        {
+            const auto &markers = view->diffMarkers();
+            for (const auto &[line1, status] : markers)
+            {
+                int ln = line1 - 1;
+                if (ln < startLine || ln >= endLine)
+                    continue;
+                Color bandCol{0, 0, 0, 0};
+                if (status == DiffLineStatus::ADDED)
+                    bandCol = Color{63, 185, 80, 60};
+                else if (status == DiffLineStatus::DELETED)
+                    bandCol = Color{248, 81, 73, 60};
+                else if (status == DiffLineStatus::MODIFIED)
+                    bandCol = Color{210, 153, 34, 55};
+                if (bandCol.a > 0)
+                {
+                    int by = mm.y + (ln - startLine) * pitch;
+                    ui.fillRect({mm.x + 1, by, mm.w - 2, pitch}, bandCol);
+                }
+            }
+        }
+
         if (useGlyphAtlas)
         {
             auto &cache = gpuCache();

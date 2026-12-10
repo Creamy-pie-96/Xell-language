@@ -106,6 +106,7 @@ namespace xterm
             diffMarkers_ = std::move(markers);
         }
         void clearDiffMarkers() { diffMarkers_.clear(); }
+        const std::unordered_map<int, DiffLineStatus> &diffMarkers() const { return diffMarkers_; }
         void setReadOnly(bool ro) { readOnly_ = ro; }
         bool isReadOnly() const { return readOnly_; }
         void setScrollTopLine(int line)
