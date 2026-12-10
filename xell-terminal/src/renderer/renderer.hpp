@@ -24,6 +24,7 @@ struct SDL_Texture;
 namespace xterm
 {
     class BackdropBlur;
+    class JellyField;
 
     class Renderer
     {
@@ -103,6 +104,7 @@ namespace xterm
         void draw_scrollbar(int visible_rows, int scrollback, int scroll_offset);
 
         void set_backdrop_blur(const BackdropBlur *blur) { backdrop_blur_ = blur; }
+        void set_jelly_field(const JellyField *jf) { jelly_field_ = jf; }
 
         /// Clean up all resources.
         void shutdown();
@@ -129,6 +131,8 @@ namespace xterm
         bool has_viewport_ = false;
         Color backdrop_color_ = Color::fromHex(0x070B12FF);
         const BackdropBlur *backdrop_blur_ = nullptr;
+        const JellyField *jelly_field_ = nullptr;
+        mutable bool was_jelly_text_active_ = false;
         bool bar_cursor_mode_ = false;
         Color cursor_accent_ = Color::fromHex(0x58A6FFFF);
 

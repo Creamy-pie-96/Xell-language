@@ -1354,6 +1354,9 @@ namespace xterm
 
             const bool showMini = (bodyRect.w >= 320 && bodyRect.h >= 60);
             const int miniW = showMini ? 68 : 0;
+            const int approxCellW = std::max(6, bodyRect.w / std::max(1, view->getRect().w));
+            const int reservePx = (showMini ? (barThick + miniW + 24) : (barThick + 16));
+            const_cast<EditorView *>(view)->setRightReserveCols(std::max(2, (reservePx + approxCellW - 1) / approxCellW));
             if (showMini)
             {
                 PixelRect mm{bodyRect.x + bodyRect.w - barThick - miniW - 2, bodyRect.y,

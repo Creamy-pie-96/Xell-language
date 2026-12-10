@@ -16,6 +16,7 @@
 #include "renderer/window_chrome.hpp"
 #include "renderer/window_backdrop.hpp"
 #include "renderer/backdrop_blur.hpp"
+#include "renderer/jelly_field.hpp"
 #include "theme/theme.hpp"
 #include "theme/theme_loader.hpp"
 #include "settings/theme_manager.hpp"
@@ -24,6 +25,11 @@
 #include "ui/ide_shell.hpp"
 #include "ui/file_icons.hpp"
 #include "ui/layout_manager.hpp"
+#include "ui/extension_overlay.hpp"
+
+#ifdef XELL_ENABLE_PET
+#include "pet_controller.hpp"
+#endif
 
 #include <SDL3/SDL.h>
 
@@ -48,6 +54,7 @@
 #endif
 
 #include <filesystem>
+#include <fstream>
 
 namespace fs = std::filesystem;
 
@@ -513,6 +520,67 @@ int main(int argc, char *argv[])
     renderer.set_backdrop_blur(&backdropBlur);
     uiRenderer.setBackdropBlur(&backdropBlur);
 
+    xterm::JellyField jellyField;
+    jellyField.setEnabled(initVis.jellyUiEnabled);
+    jellyField.setTextEnabled(initVis.jellyTextEnabled);
+    jellyField.setWobbliness(static_cast<float>(initVis.jellyWobblinessPct) / 50.0f);
+    float jellyMouseSens = static_cast<float>(initVis.jellyMouseSensitivityPct) / 100.0f;
+    renderer.set_jelly_field(&jellyField);
+    uiRenderer.setJellyField(&jellyField);
+
+    std::unique_ptr<xterm::IExtensionOverlay> extensionOverlay;
+#ifdef XELL_ENABLE_PET
+    {
+        auto pet = std::make_unique<xell::pets::PetController>();
+        const auto &vis = xterm::ThemeManager::instance().visualSettings();
+        bool pEn = vis.petEnabled, pCat = vis.petCat, pFox = vis.petFox, pOwl = vis.petOwl;
+        if (const char *bp = std::getenv("XELL_BENCH_PETS"))
+        {
+            int n = std::atoi(bp);
+            pEn = (n > 0);
+            pCat = (n >= 1);
+            pFox = (n >= 2);
+            pOwl = (n >= 3);
+        }
+        pet->syncSpeciesSelection(pEn, pCat, pFox, pOwl);
+        pet->onConfigChanged("petAwarenessRadiusPx", static_cast<float>(vis.petAwarenessRadiusPx));
+        if (pet->init(renderer.get_window(), renderer.get_sdl_renderer()))
+            extensionOverlay = std::move(pet);
+    }
+#endif
+    if (extensionOverlay)
+    {
+        extensionOverlay->setVisualOffsetSampler([&jellyField](float px, float py) {
+            return jellyField.sampleY(px, py);
+        });
+    }
+    const char *benchEnv = std::getenv("XELL_BENCH_FRAMES");
+    const int benchMaxFrames = benchEnv ? std::max(1, std::atoi(benchEnv)) : 0;
+    const char *benchDirEnv = std::getenv("XELL_BENCH_DIR");
+    auto readRssMb = []() -> double {
+        std::ifstream f("/proc/self/status");
+        std::string line;
+        while (std::getline(f, line))
+        {
+            if (line.rfind("VmRSS:", 0) == 0)
+            {
+                long kb = std::atol(line.c_str() + 6);
+                return static_cast<double>(kb) / 1024.0;
+            }
+        }
+        return 0.0;
+    };
+    int benchFrameCount = 0;
+    std::vector<double> benchFrameMs;
+    if (benchMaxFrames > 0)
+        benchFrameMs.reserve(static_cast<std::size_t>(benchMaxFrames));
+
+    Uint64 lastOverlayTick = SDL_GetTicks();
+    Uint64 lastSurfaceRefreshTick = 0;
+    int lastOverlayW = 0;
+    int lastOverlayH = 0;
+    bool lastOverlayIdeMode = false;
+
     // --- Calculate initial terminal dimensions ---
     int term_rows, term_cols;
     renderer.get_terminal_size(DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT,
@@ -910,6 +978,20 @@ int main(int argc, char *argv[])
         backdropBlur.setEnabled(vis.wallpaperBlurMode);
         backdropBlur.setBlurRadius(vis.blurRadius);
         xterm::applyWindowBackdrop(renderer.get_window(), t.isDark, vis.blurEnabled);
+        jellyField.setEnabled(vis.jellyUiEnabled);
+        jellyField.setTextEnabled(vis.jellyTextEnabled);
+        jellyField.setWobbliness(static_cast<float>(vis.jellyWobblinessPct) / 50.0f);
+        jellyMouseSens = static_cast<float>(vis.jellyMouseSensitivityPct) / 100.0f;
+#ifdef XELL_ENABLE_PET
+        if (extensionOverlay)
+        {
+            extensionOverlay->onConfigChanged("petEnabled", vis.petEnabled);
+            extensionOverlay->onConfigChanged("petCat", vis.petCat);
+            extensionOverlay->onConfigChanged("petFox", vis.petFox);
+            extensionOverlay->onConfigChanged("petOwl", vis.petOwl);
+            extensionOverlay->onConfigChanged("petAwarenessRadiusPx", static_cast<float>(vis.petAwarenessRadiusPx));
+        }
+#endif
         syncShellLayout();
         needs_redraw = true;
     };
@@ -948,6 +1030,17 @@ int main(int argc, char *argv[])
                 wait_timeout_ms = std::min(wait_timeout_ms, 10); // 100 FPS
                 needs_redraw = true;
             }
+        }
+
+        if ((extensionOverlay && extensionOverlay->isActive()) || jellyField.hasActiveSprings())
+        {
+            wait_timeout_ms = std::min(wait_timeout_ms, 16); // 60 FPS
+        }
+
+        if (benchMaxFrames > 0)
+        {
+            wait_timeout_ms = 0;
+            needs_redraw = true;
         }
 
         SDL_Event event;
@@ -989,6 +1082,29 @@ int main(int argc, char *argv[])
                     {
                         syncShellLayout();
                     }
+                    if (event.type == SDL_EVENT_WINDOW_MOVED && jellyField.isEnabled())
+                    {
+                        static int lastWinX = 0, lastWinY = 0;
+                        static bool hasLastWinPos = false;
+                        int wx = event.window.data1;
+                        int wy = event.window.data2;
+                        if (hasLastWinPos)
+                        {
+                            float dx = static_cast<float>(wx - lastWinX);
+                            float dy = static_cast<float>(wy - lastWinY);
+                            if (std::abs(dx) > 0.5f || std::abs(dy) > 0.5f)
+                            {
+                                float mx = 0.0f, my = 0.0f;
+                                SDL_GetMouseState(&mx, &my);
+                                float fx = std::clamp(dx * 0.35f * jellyMouseSens, -6.5f, 6.5f);
+                                float fy = std::clamp(dy * 0.35f * jellyMouseSens, -6.5f, 6.5f);
+                                jellyField.addImpulse({0, mx, my, fy, 110.0f}, fx);
+                            }
+                        }
+                        lastWinX = wx;
+                        lastWinY = wy;
+                        hasLastWinPos = true;
+                    }
                     if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
                         context_menu.hide();
                     if (event.type == SDL_EVENT_WINDOW_MOUSE_LEAVE)
@@ -1000,6 +1116,43 @@ int main(int argc, char *argv[])
                     }
                     continue;
                 }
+
+            if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
+            {
+                if (jellyField.isEnabled())
+                {
+                    jellyField.addImpulse({0, event.button.x, event.button.y, 5.5f * jellyMouseSens, 82.0f});
+                    needs_redraw = true;
+                }
+                if (extensionOverlay && extensionOverlay->isActive())
+                    extensionOverlay->onEvent({xterm::IdeExtensionEvent::Type::CursorMoved, event.button.x, event.button.y, true});
+            }
+            else if (event.type == SDL_EVENT_MOUSE_MOTION)
+            {
+                if (jellyField.isEnabled() && (event.motion.state & SDL_BUTTON_LMASK))
+                {
+                    float fx = std::clamp(event.motion.xrel * 0.38f * jellyMouseSens, -6.5f, 6.5f);
+                    float fy = std::clamp(event.motion.yrel * 0.38f * jellyMouseSens, -6.5f, 6.5f);
+                    if (std::abs(fx) > 0.2f || std::abs(fy) > 0.2f)
+                    {
+                        jellyField.addImpulse({0, event.motion.x, event.motion.y, fy, 78.0f}, fx);
+                        needs_redraw = true;
+                    }
+                }
+                if (extensionOverlay && extensionOverlay->isActive())
+                    extensionOverlay->onEvent({xterm::IdeExtensionEvent::Type::CursorMoved, event.motion.x, event.motion.y, true});
+            }
+            else if (event.type == SDL_EVENT_MOUSE_WHEEL)
+            {
+                if (jellyField.isEnabled())
+                {
+                    float mx = 0.0f, my = 0.0f;
+                    SDL_GetMouseState(&mx, &my);
+                    float wf = std::clamp(-event.wheel.y * 2.8f * jellyMouseSens, -6.5f, 6.5f);
+                    jellyField.addImpulse({0, mx, my, wf, 82.0f});
+                    needs_redraw = true;
+                }
+            }
 
             if (windowChrome.handleEvent(event))
             {
@@ -1216,6 +1369,8 @@ int main(int argc, char *argv[])
 
             case SDL_EVENT_KEY_DOWN:
             {
+                if (extensionOverlay && extensionOverlay->isActive())
+                    extensionOverlay->onEvent({xterm::IdeExtensionEvent::Type::LayoutChanged, 0.0f, 0.0f, true});
                 needs_redraw = true;
 
                 // Dismiss context menu on any keypress
@@ -1744,9 +1899,44 @@ int main(int argc, char *argv[])
             }
         }
 
+        if ((extensionOverlay && extensionOverlay->isActive()) || jellyField.hasActiveSprings())
+        {
+            Uint64 nowOverlay = SDL_GetTicks();
+            float dt = static_cast<float>(nowOverlay - lastOverlayTick) / 1000.0f;
+            if (dt >= (1.0f / 60.0f))
+            {
+                lastOverlayTick = nowOverlay;
+                if (extensionOverlay && extensionOverlay->isActive())
+                {
+                    extensionOverlay->update(dt);
+                    if (jellyField.isEnabled())
+                    {
+                        static std::vector<xterm::SurfaceImpulse> impulses;
+                        impulses.clear();
+                        extensionOverlay->drainImpulses(impulses);
+                        for (const auto &imp : impulses)
+                            jellyField.addImpulse(imp);
+
+                        impulses.clear();
+                        extensionOverlay->collectWeights(impulses);
+                        jellyField.clearWeights();
+                        for (const auto &w : impulses)
+                            jellyField.addWeight(w.x, w.y, w.force, w.radiusPx);
+                    }
+                }
+                else
+                {
+                    jellyField.clearWeights();
+                }
+                jellyField.update(dt);
+                needs_redraw = true;
+            }
+        }
+
         // --- Render only when needed ---
         if (needs_redraw)
         {
+            const auto frameT0 = std::chrono::steady_clock::now();
             needs_redraw = false;
 
             renderer.set_bar_cursor(appMode == AppMode::IDE, xterm::ThemeRegistry::instance().active().editor.cursor);
@@ -1927,11 +2117,203 @@ int main(int argc, char *argv[])
                 }
             }
 
+            if (extensionOverlay && extensionOverlay->isActive())
+            {
+                int ovW = 0, ovH = 0;
+                SDL_GetWindowSize(renderer.get_window(), &ovW, &ovH);
+                const bool isIde = (appMode == AppMode::IDE);
+                {
+                    static std::vector<xterm::SurfaceRect> surfaces;
+                    surfaces.clear();
+                    int cw = 8, ch = 16;
+                    renderer.get_cell_size(cw, ch);
+
+                    const xterm::ScreenBuffer *activeBuf = &buffer;
+                    int originX = 0;
+                    int originY = topBarH;
+
+                    if (isIde)
+                    {
+                        activeBuf = &ide_buffer;
+                        const auto &sh = ideShell.layout();
+                        originX = sh.workspace.x;
+                        originY = sh.workspace.y;
+
+                        // Panel tops with stable IDs from real rendered layout (zero hardcoding)
+                        surfaces.push_back({0x1001ULL, static_cast<float>(sh.topBar.x), static_cast<float>(sh.topBar.y + sh.topBar.h), static_cast<float>(sh.topBar.w), 2.0f, xterm::SurfaceKind::PanelTop});
+                        surfaces.push_back({0x1002ULL, static_cast<float>(sh.statusBar.x), static_cast<float>(sh.statusBar.y), static_cast<float>(sh.statusBar.w), 2.0f, xterm::SurfaceKind::PanelTop});
+                        if (layout)
+                            layout->collectLayoutSurfaces(sh.workspace, surfaces);
+                        if (sh.activityBar.w > 0)
+                        {
+                            // Active activity bar button upper surface(s)
+                            const auto &actRects = ideShell.activityRects();
+                            const int actIdx = std::clamp(layout ? static_cast<int>(layout->sidebarView()) : 0, 0, 4);
+                            const xterm::PixelRect &ab = actRects[static_cast<std::size_t>(actIdx)];
+                            if (ab.w > 0)
+                                surfaces.push_back({0x1005ULL, static_cast<float>(ab.x), static_cast<float>(ab.y), static_cast<float>(ab.w), 2.0f, xterm::SurfaceKind::PanelTop});
+                            if (actRects[5].w > 0)
+                                surfaces.push_back({0x1008ULL, static_cast<float>(actRects[5].x), static_cast<float>(actRects[5].y), static_cast<float>(actRects[5].w), 2.0f, xterm::SurfaceKind::PanelTop});
+                        }
+                        if (sh.aiPanel.w > 0)
+                        {
+                            surfaces.push_back({0x1003ULL, static_cast<float>(sh.aiPanel.x), static_cast<float>(sh.aiPanel.y), static_cast<float>(sh.aiPanel.w), 2.0f, xterm::SurfaceKind::PanelTop});
+                            const auto &comp = ideShell.aiPanel().composerRect();
+                            if (comp.w > 0)
+                                surfaces.push_back({0x1006ULL, static_cast<float>(comp.x), static_cast<float>(comp.y), static_cast<float>(comp.w), 2.0f, xterm::SurfaceKind::PanelTop});
+                        }
+                    }
+                    else
+                    {
+                        surfaces.push_back({0x1001ULL, 0.0f, static_cast<float>(topBarH), static_cast<float>(ovW), 2.0f, xterm::SurfaceKind::PanelTop});
+                    }
+
+                    // Extract real non-empty text/code lines from the active ScreenBuffer.
+                    // In IDE mode with sidebar open, only emit the active/highlighted file row
+                    // in the sidebar, plus visible code lines in the editor columns.
+                    const int bufRows = activeBuf->get_rows();
+                    const int bufCols = activeBuf->get_cols();
+                    const int sbCols = (isIde && layout && layout->sidebarVisible()) ? layout->sidebarWidthCols() : 0;
+                    const xterm::Color sbBg = activeBuf->cell_at(std::min(2, bufRows - 1), 0).bg;
+                    int lastEmittedRow = -10;
+                    for (int r = 0; r < bufRows; ++r)
+                    {
+                        if (sbCols > 0)
+                        {
+                            const auto &sbCell = activeBuf->cell_at(r, std::min(2, sbCols - 1));
+                            if (sbCell.bg.r != sbBg.r || sbCell.bg.g != sbBg.g || sbCell.bg.b != sbBg.b)
+                            {
+                                float fileY = static_cast<float>(originY + r * ch);
+                                surfaces.push_back({0x200000ULL + static_cast<std::uint64_t>(r), static_cast<float>(originX + 4), fileY, static_cast<float>(std::max(24, sbCols * cw - 8)), 2.0f, xterm::SurfaceKind::PanelTop});
+                            }
+                        }
+
+                        // Split row into contiguous non-whitespace segments (ignoring <= 2-space word gaps,
+                        // never treating leading/trailing/wide whitespace as walkable).
+                        if (r - lastEmittedRow >= 2)
+                        {
+                            bool emittedOnRow = false;
+                            int c = sbCols;
+                            while (c < bufCols)
+                            {
+                                while (c < bufCols && (activeBuf->cell_at(r, c).ch == U' ' || activeBuf->cell_at(r, c).ch == 0))
+                                    ++c;
+                                if (c >= bufCols)
+                                    break;
+
+                                int segStart = c;
+                                int segEnd = c;
+                                int spaceRun = 0;
+                                while (c < bufCols)
+                                {
+                                    char32_t ch32 = activeBuf->cell_at(r, c).ch;
+                                    if (ch32 == U' ' || ch32 == 0)
+                                    {
+                                        ++spaceRun;
+                                        if (spaceRun >= 3)
+                                            break;
+                                    }
+                                    else
+                                    {
+                                        spaceRun = 0;
+                                        segEnd = c;
+                                    }
+                                    ++c;
+                                }
+
+                                if (segEnd - segStart + 1 >= 3)
+                                {
+                                    float lineX = static_cast<float>(originX + segStart * cw);
+                                    float lineY = static_cast<float>(originY + r * ch);
+                                    float lineW = static_cast<float>((segEnd - segStart + 1) * cw);
+                                    std::uint64_t segId = 0x100000ULL + (static_cast<std::uint64_t>(r) << 12) + static_cast<std::uint64_t>(segStart);
+                                    surfaces.push_back({segId, lineX, lineY, lineW, static_cast<float>(ch), xterm::SurfaceKind::CodeLineWalkable});
+                                    emittedOnRow = true;
+                                }
+                            }
+                            if (emittedOnRow)
+                                lastEmittedRow = r;
+                        }
+                    }
+
+                    // Cursor obstacle
+                    if (activeBuf->cursor_visible)
+                    {
+                        float curX = static_cast<float>(originX + activeBuf->cursor_col * cw);
+                        float curY = static_cast<float>(originY + activeBuf->cursor_row * ch);
+                        surfaces.push_back({0x2001ULL, curX, curY, static_cast<float>(cw * 2), static_cast<float>(ch), xterm::SurfaceKind::Obstacle});
+                    }
+
+                    extensionOverlay->onLayoutChanged(surfaces.data(), surfaces.size());
+                }
+                extensionOverlay->renderOverlay(renderer.get_sdl_renderer(), ovW, ovH);
+            }
+
             renderer.present();
+
+            if (benchMaxFrames > 0)
+            {
+                const auto frameT1 = std::chrono::steady_clock::now();
+                double ms = std::chrono::duration<double, std::milli>(frameT1 - frameT0).count();
+                benchFrameMs.push_back(ms);
+                ++benchFrameCount;
+
+                if (benchDirEnv && layout)
+                {
+                    if (benchFrameCount == 40)
+                    {
+                        std::cout << "[BENCH_MEM] phase=baseline rss_mb=" << readRssMb() << "\n";
+                        int opened = 0;
+                        for (const auto &entry : fs::directory_iterator(benchDirEnv))
+                        {
+                            if (entry.is_regular_file())
+                            {
+                                layout->openFile(entry.path().string());
+                                ++opened;
+                            }
+                        }
+                        std::cout << "[BENCH_MEM] phase=opened_all files=" << opened << " rss_mb=" << readRssMb() << "\n";
+                    }
+                    else if (benchFrameCount > 40 && benchFrameCount < 140)
+                    {
+                        if (auto *v = layout->activeEditor().currentView())
+                            v->scrollTo((benchFrameCount - 40) * 35);
+                    }
+                    else if (benchFrameCount == 140)
+                    {
+                        std::cout << "[BENCH_MEM] phase=after_scroll rss_mb=" << readRssMb() << "\n";
+                        while (layout->activeEditor().tabCount() > 0)
+                            layout->activeEditor().closeTabByIndex(0);
+                        std::cout << "[BENCH_MEM] phase=closed_all rss_mb=" << readRssMb() << "\n";
+                    }
+                }
+
+                if (benchFrameCount >= benchMaxFrames)
+                    running.store(false);
+            }
         }
     }
 
     // --- Cleanup ---
+    if (benchMaxFrames > 0 && !benchFrameMs.empty())
+    {
+        std::sort(benchFrameMs.begin(), benchFrameMs.end());
+        double sum = 0.0;
+        for (double v : benchFrameMs) sum += v;
+        double avg = sum / static_cast<double>(benchFrameMs.size());
+        double p95 = benchFrameMs[static_cast<std::size_t>(benchFrameMs.size() * 0.95)];
+        double maxv = benchFrameMs.back();
+        std::cout << "[BENCH] frames=" << benchFrameMs.size()
+                  << " avg_ms=" << avg
+                  << " p95_ms=" << p95
+                  << " max_ms=" << maxv
+                  << " est_fps=" << (avg > 0.0 ? 1000.0 / avg : 0.0) << "\n";
+    }
+    if (extensionOverlay)
+    {
+        extensionOverlay->shutdown();
+        extensionOverlay.reset();
+    }
     running.store(false);
     if (reader_thread.joinable())
         reader_thread.join();

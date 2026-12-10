@@ -1,0 +1,11 @@
+--- LightCullingCompute.hpp
++++ LightCullingCompute.hpp
+@@ -14,7 +14,7 @@
+     static void Init();
+     static void Shutdown();
+     
+-    static void Dispatch(uint32_t depthTexture, const glm::vec2& screenSize, const glm::mat4& projection, const glm::mat4& view);
++    static void Dispatch(uint32_t depthTexture, const glm::vec2& screenSize, const glm::mat4& projection, const glm::mat4& view, uint32_t pointLightCount);
+     
+     static void BindVisibleLightIndices(uint32_t binding);
+     

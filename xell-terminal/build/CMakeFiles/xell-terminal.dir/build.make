@@ -517,6 +517,160 @@ CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.s: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.s"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/DATA/CODE/code/Xell/xell-terminal/src/pty/pty_unix.cpp -o CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.s
 
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/pet_loader.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/pet_loader.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/xell_pet_loader/src/pet_loader.cpp
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/pet_loader.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_33) "Building CXX object CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/pet_loader.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/pet_loader.cpp.o -MF CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/pet_loader.cpp.o.d -o CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/pet_loader.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/xell_pet_loader/src/pet_loader.cpp
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/pet_loader.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/pet_loader.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/xell_pet_loader/src/pet_loader.cpp > CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/pet_loader.cpp.i
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/pet_loader.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/pet_loader.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/xell_pet_loader/src/pet_loader.cpp -o CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/pet_loader.cpp.s
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/tinygltf_impl.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/tinygltf_impl.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/xell_pet_loader/src/tinygltf_impl.cpp
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/tinygltf_impl.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_34) "Building CXX object CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/tinygltf_impl.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/tinygltf_impl.cpp.o -MF CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/tinygltf_impl.cpp.o.d -o CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/tinygltf_impl.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/xell_pet_loader/src/tinygltf_impl.cpp
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/tinygltf_impl.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/tinygltf_impl.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/xell_pet_loader/src/tinygltf_impl.cpp > CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/tinygltf_impl.cpp.i
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/tinygltf_impl.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/tinygltf_impl.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/xell_pet_loader/src/tinygltf_impl.cpp -o CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/tinygltf_impl.cpp.s
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/Buffer.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/Buffer.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/engine_core/Renderer/Buffer.cpp
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/Buffer.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_35) "Building CXX object CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/Buffer.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/Buffer.cpp.o -MF CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/Buffer.cpp.o.d -o CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/Buffer.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/engine_core/Renderer/Buffer.cpp
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/Buffer.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/Buffer.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/engine_core/Renderer/Buffer.cpp > CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/Buffer.cpp.i
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/Buffer.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/Buffer.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/engine_core/Renderer/Buffer.cpp -o CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/Buffer.cpp.s
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/VertexArray.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/VertexArray.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/engine_core/Renderer/VertexArray.cpp
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/VertexArray.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_36) "Building CXX object CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/VertexArray.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/VertexArray.cpp.o -MF CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/VertexArray.cpp.o.d -o CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/VertexArray.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/engine_core/Renderer/VertexArray.cpp
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/VertexArray.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/VertexArray.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/engine_core/Renderer/VertexArray.cpp > CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/VertexArray.cpp.i
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/VertexArray.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/VertexArray.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/engine_core/Renderer/VertexArray.cpp -o CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/VertexArray.cpp.s
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/UniformBuffer.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/UniformBuffer.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/engine_core/Renderer/UniformBuffer.cpp
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/UniformBuffer.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_37) "Building CXX object CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/UniformBuffer.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/UniformBuffer.cpp.o -MF CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/UniformBuffer.cpp.o.d -o CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/UniformBuffer.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/engine_core/Renderer/UniformBuffer.cpp
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/UniformBuffer.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/UniformBuffer.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/engine_core/Renderer/UniformBuffer.cpp > CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/UniformBuffer.cpp.i
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/UniformBuffer.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/UniformBuffer.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/engine_core/Renderer/UniformBuffer.cpp -o CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/UniformBuffer.cpp.s
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Transform/Transform.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Transform/Transform.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/engine_core/Transform/Transform.cpp
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Transform/Transform.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_38) "Building CXX object CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Transform/Transform.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Transform/Transform.cpp.o -MF CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Transform/Transform.cpp.o.d -o CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Transform/Transform.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/engine_core/Transform/Transform.cpp
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Transform/Transform.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Transform/Transform.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/engine_core/Transform/Transform.cpp > CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Transform/Transform.cpp.i
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Transform/Transform.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Transform/Transform.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/engine_core/Transform/Transform.cpp -o CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Transform/Transform.cpp.s
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Shaders/Shader.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Shaders/Shader.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/engine_core/Shaders/Shader.cpp
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Shaders/Shader.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_39) "Building CXX object CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Shaders/Shader.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Shaders/Shader.cpp.o -MF CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Shaders/Shader.cpp.o.d -o CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Shaders/Shader.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/engine_core/Shaders/Shader.cpp
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Shaders/Shader.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Shaders/Shader.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/engine_core/Shaders/Shader.cpp > CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Shaders/Shader.cpp.i
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Shaders/Shader.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Shaders/Shader.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/engine_core/Shaders/Shader.cpp -o CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Shaders/Shader.cpp.s
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_animator.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_animator.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_animator.cpp
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_animator.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_40) "Building CXX object CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_animator.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_animator.cpp.o -MF CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_animator.cpp.o.d -o CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_animator.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_animator.cpp
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_animator.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_animator.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_animator.cpp > CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_animator.cpp.i
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_animator.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_animator.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_animator.cpp -o CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_animator.cpp.s
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_renderer.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_renderer.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_renderer.cpp
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_renderer.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_41) "Building CXX object CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_renderer.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_renderer.cpp.o -MF CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_renderer.cpp.o.d -o CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_renderer.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_renderer.cpp
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_renderer.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_renderer.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_renderer.cpp > CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_renderer.cpp.i
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_renderer.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_renderer.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_renderer.cpp -o CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_renderer.cpp.s
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_environment.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_environment.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_environment.cpp
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_environment.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_42) "Building CXX object CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_environment.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_environment.cpp.o -MF CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_environment.cpp.o.d -o CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_environment.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_environment.cpp
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_environment.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_environment.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_environment.cpp > CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_environment.cpp.i
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_environment.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_environment.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_environment.cpp -o CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_environment.cpp.s
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_controller.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_controller.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_controller.cpp
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_controller.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_43) "Building CXX object CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_controller.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_controller.cpp.o -MF CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_controller.cpp.o.d -o CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_controller.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_controller.cpp
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_controller.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_controller.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_controller.cpp > CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_controller.cpp.i
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_controller.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_controller.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_controller.cpp -o CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_controller.cpp.s
+
 # Object files for target xell-terminal
 xell__terminal_OBJECTS = \
 "CMakeFiles/xell-terminal.dir/src/main.cpp.o" \
@@ -550,7 +704,18 @@ xell__terminal_OBJECTS = \
 "CMakeFiles/xell-terminal.dir/src/lang/dap_client.cpp.o" \
 "CMakeFiles/xell-terminal.dir/src/lang/tool_manager.cpp.o" \
 "CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o" \
-"CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o"
+"CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o" \
+"CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/pet_loader.cpp.o" \
+"CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/tinygltf_impl.cpp.o" \
+"CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/Buffer.cpp.o" \
+"CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/VertexArray.cpp.o" \
+"CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/UniformBuffer.cpp.o" \
+"CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Transform/Transform.cpp.o" \
+"CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Shaders/Shader.cpp.o" \
+"CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_animator.cpp.o" \
+"CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_renderer.cpp.o" \
+"CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_environment.cpp.o" \
+"CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_controller.cpp.o"
 
 # External object files for target xell-terminal
 xell__terminal_EXTERNAL_OBJECTS =
@@ -587,17 +752,35 @@ xell-terminal: CMakeFiles/xell-terminal.dir/src/lang/dap_client.cpp.o
 xell-terminal: CMakeFiles/xell-terminal.dir/src/lang/tool_manager.cpp.o
 xell-terminal: CMakeFiles/xell-terminal.dir/home/DATA/CODE/code/Xell/src/lexer/lexer.cpp.o
 xell-terminal: CMakeFiles/xell-terminal.dir/src/pty/pty_unix.cpp.o
+xell-terminal: CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/pet_loader.cpp.o
+xell-terminal: CMakeFiles/xell-terminal.dir/extentions/PetsSystem/xell_pet_loader/src/tinygltf_impl.cpp.o
+xell-terminal: CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/Buffer.cpp.o
+xell-terminal: CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/VertexArray.cpp.o
+xell-terminal: CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Renderer/UniformBuffer.cpp.o
+xell-terminal: CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Transform/Transform.cpp.o
+xell-terminal: CMakeFiles/xell-terminal.dir/extentions/PetsSystem/engine_core/Shaders/Shader.cpp.o
+xell-terminal: CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_animator.cpp.o
+xell-terminal: CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_renderer.cpp.o
+xell-terminal: CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_environment.cpp.o
+xell-terminal: CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_controller.cpp.o
 xell-terminal: CMakeFiles/xell-terminal.dir/build.make
 xell-terminal: _deps/sdl3-build/libSDL3.a
 xell-terminal: _deps/sdl3_ttf-build/libSDL3_ttf.a
 xell-terminal: _deps/cmark-gfm-build/extensions/libcmark-gfm-extensions.a
 xell-terminal: _deps/cmark-gfm-build/src/libcmark-gfm.a
 xell-terminal: libtree-sitter.a
+xell-terminal: _deps/glm-build/glm/libglm.a
+xell-terminal: _deps/glad-build/libglad.a
 xell-terminal: /usr/lib/x86_64-linux-gnu/libharfbuzz.so
 xell-terminal: /usr/lib/x86_64-linux-gnu/libfreetype.so
+xell-terminal: /usr/lib/x86_64-linux-gnu/libGLX.so
+xell-terminal: /usr/lib/x86_64-linux-gnu/libOpenGL.so
 xell-terminal: CMakeFiles/xell-terminal.dir/link.txt
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_33) "Linking CXX executable xell-terminal"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_44) "Linking CXX executable xell-terminal"
 	$(CMAKE_COMMAND) -E cmake_link_script CMakeFiles/xell-terminal.dir/link.txt --verbose=$(VERBOSE)
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --blue --bold "Copying 3D pet GLB assets to build directory"
+	/usr/bin/cmake -E make_directory /home/DATA/CODE/code/Xell/xell-terminal/build/assets/pets
+	/usr/bin/cmake -E copy_directory /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/assets/free-low-poly-animals-cc0/GLB /home/DATA/CODE/code/Xell/xell-terminal/build/assets/pets
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --blue --bold "Copying fonts to build directory"
 	/usr/bin/cmake -E make_directory /home/DATA/CODE/code/Xell/xell-terminal/build/assets/fonts
 	/usr/bin/cmake -E copy_if_different /home/DATA/CODE/code/Xell/xell-terminal/assets/fonts/JetBrainsMonoNerdFont-Regular.ttf /home/DATA/CODE/code/Xell/xell-terminal/build/assets/fonts/JetBrainsMonoNerdFont-Regular.ttf

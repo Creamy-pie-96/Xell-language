@@ -68,6 +68,7 @@ namespace xterm
         void computeLayout(int winW, int winH, bool ideMode, const UITheme &theme);
 
         const ShellLayout &layout() const { return layout_; }
+        const std::array<PixelRect, 6> &activityRects() const { return activityRects_; }
         std::vector<PixelRect> getTopBarInteractiveRects() const;
 
         bool aiVisible() const { return showAI_; }

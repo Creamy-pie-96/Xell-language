@@ -328,6 +328,40 @@ DECOR_0_LIB:FILEPATH=/usr/lib/x86_64-linux-gnu/libdecor-0.so
 //Path to a library.
 DRM_LIB:FILEPATH=/usr/lib/x86_64-linux-gnu/libdrm.so
 
+//Enable building with documentation.
+ENTT_BUILD_DOCS:BOOL=OFF
+
+//Enable building tests.
+ENTT_BUILD_TESTING:BOOL=OFF
+
+//Enable building tools.
+ENTT_BUILD_TOOLS:BOOL=OFF
+
+//Add all EnTT headers to the EnTT target.
+ENTT_INCLUDE_HEADERS:BOOL=OFF
+
+//Add EnTT natvis files to the EnTT target.
+ENTT_INCLUDE_NATVIS:BOOL=OFF
+
+//Enable static analysis with clang-tidy
+ENTT_USE_CLANG_TIDY:BOOL=OFF
+
+//Use libc++ by adding -stdlib=libc++ flag if available.
+ENTT_USE_LIBCPP:BOOL=OFF
+
+//Enable sanitizers by adding -fsanitize=address -fno-omit-frame-pointer
+// -fsanitize=undefined flags if available.
+ENTT_USE_SANITIZER:BOOL=OFF
+
+//Value Computed by CMake
+EnTT_BINARY_DIR:STATIC=/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/entt-build
+
+//Value Computed by CMake
+EnTT_IS_TOP_LEVEL:STATIC=OFF
+
+//Value Computed by CMake
+EnTT_SOURCE_DIR:STATIC=/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/entt-src
+
 //Directory under which to collect all populated content
 FETCHCONTENT_BASE_DIR:PATH=/home/DATA/CODE/code/Xell/xell-terminal/build/_deps
 
@@ -343,12 +377,28 @@ FETCHCONTENT_QUIET:BOOL=ON
 FETCHCONTENT_SOURCE_DIR_CMARK-GFM:PATH=
 
 //When not empty, overrides where to find pre-populated content
+// for entt
+FETCHCONTENT_SOURCE_DIR_ENTT:PATH=
+
+//When not empty, overrides where to find pre-populated content
+// for glad
+FETCHCONTENT_SOURCE_DIR_GLAD:PATH=
+
+//When not empty, overrides where to find pre-populated content
+// for glm
+FETCHCONTENT_SOURCE_DIR_GLM:PATH=
+
+//When not empty, overrides where to find pre-populated content
 // for SDL3
 FETCHCONTENT_SOURCE_DIR_SDL3:PATH=
 
 //When not empty, overrides where to find pre-populated content
 // for SDL3_ttf
 FETCHCONTENT_SOURCE_DIR_SDL3_TTF:PATH=
+
+//When not empty, overrides where to find pre-populated content
+// for tinygltf
+FETCHCONTENT_SOURCE_DIR_TINYGLTF:PATH=
 
 //When not empty, overrides where to find pre-populated content
 // for treesitter
@@ -360,11 +410,23 @@ FETCHCONTENT_UPDATES_DISCONNECTED:BOOL=ON
 //Enables UPDATE_DISCONNECTED behavior just for population of cmark-gfm
 FETCHCONTENT_UPDATES_DISCONNECTED_CMARK-GFM:BOOL=OFF
 
+//Enables UPDATE_DISCONNECTED behavior just for population of entt
+FETCHCONTENT_UPDATES_DISCONNECTED_ENTT:BOOL=OFF
+
+//Enables UPDATE_DISCONNECTED behavior just for population of glad
+FETCHCONTENT_UPDATES_DISCONNECTED_GLAD:BOOL=OFF
+
+//Enables UPDATE_DISCONNECTED behavior just for population of glm
+FETCHCONTENT_UPDATES_DISCONNECTED_GLM:BOOL=OFF
+
 //Enables UPDATE_DISCONNECTED behavior just for population of SDL3
 FETCHCONTENT_UPDATES_DISCONNECTED_SDL3:BOOL=OFF
 
 //Enables UPDATE_DISCONNECTED behavior just for population of SDL3_ttf
 FETCHCONTENT_UPDATES_DISCONNECTED_SDL3_TTF:BOOL=OFF
+
+//Enables UPDATE_DISCONNECTED behavior just for population of tinygltf
+FETCHCONTENT_UPDATES_DISCONNECTED_TINYGLTF:BOOL=OFF
 
 //Enables UPDATE_DISCONNECTED behavior just for population of treesitter
 FETCHCONTENT_UPDATES_DISCONNECTED_TREESITTER:BOOL=OFF
@@ -392,6 +454,103 @@ GBM_LIB:FILEPATH=/usr/lib/x86_64-linux-gnu/libgbm.so
 
 //Git command line client
 GIT_EXECUTABLE:FILEPATH=/usr/bin/git
+
+//Include all extensions instead of those specified by GLAD_EXTENSIONS
+GLAD_ALL_EXTENSIONS:BOOL=OFF
+
+GLAD_API:STRING=gl=4.5
+
+//Value Computed by CMake
+GLAD_BINARY_DIR:STATIC=/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/glad-build
+
+//Set export variables for external project
+GLAD_EXPORT:BOOL=ON
+
+//Path to extensions file or comma separated list of extensions,
+// if missing all extensions are included
+GLAD_EXTENSIONS:STRING=
+
+GLAD_GENERATOR:STRING=c
+
+//Generate installation target
+GLAD_INSTALL:BOOL=OFF
+
+//Value Computed by CMake
+GLAD_IS_TOP_LEVEL:STATIC=OFF
+
+//No loader
+GLAD_NO_LOADER:BOOL=OFF
+
+//Output directory
+GLAD_OUT_DIR:STRING=/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/glad-build
+
+GLAD_PROFILE:STRING=core
+
+//Reproducible build
+GLAD_REPRODUCIBLE:BOOL=OFF
+
+//Value Computed by CMake
+GLAD_SOURCE_DIR:STATIC=/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/glad-src
+
+//Name of the spec or list of multiple specs (separated by semicolons).
+GLAD_SPEC:STRING=gl
+
+//Generate the install target
+GLM_BUILD_INSTALL:BOOL=OFF
+
+//Build dynamic/static library
+GLM_BUILD_LIBRARY:BOOL=ON
+
+//Build the test programs
+GLM_BUILD_TESTS:BOOL=OFF
+
+//Disable platform, compiler, arch and C++ language detection
+GLM_DISABLE_AUTO_DETECTION:BOOL=OFF
+
+//Enable C++ 11
+GLM_ENABLE_CXX_11:BOOL=OFF
+
+//Enable C++ 14
+GLM_ENABLE_CXX_14:BOOL=OFF
+
+//Enable C++ 17
+GLM_ENABLE_CXX_17:BOOL=OFF
+
+//Enable C++ 20
+GLM_ENABLE_CXX_20:BOOL=OFF
+
+//Enable C++ 98
+GLM_ENABLE_CXX_98:BOOL=OFF
+
+//Enable fast math optimizations
+GLM_ENABLE_FAST_MATH:BOOL=OFF
+
+//Enable language extensions
+GLM_ENABLE_LANG_EXTENSIONS:BOOL=OFF
+
+//Enable AVX optimizations
+GLM_ENABLE_SIMD_AVX:BOOL=OFF
+
+//Enable AVX2 optimizations
+GLM_ENABLE_SIMD_AVX2:BOOL=OFF
+
+//Enable SSE2 optimizations
+GLM_ENABLE_SIMD_SSE2:BOOL=OFF
+
+//Enable SSE3 optimizations
+GLM_ENABLE_SIMD_SSE3:BOOL=OFF
+
+//Enable SSE 4.1 optimizations
+GLM_ENABLE_SIMD_SSE4_1:BOOL=OFF
+
+//Enable SSE 4.2 optimizations
+GLM_ENABLE_SIMD_SSE4_2:BOOL=OFF
+
+//Enable SSSE3 optimizations
+GLM_ENABLE_SIMD_SSSE3:BOOL=OFF
+
+//Force 'pure' instructions
+GLM_FORCE_PURE:BOOL=OFF
 
 //Path to a file.
 HAVE_LIBURING_H:PATH=HAVE_LIBURING_H-NOTFOUND
@@ -864,6 +1023,29 @@ SDL_X11_XSYNC:BOOL=ON
 //Path to a library.
 SNDIO_LIB:FILEPATH=/usr/lib/x86_64-linux-gnu/libsndio.so
 
+//Build glTF builder example
+TINYGLTF_BUILD_BUILDER_EXAMPLE:BOOL=OFF
+
+//Build GL exampels(requires glfw, OpenGL, etc)
+TINYGLTF_BUILD_GL_EXAMPLES:BOOL=OFF
+
+//Build loader_example(load glTF and dump infos)
+TINYGLTF_BUILD_LOADER_EXAMPLE:BOOL=OFF
+
+//Build validator exampe
+TINYGLTF_BUILD_VALIDATOR_EXAMPLE:BOOL=OFF
+
+//On: header-only mode. Off: create tinygltf library(No TINYGLTF_IMPLEMENTATION
+// required in your project)
+TINYGLTF_HEADER_ONLY:BOOL=ON
+
+//Install tinygltf files during install step. Usually set to OFF
+// if you include tinygltf through add_subdirectory()
+TINYGLTF_INSTALL:BOOL=ON
+
+//Install vendored nlohmann/json and nothings/stb headers
+TINYGLTF_INSTALL_VENDOR:BOOL=ON
+
 //Path to a library.
 UDEV_LIB:FILEPATH=/usr/lib/x86_64-linux-gnu/libudev.so
 
@@ -1290,6 +1472,9 @@ X11_xkbfile_LIB:FILEPATH=X11_xkbfile_LIB-NOTFOUND
 //Path to a library.
 XCURSOR_LIB:FILEPATH=/usr/lib/x86_64-linux-gnu/libXcursor.so
 
+//Build native 3D pet companion extension
+XELL_ENABLE_PET:BOOL=ON
+
 //Path to a library.
 XEXT_LIB:FILEPATH=/usr/lib/x86_64-linux-gnu/libXext.so
 
@@ -1328,6 +1513,15 @@ cmark-gfm_IS_TOP_LEVEL:STATIC=OFF
 
 //Value Computed by CMake
 cmark-gfm_SOURCE_DIR:STATIC=/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/cmark-gfm-src
+
+//Value Computed by CMake
+glm_BINARY_DIR:STATIC=/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/glm-build
+
+//Value Computed by CMake
+glm_IS_TOP_LEVEL:STATIC=OFF
+
+//Value Computed by CMake
+glm_SOURCE_DIR:STATIC=/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/glm-src
 
 //Extra compile flags of harfbuzz
 harfbuzz_COMPILE_OPTIONS:STRING=
@@ -1415,6 +1609,15 @@ pkgcfg_lib_SDL2_TTF_SDL2:FILEPATH=/usr/lib/x86_64-linux-gnu/libSDL2.so
 
 //Path to a library.
 pkgcfg_lib_SDL2_TTF_SDL2_ttf:FILEPATH=/usr/lib/x86_64-linux-gnu/libSDL2_ttf.so
+
+//Value Computed by CMake
+tinygltf_BINARY_DIR:STATIC=/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/tinygltf-build
+
+//Value Computed by CMake
+tinygltf_IS_TOP_LEVEL:STATIC=OFF
+
+//Value Computed by CMake
+tinygltf_SOURCE_DIR:STATIC=/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/tinygltf-src
 
 //The directory containing a CMake configuration file for tree-sitter.
 tree-sitter_DIR:PATH=tree-sitter_DIR-NOTFOUND
@@ -1576,7 +1779,7 @@ CMAKE_MODULE_LINKER_FLAGS_RELWITHDEBINFO-ADVANCED:INTERNAL=1
 //ADVANCED property for variable: CMAKE_NM
 CMAKE_NM-ADVANCED:INTERNAL=1
 //number of local generators
-CMAKE_NUMBER_OF_MAKEFILES:INTERNAL=7
+CMAKE_NUMBER_OF_MAKEFILES:INTERNAL=12
 //ADVANCED property for variable: CMAKE_OBJCOPY
 CMAKE_OBJCOPY-ADVANCED:INTERNAL=1
 //ADVANCED property for variable: CMAKE_OBJDUMP
@@ -1698,6 +1901,8 @@ FIND_PACKAGE_MESSAGE_DETAILS_Freetype:INTERNAL=[/usr/lib/x86_64-linux-gnu/libfre
 FIND_PACKAGE_MESSAGE_DETAILS_OpenGL:INTERNAL=[/usr/lib/x86_64-linux-gnu/libOpenGL.so][/usr/lib/x86_64-linux-gnu/libGLX.so][/usr/include][c ][v()]
 //Details about finding PkgConfig
 FIND_PACKAGE_MESSAGE_DETAILS_PkgConfig:INTERNAL=[/usr/bin/pkg-config][v1.8.1()]
+//Details about finding Python
+FIND_PACKAGE_MESSAGE_DETAILS_Python:INTERNAL=[/usr/bin/python3][cfound components: Interpreter ][v3.12.3()]
 //Details about finding X11
 FIND_PACKAGE_MESSAGE_DETAILS_X11:INTERNAL=[/usr/include][/usr/lib/x86_64-linux-gnu/libX11.so][c ][v()]
 //Details about finding harfbuzz
@@ -2936,6 +3141,17 @@ _CMAKE_LINKER_PUSHPOP_STATE_SUPPORTED:INTERNAL=TRUE
 _FILE_OFFSET_BITS:INTERNAL=
 //CMAKE_INSTALL_PREFIX during last run
 _GNUInstallDirs_LAST_CMAKE_INSTALL_PREFIX:INTERNAL=/usr/local
+//Compiler reason failure
+_Python_Compiler_REASON_FAILURE:INTERNAL=
+//Development reason failure
+_Python_Development_REASON_FAILURE:INTERNAL=
+//Path to a program.
+_Python_EXECUTABLE:INTERNAL=/usr/bin/python3
+//Python Properties
+_Python_INTERPRETER_PROPERTIES:INTERNAL=Python;3;12;3;64;32;;cpython-312-x86_64-linux-gnu;abi3;/usr/lib/python3.12;/usr/lib/python3.12;/usr/local/lib/python3.12/dist-packages;/usr/local/lib/python3.12/dist-packages
+_Python_INTERPRETER_SIGNATURE:INTERNAL=4c8bfa8951e99fa32e4000a94f8c04a2
+//NumPy reason failure
+_Python_NumPy_REASON_FAILURE:INTERNAL=
 //Result of TRY_COMPILE
 __WITHOUT_FILE_OFFSET_BITS_64:INTERNAL=TRUE
 __pkg_config_arguments_PC_GBM:INTERNAL=IMPORTED_TARGET;gbm

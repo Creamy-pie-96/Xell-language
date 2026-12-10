@@ -18,6 +18,7 @@ namespace xterm
 
     struct UITheme;
     class BackdropBlur;
+    class JellyField;
 
     struct PixelRect
     {
@@ -75,6 +76,7 @@ namespace xterm
         void setZoomScale(float scale);
         float zoomScale() const { return zoomScale_; }
         void setBackdropBlur(const BackdropBlur *blur) { backdropBlur_ = blur; }
+        void setJellyField(const JellyField *jf) { jellyField_ = jf; }
         void setFrameSize(int winW, int winH) { frameWinW_ = winW; frameWinH_ = winH; }
 
         // ── Primitives ──────────────────────────────────────────────────
@@ -92,6 +94,7 @@ namespace xterm
         void drawHairlineV(int x, int y, int h, Color c);
         void drawShadow(PixelRect r, float radius, int spread, uint8_t maxAlpha);
         void drawPlayIcon(PixelRect r, Color c);
+        void drawTexture(SDL_Texture *tex, PixelRect dst, Color tint = Color{255, 255, 255, 255});
         void drawFrostedGlassOverlay(int winW, int winH, const UITheme &theme, int grainPct = 40);
 
         // ── Clipping stack ──────────────────────────────────────────────
@@ -143,6 +146,7 @@ namespace xterm
         float dpiScale_ = 1.0f;
         float zoomScale_ = 1.0f;
         const BackdropBlur *backdropBlur_ = nullptr;
+        const JellyField *jellyField_ = nullptr;
         int frameWinW_ = 0;
         int frameWinH_ = 0;
 
@@ -160,6 +164,8 @@ namespace xterm
         bool initPlayIconTexture();
         bool initFrostedNoiseTexture();
         bool loadFonts();
+        void renderDeformedRect(PixelRect r, Color c);
+        void drawTexturedQuad(SDL_Texture *tex, float x, float y, float w, float h, Color tint);
         void closeFonts();
         void clearSlotAtlas(FontSlot &slot);
         bool initSlotAtlas(FontSlot &slot);

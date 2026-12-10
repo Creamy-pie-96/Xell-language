@@ -56,7 +56,7 @@ namespace xterm
         int hoverPxY_ = -1;
         Uint64 caretResetMs_ = 0;
 
-        // Active text field editing (-1 = none, -2 = theme name, -3 = keymap filter, >=0 = color field index)
+        // Active text field editing (-1 = none, -2 = theme name, -3 = keymap filter, -4 = pet awareness radius, >=0 = color field index)
         int activeFieldIdx_ = -1;
         std::string fieldBuffer_;
         int fieldCursor_ = 0;

@@ -220,6 +220,8 @@ CMakeFiles/xell-terminal.dir/src/renderer/renderer.cpp.o: \
  /usr/include/c++/13/typeinfo \
  /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/../ui/file_icons.hpp \
  /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/backdrop_blur.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/renderer/jelly_field.hpp \
+ /home/DATA/CODE/code/Xell/xell-terminal/src/ui/extension_overlay.hpp \
  /usr/include/c++/13/cmath /usr/include/math.h \
  /usr/include/x86_64-linux-gnu/bits/math-vector.h \
  /usr/include/x86_64-linux-gnu/bits/libm-simd-decl-stubs.h \

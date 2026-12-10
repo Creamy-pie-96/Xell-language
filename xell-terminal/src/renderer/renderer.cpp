@@ -9,6 +9,7 @@
 #include "renderer.hpp"
 #include "../ui/file_icons.hpp"
 #include "backdrop_blur.hpp"
+#include "jelly_field.hpp"
 
 #include <SDL3/SDL.h>
 #include <SDL3_ttf/SDL_ttf.h>
@@ -275,6 +276,13 @@ namespace xterm
         const int target_w = std::max(1, has_viewport_ ? viewport_rect_.w : win_w);
         const int target_h = std::max(1, has_viewport_ ? viewport_rect_.h : (win_h - top_inset_px_));
 
+        const bool jellyTextNow = (jelly_field_ && jelly_field_->isTextEnabled() && jelly_field_->hasActiveSprings());
+        if (jellyTextNow || was_jelly_text_active_)
+        {
+            buffer.mark_all_dirty();
+            was_jelly_text_active_ = jellyTextNow;
+        }
+
         bool canvas_recreated = false;
         if (!canvas_texture_ || canvas_w_ != target_w || canvas_h_ != target_h)
         {
@@ -455,12 +463,84 @@ namespace xterm
         // Copy up-to-date canvas texture to active viewport
         SDL_SetTextureBlendMode(canvas_texture_, hasBlurBackdrop ? SDL_BLENDMODE_BLEND : SDL_BLENDMODE_NONE);
         SDL_SetTextureAlphaMod(canvas_texture_, backdrop_color_.a);
-        SDL_FRect canvas_dst = {
-            static_cast<float>(origin_x),
-            static_cast<float>(origin_y),
-            static_cast<float>(canvas_w_),
-            static_cast<float>(canvas_h_)};
-        SDL_RenderTexture(renderer_, canvas_texture_, nullptr, &canvas_dst);
+        if (jelly_field_ && jelly_field_->hasActiveSprings() && canvas_w_ > 0 && canvas_h_ > 0)
+        {
+            const float x0 = static_cast<float>(origin_x);
+            const float y0 = static_cast<float>(origin_y);
+            const float fw = static_cast<float>(canvas_w_);
+            const float fh = static_cast<float>(canvas_h_);
+            const float x1 = x0 + fw;
+            const float y1 = y0 + fh;
+            constexpr float kStep = 16.0f;
+            auto buildAxis = [](float a, float b, std::vector<float> &out)
+            {
+                out.clear();
+                out.push_back(a);
+                float first = std::floor(a / kStep) * kStep + kStep;
+                for (float v = first; v < b - 0.5f; v += kStep)
+                {
+                    if (v > a + 0.5f)
+                        out.push_back(v);
+                }
+                out.push_back(b);
+            };
+            std::vector<float> xs, ys;
+            buildAxis(x0, x1, xs);
+            buildAxis(y0, y1, ys);
+
+            const int nx = static_cast<int>(xs.size());
+            const int ny = static_cast<int>(ys.size());
+            const SDL_FColor col{1.0f, 1.0f, 1.0f, static_cast<float>(backdrop_color_.a) / 255.0f};
+            std::vector<SDL_Vertex> verts;
+            verts.reserve(static_cast<size_t>(nx * ny));
+            for (int iy = 0; iy < ny; ++iy)
+            {
+                float py = ys[iy];
+                float v = (py - y0) / fh;
+                for (int ix = 0; ix < nx; ++ix)
+                {
+                    float px = xs[ix];
+                    float u = (px - x0) / fw;
+                    float dx = jelly_field_->sampleX(px, py);
+                    float dy = jelly_field_->sampleY(px, py);
+                    if (px <= 0.5f || px >= static_cast<float>(win_w) - 0.5f)
+                        dx = 0.0f;
+                    if (py <= 0.5f || py >= static_cast<float>(win_h) - 0.5f)
+                        dy = 0.0f;
+                    verts.push_back(SDL_Vertex{{px + dx, py + dy}, col, {u, v}});
+                }
+            }
+            std::vector<int> indices;
+            indices.reserve(static_cast<size_t>((nx - 1) * (ny - 1) * 6));
+            for (int iy = 0; iy < ny - 1; ++iy)
+            {
+                for (int ix = 0; ix < nx - 1; ++ix)
+                {
+                    int v00 = iy * nx + ix;
+                    int v10 = v00 + 1;
+                    int v01 = (iy + 1) * nx + ix;
+                    int v11 = v01 + 1;
+                    indices.push_back(v00);
+                    indices.push_back(v10);
+                    indices.push_back(v01);
+                    indices.push_back(v10);
+                    indices.push_back(v11);
+                    indices.push_back(v01);
+                }
+            }
+            SDL_RenderGeometry(renderer_, canvas_texture_,
+                               verts.data(), static_cast<int>(verts.size()),
+                               indices.data(), static_cast<int>(indices.size()));
+        }
+        else
+        {
+            SDL_FRect canvas_dst = {
+                static_cast<float>(origin_x),
+                static_cast<float>(origin_y),
+                static_cast<float>(canvas_w_),
+                static_cast<float>(canvas_h_)};
+            SDL_RenderTexture(renderer_, canvas_texture_, nullptr, &canvas_dst);
+        }
         SDL_SetTextureBlendMode(canvas_texture_, SDL_BLENDMODE_BLEND);
 
         // Draw cursor overlay on window backbuffer
@@ -492,8 +572,38 @@ namespace xterm
                     static_cast<float>(origin_y + vrow * cell_h_),
                     static_cast<float>((c_end - c_start + 1) * cell_w_),
                     static_cast<float>(cell_h_)};
-                SDL_SetRenderDrawColor(renderer_, 80, 130, 200, 100); // blue tint
-                SDL_RenderFillRect(renderer_, &sel_rect);
+                if (jelly_field_ && jelly_field_->hasActiveSprings())
+                {
+                    const SDL_FColor sc{80.0f / 255.0f, 130.0f / 255.0f, 200.0f / 255.0f, 100.0f / 255.0f};
+                    const int segs = std::clamp(static_cast<int>(sel_rect.w) / 16, 1, 32);
+                    const float y0 = sel_rect.y;
+                    const float y1 = sel_rect.y + sel_rect.h;
+                    std::vector<SDL_Vertex> verts(static_cast<size_t>((segs + 1) * 2));
+                    std::vector<int> indices(static_cast<size_t>(segs * 6));
+                    for (int i = 0; i <= segs; ++i)
+                    {
+                        float t = static_cast<float>(i) / static_cast<float>(segs);
+                        float px = sel_rect.x + sel_rect.w * t;
+                        verts[i * 2] = SDL_Vertex{{px + jelly_field_->sampleX(px, y0), y0 + jelly_field_->sampleY(px, y0)}, sc, {0.0f, 0.0f}};
+                        verts[i * 2 + 1] = SDL_Vertex{{px + jelly_field_->sampleX(px, y1), y1 + jelly_field_->sampleY(px, y1)}, sc, {0.0f, 0.0f}};
+                    }
+                    for (int i = 0; i < segs; ++i)
+                    {
+                        int b = i * 2;
+                        indices[i * 6 + 0] = b;
+                        indices[i * 6 + 1] = b + 2;
+                        indices[i * 6 + 2] = b + 1;
+                        indices[i * 6 + 3] = b + 2;
+                        indices[i * 6 + 4] = b + 3;
+                        indices[i * 6 + 5] = b + 1;
+                    }
+                    SDL_RenderGeometry(renderer_, nullptr, verts.data(), (segs + 1) * 2, indices.data(), segs * 6);
+                }
+                else
+                {
+                    SDL_SetRenderDrawColor(renderer_, 80, 130, 200, 100); // blue tint
+                    SDL_RenderFillRect(renderer_, &sel_rect);
+                }
             }
         }
     }
@@ -633,10 +743,13 @@ namespace xterm
     {
         int x = origin_x + col * cell_w_;
         int y = origin_y + row * cell_h_;
+        const bool doJelly = (jelly_field_ && jelly_field_->hasActiveSprings());
+        const float jx = doJelly ? jelly_field_->sampleX(static_cast<float>(x), static_cast<float>(y)) : 0.0f;
+        const float jy = doJelly ? jelly_field_->sampleY(static_cast<float>(x), static_cast<float>(y)) : 0.0f;
 
         if (bar_cursor_mode_)
         {
-            SDL_FRect bar_rect = {static_cast<float>(x), static_cast<float>(y + 1),
+            SDL_FRect bar_rect = {static_cast<float>(x) + jx, static_cast<float>(y + 1) + jy,
                                   2.0f, static_cast<float>(std::max(2, cell_h_ - 2))};
             SDL_SetRenderDrawColor(renderer_, cursor_accent_.r, cursor_accent_.g, cursor_accent_.b, 245);
             SDL_RenderFillRect(renderer_, &bar_rect);
@@ -644,7 +757,7 @@ namespace xterm
         }
 
         // Draw filled white block
-        SDL_FRect cursor_rect = {static_cast<float>(x), static_cast<float>(y),
+        SDL_FRect cursor_rect = {static_cast<float>(x) + jx, static_cast<float>(y) + jy,
                                  static_cast<float>(cell_w_), static_cast<float>(cell_h_)};
         SDL_SetRenderDrawColor(renderer_,
                                Color::cursor_color().r, Color::cursor_color().g,
@@ -822,9 +935,17 @@ namespace xterm
 
         int x = origin_x + col * cell_w_;
         int y = origin_y + row * cell_h_;
+        const float sx = static_cast<float>(x + ((origin_x == 0 && has_viewport_) ? viewport_rect_.x : 0));
+        const float sy = static_cast<float>(y + ((origin_y == 0 && has_viewport_) ? viewport_rect_.y : 0));
+        float jx = (jelly_field_ && jelly_field_->isTextEnabled() && jelly_field_->hasActiveSprings())
+                       ? jelly_field_->sampleX(sx, sy)
+                       : 0.0f;
+        float jy = (jelly_field_ && jelly_field_->isTextEnabled() && jelly_field_->hasActiveSprings())
+                       ? jelly_field_->sampleY(sx, sy)
+                       : 0.0f;
         SDL_FRect dst = {
-            static_cast<float>(x + (cell_w_ - draw_w) / 2),
-            static_cast<float>(y + (cell_h_ - draw_h) / 2),
+            static_cast<float>(x + (cell_w_ - draw_w) / 2) + jx,
+            static_cast<float>(y + (cell_h_ - draw_h) / 2) + jy,
             static_cast<float>(draw_w),
             static_cast<float>(draw_h)};
         SDL_RenderTexture(renderer_, glyph_atlas_, &glyph->src_rect, &dst);

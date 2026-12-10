@@ -29,7 +29,10 @@ namespace xterm
             kToggleBackdropMode = 15,
             kToggleSectionGlass = 16, // index = 0..7
             kColorSwatch = 17,        // index = color field index
-            kOpacitySlider = 18       // index = 0 (master), 1..8 (sections)
+            kOpacitySlider = 18,      // index = 0 (master), 1..8 (sections)
+            kTogglePetSetting = 19,   // index = 0 (enabled), 1 (cat), 2 (fox), 3 (owl)
+            kToggleJellySetting = 20, // index = 0 (jelly UI), 1 (jelly editor text)
+            kPetAwarenessInput = 21   // text input for pet awareness radius (px)
         };
 
         std::string toLowerStr(std::string s)
@@ -172,6 +175,21 @@ namespace xterm
                 applyDraftLive(true);
             }
         }
+#ifdef XELL_ENABLE_PET
+        else if (activeFieldIdx_ == -4)
+        {
+            try
+            {
+                if (!fieldBuffer_.empty())
+                {
+                    int val = std::stoi(fieldBuffer_);
+                    draftVisual_.petAwarenessRadiusPx = std::clamp(val, 30, 800);
+                    applyDraftLive(true);
+                }
+            }
+            catch (...) {}
+        }
+#endif
         else if (activeFieldIdx_ >= 0)
         {
             auto fields = buildColorFields();
@@ -449,6 +467,18 @@ namespace xterm
                 caretResetMs_ = SDL_GetTicks();
                 std::string &buf = (activeFieldIdx_ == -3) ? keyFilter_ : fieldBuffer_;
                 std::string text = event.text.text;
+                if (activeFieldIdx_ == -4)
+                {
+                    std::string digits;
+                    for (char ch : text)
+                    {
+                        if (std::isdigit(static_cast<unsigned char>(ch)))
+                            digits.push_back(ch);
+                    }
+                    text = std::move(digits);
+                    if (text.empty())
+                        return true;
+                }
                 fieldCursor_ = std::clamp(fieldCursor_, 0, static_cast<int>(buf.size()));
                 if (fieldSelAnchor_ >= 0 && fieldSelAnchor_ != fieldCursor_)
                 {
@@ -619,6 +649,22 @@ namespace xterm
                     applyDraftLive(true);
                     return true;
                 }
+                case kTogglePetSetting:
+                {
+                    if (it->index == 0) draftVisual_.petEnabled = !draftVisual_.petEnabled;
+                    else if (it->index == 1) draftVisual_.petCat = !draftVisual_.petCat;
+                    else if (it->index == 2) draftVisual_.petFox = !draftVisual_.petFox;
+                    else if (it->index == 3) draftVisual_.petOwl = !draftVisual_.petOwl;
+                    applyDraftLive(true);
+                    return true;
+                }
+                case kToggleJellySetting:
+                {
+                    if (it->index == 0) draftVisual_.jellyUiEnabled = !draftVisual_.jellyUiEnabled;
+                    else if (it->index == 1) draftVisual_.jellyTextEnabled = !draftVisual_.jellyTextEnabled;
+                    applyDraftLive(true);
+                    return true;
+                }
                 case kOpacitySlider:
                 {
                     draggingOpacityIdx_ = it->index;
@@ -654,9 +700,22 @@ namespace xterm
                         draftTheme_.metrics.tabBarHeight = std::clamp(draftTheme_.metrics.tabBarHeight + delta * 2, 24, 46);
                     else if (it->index == 6)
                         draftTheme_.metrics.treeRowHeight = std::clamp(draftTheme_.metrics.treeRowHeight + delta * 2, 20, 36);
+                    else if (it->index == 7)
+                        draftVisual_.jellyWobblinessPct = std::clamp(draftVisual_.jellyWobblinessPct + delta * 5, 25, 200);
+                    else if (it->index == 8)
+                        draftVisual_.jellyMouseSensitivityPct = std::clamp(draftVisual_.jellyMouseSensitivityPct + delta * 10, 10, 200);
                     applyDraftLive(true);
                     return true;
                 }
+#ifdef XELL_ENABLE_PET
+                case kPetAwarenessInput:
+                    commitActiveTextField();
+                    activeFieldIdx_ = -4;
+                    fieldBuffer_ = std::to_string(draftVisual_.petAwarenessRadiusPx);
+                    fieldCursor_ = static_cast<int>(fieldBuffer_.size());
+                    fieldSelAnchor_ = 0;
+                    return true;
+#endif
                 case kColorField:
                 {
                     commitActiveTextField();
@@ -987,6 +1046,137 @@ namespace xterm
                         drawSliderBar(sRect, static_cast<float>(secs[si].pct) / 100.0f, secs[si].on, si + 1);
                     }
                     y += 35;
+                }
+            }
+            y += 8;
+
+#ifdef XELL_ENABLE_PET
+            // 2b. 3D Companion Pets (Runtime Toggle + Multi-Pet Selection)
+            ui.drawText(padX, y, "3D COMPANION PETS", UIFontRole::UISmall, theme.text.muted);
+            y += smallH + 6;
+            {
+                struct PetToggleItem { const char *label; bool on; };
+                PetToggleItem petItems[4] = {
+                    {"Enable 3D Pets", draftVisual_.petEnabled},
+                    {"Cat (CC0)", draftVisual_.petCat},
+                    {"Fox (CC0)", draftVisual_.petFox},
+                    {"Owl (CC0)", draftVisual_.petOwl}};
+                for (int pi = 0; pi < 4; ++pi)
+                {
+                    PixelRect pr{padX, y, contentW, 30};
+                    ui.fillRoundedRect(pr, 6.0f, theme.controls.inputBg.withAlpha(130));
+                    ui.drawText(pr.x + 12, pr.y + (pr.h - smallH) / 2, petItems[pi].label, UIFontRole::UISmall, theme.text.primary);
+                    PixelRect pill{pr.x + pr.w - 64, pr.y + 3, 56, 24};
+                    pushTarget(pill, kTogglePetSetting, pi);
+                    drawBtn(pill, petItems[pi].on ? "On" : "Off", petItems[pi].on);
+                    y += 33;
+                }
+                // Wobbliness stepper row (index = 7)
+                {
+                    PixelRect wr{padX, y, contentW, 30};
+                    ui.fillRoundedRect(wr, 6.0f, theme.controls.inputBg.withAlpha(130));
+                    ui.drawText(wr.x + 12, wr.y + (wr.h - smallH) / 2, "Wobbliness", UIFontRole::UISmall, theme.text.primary);
+
+                    PixelRect plusBtn{wr.x + wr.w - 32, wr.y + 3, 24, 24};
+                    PixelRect valBox{plusBtn.x - 54, wr.y + 3, 50, 24};
+                    PixelRect minusBtn{valBox.x - 28, wr.y + 3, 24, 24};
+                    pushTarget(minusBtn, kStepper, 7, -1);
+                    pushTarget(plusBtn, kStepper, 7, +1);
+                    drawBtn(minusBtn, "-", false);
+                    std::string wStr = std::to_string(draftVisual_.jellyWobblinessPct) + "%";
+                    int ww = ui.measureText(wStr, UIFontRole::UISmall).first;
+                    ui.drawText(valBox.x + (valBox.w - ww) / 2, valBox.y + (valBox.h - smallH) / 2, wStr, UIFontRole::UISmall, theme.text.accent);
+                    drawBtn(plusBtn, "+", false);
+                    y += 33;
+                }
+                // Awareness Radius text input row (30..800 px)
+                {
+                    PixelRect ar{padX, y, contentW, 30};
+                    ui.fillRoundedRect(ar, 6.0f, theme.controls.inputBg.withAlpha(130));
+                    ui.drawText(ar.x + 12, ar.y + (ar.h - smallH) / 2, "Awareness Radius (px)", UIFontRole::UISmall, theme.text.primary);
+
+                    bool editingRad = (activeFieldIdx_ == -4);
+                    PixelRect radBox{ar.x + ar.w - 88, ar.y + 3, 80, 24};
+                    pushTarget(radBox, kPetAwarenessInput);
+                    ui.fillRoundedRect(radBox, 5.0f, theme.controls.inputBg);
+                    ui.strokeRoundedRect(radBox, 5.0f,
+                                         editingRad ? theme.controls.inputFocusBorder : theme.controls.inputBorder, 1.0f);
+                    std::string radVal = editingRad ? fieldBuffer_ : std::to_string(draftVisual_.petAwarenessRadiusPx);
+                    if (editingRad && fieldSelAnchor_ >= 0 && fieldSelAnchor_ != fieldCursor_)
+                    {
+                        int a = std::clamp(fieldSelAnchor_, 0, static_cast<int>(radVal.size()));
+                        int b = std::clamp(fieldCursor_, 0, static_cast<int>(radVal.size()));
+                        int s = std::min(a, b), e = std::max(a, b);
+                        int x1 = radBox.x + 8 + ui.measureText(radVal.substr(0, s), UIFontRole::UISmall).first;
+                        int x2 = radBox.x + 8 + ui.measureText(radVal.substr(0, e), UIFontRole::UISmall).first;
+                        ui.fillRect({x1, radBox.y + 4, std::max(2, x2 - x1), radBox.h - 8}, theme.controls.itemSelected);
+                    }
+                    ui.drawText(radBox.x + 8, radBox.y + (radBox.h - smallH) / 2, radVal, UIFontRole::UISmall, theme.text.accent, radBox.w - 16);
+                    if (editingRad && caretOn)
+                    {
+                        int cpos = std::clamp(fieldCursor_, 0, static_cast<int>(radVal.size()));
+                        int cx = radBox.x + 8 + ui.measureText(radVal.substr(0, cpos), UIFontRole::UISmall).first;
+                        ui.drawHairlineV(cx, radBox.y + 4, radBox.h - 8, theme.text.accent);
+                    }
+                    y += 33;
+                }
+            }
+            y += 8;
+#endif
+
+            // 2c. Jelly UI Physics Effects (works independently with or without pets)
+            ui.drawText(padX, y, "JELLY UI EFFECTS", UIFontRole::UISmall, theme.text.muted);
+            y += smallH + 6;
+            {
+                struct JellyToggleItem { const char *label; bool on; };
+                JellyToggleItem jellyItems[2] = {
+                    {"Jelly UI Deformation", draftVisual_.jellyUiEnabled},
+                    {"Deform Editor Text", draftVisual_.jellyTextEnabled}};
+                for (int ji = 0; ji < 2; ++ji)
+                {
+                    PixelRect jr{padX, y, contentW, 30};
+                    ui.fillRoundedRect(jr, 6.0f, theme.controls.inputBg.withAlpha(130));
+                    ui.drawText(jr.x + 12, jr.y + (jr.h - smallH) / 2, jellyItems[ji].label, UIFontRole::UISmall, theme.text.primary);
+                    PixelRect pill{jr.x + jr.w - 64, jr.y + 3, 56, 24};
+                    pushTarget(pill, kToggleJellySetting, ji);
+                    drawBtn(pill, jellyItems[ji].on ? "On" : "Off", jellyItems[ji].on);
+                    y += 33;
+                }
+                // Wobbliness stepper row (index = 7)
+                {
+                    PixelRect wr{padX, y, contentW, 30};
+                    ui.fillRoundedRect(wr, 6.0f, theme.controls.inputBg.withAlpha(130));
+                    ui.drawText(wr.x + 12, wr.y + (wr.h - smallH) / 2, "Wobbliness", UIFontRole::UISmall, theme.text.primary);
+
+                    PixelRect plusBtn{wr.x + wr.w - 32, wr.y + 3, 24, 24};
+                    PixelRect valBox{plusBtn.x - 54, wr.y + 3, 50, 24};
+                    PixelRect minusBtn{valBox.x - 28, wr.y + 3, 24, 24};
+                    pushTarget(minusBtn, kStepper, 7, -1);
+                    pushTarget(plusBtn, kStepper, 7, +1);
+                    drawBtn(minusBtn, "-", false);
+                    std::string wStr = std::to_string(draftVisual_.jellyWobblinessPct) + "%";
+                    int ww = ui.measureText(wStr, UIFontRole::UISmall).first;
+                    ui.drawText(valBox.x + (valBox.w - ww) / 2, valBox.y + (valBox.h - smallH) / 2, wStr, UIFontRole::UISmall, theme.text.accent);
+                    drawBtn(plusBtn, "+", false);
+                    y += 33;
+                }
+                // Mouse Sensitivity stepper row (index = 8)
+                {
+                    PixelRect sr{padX, y, contentW, 30};
+                    ui.fillRoundedRect(sr, 6.0f, theme.controls.inputBg.withAlpha(130));
+                    ui.drawText(sr.x + 12, sr.y + (sr.h - smallH) / 2, "Mouse Sensitivity", UIFontRole::UISmall, theme.text.primary);
+
+                    PixelRect plusBtn{sr.x + sr.w - 32, sr.y + 3, 24, 24};
+                    PixelRect valBox{plusBtn.x - 54, sr.y + 3, 50, 24};
+                    PixelRect minusBtn{valBox.x - 28, sr.y + 3, 24, 24};
+                    pushTarget(minusBtn, kStepper, 8, -1);
+                    pushTarget(plusBtn, kStepper, 8, +1);
+                    drawBtn(minusBtn, "-", false);
+                    std::string sStr = std::to_string(draftVisual_.jellyMouseSensitivityPct) + "%";
+                    int sw = ui.measureText(sStr, UIFontRole::UISmall).first;
+                    ui.drawText(valBox.x + (valBox.w - sw) / 2, valBox.y + (valBox.h - smallH) / 2, sStr, UIFontRole::UISmall, theme.text.accent);
+                    drawBtn(plusBtn, "+", false);
+                    y += 33;
                 }
             }
             y += 8;

@@ -1,0 +1,4228 @@
+{
+  "keywords": [
+    {
+      "name": "abstract",
+      "kind": "Keyword",
+      "detail": "Abstract class",
+      "hover": {
+        "sig": "abstract class Name:",
+        "detail": "Define an abstract class."
+      }
+    },
+    {
+      "name": "and",
+      "kind": "Keyword",
+      "detail": "Logical AND",
+      "hover": {
+        "sig": "a and b",
+        "detail": "Logical AND operator."
+      }
+    },
+    {
+      "name": "as",
+      "kind": "Keyword",
+      "detail": "Import alias",
+      "hover": {
+        "sig": "bring X as alias",
+        "detail": "Alias an imported name."
+      }
+    },
+    {
+      "name": "async",
+      "kind": "Keyword",
+      "detail": "Async function",
+      "hover": {
+        "sig": "async fn name():",
+        "detail": "Declare an async function."
+      }
+    },
+    {
+      "name": "await",
+      "kind": "Keyword",
+      "detail": "Await async",
+      "hover": {
+        "sig": "await expression",
+        "detail": "Wait for an async operation to complete."
+      }
+    },
+    {
+      "name": "be",
+      "kind": "Keyword",
+      "detail": "Let-be binding",
+      "hover": {
+        "sig": "let x be value",
+        "detail": "Alternative immutable binding syntax."
+      }
+    },
+    {
+      "name": "belong",
+      "kind": "Keyword",
+      "detail": "belong keyword"
+    },
+    {
+      "name": "bind",
+      "kind": "Keyword",
+      "detail": "bind keyword"
+    },
+    {
+      "name": "break",
+      "kind": "Keyword",
+      "detail": "Break out of loop",
+      "hover": {
+        "sig": "break",
+        "detail": "Exit the current loop."
+      }
+    },
+    {
+      "name": "bring",
+      "kind": "Keyword",
+      "detail": "Import from module or file",
+      "hover": {
+        "sig": "bring name of module",
+        "detail": "Import names from a module or file."
+      }
+    },
+    {
+      "name": "catch",
+      "kind": "Keyword",
+      "detail": "Catch an error",
+      "hover": {
+        "sig": "catch e:",
+        "detail": "Handle an error caught from the try block."
+      }
+    },
+    {
+      "name": "class",
+      "kind": "Keyword",
+      "detail": "Define a class",
+      "hover": {
+        "sig": "class Name:",
+        "detail": "Define a class with methods and fields."
+      }
+    },
+    {
+      "name": "continue",
+      "kind": "Keyword",
+      "detail": "Skip to next iteration",
+      "hover": {
+        "sig": "continue",
+        "detail": "Skip to the next iteration of the loop."
+      }
+    },
+    {
+      "name": "do",
+      "kind": "Keyword",
+      "detail": "do keyword"
+    },
+    {
+      "name": "elif",
+      "kind": "Keyword",
+      "detail": "Else-if branch",
+      "hover": {
+        "sig": "elif condition:",
+        "detail": "Else-if branch after an if statement."
+      }
+    },
+    {
+      "name": "else",
+      "kind": "Keyword",
+      "detail": "Else branch",
+      "hover": {
+        "sig": "else:",
+        "detail": "Else branch \u2014 runs when no if/elif matched."
+      }
+    },
+    {
+      "name": "enum",
+      "kind": "Keyword",
+      "detail": "Define an enumeration",
+      "hover": {
+        "sig": "enum Name:",
+        "detail": "Define an enumeration."
+      }
+    },
+    {
+      "name": "eq",
+      "kind": "Keyword",
+      "detail": "Equal",
+      "hover": {
+        "sig": "a eq b",
+        "detail": "Equal (alias for ==)."
+      }
+    },
+    {
+      "name": "export",
+      "kind": "Keyword",
+      "detail": "Export from module",
+      "hover": {
+        "sig": "export fn/class/var",
+        "detail": "Mark a declaration as exported from a module."
+      }
+    },
+    {
+      "name": "false",
+      "kind": "Constant",
+      "detail": "Boolean false",
+      "hover": {
+        "sig": "false",
+        "detail": "Boolean constant: false."
+      }
+    },
+    {
+      "name": "finally",
+      "kind": "Keyword",
+      "detail": "Finally block",
+      "hover": {
+        "sig": "finally:",
+        "detail": "Code that always runs after try/catch."
+      }
+    },
+    {
+      "name": "fn",
+      "kind": "Keyword",
+      "detail": "Define a function",
+      "hover": {
+        "sig": "fn name(params):",
+        "detail": "Define a function. Body follows on indented lines, ends with ;"
+      }
+    },
+    {
+      "name": "for",
+      "kind": "Keyword",
+      "detail": "For loop",
+      "hover": {
+        "sig": "for item in collection:",
+        "detail": "For loop over a list or range. Body indented, ends with ;"
+      }
+    },
+    {
+      "name": "from",
+      "kind": "Keyword",
+      "detail": "Import source directory",
+      "hover": {
+        "sig": "from \"dir\" bring ...",
+        "detail": "Specify search directory for file-based imports."
+      }
+    },
+    {
+      "name": "ge",
+      "kind": "Keyword",
+      "detail": "Greater or equal",
+      "hover": {
+        "sig": "a ge b",
+        "detail": "Greater or equal (alias for >=)."
+      }
+    },
+    {
+      "name": "give",
+      "kind": "Keyword",
+      "detail": "Give back a value from function",
+      "hover": {
+        "sig": "give expression",
+        "detail": "Give back a value from a function."
+      }
+    },
+    {
+      "name": "gt",
+      "kind": "Keyword",
+      "detail": "Greater than",
+      "hover": {
+        "sig": "a gt b",
+        "detail": "Greater than (alias for >)."
+      }
+    },
+    {
+      "name": "if",
+      "kind": "Keyword",
+      "detail": "Conditional statement",
+      "hover": {
+        "sig": "if condition:",
+        "detail": "Conditional branch. Body indented, elif/else optional."
+      }
+    },
+    {
+      "name": "immutable",
+      "kind": "Keyword",
+      "detail": "Immutable variable",
+      "hover": {
+        "sig": "immutable name = value",
+        "detail": "Declare an immutable variable."
+      }
+    },
+    {
+      "name": "implements",
+      "kind": "Keyword",
+      "detail": "Implement interface",
+      "hover": {
+        "sig": "class X implements IFace:",
+        "detail": "Implement an interface."
+      }
+    },
+    {
+      "name": "in",
+      "kind": "Keyword",
+      "detail": "Iterator keyword",
+      "hover": {
+        "sig": "for x in items:",
+        "detail": "Iterator keyword \u2014 iterates over collection elements."
+      }
+    },
+    {
+      "name": "incase",
+      "kind": "Keyword",
+      "detail": "Switch/match statement",
+      "hover": {
+        "sig": "incase value:",
+        "detail": "Switch/match statement."
+      }
+    },
+    {
+      "name": "inherits",
+      "kind": "Keyword",
+      "detail": "Class inheritance",
+      "hover": {
+        "sig": "class Child inherits Parent:",
+        "detail": "Inherit from a parent class."
+      }
+    },
+    {
+      "name": "interface",
+      "kind": "Keyword",
+      "detail": "Define an interface",
+      "hover": {
+        "sig": "interface Name:",
+        "detail": "Define an interface with required methods."
+      }
+    },
+    {
+      "name": "is",
+      "kind": "Keyword",
+      "detail": "Equality check",
+      "hover": {
+        "sig": "a is b",
+        "detail": "Equality check (alias for ==)."
+      }
+    },
+    {
+      "name": "le",
+      "kind": "Keyword",
+      "detail": "Less or equal",
+      "hover": {
+        "sig": "a le b",
+        "detail": "Less or equal (alias for <=)."
+      }
+    },
+    {
+      "name": "let",
+      "kind": "Keyword",
+      "detail": "Immutable binding",
+      "hover": {
+        "sig": "let name = value",
+        "detail": "Declare an immutable binding."
+      }
+    },
+    {
+      "name": "loop",
+      "kind": "Keyword",
+      "detail": "Infinite loop",
+      "hover": {
+        "sig": "loop:",
+        "detail": "Infinite loop. Break to exit."
+      }
+    },
+    {
+      "name": "lt",
+      "kind": "Keyword",
+      "detail": "Less than",
+      "hover": {
+        "sig": "a lt b",
+        "detail": "Less than (alias for <)."
+      }
+    },
+    {
+      "name": "mixin",
+      "kind": "Keyword",
+      "detail": "Define a mixin",
+      "hover": {
+        "sig": "mixin Name:",
+        "detail": "Define a mixin for shared behavior."
+      }
+    },
+    {
+      "name": "module",
+      "kind": "Keyword",
+      "detail": "Define a module",
+      "hover": {
+        "sig": "module name:",
+        "detail": "Define a module with exported members."
+      }
+    },
+    {
+      "name": "ne",
+      "kind": "Keyword",
+      "detail": "Not equal",
+      "hover": {
+        "sig": "a ne b",
+        "detail": "Not equal (alias for !=)."
+      }
+    },
+    {
+      "name": "none",
+      "kind": "Constant",
+      "detail": "None value",
+      "hover": {
+        "sig": "none",
+        "detail": "The absence of a value."
+      }
+    },
+    {
+      "name": "not",
+      "kind": "Keyword",
+      "detail": "Logical NOT",
+      "hover": {
+        "sig": "not a",
+        "detail": "Logical negation operator."
+      }
+    },
+    {
+      "name": "of",
+      "kind": "Keyword",
+      "detail": "Module source",
+      "hover": {
+        "sig": "bring X of module",
+        "detail": "Specify the module source for an import."
+      }
+    },
+    {
+      "name": "or",
+      "kind": "Keyword",
+      "detail": "Logical OR",
+      "hover": {
+        "sig": "a or b",
+        "detail": "Logical OR operator."
+      }
+    },
+    {
+      "name": "private",
+      "kind": "Keyword",
+      "detail": "Private access",
+      "hover": {
+        "sig": "private fn/field",
+        "detail": "Restrict access to class internals only."
+      }
+    },
+    {
+      "name": "protected",
+      "kind": "Keyword",
+      "detail": "Protected access",
+      "hover": {
+        "sig": "protected fn/field",
+        "detail": "Restrict access to class and subclasses."
+      }
+    },
+    {
+      "name": "public",
+      "kind": "Keyword",
+      "detail": "Public access",
+      "hover": {
+        "sig": "public fn/field",
+        "detail": "Allow access from anywhere."
+      }
+    },
+    {
+      "name": "requires",
+      "kind": "Keyword",
+      "detail": "Module dependency",
+      "hover": {
+        "sig": "requires module_name",
+        "detail": "Declare a module dependency."
+      }
+    },
+    {
+      "name": "shell",
+      "kind": "Keyword",
+      "detail": "shell keyword"
+    },
+    {
+      "name": "static",
+      "kind": "Keyword",
+      "detail": "Static member",
+      "hover": {
+        "sig": "static fn/field",
+        "detail": "Declare a class-level (not instance) member."
+      }
+    },
+    {
+      "name": "struct",
+      "kind": "Keyword",
+      "detail": "Define a struct",
+      "hover": {
+        "sig": "struct Name:",
+        "detail": "Define a struct (value type with fields)."
+      }
+    },
+    {
+      "name": "throw",
+      "kind": "Keyword",
+      "detail": "throw keyword"
+    },
+    {
+      "name": "true",
+      "kind": "Constant",
+      "detail": "Boolean true",
+      "hover": {
+        "sig": "true",
+        "detail": "Boolean constant: true."
+      }
+    },
+    {
+      "name": "try",
+      "kind": "Keyword",
+      "detail": "Try-catch block",
+      "hover": {
+        "sig": "try:",
+        "detail": "Begin a try-catch block for error handling."
+      }
+    },
+    {
+      "name": "while",
+      "kind": "Keyword",
+      "detail": "While loop",
+      "hover": {
+        "sig": "while condition:",
+        "detail": "While loop. Body indented, ends with ;"
+      }
+    },
+    {
+      "name": "with",
+      "kind": "Keyword",
+      "detail": "Include mixin",
+      "hover": {
+        "sig": "class X with MixinA:",
+        "detail": "Include a mixin into a class."
+      }
+    },
+    {
+      "name": "yield",
+      "kind": "Keyword",
+      "detail": "Yield from generator",
+      "hover": {
+        "sig": "yield value",
+        "detail": "Yield a value from a generator function."
+      }
+    }
+  ],
+  "builtins": [
+    {
+      "name": "bunzip2_decompress",
+      "category": "archive",
+      "kind": "Function"
+    },
+    {
+      "name": "bzip2_compress",
+      "category": "archive",
+      "kind": "Function"
+    },
+    {
+      "name": "gunzip_decompress",
+      "category": "archive",
+      "kind": "Function"
+    },
+    {
+      "name": "gzip_compress",
+      "category": "archive",
+      "kind": "Function"
+    },
+    {
+      "name": "tar_create",
+      "category": "archive",
+      "kind": "Function"
+    },
+    {
+      "name": "tar_extract",
+      "category": "archive",
+      "kind": "Function"
+    },
+    {
+      "name": "tar_list",
+      "category": "archive",
+      "kind": "Function"
+    },
+    {
+      "name": "unzip_archive",
+      "category": "archive",
+      "kind": "Function"
+    },
+    {
+      "name": "xz_compress",
+      "category": "archive",
+      "kind": "Function"
+    },
+    {
+      "name": "xz_decompress",
+      "category": "archive",
+      "kind": "Function"
+    },
+    {
+      "name": "zip_archive",
+      "category": "archive",
+      "kind": "Function"
+    },
+    {
+      "name": "zip_list",
+      "category": "archive",
+      "kind": "Function"
+    },
+    {
+      "name": "byte_at",
+      "category": "bytes",
+      "kind": "Function"
+    },
+    {
+      "name": "byte_len",
+      "category": "bytes",
+      "kind": "Function"
+    },
+    {
+      "name": "bytes",
+      "category": "bytes",
+      "kind": "Function"
+    },
+    {
+      "name": "bytes_concat",
+      "category": "bytes",
+      "kind": "Function"
+    },
+    {
+      "name": "bytes_contains",
+      "category": "bytes",
+      "kind": "Function"
+    },
+    {
+      "name": "bytes_find",
+      "category": "bytes",
+      "kind": "Function"
+    },
+    {
+      "name": "bytes_slice",
+      "category": "bytes",
+      "kind": "Function"
+    },
+    {
+      "name": "bytes_to_hex",
+      "category": "bytes",
+      "kind": "Function"
+    },
+    {
+      "name": "bytes_to_list",
+      "category": "bytes",
+      "kind": "Function"
+    },
+    {
+      "name": "decode",
+      "category": "bytes",
+      "kind": "Function"
+    },
+    {
+      "name": "encode",
+      "category": "bytes",
+      "kind": "Function"
+    },
+    {
+      "name": "hex_to_bytes",
+      "category": "bytes",
+      "kind": "Function"
+    },
+    {
+      "name": "to_bytes",
+      "category": "bytes",
+      "kind": "Function"
+    },
+    {
+      "name": "Bool",
+      "category": "casting",
+      "kind": "Function"
+    },
+    {
+      "name": "Complex",
+      "category": "casting",
+      "kind": "Function"
+    },
+    {
+      "name": "Float",
+      "category": "casting",
+      "kind": "Function"
+    },
+    {
+      "name": "Int",
+      "category": "casting",
+      "kind": "Function"
+    },
+    {
+      "name": "List",
+      "category": "casting",
+      "kind": "Function"
+    },
+    {
+      "name": "Map",
+      "category": "casting",
+      "kind": "Function"
+    },
+    {
+      "name": "Set",
+      "category": "casting",
+      "kind": "Function"
+    },
+    {
+      "name": "String",
+      "category": "casting",
+      "kind": "Function"
+    },
+    {
+      "name": "Tuple",
+      "category": "casting",
+      "kind": "Function"
+    },
+    {
+      "name": "auto",
+      "category": "casting",
+      "kind": "Function"
+    },
+    {
+      "name": "iSet",
+      "category": "casting",
+      "kind": "Function"
+    },
+    {
+      "name": "number",
+      "category": "casting",
+      "kind": "Function"
+    },
+    {
+      "name": "~List",
+      "category": "casting",
+      "kind": "Function"
+    },
+    {
+      "name": "~Set",
+      "category": "casting",
+      "kind": "Function"
+    },
+    {
+      "name": "~Tuple",
+      "category": "casting",
+      "kind": "Function"
+    },
+    {
+      "name": "~iSet",
+      "category": "casting",
+      "kind": "Function"
+    },
+    {
+      "name": "add",
+      "category": "collection",
+      "kind": "Function"
+    },
+    {
+      "name": "clone",
+      "category": "collection",
+      "kind": "Function"
+    },
+    {
+      "name": "contains",
+      "category": "collection",
+      "kind": "Function",
+      "hover": {
+        "sig": "contains(collection, item)",
+        "detail": "Check if list or string contains item.",
+        "params": [
+          "collection \u2014 list or string",
+          "item \u2014 value to search"
+        ]
+      }
+    },
+    {
+      "name": "diff",
+      "category": "collection",
+      "kind": "Function"
+    },
+    {
+      "name": "discard",
+      "category": "collection",
+      "kind": "Function"
+    },
+    {
+      "name": "has",
+      "category": "collection",
+      "kind": "Function",
+      "hover": {
+        "sig": "has(map, key)",
+        "detail": "Check if a key exists in a map.",
+        "params": [
+          "map \u2014 a map",
+          "key \u2014 key to check"
+        ]
+      }
+    },
+    {
+      "name": "intersect",
+      "category": "collection",
+      "kind": "Function"
+    },
+    {
+      "name": "is_disjoint",
+      "category": "collection",
+      "kind": "Function"
+    },
+    {
+      "name": "is_subset",
+      "category": "collection",
+      "kind": "Function"
+    },
+    {
+      "name": "is_superset",
+      "category": "collection",
+      "kind": "Function"
+    },
+    {
+      "name": "keys",
+      "category": "collection",
+      "kind": "Function",
+      "hover": {
+        "sig": "keys(map)",
+        "detail": "Return all keys of a map as a list.",
+        "params": [
+          "map \u2014 a map"
+        ]
+      }
+    },
+    {
+      "name": "len",
+      "category": "collection",
+      "kind": "Function",
+      "hover": {
+        "sig": "len(collection)",
+        "detail": "Return the number of elements in a list, map, or string.",
+        "params": [
+          "collection \u2014 list, map, or string"
+        ]
+      }
+    },
+    {
+      "name": "pop",
+      "category": "collection",
+      "kind": "Function",
+      "hover": {
+        "sig": "pop(list)",
+        "detail": "Remove and return the last item from a list.",
+        "params": [
+          "list \u2014 the list"
+        ]
+      }
+    },
+    {
+      "name": "push",
+      "category": "collection",
+      "kind": "Function",
+      "hover": {
+        "sig": "push(list, item)",
+        "detail": "Append item to end of list. Mutates the list.",
+        "params": [
+          "list \u2014 the list",
+          "item \u2014 value to append"
+        ]
+      }
+    },
+    {
+      "name": "range",
+      "category": "collection",
+      "kind": "Function",
+      "hover": {
+        "sig": "range(start, end [, step])",
+        "detail": "Generate a list of numbers from start to end (exclusive).",
+        "params": [
+          "start \u2014 starting number",
+          "end \u2014 ending number (exclusive)",
+          "step \u2014 increment (default 1)"
+        ]
+      }
+    },
+    {
+      "name": "remove",
+      "category": "collection",
+      "kind": "Function"
+    },
+    {
+      "name": "set",
+      "category": "collection",
+      "kind": "Function",
+      "hover": {
+        "sig": "set(collection, key, value)",
+        "detail": "Set a value at a key/index in a map or list.",
+        "params": [
+          "collection \u2014 map or list",
+          "key \u2014 key or index",
+          "value \u2014 new value"
+        ]
+      }
+    },
+    {
+      "name": "sym_diff",
+      "category": "collection",
+      "kind": "Function"
+    },
+    {
+      "name": "to_list",
+      "category": "collection",
+      "kind": "Function"
+    },
+    {
+      "name": "to_set",
+      "category": "collection",
+      "kind": "Function"
+    },
+    {
+      "name": "to_tuple",
+      "category": "collection",
+      "kind": "Function"
+    },
+    {
+      "name": "union_set",
+      "category": "collection",
+      "kind": "Function"
+    },
+    {
+      "name": "values",
+      "category": "collection",
+      "kind": "Function",
+      "hover": {
+        "sig": "values(map)",
+        "detail": "Return all values of a map as a list.",
+        "params": [
+          "map \u2014 a map"
+        ]
+      }
+    },
+    {
+      "name": "add_days",
+      "category": "datetime",
+      "kind": "Function"
+    },
+    {
+      "name": "date_diff",
+      "category": "datetime",
+      "kind": "Function"
+    },
+    {
+      "name": "format_date",
+      "category": "datetime",
+      "kind": "Function"
+    },
+    {
+      "name": "is_leap_year",
+      "category": "datetime",
+      "kind": "Function"
+    },
+    {
+      "name": "now",
+      "category": "datetime",
+      "kind": "Function"
+    },
+    {
+      "name": "parse_date",
+      "category": "datetime",
+      "kind": "Function"
+    },
+    {
+      "name": "sleep",
+      "category": "datetime",
+      "kind": "Function",
+      "hover": {
+        "sig": "sleep(seconds)",
+        "detail": "Pause execution for given seconds.",
+        "params": [
+          "seconds \u2014 duration"
+        ]
+      }
+    },
+    {
+      "name": "sleep_sec",
+      "category": "datetime",
+      "kind": "Function"
+    },
+    {
+      "name": "time_since",
+      "category": "datetime",
+      "kind": "Function"
+    },
+    {
+      "name": "timestamp",
+      "category": "datetime",
+      "kind": "Function"
+    },
+    {
+      "name": "timestamp_ms",
+      "category": "datetime",
+      "kind": "Function"
+    },
+    {
+      "name": "to_timestamp",
+      "category": "datetime",
+      "kind": "Function"
+    },
+    {
+      "name": "utc_now",
+      "category": "datetime",
+      "kind": "Function"
+    },
+    {
+      "name": "cat",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "chgrp",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "chmod",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "chown",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "created_time",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "disk_free",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "disk_usage",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "expand_user",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "extension",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "file_diff",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "find",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "find_regex",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "glob",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "hardlink",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "home_dir",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "is_absolute",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "is_symlink",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "join_path",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "ln",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "locate",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "ls_all",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "modified_time",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "normalize",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "read_lines",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "readlink",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "realpath",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "relative_path",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "same_file",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "stat",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "stem",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "strings",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "symlink",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "temp_dir",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "touch",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "tree",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "write_lines",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "xxd",
+      "category": "fs",
+      "kind": "Function"
+    },
+    {
+      "name": "gen_collect",
+      "category": "generator",
+      "kind": "Function"
+    },
+    {
+      "name": "is_exhausted",
+      "category": "generator",
+      "kind": "Function"
+    },
+    {
+      "name": "next",
+      "category": "generator",
+      "kind": "Function"
+    },
+    {
+      "name": "hash",
+      "category": "hash",
+      "kind": "Function"
+    },
+    {
+      "name": "hash_seed",
+      "category": "hash",
+      "kind": "Function"
+    },
+    {
+      "name": "is_hashable",
+      "category": "hash",
+      "kind": "Function"
+    },
+    {
+      "name": "sha256",
+      "category": "hash",
+      "kind": "Function"
+    },
+    {
+      "name": "exit",
+      "category": "io",
+      "kind": "Function"
+    },
+    {
+      "name": "input",
+      "category": "io",
+      "kind": "Function",
+      "hover": {
+        "sig": "input(prompt)",
+        "detail": "Read a line of input from the user.",
+        "params": [
+          "prompt \u2014 prompt string"
+        ]
+      }
+    },
+    {
+      "name": "print",
+      "category": "io",
+      "kind": "Function",
+      "hover": {
+        "sig": "print(value1, value2, ...)",
+        "detail": "Print one or more values to stdout, separated by spaces.",
+        "params": [
+          "value1 \u2014 first value to print",
+          "... \u2014 additional values"
+        ]
+      }
+    },
+    {
+      "name": "csv_parse",
+      "category": "json",
+      "kind": "Function"
+    },
+    {
+      "name": "csv_read",
+      "category": "json",
+      "kind": "Function"
+    },
+    {
+      "name": "csv_stringify",
+      "category": "json",
+      "kind": "Function"
+    },
+    {
+      "name": "csv_write",
+      "category": "json",
+      "kind": "Function"
+    },
+    {
+      "name": "json_parse",
+      "category": "json",
+      "kind": "Function"
+    },
+    {
+      "name": "json_pretty",
+      "category": "json",
+      "kind": "Function"
+    },
+    {
+      "name": "json_read",
+      "category": "json",
+      "kind": "Function"
+    },
+    {
+      "name": "json_stringify",
+      "category": "json",
+      "kind": "Function"
+    },
+    {
+      "name": "json_write",
+      "category": "json",
+      "kind": "Function"
+    },
+    {
+      "name": "toml_parse",
+      "category": "json",
+      "kind": "Function"
+    },
+    {
+      "name": "toml_read",
+      "category": "json",
+      "kind": "Function"
+    },
+    {
+      "name": "toml_stringify",
+      "category": "json",
+      "kind": "Function"
+    },
+    {
+      "name": "toml_write",
+      "category": "json",
+      "kind": "Function"
+    },
+    {
+      "name": "yaml_parse",
+      "category": "json",
+      "kind": "Function"
+    },
+    {
+      "name": "yaml_read",
+      "category": "json",
+      "kind": "Function"
+    },
+    {
+      "name": "yaml_stringify",
+      "category": "json",
+      "kind": "Function"
+    },
+    {
+      "name": "yaml_write",
+      "category": "json",
+      "kind": "Function"
+    },
+    {
+      "name": "avg",
+      "category": "list",
+      "kind": "Function"
+    },
+    {
+      "name": "enumerate",
+      "category": "list",
+      "kind": "Function"
+    },
+    {
+      "name": "extend",
+      "category": "list",
+      "kind": "Function"
+    },
+    {
+      "name": "first",
+      "category": "list",
+      "kind": "Function"
+    },
+    {
+      "name": "flatten",
+      "category": "list",
+      "kind": "Function"
+    },
+    {
+      "name": "insert",
+      "category": "list",
+      "kind": "Function"
+    },
+    {
+      "name": "last",
+      "category": "list",
+      "kind": "Function"
+    },
+    {
+      "name": "max",
+      "category": "list",
+      "kind": "Function",
+      "hover": {
+        "sig": "max(a, b)",
+        "detail": "Return the larger of two values.",
+        "params": [
+          "a \u2014 first value",
+          "b \u2014 second value"
+        ]
+      }
+    },
+    {
+      "name": "min",
+      "category": "list",
+      "kind": "Function",
+      "hover": {
+        "sig": "min(a, b)",
+        "detail": "Return the smaller of two values.",
+        "params": [
+          "a \u2014 first value",
+          "b \u2014 second value"
+        ]
+      }
+    },
+    {
+      "name": "remove_val",
+      "category": "list",
+      "kind": "Function"
+    },
+    {
+      "name": "shift",
+      "category": "list",
+      "kind": "Function"
+    },
+    {
+      "name": "size",
+      "category": "list",
+      "kind": "Function"
+    },
+    {
+      "name": "slice",
+      "category": "list",
+      "kind": "Function",
+      "hover": {
+        "sig": "slice(list, start [, end])",
+        "detail": "Get a sub-list from start to end index.",
+        "params": [
+          "list \u2014 the list",
+          "start \u2014 start index",
+          "end \u2014 end index (exclusive)"
+        ]
+      }
+    },
+    {
+      "name": "sort",
+      "category": "list",
+      "kind": "Function",
+      "hover": {
+        "sig": "sort(list)",
+        "detail": "Sort a list in ascending order.",
+        "params": [
+          "list \u2014 the list"
+        ]
+      }
+    },
+    {
+      "name": "sort_desc",
+      "category": "list",
+      "kind": "Function"
+    },
+    {
+      "name": "sorted",
+      "category": "list",
+      "kind": "Function"
+    },
+    {
+      "name": "sum",
+      "category": "list",
+      "kind": "Function"
+    },
+    {
+      "name": "unique",
+      "category": "list",
+      "kind": "Function"
+    },
+    {
+      "name": "unshift",
+      "category": "list",
+      "kind": "Function"
+    },
+    {
+      "name": "wipe",
+      "category": "list",
+      "kind": "Function"
+    },
+    {
+      "name": "zip",
+      "category": "list",
+      "kind": "Function"
+    },
+    {
+      "name": "zip_longest",
+      "category": "list",
+      "kind": "Function"
+    },
+    {
+      "name": "delete_key",
+      "category": "map",
+      "kind": "Function"
+    },
+    {
+      "name": "entries",
+      "category": "map",
+      "kind": "Function"
+    },
+    {
+      "name": "from_entries",
+      "category": "map",
+      "kind": "Function"
+    },
+    {
+      "name": "get",
+      "category": "map",
+      "kind": "Function"
+    },
+    {
+      "name": "merge",
+      "category": "map",
+      "kind": "Function"
+    },
+    {
+      "name": "set_default",
+      "category": "map",
+      "kind": "Function"
+    },
+    {
+      "name": "update",
+      "category": "map",
+      "kind": "Function"
+    },
+    {
+      "name": "abs",
+      "category": "math",
+      "kind": "Function",
+      "hover": {
+        "sig": "abs(x)",
+        "detail": "Absolute value of x.",
+        "params": [
+          "x \u2014 any number"
+        ]
+      }
+    },
+    {
+      "name": "acos",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "acosh",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "acot",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "acoth",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "acsc",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "acsch",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "asec",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "asech",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "asin",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "asinh",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "atan",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "atan2",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "atanh",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "bin",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "ceil",
+      "category": "math",
+      "kind": "Function",
+      "hover": {
+        "sig": "ceil(x)",
+        "detail": "Smallest integer \u2265 x.",
+        "params": [
+          "x \u2014 any number"
+        ]
+      }
+    },
+    {
+      "name": "clamp",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "cos",
+      "category": "math",
+      "kind": "Function",
+      "hover": {
+        "sig": "cos(x)",
+        "detail": "Cosine of x (radians).",
+        "params": [
+          "x \u2014 angle in radians"
+        ]
+      }
+    },
+    {
+      "name": "cosh",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "cot",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "coth",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "csc",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "csch",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "degrees",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "exp",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "factorial",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "floor",
+      "category": "math",
+      "kind": "Function",
+      "hover": {
+        "sig": "floor(x)",
+        "detail": "Largest integer \u2264 x.",
+        "params": [
+          "x \u2014 any number"
+        ]
+      }
+    },
+    {
+      "name": "gcd",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "hex",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "hypot",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "is_finite",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "is_inf",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "is_nan",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "lcm",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "log",
+      "category": "math",
+      "kind": "Function",
+      "hover": {
+        "sig": "log(x)",
+        "detail": "Natural logarithm of x.",
+        "params": [
+          "x \u2014 positive number"
+        ]
+      }
+    },
+    {
+      "name": "log10",
+      "category": "math",
+      "kind": "Function",
+      "hover": {
+        "sig": "log10(x)",
+        "detail": "Base-10 logarithm of x.",
+        "params": [
+          "x \u2014 positive number"
+        ]
+      }
+    },
+    {
+      "name": "log2",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "mod",
+      "category": "math",
+      "kind": "Function",
+      "hover": {
+        "sig": "mod(a, b)",
+        "detail": "Modulo: remainder of a / b.",
+        "params": [
+          "a \u2014 dividend",
+          "b \u2014 divisor"
+        ]
+      }
+    },
+    {
+      "name": "oct",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "pow",
+      "category": "math",
+      "kind": "Function",
+      "hover": {
+        "sig": "pow(base, exp)",
+        "detail": "Raise base to the power of exp.",
+        "params": [
+          "base \u2014 base number",
+          "exp \u2014 exponent"
+        ]
+      }
+    },
+    {
+      "name": "radians",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "random",
+      "category": "math",
+      "kind": "Function",
+      "hover": {
+        "sig": "random()",
+        "detail": "Generate a random float between 0 and 1."
+      }
+    },
+    {
+      "name": "random_choice",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "random_int",
+      "category": "math",
+      "kind": "Function",
+      "hover": {
+        "sig": "random_int(min, max)",
+        "detail": "Generate a random integer in [min, max].",
+        "params": [
+          "min \u2014 minimum",
+          "max \u2014 maximum"
+        ]
+      }
+    },
+    {
+      "name": "random_seed",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "round",
+      "category": "math",
+      "kind": "Function",
+      "hover": {
+        "sig": "round(x [, decimals])",
+        "detail": "Round x to nearest integer or to given decimal places.",
+        "params": [
+          "x \u2014 any number",
+          "decimals \u2014 decimal places (optional)"
+        ]
+      }
+    },
+    {
+      "name": "sample",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "sec",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "sech",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "shuffle",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "sign",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "sin",
+      "category": "math",
+      "kind": "Function",
+      "hover": {
+        "sig": "sin(x)",
+        "detail": "Sine of x (radians).",
+        "params": [
+          "x \u2014 angle in radians"
+        ]
+      }
+    },
+    {
+      "name": "sinh",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "sqrt",
+      "category": "math",
+      "kind": "Function",
+      "hover": {
+        "sig": "sqrt(x)",
+        "detail": "Square root of x.",
+        "params": [
+          "x \u2014 non-negative number"
+        ]
+      }
+    },
+    {
+      "name": "tan",
+      "category": "math",
+      "kind": "Function",
+      "hover": {
+        "sig": "tan(x)",
+        "detail": "Tangent of x (radians).",
+        "params": [
+          "x \u2014 angle in radians"
+        ]
+      }
+    },
+    {
+      "name": "tanh",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "to_float",
+      "category": "math",
+      "kind": "Function",
+      "hover": {
+        "sig": "to_float(value)",
+        "detail": "Convert value to float.",
+        "params": [
+          "value \u2014 any value"
+        ]
+      }
+    },
+    {
+      "name": "to_int",
+      "category": "math",
+      "kind": "Function",
+      "hover": {
+        "sig": "to_int(value)",
+        "detail": "Convert value to integer.",
+        "params": [
+          "value \u2014 any value"
+        ]
+      }
+    },
+    {
+      "name": "trunc",
+      "category": "math",
+      "kind": "Function"
+    },
+    {
+      "name": "dns_lookup",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "download",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "host_lookup",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "http_delete",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "http_get",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "http_post",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "http_put",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "http_request",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "ifconfig",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "ip_cmd",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "iptables",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "local_ip",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "nc",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "netstat",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "nslookup",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "ping",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "public_ip",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "route",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "rsync",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "ss",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "telnet_connect",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "traceroute",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "ufw",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "url_decode",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "url_encode",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "whois",
+      "category": "net",
+      "kind": "Function"
+    },
+    {
+      "name": "abspath",
+      "category": "os",
+      "kind": "Function",
+      "hover": {
+        "sig": "abspath(path)",
+        "detail": "Get absolute path from relative path.",
+        "params": [
+          "path \u2014 path"
+        ]
+      }
+    },
+    {
+      "name": "append",
+      "category": "os",
+      "kind": "Function",
+      "hover": {
+        "sig": "append(path, data)",
+        "detail": "Append string data to end of file.",
+        "params": [
+          "path \u2014 file path",
+          "data \u2014 string content"
+        ]
+      }
+    },
+    {
+      "name": "basename",
+      "category": "os",
+      "kind": "Function",
+      "hover": {
+        "sig": "basename(path)",
+        "detail": "Get the file name portion of a path.",
+        "params": [
+          "path \u2014 file path"
+        ]
+      }
+    },
+    {
+      "name": "cd",
+      "category": "os",
+      "kind": "Function",
+      "hover": {
+        "sig": "cd(path)",
+        "detail": "Change the current working directory.",
+        "params": [
+          "path \u2014 new directory"
+        ]
+      }
+    },
+    {
+      "name": "cp",
+      "category": "os",
+      "kind": "Function",
+      "hover": {
+        "sig": "cp(source, dest)",
+        "detail": "Copy a file or directory.",
+        "params": [
+          "source \u2014 source path",
+          "dest \u2014 destination path"
+        ]
+      }
+    },
+    {
+      "name": "cwd",
+      "category": "os",
+      "kind": "Function",
+      "hover": {
+        "sig": "cwd()",
+        "detail": "Get current working directory as string."
+      }
+    },
+    {
+      "name": "dirname",
+      "category": "os",
+      "kind": "Function",
+      "hover": {
+        "sig": "dirname(path)",
+        "detail": "Get the directory portion of a path.",
+        "params": [
+          "path \u2014 file path"
+        ]
+      }
+    },
+    {
+      "name": "env_get",
+      "category": "os",
+      "kind": "Function",
+      "hover": {
+        "sig": "env_get(name)",
+        "detail": "Get environment variable value.",
+        "params": [
+          "name \u2014 variable name"
+        ]
+      }
+    },
+    {
+      "name": "env_has",
+      "category": "os",
+      "kind": "Function",
+      "hover": {
+        "sig": "env_has(name)",
+        "detail": "Check if environment variable exists.",
+        "params": [
+          "name \u2014 variable name"
+        ]
+      }
+    },
+    {
+      "name": "env_set",
+      "category": "os",
+      "kind": "Function",
+      "hover": {
+        "sig": "env_set(name, value)",
+        "detail": "Set environment variable.",
+        "params": [
+          "name \u2014 variable name",
+          "value \u2014 string value"
+        ]
+      }
+    },
+    {
+      "name": "env_unset",
+      "category": "os",
+      "kind": "Function",
+      "hover": {
+        "sig": "env_unset(name)",
+        "detail": "Unset an environment variable.",
+        "params": [
+          "name \u2014 variable name"
+        ]
+      }
+    },
+    {
+      "name": "exists",
+      "category": "os",
+      "kind": "Function",
+      "hover": {
+        "sig": "exists(path)",
+        "detail": "Check if a path exists.",
+        "params": [
+          "path \u2014 path to check"
+        ]
+      }
+    },
+    {
+      "name": "exit_code",
+      "category": "os",
+      "kind": "Function"
+    },
+    {
+      "name": "ext",
+      "category": "os",
+      "kind": "Function",
+      "hover": {
+        "sig": "ext(path)",
+        "detail": "Get the file extension (including the dot).",
+        "params": [
+          "path \u2014 file path"
+        ]
+      }
+    },
+    {
+      "name": "file_size",
+      "category": "os",
+      "kind": "Function",
+      "hover": {
+        "sig": "file_size(path)",
+        "detail": "Get file size in bytes.",
+        "params": [
+          "path \u2014 file path"
+        ]
+      }
+    },
+    {
+      "name": "is_dir",
+      "category": "os",
+      "kind": "Function",
+      "hover": {
+        "sig": "is_dir(path)",
+        "detail": "Check if path is a directory.",
+        "params": [
+          "path \u2014 path to check"
+        ]
+      }
+    },
+    {
+      "name": "is_file",
+      "category": "os",
+      "kind": "Function",
+      "hover": {
+        "sig": "is_file(path)",
+        "detail": "Check if path is a regular file.",
+        "params": [
+          "path \u2014 path to check"
+        ]
+      }
+    },
+    {
+      "name": "ls",
+      "category": "os",
+      "kind": "Function",
+      "hover": {
+        "sig": "ls(path)",
+        "detail": "List directory contents as list of names.",
+        "params": [
+          "path \u2014 directory path"
+        ]
+      }
+    },
+    {
+      "name": "mkdir",
+      "category": "os",
+      "kind": "Function",
+      "hover": {
+        "sig": "mkdir(path)",
+        "detail": "Create directory (and parents) recursively.",
+        "params": [
+          "path \u2014 directory path"
+        ]
+      }
+    },
+    {
+      "name": "mktemp",
+      "category": "os",
+      "kind": "Function"
+    },
+    {
+      "name": "mv",
+      "category": "os",
+      "kind": "Function",
+      "hover": {
+        "sig": "mv(source, dest)",
+        "detail": "Move/rename a file or directory.",
+        "params": [
+          "source \u2014 current path",
+          "dest \u2014 new path"
+        ]
+      }
+    },
+    {
+      "name": "pid",
+      "category": "os",
+      "kind": "Function",
+      "hover": {
+        "sig": "pid()",
+        "detail": "Get the current process ID."
+      }
+    },
+    {
+      "name": "pwd",
+      "category": "os",
+      "kind": "Function"
+    },
+    {
+      "name": "read",
+      "category": "os",
+      "kind": "Function",
+      "hover": {
+        "sig": "read(path)",
+        "detail": "Read entire file contents as string.",
+        "params": [
+          "path \u2014 file path"
+        ]
+      }
+    },
+    {
+      "name": "read_bytes",
+      "category": "os",
+      "kind": "Function"
+    },
+    {
+      "name": "rm",
+      "category": "os",
+      "kind": "Function",
+      "hover": {
+        "sig": "rm(path)",
+        "detail": "Remove a file or directory (recursive).",
+        "params": [
+          "path \u2014 path to remove"
+        ]
+      }
+    },
+    {
+      "name": "run",
+      "category": "os",
+      "kind": "Function",
+      "hover": {
+        "sig": "run(command)",
+        "detail": "Run an external command. Returns exit code.",
+        "params": [
+          "command \u2014 shell command string"
+        ]
+      }
+    },
+    {
+      "name": "run_argv",
+      "category": "os",
+      "kind": "Function"
+    },
+    {
+      "name": "run_capture",
+      "category": "os",
+      "kind": "Function",
+      "hover": {
+        "sig": "run_capture(command)",
+        "detail": "Run command and capture output. Returns map with exit_code, stdout, stderr.",
+        "params": [
+          "command \u2014 shell command string"
+        ]
+      }
+    },
+    {
+      "name": "run_in_dir",
+      "category": "os",
+      "kind": "Function"
+    },
+    {
+      "name": "set_e",
+      "category": "os",
+      "kind": "Function"
+    },
+    {
+      "name": "unset_e",
+      "category": "os",
+      "kind": "Function"
+    },
+    {
+      "name": "write",
+      "category": "os",
+      "kind": "Function",
+      "hover": {
+        "sig": "write(path, data)",
+        "detail": "Write string data to file (overwrites).",
+        "params": [
+          "path \u2014 file path",
+          "data \u2014 string content"
+        ]
+      }
+    },
+    {
+      "name": "write_bytes",
+      "category": "os",
+      "kind": "Function"
+    },
+    {
+      "name": "arch",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "bg",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "exec_proc",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "fg",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "getuid",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "hostname",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "id",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "is_root",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "jobs",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "kill",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "kill_name",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "lsof",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "nice",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "nohup",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "os_name",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "pgrep",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "pidof",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "pkill",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "ppid",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "ps",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "pstree",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "run_timeout",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "signal_send",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "spawn",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "strace",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "sys_info",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "time_cmd",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "uname",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "uptime",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "wait_pid",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "watch",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "whoami",
+      "category": "process",
+      "kind": "Function"
+    },
+    {
+      "name": "regex_escape",
+      "category": "regex",
+      "kind": "Function"
+    },
+    {
+      "name": "regex_find",
+      "category": "regex",
+      "kind": "Function"
+    },
+    {
+      "name": "regex_find_all",
+      "category": "regex",
+      "kind": "Function"
+    },
+    {
+      "name": "regex_groups",
+      "category": "regex",
+      "kind": "Function"
+    },
+    {
+      "name": "regex_match",
+      "category": "regex",
+      "kind": "Function"
+    },
+    {
+      "name": "regex_match_full",
+      "category": "regex",
+      "kind": "Function"
+    },
+    {
+      "name": "regex_replace",
+      "category": "regex",
+      "kind": "Function"
+    },
+    {
+      "name": "regex_replace_all",
+      "category": "regex",
+      "kind": "Function"
+    },
+    {
+      "name": "regex_split",
+      "category": "regex",
+      "kind": "Function"
+    },
+    {
+      "name": "alias",
+      "category": "shell",
+      "kind": "Function"
+    },
+    {
+      "name": "clear",
+      "category": "shell",
+      "kind": "Function"
+    },
+    {
+      "name": "env_list",
+      "category": "shell",
+      "kind": "Function"
+    },
+    {
+      "name": "error",
+      "category": "shell",
+      "kind": "Function"
+    },
+    {
+      "name": "export_env",
+      "category": "shell",
+      "kind": "Function"
+    },
+    {
+      "name": "false_val",
+      "category": "shell",
+      "kind": "Function"
+    },
+    {
+      "name": "history",
+      "category": "shell",
+      "kind": "Function"
+    },
+    {
+      "name": "history_add",
+      "category": "shell",
+      "kind": "Function"
+    },
+    {
+      "name": "logout",
+      "category": "shell",
+      "kind": "Function"
+    },
+    {
+      "name": "man",
+      "category": "shell",
+      "kind": "Function"
+    },
+    {
+      "name": "printenv",
+      "category": "shell",
+      "kind": "Function"
+    },
+    {
+      "name": "reset",
+      "category": "shell",
+      "kind": "Function"
+    },
+    {
+      "name": "set_env",
+      "category": "shell",
+      "kind": "Function"
+    },
+    {
+      "name": "source_file",
+      "category": "shell",
+      "kind": "Function"
+    },
+    {
+      "name": "true_val",
+      "category": "shell",
+      "kind": "Function"
+    },
+    {
+      "name": "type_cmd",
+      "category": "shell",
+      "kind": "Function"
+    },
+    {
+      "name": "unalias",
+      "category": "shell",
+      "kind": "Function"
+    },
+    {
+      "name": "whereis",
+      "category": "shell",
+      "kind": "Function"
+    },
+    {
+      "name": "which",
+      "category": "shell",
+      "kind": "Function"
+    },
+    {
+      "name": "yes_cmd",
+      "category": "shell",
+      "kind": "Function"
+    },
+    {
+      "name": "capitalize",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "center",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "char_at",
+      "category": "string",
+      "kind": "Function",
+      "hover": {
+        "sig": "char_at(text, index)",
+        "detail": "Get character at index.",
+        "params": [
+          "text \u2014 a string",
+          "index \u2014 position"
+        ]
+      }
+    },
+    {
+      "name": "chr",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "count",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "ends_with",
+      "category": "string",
+      "kind": "Function",
+      "hover": {
+        "sig": "ends_with(text, suffix)",
+        "detail": "Check if string ends with suffix.",
+        "params": [
+          "text \u2014 a string",
+          "suffix \u2014 suffix to check"
+        ]
+      }
+    },
+    {
+      "name": "index_of",
+      "category": "string",
+      "kind": "Function",
+      "hover": {
+        "sig": "index_of(collection, item)",
+        "detail": "Find index of first occurrence.",
+        "params": [
+          "collection \u2014 list or string",
+          "item \u2014 value to find"
+        ]
+      }
+    },
+    {
+      "name": "is_alnum",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "is_alpha",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "is_digit",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "is_empty",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "is_lower",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "is_numeric",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "is_space",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "is_upper",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "join",
+      "category": "string",
+      "kind": "Function",
+      "hover": {
+        "sig": "join(list, delimiter)",
+        "detail": "Join list elements into a string.",
+        "params": [
+          "list \u2014 list of strings",
+          "delimiter \u2014 separator string"
+        ]
+      }
+    },
+    {
+      "name": "last_index_of",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "lines",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "ljust",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "lower",
+      "category": "string",
+      "kind": "Function",
+      "hover": {
+        "sig": "lower(text)",
+        "detail": "Convert string to lowercase.",
+        "params": [
+          "text \u2014 a string"
+        ]
+      }
+    },
+    {
+      "name": "ord",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "pad_end",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "pad_start",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "remove_prefix",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "remove_suffix",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "repeat",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "replace",
+      "category": "string",
+      "kind": "Function",
+      "hover": {
+        "sig": "replace(text, old, new)",
+        "detail": "Replace all occurrences.",
+        "params": [
+          "text \u2014 a string",
+          "old \u2014 search string",
+          "new \u2014 replacement"
+        ]
+      }
+    },
+    {
+      "name": "replace_first",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "reverse",
+      "category": "string",
+      "kind": "Function",
+      "hover": {
+        "sig": "reverse(list)",
+        "detail": "Reverse a list in-place.",
+        "params": [
+          "list \u2014 the list"
+        ]
+      }
+    },
+    {
+      "name": "rjust",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "split",
+      "category": "string",
+      "kind": "Function",
+      "hover": {
+        "sig": "split(text, delimiter)",
+        "detail": "Split string into a list.",
+        "params": [
+          "text \u2014 the string",
+          "delimiter \u2014 separator"
+        ]
+      }
+    },
+    {
+      "name": "starts_with",
+      "category": "string",
+      "kind": "Function",
+      "hover": {
+        "sig": "starts_with(text, prefix)",
+        "detail": "Check if string starts with prefix.",
+        "params": [
+          "text \u2014 a string",
+          "prefix \u2014 prefix to check"
+        ]
+      }
+    },
+    {
+      "name": "substr",
+      "category": "string",
+      "kind": "Function",
+      "hover": {
+        "sig": "substr(text, start [, length])",
+        "detail": "Get a substring.",
+        "params": [
+          "text \u2014 a string",
+          "start \u2014 start index",
+          "length \u2014 characters to extract"
+        ]
+      }
+    },
+    {
+      "name": "title",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "to_chars",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "trim",
+      "category": "string",
+      "kind": "Function",
+      "hover": {
+        "sig": "trim(text)",
+        "detail": "Remove leading/trailing whitespace.",
+        "params": [
+          "text \u2014 a string"
+        ]
+      }
+    },
+    {
+      "name": "trim_end",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "trim_start",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "upper",
+      "category": "string",
+      "kind": "Function",
+      "hover": {
+        "sig": "upper(text)",
+        "detail": "Convert string to uppercase.",
+        "params": [
+          "text \u2014 a string"
+        ]
+      }
+    },
+    {
+      "name": "zfill",
+      "category": "string",
+      "kind": "Function"
+    },
+    {
+      "name": "cal",
+      "category": "sysmon",
+      "kind": "Function"
+    },
+    {
+      "name": "cpu_count",
+      "category": "sysmon",
+      "kind": "Function"
+    },
+    {
+      "name": "cpu_usage",
+      "category": "sysmon",
+      "kind": "Function"
+    },
+    {
+      "name": "date_str",
+      "category": "sysmon",
+      "kind": "Function"
+    },
+    {
+      "name": "dmesg",
+      "category": "sysmon",
+      "kind": "Function"
+    },
+    {
+      "name": "fdisk",
+      "category": "sysmon",
+      "kind": "Function"
+    },
+    {
+      "name": "free",
+      "category": "sysmon",
+      "kind": "Function"
+    },
+    {
+      "name": "iostat",
+      "category": "sysmon",
+      "kind": "Function"
+    },
+    {
+      "name": "journalctl",
+      "category": "sysmon",
+      "kind": "Function"
+    },
+    {
+      "name": "last_logins",
+      "category": "sysmon",
+      "kind": "Function"
+    },
+    {
+      "name": "loadavg",
+      "category": "sysmon",
+      "kind": "Function"
+    },
+    {
+      "name": "lsblk",
+      "category": "sysmon",
+      "kind": "Function"
+    },
+    {
+      "name": "lscpu",
+      "category": "sysmon",
+      "kind": "Function"
+    },
+    {
+      "name": "lsmem",
+      "category": "sysmon",
+      "kind": "Function"
+    },
+    {
+      "name": "lspci",
+      "category": "sysmon",
+      "kind": "Function"
+    },
+    {
+      "name": "lsusb",
+      "category": "sysmon",
+      "kind": "Function"
+    },
+    {
+      "name": "mem_free",
+      "category": "sysmon",
+      "kind": "Function"
+    },
+    {
+      "name": "mem_total",
+      "category": "sysmon",
+      "kind": "Function"
+    },
+    {
+      "name": "mem_used",
+      "category": "sysmon",
+      "kind": "Function"
+    },
+    {
+      "name": "mount_fs",
+      "category": "sysmon",
+      "kind": "Function"
+    },
+    {
+      "name": "mpstat",
+      "category": "sysmon",
+      "kind": "Function"
+    },
+    {
+      "name": "sar",
+      "category": "sysmon",
+      "kind": "Function"
+    },
+    {
+      "name": "ulimit_info",
+      "category": "sysmon",
+      "kind": "Function"
+    },
+    {
+      "name": "umount_fs",
+      "category": "sysmon",
+      "kind": "Function"
+    },
+    {
+      "name": "vmstat",
+      "category": "sysmon",
+      "kind": "Function"
+    },
+    {
+      "name": "w_cmd",
+      "category": "sysmon",
+      "kind": "Function"
+    },
+    {
+      "name": "awk",
+      "category": "textproc",
+      "kind": "Function"
+    },
+    {
+      "name": "cut",
+      "category": "textproc",
+      "kind": "Function"
+    },
+    {
+      "name": "grep",
+      "category": "textproc",
+      "kind": "Function"
+    },
+    {
+      "name": "grep_recursive",
+      "category": "textproc",
+      "kind": "Function"
+    },
+    {
+      "name": "grep_regex",
+      "category": "textproc",
+      "kind": "Function"
+    },
+    {
+      "name": "head",
+      "category": "textproc",
+      "kind": "Function"
+    },
+    {
+      "name": "less",
+      "category": "textproc",
+      "kind": "Function"
+    },
+    {
+      "name": "more",
+      "category": "textproc",
+      "kind": "Function"
+    },
+    {
+      "name": "patch",
+      "category": "textproc",
+      "kind": "Function"
+    },
+    {
+      "name": "sed",
+      "category": "textproc",
+      "kind": "Function"
+    },
+    {
+      "name": "sort_file",
+      "category": "textproc",
+      "kind": "Function"
+    },
+    {
+      "name": "tail",
+      "category": "textproc",
+      "kind": "Function"
+    },
+    {
+      "name": "tail_follow",
+      "category": "textproc",
+      "kind": "Function"
+    },
+    {
+      "name": "tee",
+      "category": "textproc",
+      "kind": "Function"
+    },
+    {
+      "name": "tr",
+      "category": "textproc",
+      "kind": "Function"
+    },
+    {
+      "name": "uniq",
+      "category": "textproc",
+      "kind": "Function"
+    },
+    {
+      "name": "wc",
+      "category": "textproc",
+      "kind": "Function"
+    },
+    {
+      "name": "xargs",
+      "category": "textproc",
+      "kind": "Function"
+    },
+    {
+      "name": "complex",
+      "category": "type",
+      "kind": "Function"
+    },
+    {
+      "name": "conjugate",
+      "category": "type",
+      "kind": "Function"
+    },
+    {
+      "name": "float",
+      "category": "type",
+      "kind": "Function"
+    },
+    {
+      "name": "imag",
+      "category": "type",
+      "kind": "Function"
+    },
+    {
+      "name": "int",
+      "category": "type",
+      "kind": "Function"
+    },
+    {
+      "name": "magnitude",
+      "category": "type",
+      "kind": "Function"
+    },
+    {
+      "name": "num",
+      "category": "type",
+      "kind": "Function",
+      "hover": {
+        "sig": "num(value)",
+        "detail": "Convert string to number.",
+        "params": [
+          "value \u2014 numeric string or number"
+        ]
+      }
+    },
+    {
+      "name": "real",
+      "category": "type",
+      "kind": "Function"
+    },
+    {
+      "name": "str",
+      "category": "type",
+      "kind": "Function",
+      "hover": {
+        "sig": "str(value)",
+        "detail": "Convert value to string.",
+        "params": [
+          "value \u2014 any value"
+        ]
+      }
+    },
+    {
+      "name": "type",
+      "category": "type",
+      "kind": "Function",
+      "hover": {
+        "sig": "type(value)",
+        "detail": "Return the type name of value as a string.",
+        "params": [
+          "value \u2014 any value"
+        ]
+      }
+    },
+    {
+      "name": "typeof",
+      "category": "type",
+      "kind": "Function",
+      "hover": {
+        "sig": "typeof(value)",
+        "detail": "Return the type name of value as a string.",
+        "params": [
+          "value \u2014 any value"
+        ]
+      }
+    },
+    {
+      "name": "assert",
+      "category": "util",
+      "kind": "Function",
+      "hover": {
+        "sig": "assert(condition, message)",
+        "detail": "Assert a condition is true. Throws error with message if false.",
+        "params": [
+          "condition \u2014 boolean expression",
+          "message \u2014 error message on failure"
+        ]
+      }
+    },
+    {
+      "name": "format",
+      "category": "util",
+      "kind": "Function"
+    },
+    {
+      "name": "repr",
+      "category": "util",
+      "kind": "Function"
+    }
+  ],
+  "operators": [
+    {
+      "symbol": "**=",
+      "kind": "Operator",
+      "token": "STAR_STAR_EQUAL",
+      "detail": "star star equal operator"
+    },
+    {
+      "symbol": "...",
+      "kind": "Operator",
+      "token": "ELLIPSIS",
+      "detail": "ellipsis operator"
+    },
+    {
+      "symbol": "<<=",
+      "kind": "Operator",
+      "token": "LSHIFT_EQUAL",
+      "detail": "lshift equal operator"
+    },
+    {
+      "symbol": ">>=",
+      "kind": "Operator",
+      "token": "RSHIFT_EQUAL",
+      "detail": "rshift equal operator"
+    },
+    {
+      "symbol": "!=",
+      "kind": "Operator",
+      "token": "BANG_EQUAL",
+      "detail": "bang equal operator"
+    },
+    {
+      "symbol": "%=",
+      "kind": "Operator",
+      "token": "PERCENT_EQUAL",
+      "detail": "percent equal operator"
+    },
+    {
+      "symbol": "&&",
+      "kind": "Operator",
+      "token": "AMP_AMP",
+      "detail": "amp amp operator"
+    },
+    {
+      "symbol": "&=",
+      "kind": "Operator",
+      "token": "AMP_EQUAL",
+      "detail": "amp equal operator"
+    },
+    {
+      "symbol": "**",
+      "kind": "Operator",
+      "token": "STAR_STAR",
+      "detail": "star star operator"
+    },
+    {
+      "symbol": "*=",
+      "kind": "Operator",
+      "token": "STAR_EQUAL",
+      "detail": "star equal operator"
+    },
+    {
+      "symbol": "++",
+      "kind": "Operator",
+      "token": "PLUS_PLUS",
+      "detail": "plus plus operator"
+    },
+    {
+      "symbol": "+=",
+      "kind": "Operator",
+      "token": "PLUS_EQUAL",
+      "detail": "plus equal operator"
+    },
+    {
+      "symbol": "--",
+      "kind": "Operator",
+      "token": "MINUS_MINUS",
+      "detail": "minus minus operator"
+    },
+    {
+      "symbol": "-=",
+      "kind": "Operator",
+      "token": "MINUS_EQUAL",
+      "detail": "minus equal operator"
+    },
+    {
+      "symbol": "->",
+      "kind": "Operator",
+      "token": "ARROW",
+      "detail": "arrow operator"
+    },
+    {
+      "symbol": "/=",
+      "kind": "Operator",
+      "token": "SLASH_EQUAL",
+      "detail": "slash equal operator"
+    },
+    {
+      "symbol": "<<",
+      "kind": "Operator",
+      "token": "LSHIFT",
+      "detail": "lshift operator"
+    },
+    {
+      "symbol": "<=",
+      "kind": "Operator",
+      "token": "LESS_EQUAL",
+      "detail": "less equal operator"
+    },
+    {
+      "symbol": "==",
+      "kind": "Operator",
+      "token": "EQUAL_EQUAL",
+      "detail": "equal equal operator"
+    },
+    {
+      "symbol": "=>",
+      "kind": "Operator",
+      "token": "FAT_ARROW",
+      "detail": "fat arrow operator"
+    },
+    {
+      "symbol": ">=",
+      "kind": "Operator",
+      "token": "GREATER_EQUAL",
+      "detail": "greater equal operator"
+    },
+    {
+      "symbol": ">>",
+      "kind": "Operator",
+      "token": "RSHIFT",
+      "detail": "rshift operator"
+    },
+    {
+      "symbol": "\\n",
+      "kind": "Operator",
+      "token": "NEWLINE",
+      "detail": "newline operator"
+    },
+    {
+      "symbol": "^=",
+      "kind": "Operator",
+      "token": "CARET_EQUAL",
+      "detail": "caret equal operator"
+    },
+    {
+      "symbol": "|=",
+      "kind": "Operator",
+      "token": "PIPE_EQUAL",
+      "detail": "pipe equal operator"
+    },
+    {
+      "symbol": "|>",
+      "kind": "Operator",
+      "token": "PIPE",
+      "detail": "pipe operator"
+    },
+    {
+      "symbol": "||",
+      "kind": "Operator",
+      "token": "PIPE_PIPE",
+      "detail": "pipe pipe operator"
+    },
+    {
+      "symbol": "!",
+      "kind": "Operator",
+      "token": "BANG",
+      "detail": "bang operator"
+    },
+    {
+      "symbol": "$",
+      "kind": "Operator",
+      "token": "SHELL_CMD",
+      "detail": "shell cmd operator"
+    },
+    {
+      "symbol": "%",
+      "kind": "Operator",
+      "token": "PERCENT",
+      "detail": "percent operator"
+    },
+    {
+      "symbol": "&",
+      "kind": "Operator",
+      "token": "AMP",
+      "detail": "amp operator"
+    },
+    {
+      "symbol": "*",
+      "kind": "Operator",
+      "token": "STAR",
+      "detail": "star operator"
+    },
+    {
+      "symbol": "+",
+      "kind": "Operator",
+      "token": "PLUS",
+      "detail": "plus operator"
+    },
+    {
+      "symbol": "-",
+      "kind": "Operator",
+      "token": "MINUS",
+      "detail": "minus operator"
+    },
+    {
+      "symbol": ".",
+      "kind": "Operator",
+      "token": "DOT",
+      "detail": "dot operator"
+    },
+    {
+      "symbol": "/",
+      "kind": "Operator",
+      "token": "SLASH",
+      "detail": "slash operator"
+    },
+    {
+      "symbol": "<",
+      "kind": "Operator",
+      "token": "LESS",
+      "detail": "less operator"
+    },
+    {
+      "symbol": "=",
+      "kind": "Operator",
+      "token": "EQUAL",
+      "detail": "equal operator"
+    },
+    {
+      "symbol": ">",
+      "kind": "Operator",
+      "token": "GREATER",
+      "detail": "greater operator"
+    },
+    {
+      "symbol": "@",
+      "kind": "Operator",
+      "token": "AT",
+      "detail": "at operator"
+    },
+    {
+      "symbol": "^",
+      "kind": "Operator",
+      "token": "CARET",
+      "detail": "caret operator"
+    },
+    {
+      "symbol": "|",
+      "kind": "Operator",
+      "token": "BAR",
+      "detail": "bar operator"
+    },
+    {
+      "symbol": "~",
+      "kind": "Operator",
+      "token": "TILDE",
+      "detail": "tilde operator"
+    }
+  ],
+  "blockKeywords": [
+    "abstract",
+    "catch",
+    "class",
+    "elif",
+    "else",
+    "enum",
+    "finally",
+    "fn",
+    "for",
+    "if",
+    "incase",
+    "interface",
+    "loop",
+    "mixin",
+    "module",
+    "struct",
+    "try",
+    "while"
+  ],
+  "allKeywordNames": [
+    "abstract",
+    "and",
+    "as",
+    "async",
+    "await",
+    "be",
+    "belong",
+    "bind",
+    "break",
+    "bring",
+    "catch",
+    "class",
+    "continue",
+    "do",
+    "elif",
+    "else",
+    "enum",
+    "eq",
+    "export",
+    "false",
+    "finally",
+    "fn",
+    "for",
+    "from",
+    "ge",
+    "give",
+    "gt",
+    "if",
+    "immutable",
+    "implements",
+    "in",
+    "incase",
+    "inherits",
+    "interface",
+    "is",
+    "le",
+    "let",
+    "loop",
+    "lt",
+    "mixin",
+    "module",
+    "ne",
+    "none",
+    "not",
+    "of",
+    "or",
+    "private",
+    "protected",
+    "public",
+    "requires",
+    "shell",
+    "static",
+    "struct",
+    "throw",
+    "true",
+    "try",
+    "while",
+    "with",
+    "yield"
+  ],
+  "convertDirective": {
+    "syntax": "@grammar \"path.xesy\"",
+    "description": "Declare a sectioned .xesy grammar/dialect file at the top of a .xel file. Supports [Meta], [KeyWords], and [PEG] sections.",
+    "canonicalKeywords": [
+      "abstract",
+      "and",
+      "as",
+      "async",
+      "await",
+      "be",
+      "belong",
+      "bind",
+      "break",
+      "bring",
+      "catch",
+      "class",
+      "continue",
+      "do",
+      "elif",
+      "else",
+      "enum",
+      "eq",
+      "export",
+      "false",
+      "finally",
+      "fn",
+      "for",
+      "from",
+      "ge",
+      "give",
+      "gt",
+      "if",
+      "immutable",
+      "implements",
+      "in",
+      "incase",
+      "inherits",
+      "interface",
+      "is",
+      "le",
+      "let",
+      "loop",
+      "lt",
+      "mixin",
+      "module",
+      "ne",
+      "none",
+      "not",
+      "of",
+      "or",
+      "private",
+      "protected",
+      "public",
+      "requires",
+      "shell",
+      "static",
+      "struct",
+      "throw",
+      "true",
+      "try",
+      "while",
+      "with",
+      "yield"
+    ],
+    "canonicalBuiltins": [
+      "Bool",
+      "Complex",
+      "Float",
+      "Int",
+      "List",
+      "Map",
+      "Set",
+      "String",
+      "Tuple",
+      "abs",
+      "abspath",
+      "acos",
+      "acosh",
+      "acot",
+      "acoth",
+      "acsc",
+      "acsch",
+      "add",
+      "add_days",
+      "alias",
+      "append",
+      "arch",
+      "asec",
+      "asech",
+      "asin",
+      "asinh",
+      "assert",
+      "atan",
+      "atan2",
+      "atanh",
+      "auto",
+      "avg",
+      "awk",
+      "basename",
+      "bg",
+      "bin",
+      "bunzip2_decompress",
+      "byte_at",
+      "byte_len",
+      "bytes",
+      "bytes_concat",
+      "bytes_contains",
+      "bytes_find",
+      "bytes_slice",
+      "bytes_to_hex",
+      "bytes_to_list",
+      "bzip2_compress",
+      "cal",
+      "capitalize",
+      "cat",
+      "cd",
+      "ceil",
+      "center",
+      "char_at",
+      "chgrp",
+      "chmod",
+      "chown",
+      "chr",
+      "clamp",
+      "clear",
+      "clone",
+      "complex",
+      "conjugate",
+      "contains",
+      "cos",
+      "cosh",
+      "cot",
+      "coth",
+      "count",
+      "cp",
+      "cpu_count",
+      "cpu_usage",
+      "created_time",
+      "csc",
+      "csch",
+      "csv_parse",
+      "csv_read",
+      "csv_stringify",
+      "csv_write",
+      "cut",
+      "cwd",
+      "date_diff",
+      "date_str",
+      "decode",
+      "degrees",
+      "delete_key",
+      "diff",
+      "dirname",
+      "discard",
+      "disk_free",
+      "disk_usage",
+      "dmesg",
+      "dns_lookup",
+      "download",
+      "encode",
+      "ends_with",
+      "entries",
+      "enumerate",
+      "env_get",
+      "env_has",
+      "env_list",
+      "env_set",
+      "env_unset",
+      "error",
+      "exec_proc",
+      "exists",
+      "exit",
+      "exit_code",
+      "exp",
+      "expand_user",
+      "export_env",
+      "ext",
+      "extend",
+      "extension",
+      "factorial",
+      "false_val",
+      "fdisk",
+      "fg",
+      "file_diff",
+      "file_size",
+      "find",
+      "find_regex",
+      "first",
+      "flatten",
+      "float",
+      "floor",
+      "format",
+      "format_date",
+      "free",
+      "from_entries",
+      "gcd",
+      "gen_collect",
+      "get",
+      "getuid",
+      "glob",
+      "grep",
+      "grep_recursive",
+      "grep_regex",
+      "gunzip_decompress",
+      "gzip_compress",
+      "hardlink",
+      "has",
+      "hash",
+      "hash_seed",
+      "head",
+      "hex",
+      "hex_to_bytes",
+      "history",
+      "history_add",
+      "home_dir",
+      "host_lookup",
+      "hostname",
+      "http_delete",
+      "http_get",
+      "http_post",
+      "http_put",
+      "http_request",
+      "hypot",
+      "iSet",
+      "id",
+      "ifconfig",
+      "imag",
+      "index_of",
+      "input",
+      "insert",
+      "int",
+      "intersect",
+      "iostat",
+      "ip_cmd",
+      "iptables",
+      "is_absolute",
+      "is_alnum",
+      "is_alpha",
+      "is_digit",
+      "is_dir",
+      "is_disjoint",
+      "is_empty",
+      "is_exhausted",
+      "is_file",
+      "is_finite",
+      "is_hashable",
+      "is_inf",
+      "is_leap_year",
+      "is_lower",
+      "is_nan",
+      "is_numeric",
+      "is_root",
+      "is_space",
+      "is_subset",
+      "is_superset",
+      "is_symlink",
+      "is_upper",
+      "jobs",
+      "join",
+      "join_path",
+      "journalctl",
+      "json_parse",
+      "json_pretty",
+      "json_read",
+      "json_stringify",
+      "json_write",
+      "keys",
+      "kill",
+      "kill_name",
+      "last",
+      "last_index_of",
+      "last_logins",
+      "lcm",
+      "len",
+      "less",
+      "lines",
+      "ljust",
+      "ln",
+      "loadavg",
+      "local_ip",
+      "locate",
+      "log",
+      "log10",
+      "log2",
+      "logout",
+      "lower",
+      "ls",
+      "ls_all",
+      "lsblk",
+      "lscpu",
+      "lsmem",
+      "lsof",
+      "lspci",
+      "lsusb",
+      "magnitude",
+      "man",
+      "max",
+      "mem_free",
+      "mem_total",
+      "mem_used",
+      "merge",
+      "min",
+      "mkdir",
+      "mktemp",
+      "mod",
+      "modified_time",
+      "more",
+      "mount_fs",
+      "mpstat",
+      "mv",
+      "nc",
+      "netstat",
+      "next",
+      "nice",
+      "nohup",
+      "normalize",
+      "now",
+      "nslookup",
+      "num",
+      "number",
+      "oct",
+      "ord",
+      "os_name",
+      "pad_end",
+      "pad_start",
+      "parse_date",
+      "patch",
+      "pgrep",
+      "pid",
+      "pidof",
+      "ping",
+      "pkill",
+      "pop",
+      "pow",
+      "ppid",
+      "print",
+      "printenv",
+      "ps",
+      "pstree",
+      "public_ip",
+      "push",
+      "pwd",
+      "radians",
+      "random",
+      "random_choice",
+      "random_int",
+      "random_seed",
+      "range",
+      "read",
+      "read_bytes",
+      "read_lines",
+      "readlink",
+      "real",
+      "realpath",
+      "regex_escape",
+      "regex_find",
+      "regex_find_all",
+      "regex_groups",
+      "regex_match",
+      "regex_match_full",
+      "regex_replace",
+      "regex_replace_all",
+      "regex_split",
+      "relative_path",
+      "remove",
+      "remove_prefix",
+      "remove_suffix",
+      "remove_val",
+      "repeat",
+      "replace",
+      "replace_first",
+      "repr",
+      "reset",
+      "reverse",
+      "rjust",
+      "rm",
+      "round",
+      "route",
+      "rsync",
+      "run",
+      "run_argv",
+      "run_capture",
+      "run_in_dir",
+      "run_timeout",
+      "same_file",
+      "sample",
+      "sar",
+      "sec",
+      "sech",
+      "sed",
+      "set",
+      "set_default",
+      "set_e",
+      "set_env",
+      "sha256",
+      "shift",
+      "shuffle",
+      "sign",
+      "signal_send",
+      "sin",
+      "sinh",
+      "size",
+      "sleep",
+      "sleep_sec",
+      "slice",
+      "sort",
+      "sort_desc",
+      "sort_file",
+      "sorted",
+      "source_file",
+      "spawn",
+      "split",
+      "sqrt",
+      "ss",
+      "starts_with",
+      "stat",
+      "stem",
+      "str",
+      "strace",
+      "strings",
+      "substr",
+      "sum",
+      "sym_diff",
+      "symlink",
+      "sys_info",
+      "tail",
+      "tail_follow",
+      "tan",
+      "tanh",
+      "tar_create",
+      "tar_extract",
+      "tar_list",
+      "tee",
+      "telnet_connect",
+      "temp_dir",
+      "time_cmd",
+      "time_since",
+      "timestamp",
+      "timestamp_ms",
+      "title",
+      "to_bytes",
+      "to_chars",
+      "to_float",
+      "to_int",
+      "to_list",
+      "to_set",
+      "to_timestamp",
+      "to_tuple",
+      "toml_parse",
+      "toml_read",
+      "toml_stringify",
+      "toml_write",
+      "touch",
+      "tr",
+      "traceroute",
+      "tree",
+      "trim",
+      "trim_end",
+      "trim_start",
+      "true_val",
+      "trunc",
+      "type",
+      "type_cmd",
+      "typeof",
+      "ufw",
+      "ulimit_info",
+      "umount_fs",
+      "unalias",
+      "uname",
+      "union_set",
+      "uniq",
+      "unique",
+      "unset_e",
+      "unshift",
+      "unzip_archive",
+      "update",
+      "upper",
+      "uptime",
+      "url_decode",
+      "url_encode",
+      "utc_now",
+      "values",
+      "vmstat",
+      "w_cmd",
+      "wait_pid",
+      "watch",
+      "wc",
+      "whereis",
+      "which",
+      "whoami",
+      "whois",
+      "wipe",
+      "write",
+      "write_bytes",
+      "write_lines",
+      "xargs",
+      "xxd",
+      "xz_compress",
+      "xz_decompress",
+      "yaml_parse",
+      "yaml_read",
+      "yaml_stringify",
+      "yaml_write",
+      "yes_cmd",
+      "zfill",
+      "zip",
+      "zip_archive",
+      "zip_list",
+      "zip_longest",
+      "~List",
+      "~Set",
+      "~Tuple",
+      "~iSet"
+    ]
+  },
+  "debugDecorators": [
+    {
+      "name": "@debug on",
+      "kind": "Keyword",
+      "detail": "Enable the debug trace system",
+      "insertText": "@debug on"
+    },
+    {
+      "name": "@debug off",
+      "kind": "Keyword",
+      "detail": "Disable the debug trace system",
+      "insertText": "@debug off"
+    },
+    {
+      "name": "@debug sample",
+      "kind": "Keyword",
+      "detail": "Only trace every Nth event (sampling mode)",
+      "insertText": "@debug sample ${1:10}"
+    },
+    {
+      "name": "@breakpoint",
+      "kind": "Keyword",
+      "detail": "Take a variable snapshot (non-blocking)",
+      "insertText": "@breakpoint(\"${1:name}\")"
+    },
+    {
+      "name": "@breakpoint pause",
+      "kind": "Keyword",
+      "detail": "Pause execution until Enter is pressed",
+      "insertText": "@breakpoint pause"
+    },
+    {
+      "name": "@watch",
+      "kind": "Keyword",
+      "detail": "Alert when an expression becomes true",
+      "insertText": "@watch(\"${1:expression}\")"
+    },
+    {
+      "name": "@checkpoint",
+      "kind": "Keyword",
+      "detail": "Save full state for time-travel debugging",
+      "insertText": "@checkpoint(\"${1:name}\")"
+    },
+    {
+      "name": "@track",
+      "kind": "Keyword",
+      "detail": "Selectively track variables, functions, or categories",
+      "insertText": "@track ${1:var(x) fn(y) loop}"
+    },
+    {
+      "name": "@notrack",
+      "kind": "Keyword",
+      "detail": "Exclude items from tracking",
+      "insertText": "@notrack ${1:var(x)}"
+    },
+    {
+      "name": "@profile",
+      "kind": "Keyword",
+      "detail": "Measure function execution time",
+      "insertText": "@profile fn ${1:functionName}"
+    },
+    {
+      "name": "@log",
+      "kind": "Keyword",
+      "detail": "Print a log message with {var} interpolation",
+      "insertText": "@log \"${1:message {var}}\""
+    },
+    {
+      "name": "@log when",
+      "kind": "Keyword",
+      "detail": "Conditional log: only print when expression is true",
+      "insertText": "@log when ${1:condition} \"${2:message}\""
+    }
+  ]
+}

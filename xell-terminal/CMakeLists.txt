@@ -154,6 +154,88 @@ target_include_directories(xell-terminal PRIVATE
 
 target_link_libraries(xell-terminal PRIVATE SDL3::SDL3 SDL3_ttf::SDL3_ttf libcmark-gfm-extensions_static libcmark-gfm_static tree-sitter ${CMAKE_DL_LIBS})
 
+# ---- Optional 3D Pet Companion Extension (strictly isolated) -----------------
+option(XELL_ENABLE_PET "Build native 3D pet companion extension" ON)
+if(XELL_ENABLE_PET)
+    find_package(OpenGL REQUIRED)
+
+    FetchContent_Declare(
+        glm
+        GIT_REPOSITORY https://github.com/g-truc/glm.git
+        GIT_TAG        1.0.1
+        GIT_SHALLOW    TRUE
+    )
+    FetchContent_MakeAvailable(glm)
+
+    FetchContent_Declare(
+        tinygltf
+        GIT_REPOSITORY https://github.com/syoyo/tinygltf.git
+        GIT_TAG        v2.9.5
+        GIT_SHALLOW    TRUE
+    )
+    set(TINYGLTF_HEADER_ONLY ON CACHE BOOL "" FORCE)
+    set(TINYGLTF_BUILD_LOADER_EXAMPLE OFF CACHE BOOL "" FORCE)
+    FetchContent_MakeAvailable(tinygltf)
+
+    FetchContent_Declare(
+        entt
+        GIT_REPOSITORY https://github.com/skypjack/entt.git
+        GIT_TAG        v3.14.0
+        GIT_SHALLOW    TRUE
+    )
+    FetchContent_MakeAvailable(entt)
+
+    FetchContent_Declare(
+        glad
+        GIT_REPOSITORY https://github.com/Dav1dde/glad.git
+        GIT_TAG        v0.1.36
+        GIT_SHALLOW    TRUE
+    )
+    set(GLAD_PROFILE "core" CACHE STRING "" FORCE)
+    set(GLAD_API "gl=4.5" CACHE STRING "" FORCE)
+    set(GLAD_GENERATOR "c" CACHE STRING "" FORCE)
+    FetchContent_MakeAvailable(glad)
+
+    target_sources(xell-terminal PRIVATE
+        extentions/PetsSystem/xell_pet_loader/src/pet_loader.cpp
+        extentions/PetsSystem/xell_pet_loader/src/tinygltf_impl.cpp
+        extentions/PetsSystem/engine_core/Renderer/Buffer.cpp
+        extentions/PetsSystem/engine_core/Renderer/VertexArray.cpp
+        extentions/PetsSystem/engine_core/Renderer/UniformBuffer.cpp
+        extentions/PetsSystem/engine_core/Transform/Transform.cpp
+        extentions/PetsSystem/engine_core/Shaders/Shader.cpp
+        extentions/PetsSystem/runtime/pet_animator.cpp
+        extentions/PetsSystem/runtime/pet_renderer.cpp
+        extentions/PetsSystem/runtime/pet_environment.cpp
+        extentions/PetsSystem/runtime/pet_controller.cpp
+    )
+
+    target_include_directories(xell-terminal PRIVATE
+        extentions/PetsSystem/xell_pet_loader/include
+        extentions/PetsSystem/engine_core
+        extentions/PetsSystem/runtime
+        src/third_party
+        "${tinygltf_SOURCE_DIR}"
+    )
+
+    target_link_libraries(xell-terminal PRIVATE
+        glm::glm
+        EnTT::EnTT
+        glad
+        OpenGL::GL
+    )
+
+    target_compile_definitions(xell-terminal PRIVATE XELL_ENABLE_PET=1 GLM_ENABLE_EXPERIMENTAL=1 TINYGLTF_NO_STB_IMAGE_WRITE=1)
+
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/extentions/PetsSystem/assets/free-low-poly-animals-cc0/GLB")
+        add_custom_command(TARGET xell-terminal POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/assets/pets"
+            COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/extentions/PetsSystem/assets/free-low-poly-animals-cc0/GLB" "${CMAKE_CURRENT_BINARY_DIR}/assets/pets"
+            COMMENT "Copying 3D pet GLB assets to build directory"
+        )
+    endif()
+endif()
+
 # Platform-specific libraries
 if(WIN32)
     target_link_libraries(xell-terminal PRIVATE kernel32 user32)

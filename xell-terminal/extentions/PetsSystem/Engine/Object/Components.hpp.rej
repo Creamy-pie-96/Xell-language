@@ -1,0 +1,10 @@
+--- Components.hpp
++++ Components.hpp
+@@ -4,6 +4,7 @@
+ #include "Renderer/Mesh.hpp"
+ #include "Materials/Material.hpp"
+ #include "Renderer/Light.hpp"
++#include "Renderer/Renderer.hpp"
+ 
+ namespace HuntEngine {
+ 

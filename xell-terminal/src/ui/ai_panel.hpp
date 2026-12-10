@@ -31,6 +31,7 @@ namespace xterm
         void addFileContext(const std::string &filePath, const std::string &displayName = "");
 
         bool isComposerFocused() const { return composerFocused_; }
+        const PixelRect &composerRect() const { return composerRect_; }
         void focusComposer() { composerFocused_ = true; caretResetMs_ = SDL_GetTicks(); }
         void unfocus() { composerFocused_ = false; }
         bool isDraggingScrollbar() const { return draggingScrollbar_; }

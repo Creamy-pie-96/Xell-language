@@ -1162,7 +1162,9 @@ namespace xterm
             return std::max(digits + 3, 5);
         }
 
-        int codeAreaWidth() const { return rect_.w - gutterWidth(); }
+        void setRightReserveCols(int cols) { rightReserveCols_ = std::max(0, cols); }
+        int rightReserveCols() const { return rightReserveCols_; }
+        int codeAreaWidth() const { return std::max(1, rect_.w - gutterWidth() - rightReserveCols_); }
         bool hasHorizontalScrollbar() const
         {
             return showScrollbar_ && rect_.h > 1 && maxLineWidth() > codeAreaWidth();
@@ -1858,6 +1860,8 @@ namespace xterm
             return static_cast<int>(si);
         }
 
+        int rightReserveCols_ = 12; // Reserve right padding for minimap + scrollbar
+
         void clampCursor(BufferPos &pos) const
         {
             pos.row = std::clamp(pos.row, 0, buffer_.lineCount() - 1);
@@ -1873,13 +1877,13 @@ namespace xterm
             if (cursor_.row >= scrollTopLine_ + textH)
                 scrollTopLine_ = cursor_.row - textH + 1;
 
-            // Horizontal scroll (display columns)
+            // Horizontal scroll (display columns) with comfortable right-edge margin
             int codeW = codeAreaWidth();
             int cursorCharCol = utf8ByteToCol(buffer_.getLine(cursor_.row), cursor_.col);
             if (cursorCharCol < scrollLeftCol_)
                 scrollLeftCol_ = cursorCharCol;
-            if (cursorCharCol >= scrollLeftCol_ + codeW)
-                scrollLeftCol_ = cursorCharCol - codeW + 1;
+            if (cursorCharCol >= scrollLeftCol_ + codeW - 1)
+                scrollLeftCol_ = std::max(0, cursorCharCol - codeW + 2);
 
             clampScroll();
             smoothScrollY_ = targetScrollY_ = static_cast<float>(scrollTopLine_);

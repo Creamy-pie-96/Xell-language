@@ -566,6 +566,30 @@ namespace xterm
             visual_.glassInspector = (it->second == "true");
         if (auto it = kv.find("glassAI"); it != kv.end())
             visual_.glassAI = (it->second == "true");
+        if (auto it = kv.find("petEnabled"); it != kv.end())
+            visual_.petEnabled = (it->second == "true");
+        if (auto it = kv.find("petCat"); it != kv.end())
+            visual_.petCat = (it->second == "true");
+        if (auto it = kv.find("petFox"); it != kv.end())
+            visual_.petFox = (it->second == "true");
+        if (auto it = kv.find("petOwl"); it != kv.end())
+            visual_.petOwl = (it->second == "true");
+        if (auto it = kv.find("jellyUiEnabled"); it != kv.end())
+            visual_.jellyUiEnabled = (it->second == "true");
+        if (auto it = kv.find("jellyTextEnabled"); it != kv.end())
+            visual_.jellyTextEnabled = (it->second == "true");
+        if (auto it = kv.find("jellyWobblinessPct"); it != kv.end())
+        {
+            try { visual_.jellyWobblinessPct = std::clamp(std::stoi(it->second), 25, 200); } catch (...) {}
+        }
+        if (auto it = kv.find("jellyMouseSensitivityPct"); it != kv.end())
+        {
+            try { visual_.jellyMouseSensitivityPct = std::clamp(std::stoi(it->second), 10, 200); } catch (...) {}
+        }
+        if (auto it = kv.find("petAwarenessRadiusPx"); it != kv.end())
+        {
+            try { visual_.petAwarenessRadiusPx = std::clamp(std::stoi(it->second), 30, 800); } catch (...) {}
+        }
     }
 
     bool ThemeManager::saveSettings()
@@ -592,7 +616,16 @@ namespace xterm
           << "  \"glassEditor\": " << (visual_.glassEditor ? "true" : "false") << ",\n"
           << "  \"glassTerminal\": " << (visual_.glassTerminal ? "true" : "false") << ",\n"
           << "  \"glassInspector\": " << (visual_.glassInspector ? "true" : "false") << ",\n"
-          << "  \"glassAI\": " << (visual_.glassAI ? "true" : "false") << "\n"
+          << "  \"glassAI\": " << (visual_.glassAI ? "true" : "false") << ",\n"
+          << "  \"petEnabled\": " << (visual_.petEnabled ? "true" : "false") << ",\n"
+          << "  \"petCat\": " << (visual_.petCat ? "true" : "false") << ",\n"
+          << "  \"petFox\": " << (visual_.petFox ? "true" : "false") << ",\n"
+          << "  \"petOwl\": " << (visual_.petOwl ? "true" : "false") << ",\n"
+          << "  \"jellyUiEnabled\": " << (visual_.jellyUiEnabled ? "true" : "false") << ",\n"
+          << "  \"jellyTextEnabled\": " << (visual_.jellyTextEnabled ? "true" : "false") << ",\n"
+          << "  \"jellyWobblinessPct\": " << visual_.jellyWobblinessPct << ",\n"
+          << "  \"jellyMouseSensitivityPct\": " << visual_.jellyMouseSensitivityPct << ",\n"
+          << "  \"petAwarenessRadiusPx\": " << visual_.petAwarenessRadiusPx << "\n"
           << "}\n";
         return f.good();
     }

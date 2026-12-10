@@ -186,10 +186,8 @@ namespace xterm
         {
             const int drawSize = size + 4;
             const int offset = (drawSize - size) / 2;
-            SDL_SetTextureAlphaMod(tex, tint.a);
-            SDL_FRect dst{static_cast<float>(x - offset), static_cast<float>(y - offset),
-                          static_cast<float>(drawSize), static_cast<float>(drawSize)};
-            SDL_RenderTexture(renderer_, tex, nullptr, &dst);
+            ui.drawTexture(tex, PixelRect{x - offset, y - offset, drawSize, drawSize},
+                           Color{255, 255, 255, tint.a});
             return;
         }
 

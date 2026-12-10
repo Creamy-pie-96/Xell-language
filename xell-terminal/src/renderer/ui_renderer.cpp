@@ -1,5 +1,6 @@
 #include "ui_renderer.hpp"
 #include "backdrop_blur.hpp"
+#include "jelly_field.hpp"
 #include "../theme/theme.hpp"
 
 #include <algorithm>
@@ -19,21 +20,39 @@ namespace xterm
             return SDL_FColor{c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, c.a / 255.0f};
         }
 
-        std::vector<SDL_FPoint> buildRoundedRectLoop(float x, float y, float w, float h, float r)
+        std::vector<SDL_FPoint> buildRoundedRectLoop(float x, float y, float w, float h, float r,
+                                                   int segsH = 1, int segsV = 1, bool forceCornerArcs = false)
         {
             std::vector<SDL_FPoint> pts;
             float maxR = std::min(w, h) * 0.5f;
             r = std::clamp(r, 0.0f, maxR);
-            if (r < 0.5f)
+            segsH = std::max(1, segsH);
+            segsV = std::max(1, segsV);
+
+            auto addLineInterior = [&](float x0, float y0, float x1, float y1, int segs)
             {
+                for (int i = 1; i < segs; ++i)
+                {
+                    float t = static_cast<float>(i) / static_cast<float>(segs);
+                    pts.push_back({x0 + (x1 - x0) * t, y0 + (y1 - y0) * t});
+                }
+            };
+
+            if (r < 0.5f && !forceCornerArcs)
+            {
+                pts.reserve(static_cast<size_t>(2 * (segsH + segsV)));
                 pts.push_back({x, y});
+                addLineInterior(x, y, x + w, y, segsH);
                 pts.push_back({x + w, y});
+                addLineInterior(x + w, y, x + w, y + h, segsV);
                 pts.push_back({x + w, y + h});
+                addLineInterior(x + w, y + h, x, y + h, segsH);
                 pts.push_back({x, y + h});
+                addLineInterior(x, y + h, x, y, segsV);
                 return pts;
             }
 
-            pts.reserve(4 * (kCornerSegs + 1));
+            pts.reserve(static_cast<size_t>(4 * (kCornerSegs + 1) + 2 * (segsH + segsV - 2)));
 
             auto addArc = [&](float cx, float cy, float startAngle, float endAngle)
             {
@@ -45,11 +64,15 @@ namespace xterm
                 }
             };
 
-            // Top-left -> Top-right -> Bottom-right -> Bottom-left (clockwise)
+            // Top-left -> Top edge -> Top-right -> Right edge -> Bottom-right -> Bottom edge -> Bottom-left -> Left edge
             addArc(x + r, y + r, kPi, kPi * 1.5f);
+            addLineInterior(x + r, y, x + w - r, y, segsH);
             addArc(x + w - r, y + r, kPi * 1.5f, kPi * 2.0f);
+            addLineInterior(x + w, y + r, x + w, y + h - r, segsV);
             addArc(x + w - r, y + h - r, 0.0f, kPi * 0.5f);
+            addLineInterior(x + w - r, y + h, x + r, y + h, segsH);
             addArc(x + r, y + h - r, kPi * 0.5f, kPi);
+            addLineInterior(x, y + h - r, x, y + r, segsV);
 
             return pts;
         }
@@ -322,22 +345,99 @@ namespace xterm
     // Primitives
     // =========================================================================
 
+    void UIRenderer::renderDeformedRect(PixelRect r, Color c)
+    {
+        SDL_FColor sc = toSDLFColor(c);
+        float x0 = static_cast<float>(r.x);
+        float y0 = static_cast<float>(r.y);
+        float x1 = x0 + static_cast<float>(r.w);
+        float y1 = y0 + static_cast<float>(r.h);
+        auto samplePinned = [&](float px, float py) -> SDL_FPoint
+        {
+            float dx = jellyField_->sampleX(px, py);
+            float dy = jellyField_->sampleY(px, py);
+            if (frameWinW_ > 0 && (px <= 0.5f || px >= static_cast<float>(frameWinW_) - 0.5f))
+                dx = 0.0f;
+            if (frameWinH_ > 0 && (py <= 0.5f || py >= static_cast<float>(frameWinH_) - 0.5f))
+                dy = 0.0f;
+            return SDL_FPoint{px + dx, py + dy};
+        };
+
+        // Global 16px-aligned grid so adjacent panels share identical edge vertices (zero seams/leaks)
+        constexpr float kStep = 16.0f;
+        auto buildAxis = [](float a, float b, std::vector<float> &out)
+        {
+            out.clear();
+            out.push_back(a);
+            float first = std::floor(a / kStep) * kStep + kStep;
+            for (float v = first; v < b - 0.5f; v += kStep)
+            {
+                if (v > a + 0.5f)
+                    out.push_back(v);
+            }
+            out.push_back(b);
+        };
+
+        std::vector<float> xs, ys;
+        buildAxis(x0, x1, xs);
+        buildAxis(y0, y1, ys);
+
+        const int nx = static_cast<int>(xs.size());
+        const int ny = static_cast<int>(ys.size());
+        std::vector<SDL_Vertex> verts;
+        verts.reserve(static_cast<size_t>(nx * ny));
+        for (int iy = 0; iy < ny; ++iy)
+        {
+            for (int ix = 0; ix < nx; ++ix)
+                verts.push_back(SDL_Vertex{samplePinned(xs[ix], ys[iy]), sc, {0.0f, 0.0f}});
+        }
+        std::vector<int> indices;
+        indices.reserve(static_cast<size_t>((nx - 1) * (ny - 1) * 6));
+        for (int iy = 0; iy < ny - 1; ++iy)
+        {
+            for (int ix = 0; ix < nx - 1; ++ix)
+            {
+                int v00 = iy * nx + ix;
+                int v10 = v00 + 1;
+                int v01 = (iy + 1) * nx + ix;
+                int v11 = v01 + 1;
+                indices.push_back(v00);
+                indices.push_back(v10);
+                indices.push_back(v01);
+                indices.push_back(v10);
+                indices.push_back(v11);
+                indices.push_back(v01);
+            }
+        }
+        SDL_RenderGeometry(renderer_, nullptr, verts.data(), static_cast<int>(verts.size()),
+                           indices.data(), static_cast<int>(indices.size()));
+    }
+
     void UIRenderer::fillSurface(PixelRect r, Color c)
     {
         if (!renderer_ || r.empty())
             return;
+        const bool doJelly = (jellyField_ && jellyField_->hasActiveSprings());
         if (backdropBlur_ && backdropBlur_->isActive() && window_ && frameWinW_ > 0 && frameWinH_ > 0)
         {
-            backdropBlur_->renderBackdropRect(window_, frameWinW_, frameWinH_, r.x, r.y, r.w, r.h);
+            if (!doJelly)
+                backdropBlur_->renderBackdropRect(window_, frameWinW_, frameWinH_, r.x, r.y, r.w, r.h);
             SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
         }
         else
         {
             SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_NONE);
         }
-        SDL_SetRenderDrawColor(renderer_, c.r, c.g, c.b, c.a);
-        SDL_FRect sr{static_cast<float>(r.x), static_cast<float>(r.y), static_cast<float>(r.w), static_cast<float>(r.h)};
-        SDL_RenderFillRect(renderer_, &sr);
+        if (doJelly)
+        {
+            renderDeformedRect(r, c);
+        }
+        else
+        {
+            SDL_SetRenderDrawColor(renderer_, c.r, c.g, c.b, c.a);
+            SDL_FRect sr{static_cast<float>(r.x), static_cast<float>(r.y), static_cast<float>(r.w), static_cast<float>(r.h)};
+            SDL_RenderFillRect(renderer_, &sr);
+        }
         SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
     }
 
@@ -345,6 +445,11 @@ namespace xterm
     {
         if (!renderer_ || r.empty() || c.a == 0)
             return;
+        if (jellyField_ && jellyField_->hasActiveSprings())
+        {
+            renderDeformedRect(r, c);
+            return;
+        }
         SDL_SetRenderDrawColor(renderer_, c.r, c.g, c.b, c.a);
         SDL_FRect sr{static_cast<float>(r.x), static_cast<float>(r.y), static_cast<float>(r.w), static_cast<float>(r.h)};
         SDL_RenderFillRect(renderer_, &sr);
@@ -399,9 +504,13 @@ namespace xterm
             return;
         }
 
+        const bool doJelly = (jellyField_ && jellyField_->hasActiveSprings());
+        const int segsH = doJelly ? std::clamp(r.w / 10, 1, 96) : 1;
+        const int segsV = doJelly ? std::clamp(r.h / 10, 1, 96) : 1;
         auto loop = buildRoundedRectLoop(
             static_cast<float>(r.x), static_cast<float>(r.y),
-            static_cast<float>(r.w), static_cast<float>(r.h), rad);
+            static_cast<float>(r.w), static_cast<float>(r.h), rad,
+            segsH, segsV);
 
         const SDL_FColor sc = toSDLFColor(c);
         const float cx = r.x + r.w * 0.5f;
@@ -409,9 +518,15 @@ namespace xterm
 
         std::vector<SDL_Vertex> verts;
         verts.reserve(loop.size() + 1);
-        verts.push_back(SDL_Vertex{{cx, cy}, sc, {0.0f, 0.0f}});
+        float cdx = doJelly ? jellyField_->sampleX(cx, cy) : 0.0f;
+        float cdy = doJelly ? jellyField_->sampleY(cx, cy) : 0.0f;
+        verts.push_back(SDL_Vertex{{cx + cdx, cy + cdy}, sc, {0.0f, 0.0f}});
         for (const auto &p : loop)
-            verts.push_back(SDL_Vertex{p, sc, {0.0f, 0.0f}});
+        {
+            float pdx = doJelly ? jellyField_->sampleX(p.x, p.y) : 0.0f;
+            float pdy = doJelly ? jellyField_->sampleY(p.x, p.y) : 0.0f;
+            verts.push_back(SDL_Vertex{{p.x + pdx, p.y + pdy}, sc, {0.0f, 0.0f}});
+        }
 
         std::vector<int> indices;
         indices.reserve(loop.size() * 3);
@@ -453,6 +568,39 @@ namespace xterm
             static constexpr std::array<int, 6> idx = {0, 1, 2, 0, 2, 3};
             SDL_RenderGeometry(renderer_, nullptr, v.data(), 4, idx.data(), 6);
         };
+
+        if (jellyField_ && jellyField_->hasActiveSprings())
+        {
+            const int segsH = std::clamp(r.w / 10, 1, 96);
+            const int segsV = std::clamp(r.h / 10, 1, 96);
+            auto loop = buildRoundedRectLoop(x, y, w, h, rad, segsH, segsV);
+            if (!loop.empty())
+            {
+                const float cx = x + w * 0.5f;
+                const float cy = y + h * 0.5f;
+                Color midCol = Color::lerp(topCol, botCol, 0.5f);
+                std::vector<SDL_Vertex> verts;
+                verts.reserve(loop.size() + 1);
+                verts.push_back(SDL_Vertex{{cx + jellyField_->sampleX(cx, cy), cy + jellyField_->sampleY(cx, cy)}, toSDLFColor(midCol), {0.0f, 0.0f}});
+                for (const auto &p : loop)
+                {
+                    float frac = std::clamp((p.y - y) / std::max(1.0f, h), 0.0f, 1.0f);
+                    SDL_FColor pc = toSDLFColor(Color::lerp(topCol, botCol, frac));
+                    verts.push_back(SDL_Vertex{{p.x + jellyField_->sampleX(p.x, p.y), p.y + jellyField_->sampleY(p.x, p.y)}, pc, {0.0f, 0.0f}});
+                }
+                std::vector<int> indices;
+                indices.reserve(loop.size() * 3);
+                const int n = static_cast<int>(loop.size());
+                for (int i = 0; i < n; ++i)
+                {
+                    indices.push_back(0);
+                    indices.push_back(1 + i);
+                    indices.push_back(1 + ((i + 1) % n));
+                }
+                SDL_RenderGeometry(renderer_, nullptr, verts.data(), static_cast<int>(verts.size()), indices.data(), static_cast<int>(indices.size()));
+                return;
+            }
+        }
 
         if (rad < 0.75f || !circleTex_)
         {
@@ -538,8 +686,9 @@ namespace xterm
         if (!renderer_ || r.empty() || c.a == 0 || thickness <= 0.0f)
             return;
 
+        const bool doJelly = (jellyField_ && jellyField_->hasActiveSprings());
         float rad = std::clamp(radius, 0.0f, std::min(static_cast<float>(r.w), static_cast<float>(r.h)) * 0.5f);
-        if (rad < 0.75f && thickness <= 1.1f)
+        if (!doJelly && rad < 0.75f && thickness <= 1.1f)
         {
             SDL_SetRenderDrawColor(renderer_, c.r, c.g, c.b, c.a);
             SDL_FRect sr{static_cast<float>(r.x), static_cast<float>(r.y), static_cast<float>(r.w), static_cast<float>(r.h)};
@@ -557,8 +706,11 @@ namespace xterm
         float innerW = std::max(0.0f, outerW - 2.0f * thickness);
         float innerH = std::max(0.0f, outerH - 2.0f * thickness);
 
-        auto outer = buildRoundedRectLoop(outerX, outerY, outerW, outerH, rad);
-        auto inner = buildRoundedRectLoop(innerX, innerY, innerW, innerH, std::max(0.0f, rad - thickness));
+        const int segsH = doJelly ? std::clamp(r.w / 10, 1, 96) : 1;
+        const int segsV = doJelly ? std::clamp(r.h / 10, 1, 96) : 1;
+        const bool useArcs = (rad >= 0.5f);
+        auto outer = buildRoundedRectLoop(outerX, outerY, outerW, outerH, rad, segsH, segsV, useArcs);
+        auto inner = buildRoundedRectLoop(innerX, innerY, innerW, innerH, std::max(0.0f, rad - thickness), segsH, segsV, useArcs);
         if (outer.size() != inner.size() || outer.empty())
             return;
 
@@ -568,8 +720,21 @@ namespace xterm
         verts.reserve(n * 2);
         for (int i = 0; i < n; ++i)
         {
-            verts.push_back(SDL_Vertex{outer[i], sc, {0.0f, 0.0f}});
-            verts.push_back(SDL_Vertex{inner[i], sc, {0.0f, 0.0f}});
+            SDL_FPoint po = outer[i];
+            SDL_FPoint pi = inner[i];
+            if (doJelly)
+            {
+                float ox = jellyField_->sampleX(po.x, po.y);
+                float oy = jellyField_->sampleY(po.x, po.y);
+                float ix = jellyField_->sampleX(pi.x, pi.y);
+                float iy = jellyField_->sampleY(pi.x, pi.y);
+                po.x += ox;
+                po.y += oy;
+                pi.x += ix;
+                pi.y += iy;
+            }
+            verts.push_back(SDL_Vertex{po, sc, {0.0f, 0.0f}});
+            verts.push_back(SDL_Vertex{pi, sc, {0.0f, 0.0f}});
         }
 
         std::vector<int> indices;
@@ -751,15 +916,43 @@ namespace xterm
         return true;
     }
 
+    void UIRenderer::drawTexturedQuad(SDL_Texture *tex, float x, float y, float w, float h, Color tint)
+    {
+        if (!renderer_ || !tex || w <= 0.0f || h <= 0.0f || tint.a == 0)
+            return;
+        if (jellyField_ && jellyField_->hasActiveSprings())
+        {
+            const SDL_FColor sc = toSDLFColor(tint);
+            const float x1 = x + w;
+            const float y1 = y + h;
+            SDL_Vertex verts[4] = {
+                SDL_Vertex{{x + jellyField_->sampleX(x, y), y + jellyField_->sampleY(x, y)}, sc, {0.0f, 0.0f}},
+                SDL_Vertex{{x1 + jellyField_->sampleX(x1, y), y + jellyField_->sampleY(x1, y)}, sc, {1.0f, 0.0f}},
+                SDL_Vertex{{x1 + jellyField_->sampleX(x1, y1), y1 + jellyField_->sampleY(x1, y1)}, sc, {1.0f, 1.0f}},
+                SDL_Vertex{{x + jellyField_->sampleX(x, y1), y1 + jellyField_->sampleY(x, y1)}, sc, {0.0f, 1.0f}}};
+            static constexpr int idx[6] = {0, 1, 2, 0, 2, 3};
+            SDL_RenderGeometry(renderer_, tex, verts, 4, idx, 6);
+            return;
+        }
+        SDL_SetTextureColorMod(tex, tint.r, tint.g, tint.b);
+        SDL_SetTextureAlphaMod(tex, tint.a);
+        SDL_FRect dst{x, y, w, h};
+        SDL_RenderTexture(renderer_, tex, nullptr, &dst);
+    }
+
+    void UIRenderer::drawTexture(SDL_Texture *tex, PixelRect dst, Color tint)
+    {
+        if (dst.empty())
+            return;
+        drawTexturedQuad(tex, static_cast<float>(dst.x), static_cast<float>(dst.y),
+                         static_cast<float>(dst.w), static_cast<float>(dst.h), tint);
+    }
+
     void UIRenderer::drawPlayIcon(PixelRect r, Color c)
     {
-        if (!renderer_ || !playIconTex_ || r.empty() || c.a == 0)
+        if (!playIconTex_ || r.empty() || c.a == 0)
             return;
-        SDL_SetTextureColorMod(playIconTex_, c.r, c.g, c.b);
-        SDL_SetTextureAlphaMod(playIconTex_, c.a);
-        SDL_FRect dst{static_cast<float>(r.x), static_cast<float>(r.y),
-                      static_cast<float>(r.w), static_cast<float>(r.h)};
-        SDL_RenderTexture(renderer_, playIconTex_, nullptr, &dst);
+        drawTexture(playIconTex_, r, c);
     }
 
     void UIRenderer::drawFrostedGlassOverlay(int winW, int winH, const UITheme &theme, int grainPct)
@@ -852,22 +1045,26 @@ namespace xterm
         SDL_Texture *tex = (radius <= 10.0f && smallCircleTex_) ? smallCircleTex_ : circleTex_;
         if (tex)
         {
-            SDL_SetTextureColorMod(tex, c.r, c.g, c.b);
-            SDL_SetTextureAlphaMod(tex, c.a);
-            SDL_FRect dst{cx - radius, cy - radius, radius * 2.0f, radius * 2.0f};
-            SDL_RenderTexture(renderer_, tex, nullptr, &dst);
+            drawTexturedQuad(tex, cx - radius, cy - radius, radius * 2.0f, radius * 2.0f, c);
             return;
         }
 
         constexpr int segs = 24;
         const SDL_FColor sc = toSDLFColor(c);
+        const bool doJelly = (jellyField_ && jellyField_->hasActiveSprings());
         std::vector<SDL_Vertex> verts;
         verts.reserve(segs + 1);
-        verts.push_back(SDL_Vertex{{cx, cy}, sc, {0.0f, 0.0f}});
+        float cdx = doJelly ? jellyField_->sampleX(cx, cy) : 0.0f;
+        float cdy = doJelly ? jellyField_->sampleY(cx, cy) : 0.0f;
+        verts.push_back(SDL_Vertex{{cx + cdx, cy + cdy}, sc, {0.0f, 0.0f}});
         for (int i = 0; i < segs; ++i)
         {
             float a = (2.0f * kPi * i) / segs;
-            verts.push_back(SDL_Vertex{{cx + std::cos(a) * radius, cy + std::sin(a) * radius}, sc, {0.0f, 0.0f}});
+            float px = cx + std::cos(a) * radius;
+            float py = cy + std::sin(a) * radius;
+            float pdx = doJelly ? jellyField_->sampleX(px, py) : 0.0f;
+            float pdy = doJelly ? jellyField_->sampleY(px, py) : 0.0f;
+            verts.push_back(SDL_Vertex{{px + pdx, py + pdy}, sc, {0.0f, 0.0f}});
         }
 
         std::vector<int> indices;
@@ -888,6 +1085,19 @@ namespace xterm
     {
         if (!renderer_ || col.a == 0)
             return;
+        if (jellyField_ && jellyField_->hasActiveSprings())
+        {
+            auto deformPt = [&](SDL_FPoint &p)
+            {
+                float dx = jellyField_->sampleX(p.x, p.y);
+                float dy = jellyField_->sampleY(p.x, p.y);
+                p.x += dx;
+                p.y += dy;
+            };
+            deformPt(a);
+            deformPt(b);
+            deformPt(c);
+        }
         const SDL_FColor sc = toSDLFColor(col);
         std::array<SDL_Vertex, 3> verts = {
             SDL_Vertex{a, sc, {0.0f, 0.0f}},
@@ -909,6 +1119,35 @@ namespace xterm
         float ny = (dx / len) * (thickness * 0.5f);
 
         const SDL_FColor sc = toSDLFColor(col);
+        if (jellyField_ && jellyField_->hasActiveSprings() && len > 8.0f)
+        {
+            const int segs = std::clamp(static_cast<int>(std::ceil(len / 10.0f)), 2, 128);
+            std::vector<SDL_Vertex> verts(static_cast<size_t>((segs + 1) * 2));
+            std::vector<int> indices(static_cast<size_t>(segs * 6));
+            for (int i = 0; i <= segs; ++i)
+            {
+                float t = static_cast<float>(i) / static_cast<float>(segs);
+                float px = x1 + dx * t;
+                float py = y1 + dy * t;
+                float jx = jellyField_->sampleX(px, py);
+                float jy = jellyField_->sampleY(px, py);
+                verts[i * 2] = SDL_Vertex{{px + jx + nx, py + jy + ny}, sc, {0.0f, 0.0f}};
+                verts[i * 2 + 1] = SDL_Vertex{{px + jx - nx, py + jy - ny}, sc, {0.0f, 0.0f}};
+            }
+            for (int i = 0; i < segs; ++i)
+            {
+                int b = i * 2;
+                indices[i * 6 + 0] = b;
+                indices[i * 6 + 1] = b + 2;
+                indices[i * 6 + 2] = b + 1;
+                indices[i * 6 + 3] = b + 2;
+                indices[i * 6 + 4] = b + 3;
+                indices[i * 6 + 5] = b + 1;
+            }
+            SDL_RenderGeometry(renderer_, nullptr, verts.data(), (segs + 1) * 2, indices.data(), segs * 6);
+            return;
+        }
+
         std::array<SDL_Vertex, 4> verts = {
             SDL_Vertex{{x1 + nx, y1 + ny}, sc, {0.0f, 0.0f}},
             SDL_Vertex{{x2 + nx, y2 + ny}, sc, {0.0f, 0.0f}},
@@ -923,6 +1162,26 @@ namespace xterm
         if (!renderer_ || w <= 0 || c.a == 0)
             return;
         SDL_SetRenderDrawColor(renderer_, c.r, c.g, c.b, c.a);
+        if (jellyField_ && jellyField_->hasActiveSprings())
+        {
+            const int segs = std::clamp(w / 10, 1, 128);
+            float fy = static_cast<float>(y);
+            float x0 = static_cast<float>(x);
+            float span = static_cast<float>(std::max(1, w - 1));
+            float prevX = x0 + jellyField_->sampleX(x0, fy);
+            float prevY = fy + jellyField_->sampleY(x0, fy);
+            for (int i = 1; i <= segs; ++i)
+            {
+                float t = static_cast<float>(i) / static_cast<float>(segs);
+                float bx = x0 + span * t;
+                float nx = bx + jellyField_->sampleX(bx, fy);
+                float ny = fy + jellyField_->sampleY(bx, fy);
+                SDL_RenderLine(renderer_, prevX, prevY, nx, ny);
+                prevX = nx;
+                prevY = ny;
+            }
+            return;
+        }
         SDL_RenderLine(renderer_, static_cast<float>(x), static_cast<float>(y),
                        static_cast<float>(x + w - 1), static_cast<float>(y));
     }
@@ -932,6 +1191,26 @@ namespace xterm
         if (!renderer_ || h <= 0 || c.a == 0)
             return;
         SDL_SetRenderDrawColor(renderer_, c.r, c.g, c.b, c.a);
+        if (jellyField_ && jellyField_->hasActiveSprings())
+        {
+            const int segs = std::clamp(h / 10, 1, 128);
+            float fx = static_cast<float>(x);
+            float y0 = static_cast<float>(y);
+            float span = static_cast<float>(std::max(1, h - 1));
+            float prevX = fx + jellyField_->sampleX(fx, y0);
+            float prevY = y0 + jellyField_->sampleY(fx, y0);
+            for (int i = 1; i <= segs; ++i)
+            {
+                float t = static_cast<float>(i) / static_cast<float>(segs);
+                float by = y0 + span * t;
+                float nx = fx + jellyField_->sampleX(fx, by);
+                float ny = by + jellyField_->sampleY(fx, by);
+                SDL_RenderLine(renderer_, prevX, prevY, nx, ny);
+                prevX = nx;
+                prevY = ny;
+            }
+            return;
+        }
         SDL_RenderLine(renderer_, static_cast<float>(x), static_cast<float>(y),
                        static_cast<float>(x), static_cast<float>(y + h - 1));
     }
@@ -960,6 +1239,42 @@ namespace xterm
         if (!renderer_)
             return;
         SDL_Rect next{r.x, r.y, std::max(0, r.w), std::max(0, r.h)};
+        if (jellyField_ && jellyField_->hasActiveSprings() && !r.empty())
+        {
+            float minDx = 0.0f, maxDx = 0.0f, minDy = 0.0f, maxDy = 0.0f;
+            auto samplePt = [&](float px, float py)
+            {
+                float dx = jellyField_->sampleX(px, py);
+                float dy = jellyField_->sampleY(px, py);
+                minDx = std::min(minDx, dx);
+                maxDx = std::max(maxDx, dx);
+                minDy = std::min(minDy, dy);
+                maxDy = std::max(maxDy, dy);
+            };
+            const float x0 = static_cast<float>(r.x);
+            const float y0 = static_cast<float>(r.y);
+            const float x1 = x0 + static_cast<float>(r.w);
+            const float y1 = y0 + static_cast<float>(r.h);
+            const int stepsX = std::clamp(r.w / 16, 4, 96);
+            const int stepsY = std::clamp(r.h / 16, 4, 96);
+            for (int i = 0; i <= stepsX; ++i)
+            {
+                float px = x0 + (x1 - x0) * (static_cast<float>(i) / static_cast<float>(stepsX));
+                samplePt(px, y0);
+                samplePt(px, y1);
+            }
+            for (int i = 0; i <= stepsY; ++i)
+            {
+                float py = y0 + (y1 - y0) * (static_cast<float>(i) / static_cast<float>(stepsY));
+                samplePt(x0, py);
+                samplePt(x1, py);
+            }
+            int left = r.x + static_cast<int>(std::floor(minDx));
+            int top = r.y + static_cast<int>(std::floor(minDy));
+            int right = r.x + r.w + static_cast<int>(std::ceil(maxDx));
+            int bottom = r.y + r.h + static_cast<int>(std::ceil(maxDy));
+            next = SDL_Rect{left, top, std::max(0, right - left), std::max(0, bottom - top)};
+        }
         if (!clipStack_.empty())
         {
             SDL_Rect intersected{};
@@ -1106,9 +1421,12 @@ namespace xterm
                 }
 
                 float gx = penX + (g->minX < 0 ? static_cast<float>(g->minX) / dpiScale_ : 0.0f);
+                const bool doTextJelly = (jellyField_ && jellyField_->hasActiveSprings());
+                float jx = doTextJelly ? jellyField_->sampleX(gx, topY) : 0.0f;
+                float jy = doTextJelly ? jellyField_->sampleY(gx, topY) : 0.0f;
                 SDL_FRect dst{
-                    gx,
-                    topY,
+                    gx + jx,
+                    topY + jy,
                     static_cast<float>(g->texW) / dpiScale_,
                     static_cast<float>(g->texH) / dpiScale_};
                 SDL_RenderTexture(renderer_, slot.atlas, &g->src, &dst);

@@ -1,0 +1,322 @@
+{
+  "languages": {
+    "xell": {
+      "name": "Xell",
+      "extensions": [".xel", ".xell"],
+      "tabSize": 4,
+      "insertSpaces": true,
+      "lineComment": "#",
+      "treeSitter": {
+        "grammar": "",
+        "symbol": "",
+        "highlights": "",
+        "folds": "",
+        "indents": ""
+      },
+      "lsp": {
+        "command": [],
+        "rootMarkers": [".git"]
+      },
+      "dap": {
+        "adapter": [],
+        "type": "xell",
+        "request": "launch"
+      },
+      "formatter": {
+        "command": [],
+        "formatOnSave": false
+      }
+    },
+    "cpp": {
+      "name": "C++",
+      "extensions": [".cpp", ".cc", ".cxx", ".hpp", ".hh", ".hxx", ".h"],
+      "tabSize": 4,
+      "insertSpaces": true,
+      "lineComment": "//",
+      "treeSitter": {
+        "grammar": "tree-sitter-cpp.so",
+        "symbol": "tree_sitter_cpp",
+        "highlights": "queries/cpp/highlights.scm",
+        "folds": "queries/cpp/folds.scm",
+        "indents": "queries/cpp/indents.scm"
+      },
+      "lsp": {
+        "command": ["clangd", "--background-index", "--clang-tidy"],
+        "rootMarkers": ["compile_commands.json", "CMakeLists.txt", ".clangd", ".git"]
+      },
+      "dap": {
+        "adapter": ["codelldb"],
+        "type": "lldb",
+        "request": "launch"
+      },
+      "formatter": {
+        "command": ["clang-format", "--assume-filename=${file}"],
+        "formatOnSave": false
+      },
+      "run": {
+        "command": "g++ -std=c++17 -g \"${file}\" -o \"${tempDir}/${fileStem}\" && \"${tempDir}/${fileStem}\""
+      },
+      "install": {
+        "pip": ["clangd"],
+        "linux": ["sudo", "-n", "apt-get", "install", "-y", "clangd"],
+        "darwin": ["brew", "install", "llvm"],
+        "win32": ["winget", "install", "-e", "--id", "LLVM.LLVM"]
+      }
+    },
+    "c": {
+      "name": "C",
+      "extensions": [".c"],
+      "tabSize": 4,
+      "insertSpaces": true,
+      "lineComment": "//",
+      "treeSitter": {
+        "grammar": "tree-sitter-c.so",
+        "symbol": "tree_sitter_c",
+        "highlights": "queries/c/highlights.scm",
+        "folds": "queries/c/folds.scm",
+        "indents": "queries/c/indents.scm"
+      },
+      "lsp": {
+        "command": ["clangd", "--background-index"],
+        "rootMarkers": ["compile_commands.json", "CMakeLists.txt", "Makefile", ".git"]
+      },
+      "dap": {
+        "adapter": ["codelldb"],
+        "type": "lldb",
+        "request": "launch"
+      },
+      "formatter": {
+        "command": ["clang-format", "--assume-filename=${file}"],
+        "formatOnSave": false
+      },
+      "run": {
+        "command": "gcc -g \"${file}\" -o \"${tempDir}/${fileStem}\" && \"${tempDir}/${fileStem}\""
+      },
+      "install": {
+        "pip": ["clangd"],
+        "linux": ["sudo", "-n", "apt-get", "install", "-y", "clangd"],
+        "darwin": ["brew", "install", "llvm"],
+        "win32": ["winget", "install", "-e", "--id", "LLVM.LLVM"]
+      }
+    },
+    "python": {
+      "name": "Python",
+      "extensions": [".py", ".pyi"],
+      "tabSize": 4,
+      "insertSpaces": true,
+      "lineComment": "#",
+      "treeSitter": {
+        "grammar": "tree-sitter-python.so",
+        "symbol": "tree_sitter_python",
+        "highlights": "queries/python/highlights.scm",
+        "folds": "queries/python/folds.scm",
+        "indents": "queries/python/indents.scm"
+      },
+      "lsp": {
+        "command": ["pyright-langserver", "--stdio"],
+        "rootMarkers": ["pyproject.toml", "setup.py", "requirements.txt", ".git"]
+      },
+      "dap": {
+        "adapter": ["python3", "-m", "debugpy.adapter"],
+        "type": "python",
+        "request": "launch"
+      },
+      "formatter": {
+        "command": ["black", "-q", "-"],
+        "formatOnSave": false
+      },
+      "run": {
+        "command": "python3 \"${file}\""
+      },
+      "install": {
+        "pip": ["pyright", "black", "debugpy"]
+      }
+    },
+    "rust": {
+      "name": "Rust",
+      "extensions": [".rs"],
+      "tabSize": 4,
+      "insertSpaces": true,
+      "lineComment": "//",
+      "treeSitter": {
+        "grammar": "tree-sitter-rust.so",
+        "symbol": "tree_sitter_rust",
+        "highlights": "queries/rust/highlights.scm",
+        "folds": "queries/rust/folds.scm",
+        "indents": "queries/rust/indents.scm"
+      },
+      "lsp": {
+        "command": ["rust-analyzer"],
+        "rootMarkers": ["Cargo.toml", ".git"]
+      },
+      "dap": {
+        "adapter": ["codelldb"],
+        "type": "lldb",
+        "request": "launch"
+      },
+      "formatter": {
+        "command": ["rustfmt", "--emit", "stdout"],
+        "formatOnSave": false
+      },
+      "run": {
+        "command": "rustc \"${file}\" -o \"${tempDir}/${fileStem}\" && \"${tempDir}/${fileStem}\""
+      },
+      "install": {
+        "rustup": ["rust-analyzer", "rustfmt"]
+      }
+    },
+    "javascript": {
+      "name": "JavaScript",
+      "extensions": [".js", ".mjs", ".cjs", ".jsx"],
+      "tabSize": 2,
+      "insertSpaces": true,
+      "lineComment": "//",
+      "treeSitter": {
+        "grammar": "tree-sitter-javascript.so",
+        "symbol": "tree_sitter_javascript",
+        "highlights": "queries/javascript/highlights.scm",
+        "folds": "queries/javascript/folds.scm",
+        "indents": "queries/javascript/indents.scm"
+      },
+      "lsp": {
+        "command": ["typescript-language-server", "--stdio"],
+        "rootMarkers": ["package.json", "jsconfig.json", ".git"]
+      },
+      "dap": {
+        "adapter": ["js-debug"],
+        "type": "pwa-node",
+        "request": "launch"
+      },
+      "formatter": {
+        "command": ["prettier", "--stdin-filepath", "${file}"],
+        "formatOnSave": false
+      },
+      "run": {
+        "command": "node \"${file}\""
+      },
+      "install": {
+        "npm": ["typescript", "typescript-language-server", "prettier"]
+      }
+    },
+    "typescript": {
+      "name": "TypeScript",
+      "extensions": [".ts", ".mts", ".cts", ".tsx"],
+      "tabSize": 2,
+      "insertSpaces": true,
+      "lineComment": "//",
+      "treeSitter": {
+        "grammar": "tree-sitter-typescript.so",
+        "symbol": "tree_sitter_typescript",
+        "highlights": "queries/typescript/highlights.scm",
+        "folds": "queries/typescript/folds.scm",
+        "indents": "queries/typescript/indents.scm"
+      },
+      "lsp": {
+        "command": ["typescript-language-server", "--stdio"],
+        "rootMarkers": ["tsconfig.json", "package.json", ".git"]
+      },
+      "dap": {
+        "adapter": ["js-debug"],
+        "type": "pwa-node",
+        "request": "launch"
+      },
+      "formatter": {
+        "command": ["prettier", "--stdin-filepath", "${file}"],
+        "formatOnSave": false
+      },
+      "run": {
+        "command": "npx tsx \"${file}\""
+      },
+      "install": {
+        "npm": ["typescript", "typescript-language-server", "prettier"]
+      }
+    },
+    "go": {
+      "name": "Go",
+      "extensions": [".go"],
+      "tabSize": 4,
+      "insertSpaces": false,
+      "lineComment": "//",
+      "treeSitter": {
+        "grammar": "tree-sitter-go.so",
+        "symbol": "tree_sitter_go",
+        "highlights": "queries/go/highlights.scm",
+        "folds": "queries/go/folds.scm",
+        "indents": "queries/go/indents.scm"
+      },
+      "lsp": {
+        "command": ["gopls"],
+        "rootMarkers": ["go.mod", "go.work", ".git"]
+      },
+      "dap": {
+        "adapter": ["dlv", "dap"],
+        "type": "go",
+        "request": "launch"
+      },
+      "formatter": {
+        "command": ["gofmt"],
+        "formatOnSave": false
+      },
+      "run": {
+        "command": "go run \"${file}\""
+      },
+      "install": {
+        "go": ["golang.org/x/tools/gopls@latest"]
+      }
+    },
+    "json": {
+      "name": "JSON",
+      "extensions": [".json", ".jsonc"],
+      "tabSize": 2,
+      "insertSpaces": true,
+      "lineComment": "",
+      "treeSitter": {
+        "grammar": "tree-sitter-json.so",
+        "symbol": "tree_sitter_json",
+        "highlights": "queries/json/highlights.scm",
+        "folds": "queries/json/folds.scm",
+        "indents": ""
+      },
+      "lsp": {
+        "command": ["vscode-json-language-server", "--stdio"],
+        "rootMarkers": [".git"]
+      },
+      "dap": {
+        "adapter": [],
+        "type": "",
+        "request": "launch"
+      },
+      "formatter": {
+        "command": ["prettier", "--stdin-filepath", "${file}"],
+        "formatOnSave": false
+      }
+    },
+    "markdown": {
+      "name": "Markdown",
+      "extensions": [".md", ".markdown"],
+      "tabSize": 2,
+      "insertSpaces": true,
+      "lineComment": "",
+      "treeSitter": {
+        "grammar": "tree-sitter-markdown.so",
+        "symbol": "tree_sitter_markdown",
+        "highlights": "queries/markdown/highlights.scm",
+        "folds": "queries/markdown/folds.scm",
+        "indents": ""
+      },
+      "lsp": {
+        "command": [],
+        "rootMarkers": [".git"]
+      },
+      "dap": {
+        "adapter": [],
+        "type": "",
+        "request": "launch"
+      },
+      "formatter": {
+        "command": ["prettier", "--stdin-filepath", "${file}"],
+        "formatOnSave": false
+      }
+    }
+  }
+}

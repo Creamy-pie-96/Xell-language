@@ -1,0 +1,15 @@
+#pragma once
+#include "GenerateClipmap.hpp"
+
+#include "GenerateCube.hpp"
+#include "GeneratePlane.hpp"
+#include "GenerateSphere.hpp"
+#include "GenerateCylinder.hpp"
+#include "GenerateCone.hpp"
+#include "GenerateCapsule.hpp"
+#include "GenerateQuad.hpp"
+#include "GenerateTorus.hpp"
+#include "GenerateIcosphere.hpp"
+#include "GenerateGizmo.hpp"
+#include "GenerateLakePolygon.hpp"
+#include "GenerateRiverMesh.hpp"

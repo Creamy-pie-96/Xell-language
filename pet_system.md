@@ -1,0 +1,11 @@
+I will upgrade pet system.
+1. We will instantiate multiple pets(all the pets user selects via settings(let user select in pet sectoins) and also check benchmark if it's tanking.
+2. we will track the walkable or obsticle the pet is currently on or even better the current plus 4 nearest neighbours(as it lives in a 2d world(so if it moves the pet can move with it too without needing a physics engine to do the collision and still mmaintain proper positionin integrity..
+3. everything's positions are already tracked for the gpu to draw right? we will not spend extra memory or cpu for tracking them seperately(we will directly send those infos to the pet system). so anytime the ui updates the pet also updaates.
+4. I just noticed an issue our UI editor has padding on bottom part but it does not have it on right part. so anytime i am trying to write a long line it's going out of my view(make the padding so that the writeable canvas is atleast
+some more pixel left than the minimap. also make the ui autoscroll dynamically horizontally too like it does vertically with the '|' cursor's position.
+5. the pets while idle should rotate 90 degree to face the user.
+6. as it has armature, we have fine controls over it's body right? we will write a body control system where we can control each boens as we want(with proper helper functions so it's easy to coontrol).
+and for now we will use that to control the head rotation of the pets to follow mouse cursor when mouse is within a close proximity of the pet and occationally make it jump towards the cursor(so it 
+seems like it tried to hold the mouse cursor(and if it suceeds to get it, it can sit on it(or if there is better animation to play for it.) and if we move the mouse it will fall when mouse gets out of it's erach.
+7. we need to make the pet's state mechine more intelligent(like where it wants to go, what it wants to do, how it wants to do have to plan for it 1st of psudo plan like how it's brain will work), we will also support inter pets interactions too.

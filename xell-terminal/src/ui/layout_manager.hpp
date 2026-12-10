@@ -23,6 +23,7 @@
 // =============================================================================
 
 #include <string>
+#include "extension_overlay.hpp"
 #include <vector>
 #include <memory>
 #include <fstream>
@@ -832,6 +833,58 @@ namespace xterm
         }
 
         bool sidebarVisible() const { return showSidebar_; }
+        int sidebarWidthCols() const { return sidebarWidth_; }
+
+        /// Collect exact rendered pixel panel surfaces (zero hardcoding).
+        void collectLayoutSurfaces(const PixelRect &ws, std::vector<SurfaceRect> &out) const
+        {
+            if (ws.empty() || cellW_ <= 0 || cellH_ <= 0)
+                return;
+            const int leftDivX = (showSidebar_ && sidebarRect_.w > 0)
+                                     ? (ws.x + sidebarRect_.w * cellW_ + cellW_ / 2)
+                                     : ws.x;
+            const int rightDivX = (showDashboard_ && dashboardRect_.w > 0)
+                                      ? (ws.x + dashboardRect_.x * cellW_ - cellW_ / 2)
+                                      : (ws.x + ws.w);
+
+            if (showSidebar_ && sidebarRect_.w > 0)
+            {
+                int sbPxW = std::max(0, leftDivX - ws.x);
+                if (sbPxW > 24)
+                    out.push_back({0x100AULL, static_cast<float>(ws.x), static_cast<float>(ws.y), static_cast<float>(sbPxW), 2.0f, SurfaceKind::PanelTop});
+            }
+
+            for (std::size_t i = 0; i < panes_.size(); ++i)
+            {
+                const auto &pane = panes_[i];
+                if (pane.rect.w <= 0 || pane.rect.h <= 0)
+                    continue;
+                int px = (pane.rect.x <= editorRect_.x) ? leftDivX : (ws.x + pane.rect.x * cellW_);
+                int rightEdge = (pane.rect.x + pane.rect.w >= editorRect_.x + editorRect_.w)
+                                    ? rightDivX
+                                    : (ws.x + (pane.rect.x + pane.rect.w) * cellW_);
+                int py = ws.y + pane.rect.y * cellH_;
+                int pw = std::max(0, rightEdge - px);
+                if (pw > 24)
+                    out.push_back({0x3000ULL + static_cast<std::uint64_t>(i), static_cast<float>(px), static_cast<float>(py), static_cast<float>(pw), 2.0f, SurfaceKind::PanelTop});
+            }
+
+            if (showBottomPanel_ && bottomRect_.w > 0 && bottomRect_.h > 0)
+            {
+                int bx = leftDivX;
+                int by = ws.y + bottomRect_.y * cellH_;
+                int bw = std::max(0, rightDivX - leftDivX);
+                if (bw > 24)
+                    out.push_back({0x1007ULL, static_cast<float>(bx), static_cast<float>(by), static_cast<float>(bw), 2.0f, SurfaceKind::PanelTop});
+            }
+
+            if (showDashboard_ && dashboardRect_.w > 0)
+            {
+                int dbPxW = std::max(0, (ws.x + ws.w) - rightDivX);
+                if (dbPxW > 24)
+                    out.push_back({0x1009ULL, static_cast<float>(rightDivX), static_cast<float>(ws.y), static_cast<float>(dbPxW), 2.0f, SurfaceKind::PanelTop});
+            }
+        }
         bool bottomPanelVisible() const { return showBottomPanel_; }
         bool dashboardVisible() const { return showDashboard_; }
 

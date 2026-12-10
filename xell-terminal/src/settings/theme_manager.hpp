@@ -26,6 +26,15 @@ namespace xterm
         bool glassTerminal = true;
         bool glassInspector = true;
         bool glassAI = true;
+        bool petEnabled = true;
+        bool petCat = true;
+        bool petFox = false;
+        bool petOwl = false;
+        bool jellyUiEnabled = false;
+        bool jellyTextEnabled = true;
+        int jellyWobblinessPct = 100; // 25..200
+        int jellyMouseSensitivityPct = 100; // 10..200
+        int petAwarenessRadiusPx = 140; // 30..800
     };
 
     struct ThemeEntry
