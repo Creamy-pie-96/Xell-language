@@ -273,18 +273,6 @@ namespace xell
             if (mode64 < 0 || mode64 > 7777)
                 throw ValueError("chmod() mode out of range: " + std::to_string(mode64), line);
             int mode = static_cast<int>(mode64);
-#ifdef _WIN32
-            // Windows: limited support, just set read-only or not
-            try
-            {
-                auto perms = (mode & 0200) ? fs::perms::all : (fs::perms::owner_read | fs::perms::group_read | fs::perms::others_read);
-                fs::permissions(args[0].asString(), perms, fs::perm_options::replace);
-            }
-            catch (const fs::filesystem_error &e)
-            {
-                throw IOError(std::string("chmod() failed: ") + e.what(), line);
-            }
-#else
             // Convert octal-like integer: 755 → 0755 (reject digits >= 8)
             int octal = 0;
             int mult = 1;
@@ -298,6 +286,18 @@ namespace xell
                 mult *= 8;
                 tmp /= 10;
             }
+#ifdef _WIN32
+            // Windows: limited support, just set read-only or not
+            try
+            {
+                auto perms = (octal & 0200) ? fs::perms::all : (fs::perms::owner_read | fs::perms::group_read | fs::perms::others_read);
+                fs::permissions(args[0].asString(), perms, fs::perm_options::replace);
+            }
+            catch (const fs::filesystem_error &e)
+            {
+                throw IOError(std::string("chmod() failed: ") + e.what(), line);
+            }
+#else
             if (::chmod(args[0].asString().c_str(), (mode_t)octal) != 0)
                 throw IOError("chmod() failed on: " + args[0].asString(), line);
 #endif

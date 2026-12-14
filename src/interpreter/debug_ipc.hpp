@@ -897,11 +897,9 @@ namespace xell
                     CancelIo(pipe_);
                     connectPending_ = false;
                 }
-                if (connected_)
-                {
-                    FlushFileBuffers(pipe_);
-                    DisconnectNamedPipe(pipe_);
-                }
+                // Like close() on a socket: don't wait for the IDE to read
+                // (FlushFileBuffers would block), and don't discard what it
+                // hasn't read yet (DisconnectNamedPipe would).
                 CloseHandle(pipe_);
                 pipe_ = INVALID_HANDLE_VALUE;
             }

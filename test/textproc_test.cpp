@@ -106,7 +106,7 @@ static void cleanupTestDir()
 // Helper: create a test file with known content
 static void createFile(const std::string &name, const std::string &content)
 {
-    std::ofstream ofs(g_testDir + "/" + name);
+    std::ofstream ofs(g_testDir + "/" + name, std::ios::binary); // same bytes on every OS
     ofs << content;
 }
 
@@ -474,7 +474,7 @@ static void testLessMore()
     std::cout << "\n[less, more]\n";
     // Create a file with 25 lines
     {
-        std::ofstream ofs(g_testDir + "/bigfile.txt");
+        std::ofstream ofs(g_testDir + "/bigfile.txt", std::ios::binary);
         for (int i = 1; i <= 25; i++)
             ofs << "line" << i << "\n";
     }

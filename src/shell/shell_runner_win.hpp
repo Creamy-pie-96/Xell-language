@@ -164,6 +164,18 @@ namespace xell
         }
     } // namespace winproc
 
+    // True if the file starts with "#!" (a script, not an executable image).
+    inline bool isShebangScript(const std::string &path)
+    {
+        FILE *f = _wfopen(winproc::widen(path).c_str(), L"rb");
+        if (!f)
+            return false;
+        char head[2] = {};
+        size_t n = fread(head, 1, 2, f);
+        fclose(f);
+        return n == 2 && head[0] == '#' && head[1] == '!';
+    }
+
     // The POSIX shell used for command strings ("sh -c ..."): XELL_POSIX_SHELL,
     // else sh/bash from Git for Windows (on PATH or next to git.exe). Never the
     // System32 bash.exe, which launches WSL instead of running a script here.
@@ -326,6 +338,18 @@ namespace xell
                 std::string cmdExe = comspec && *comspec ? comspec : "cmd.exe";
                 cmdline = quoteArg(cmdExe) + " /d /s /c \"" + inner + "\"";
                 exe = cmdExe;
+            }
+            else if (ext != ".exe" && ext != ".com" && isShebangScript(exe) && !findPosixShell().empty())
+            {
+                // "#!" scripts (gunzip, zgrep, ... in Git's usr\bin) can't be
+                // started by CreateProcess: run them with the POSIX shell,
+                // as exec() would on POSIX.
+                std::string sh = findPosixShell();
+                cmdline = quoteArg(sh) + " " + quoteArg(exe);
+                for (size_t i = 1; i < argv.size(); ++i)
+                    cmdline += " " + quoteArg(argv[i]);
+                exe = sh;
+                msysProgram = true;
             }
             else
             {
