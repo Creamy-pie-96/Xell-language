@@ -197,6 +197,10 @@ namespace xell
                     throw TypeError("kill() signal must be an integer", line);
                 sig = (int)args[1].asInt();
             }
+            // One process only. On POSIX a pid <= 0 means a process group,
+            // or (-1) every process we may signal: never from kill(pid).
+            if (args[0].asInt() <= 0 || args[0].asInt() > INT32_MAX)
+                return XObject::makeBool(false);
 #ifdef _WIN32
             HANDLE hProc = OpenProcess(PROCESS_TERMINATE, FALSE, (DWORD)args[0].asInt());
             if (hProc)
@@ -362,6 +366,8 @@ namespace xell
                 throw ArityError("bg", 1, (int)args.size(), line);
             if (!args[0].isInt())
                 throw TypeError("bg() expects an integer PID", line);
+            if (args[0].asInt() <= 0 || args[0].asInt() > INT32_MAX)
+                return XObject::makeBool(false); // a group / every process on POSIX
 #ifdef _WIN32
             return XObject::makeBool(false);
 #else
@@ -1138,6 +1144,8 @@ namespace xell
                 throw ArityError("signal_send", 2, (int)args.size(), line);
             if (!args[0].isInt() || !args[1].isInt())
                 throw TypeError("signal_send() expects (pid, signal) as integers", line);
+            if (args[0].asInt() <= 0 || args[0].asInt() > INT32_MAX)
+                return XObject::makeBool(false); // a group / every process on POSIX
 #ifdef _WIN32
             return XObject::makeBool(false);
 #else
