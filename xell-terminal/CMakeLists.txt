@@ -1,5 +1,10 @@
 cmake_minimum_required(VERSION 3.16)
 project(XellTerminal LANGUAGES C CXX)
+# Objective-C++ (macOS window backdrop) must be enabled here, before any
+# subproject (SDL) is added, or CMake leaves it half-configured.
+if(APPLE)
+    enable_language(OBJC OBJCXX)
+endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -139,7 +144,6 @@ if(XELL_BUILD_TERM_TESTS)
 endif()
 
 if(APPLE)
-    enable_language(OBJCXX)
     list(APPEND TERMINAL_SOURCES src/renderer/window_backdrop_mac.mm)
 endif()
 

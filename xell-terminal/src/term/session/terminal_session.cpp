@@ -204,6 +204,27 @@ namespace xterm::term
 
             if (!pty_->isAlive())
             {
+                // The program ended, but its last output may still be in
+                // flight (ConPTY in particular delivers it after the process
+                // exits). Drain until the pipe stays quiet.
+                for (int quiet = 0, rounds = 0; quiet < 3 && rounds < 40; ++rounds)
+                {
+                    std::string rest = pty_->read(50);
+                    if (rest.empty())
+                    {
+                        ++quiet;
+                        continue;
+                    }
+                    quiet = 0;
+                    bytesIn_.fetch_add(rest.size(), std::memory_order_relaxed);
+                    std::string replies;
+                    {
+                        std::lock_guard<std::mutex> lk(mutex_);
+                        term_.feed(rest);
+                        replies.swap(pendingReplies_);
+                    }
+                    version_.fetch_add(1);
+                }
                 int code = pty_->exitCode();
                 exitCode_.store(code);
                 running_.store(false);

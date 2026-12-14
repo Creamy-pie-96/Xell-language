@@ -1,5 +1,6 @@
 // Session tests: viewport, selection, snapshot, wheel policy, real PTY.
 
+#include <filesystem>
 #include "test_framework.hpp"
 #include "term/session/terminal_session.hpp"
 #include <chrono>
@@ -169,7 +170,9 @@ TEST(session_pty_gets_term_env_and_cwd)
     CHECK(s.start(p));
     for (int i = 0; i < 200 && s.isRunning(); ++i)
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    CHECK_EQ(snapRow(s.snapshot(), 0), std::string("xterm-256color|/tmp|ok"));
+    // /tmp may be a symlink (macOS: /private/tmp); the shell reports the real path.
+    std::string tmp = std::filesystem::canonical("/tmp").string();
+    CHECK_EQ(snapRow(s.snapshot(), 0), "xterm-256color|" + tmp + "|ok");
 }
 #else
 TEST(session_conpty_roundtrip)
