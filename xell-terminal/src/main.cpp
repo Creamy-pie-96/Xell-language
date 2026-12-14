@@ -1324,6 +1324,10 @@ int main(int argc, char *argv[])
                 needs_redraw = true;
             if (termView->bellPending())
                 SDL_FlashWindow(renderer.get_window(), SDL_FLASH_BRIEFLY);
+            // Requests the program made to this app (e.g. Xell's ":ide").
+            for (const auto &cmd : termView->takeHostCommands())
+                if (cmd == "ide" && appMode == AppMode::TERMINAL)
+                    switchToIDE();
 
             const uint64_t b = termView->session().bytesReceived();
             const uint64_t l = termView->session().newlinesReceived();

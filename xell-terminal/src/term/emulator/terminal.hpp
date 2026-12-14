@@ -66,6 +66,10 @@ namespace xterm::term
         }
         /// Scrollback was cleared or rebuilt (viewports should re-anchor).
         virtual void onHistoryReset() {}
+        /// OSC 7700 ; <payload> — a request addressed to the terminal
+        /// application itself (e.g. "ide"). Passed through uninterpreted;
+        /// the host decides what, if anything, it means.
+        virtual void onHostCommand(const std::string &payload) { (void)payload; }
     };
 
     class Terminal : private VtHandler

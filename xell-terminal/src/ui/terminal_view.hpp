@@ -108,6 +108,8 @@ namespace xterm
         const std::string &title() const { return title_; }
         bool bellPending() { bool b = bell_; bell_ = false; return b; }
         bool exited() const { return exited_; }
+        /// Requests the program sent to the terminal app (OSC 7700), oldest first.
+        std::vector<std::string> takeHostCommands() { return std::move(hostCommands_); }
 
         void setColors(const TerminalViewColors &c);
         /// True when the picture may have changed since the last draw call.
@@ -152,6 +154,7 @@ namespace xterm
         std::string title_;
         bool bell_ = false;
         bool exited_ = false;
+        std::vector<std::string> hostCommands_;
         uint64_t drawnVersion_ = 0;
         int lastCursorRow_ = 0;
         int lastCursorCol_ = 0;

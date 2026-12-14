@@ -67,5 +67,7 @@ namespace th
         void onClipboardWrite(const std::string &, const std::string &t) override { clipboard = t; }
         void onWorkingDirectory(const std::string &u) override { cwd = u; }
         void onPromptMark(char k, const std::string &) override { marks += k; }
+        std::string hostCommands;
+        void onHostCommand(const std::string &p) override { hostCommands += p + "|"; }
     };
 } // namespace th

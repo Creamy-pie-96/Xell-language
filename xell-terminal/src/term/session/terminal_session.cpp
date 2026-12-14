@@ -86,6 +86,10 @@ namespace xterm::term
         {
             push(SessionEvent::Type::PromptMark, std::string(1, kind), args);
         }
+        void onHostCommand(const std::string &payload) override
+        {
+            push(SessionEvent::Type::HostCommand, payload, {});
+        }
         void onNotification(const std::string &title, const std::string &body) override
         {
             push(SessionEvent::Type::Notification, body, title);

@@ -1158,6 +1158,9 @@ namespace xterm::term
             if (!rest.empty())
                 listener_->onPromptMark(rest[0], rest.size() > 2 ? rest.substr(2) : std::string());
             break;
+        case 7700: // host command (xell-terminal private namespace)
+            listener_->onHostCommand(rest);
+            break;
         case 777: // notify;title;body
             if (rest.rfind("notify;", 0) == 0)
             {

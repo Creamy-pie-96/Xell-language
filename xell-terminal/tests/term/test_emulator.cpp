@@ -267,3 +267,13 @@ TEST(emu_fuzz_random_bytes_and_resizes_do_not_crash)
     }
     t.setListener(nullptr);
 }
+
+TEST(emu_osc_7700_host_command_passthrough)
+{
+    Terminal t(5, 20);
+    th::Capture cap;
+    t.setListener(&cap);
+    t.feed("ab\x1b]7700;ide\x1b\\cd\x1b]7700;open;x y\x07");
+    CHECK_EQ(cap.hostCommands, std::string("ide|open;x y|"));
+    CHECK_EQ(th::screenText(t), std::string("abcd"));
+}

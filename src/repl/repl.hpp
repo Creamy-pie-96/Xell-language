@@ -407,6 +407,19 @@ namespace xell
                 printHelp();
                 return true;
             }
+            // :ide — ask the Xell Terminal app to switch to IDE mode. This is
+            // an escape sequence the terminal reacts to (OSC 7700); the
+            // terminal itself never reads what is typed.
+            if (line == ":ide")
+            {
+                const char *gui = std::getenv("XELL_GUI_TERMINAL");
+                if (gui && std::string(gui) == "1")
+                    Terminal::write("\033]7700;ide\033\\");
+                else
+                    Terminal::write(std::string(color::RED) + ":ide works inside the Xell Terminal app\r\n" + color::RESET);
+                return true;
+            }
+
             if (line == ":quit" || line == ":q")
             {
                 terminal_.disableRawMode();
@@ -785,6 +798,7 @@ namespace xell
             Terminal::write(std::string(color::BOLD) + "  REPL Commands:\r\n" + color::RESET);
             Terminal::write(std::string(color::CYAN) + "    :help     " + color::RESET + "Show this help\r\n");
             Terminal::write(std::string(color::CYAN) + "    :quit     " + color::RESET + "Exit the REPL\r\n");
+            Terminal::write(std::string(color::CYAN) + "    :ide      " + color::RESET + "Switch the Xell Terminal app to IDE mode\r\n");
             Terminal::write(std::string(color::CYAN) + "    :clear    " + color::RESET + "Clear the screen\r\n");
             Terminal::write(std::string(color::CYAN) + "    :reset    " + color::RESET + "Reset the environment\r\n");
             Terminal::write(std::string(color::CYAN) + "    :history  " + color::RESET + "Show command history\r\n");

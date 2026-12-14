@@ -277,6 +277,10 @@ namespace xterm
                 session_->injectOutput("\r\n\x1b[2m[process exited with code " + std::to_string(e.code) + "]\x1b[0m\r\n");
                 changed = true;
                 break;
+            case term::SessionEvent::Type::HostCommand:
+                hostCommands_.push_back(e.text);
+                changed = true;
+                break;
             default:
                 break; // WorkingDir / PromptMark / Notification: available to hosts later
             }

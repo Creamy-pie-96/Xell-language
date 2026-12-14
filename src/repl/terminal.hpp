@@ -7,7 +7,9 @@
 // reading for arrow keys / special keys, and terminal size queries.
 //
 // Linux/macOS: uses termios + ANSI escape codes.
-// Windows:     uses Win32 Console API (TODO — currently POSIX only).
+// Windows:     console switched to VT input/output mode (Windows 10+), so
+//              keys arrive as the same escape sequences and one decoder
+//              serves every platform.
 // =============================================================================
 
 #include <string>
@@ -15,7 +17,7 @@
 
 #ifdef _WIN32
 #include <windows.h>
-#include <conio.h>
+#include <io.h>
 #else
 #include <termios.h>
 #include <unistd.h>
@@ -83,8 +85,22 @@ namespace xell
             if (rawEnabled_)
                 return true;
 #ifdef _WIN32
-            // TODO: Win32 console mode
+            HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+            HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+            if (!GetConsoleMode(in, &origInMode_) || !GetConsoleMode(out, &origOutMode_))
+                return false;
+            origInCP_ = GetConsoleCP();
+            origOutCP_ = GetConsoleOutputCP();
+            DWORD inMode = (origInMode_ | ENABLE_VIRTUAL_TERMINAL_INPUT) &
+                           ~(ENABLE_LINE_INPUT | ENABLE_ECHO_INPUT | ENABLE_PROCESSED_INPUT);
+            DWORD outMode = origOutMode_ | ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING;
+            if (!SetConsoleMode(in, inMode))
+                return false;
+            SetConsoleMode(out, outMode);
+            SetConsoleCP(CP_UTF8);
+            SetConsoleOutputCP(CP_UTF8);
             rawEnabled_ = true;
+            write("\033[>1u");
             return true;
 #else
             if (tcgetattr(STDIN_FILENO, &origTermios_) == -1)
@@ -120,7 +136,11 @@ namespace xell
             if (!rawEnabled_)
                 return;
 #ifdef _WIN32
-            // TODO
+            write("\033[<u");
+            SetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), origInMode_);
+            SetConsoleMode(GetStdHandle(STD_OUTPUT_HANDLE), origOutMode_);
+            SetConsoleCP(origInCP_);
+            SetConsoleOutputCP(origOutCP_);
 #else
             // Disable kitty keyboard protocol
             write("\033[<u");
@@ -133,15 +153,10 @@ namespace xell
         KeyEvent readKey()
         {
             KeyEvent ev;
-#ifdef _WIN32
-            int c = _getch();
-            // TODO: full Win32 key handling
-            ev.key = Key::CHAR;
-            ev.ch = (char)c;
-            return ev;
-#else
+            // One decoder for every platform: on Windows the console is in
+            // VT input mode, so keys arrive as the same escape sequences.
             char c;
-            if (::read(STDIN_FILENO, &c, 1) != 1)
+            if (!readByte(c))
             {
                 ev.key = Key::CTRL_D;
                 return ev;
@@ -208,7 +223,7 @@ namespace xell
             if (c == 27)
             {
                 char seq[6];
-                if (::read(STDIN_FILENO, &seq[0], 1) != 1)
+                if (!readByte(seq[0]))
                 {
                     ev.key = Key::UNKNOWN;
                     return ev;
@@ -223,7 +238,7 @@ namespace xell
 
                 if (seq[0] == '[')
                 {
-                    if (::read(STDIN_FILENO, &seq[1], 1) != 1)
+                    if (!readByte(seq[1]))
                     {
                         ev.key = Key::UNKNOWN;
                         return ev;
@@ -234,7 +249,7 @@ namespace xell
                     {
                         // Could be ESC[1~ (Home), ESC[13;2u (Shift+Enter), etc.
                         char next;
-                        if (::read(STDIN_FILENO, &next, 1) != 1)
+                        if (!readByte(next))
                         {
                             ev.key = Key::HOME;
                             return ev;
@@ -243,7 +258,7 @@ namespace xell
                         {
                             // ESC[13... could be ESC[13;2u (Shift+Enter)
                             char mod;
-                            if (::read(STDIN_FILENO, &mod, 1) != 1)
+                            if (!readByte(mod))
                             {
                                 ev.key = Key::UNKNOWN;
                                 return ev;
@@ -252,8 +267,8 @@ namespace xell
                             {
                                 // Read modifier and terminator
                                 char modVal, term;
-                                if (::read(STDIN_FILENO, &modVal, 1) != 1 ||
-                                    ::read(STDIN_FILENO, &term, 1) != 1)
+                                if (!readByte(modVal) ||
+                                    !readByte(term))
                                 {
                                     ev.key = Key::UNKNOWN;
                                     return ev;
@@ -285,8 +300,8 @@ namespace xell
                         {
                             // Modified key: ESC[1;Xm where X=modifier, m=direction
                             char modVal, dir;
-                            if (::read(STDIN_FILENO, &modVal, 1) != 1 ||
-                                ::read(STDIN_FILENO, &dir, 1) != 1)
+                            if (!readByte(modVal) ||
+                                !readByte(dir))
                             {
                                 ev.key = Key::UNKNOWN;
                                 return ev;
@@ -324,7 +339,7 @@ namespace xell
                     if (seq[1] == '2')
                     {
                         char next;
-                        if (::read(STDIN_FILENO, &next, 1) != 1)
+                        if (!readByte(next))
                         {
                             ev.key = Key::UNKNOWN;
                             return ev;
@@ -336,7 +351,7 @@ namespace xell
                             int idx = 0;
                             while (idx < 9)
                             {
-                                if (::read(STDIN_FILENO, &buf[idx], 1) != 1)
+                                if (!readByte(buf[idx]))
                                     break;
                                 if (buf[idx] == '~')
                                 {
@@ -388,16 +403,14 @@ namespace xell
                     {
                         // Delete key: ESC [ 3 ~
                         char tilde;
-                        ssize_t r = ::read(STDIN_FILENO, &tilde, 1);
-                        (void)r;
+                        readByte(tilde);
                         ev.key = Key::DELETE_KEY;
                         return ev;
                     }
                     case '7':
                     {
                         char tilde;
-                        ssize_t r = ::read(STDIN_FILENO, &tilde, 1);
-                        (void)r;
+                        readByte(tilde);
                         ev.key = Key::HOME;
                         return ev;
                     }
@@ -405,8 +418,7 @@ namespace xell
                     case '8':
                     {
                         char tilde;
-                        ssize_t r = ::read(STDIN_FILENO, &tilde, 1);
-                        (void)r;
+                        readByte(tilde);
                         ev.key = Key::END;
                         return ev;
                     }
@@ -414,8 +426,7 @@ namespace xell
                     {
                         // Page Up: ESC[5~ — ignore
                         char tilde;
-                        ssize_t r = ::read(STDIN_FILENO, &tilde, 1);
-                        (void)r;
+                        readByte(tilde);
                         ev.key = Key::UNKNOWN;
                         return ev;
                     }
@@ -423,8 +434,7 @@ namespace xell
                     {
                         // Page Down: ESC[6~ — ignore
                         char tilde;
-                        ssize_t r = ::read(STDIN_FILENO, &tilde, 1);
-                        (void)r;
+                        readByte(tilde);
                         ev.key = Key::UNKNOWN;
                         return ev;
                     }
@@ -432,7 +442,7 @@ namespace xell
                 }
                 else if (seq[0] == 'O')
                 {
-                    if (::read(STDIN_FILENO, &seq[1], 1) != 1)
+                    if (!readByte(seq[1]))
                     {
                         ev.key = Key::UNKNOWN;
                         return ev;
@@ -469,7 +479,6 @@ namespace xell
 
             ev.key = Key::UNKNOWN;
             return ev;
-#endif
         }
 
         /// Get terminal width in columns
@@ -501,8 +510,13 @@ namespace xell
 
         static void write(const std::string &s)
         {
+#ifdef _WIN32
+            DWORD n = 0;
+            WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), s.data(), static_cast<DWORD>(s.size()), &n, nullptr);
+#else
             ssize_t r = ::write(STDOUT_FILENO, s.c_str(), s.size());
             (void)r;
+#endif
         }
         static void clearLine() { write("\r\033[2K"); }
         static void cursorForward(int n)
@@ -520,9 +534,25 @@ namespace xell
 
     private:
         bool rawEnabled_ = false;
-#ifndef _WIN32
+#ifdef _WIN32
+        DWORD origInMode_ = 0;
+        DWORD origOutMode_ = 0;
+        UINT origInCP_ = 0;
+        UINT origOutCP_ = 0;
+#else
         struct termios origTermios_;
 #endif
+
+        /// One byte of keyboard input (blocking). False on EOF / error.
+        static bool readByte(char &c)
+        {
+#ifdef _WIN32
+            DWORD n = 0;
+            return ReadFile(GetStdHandle(STD_INPUT_HANDLE), &c, 1, &n, nullptr) && n == 1;
+#else
+            return ::read(STDIN_FILENO, &c, 1) == 1;
+#endif
+        }
     };
 
 } // namespace xell

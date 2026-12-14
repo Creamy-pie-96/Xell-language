@@ -44,6 +44,7 @@ namespace xterm::term
             PromptMark,   // text = kind ("A".."D"), extra = args
             Notification, // text = body, extra = title
             Exited,       // code = exit status
+            HostCommand,  // text = OSC 7700 payload, e.g. "ide"
         };
         Type type;
         std::string text;
