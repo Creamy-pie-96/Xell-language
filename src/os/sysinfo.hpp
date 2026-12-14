@@ -391,6 +391,15 @@ namespace xell
         }
 #endif
 
+        inline int64_t currentPid()
+        {
+#if defined(_WIN32)
+            return static_cast<int64_t>(GetCurrentProcessId());
+#else
+            return static_cast<int64_t>(::getpid());
+#endif
+        }
+
         // Parent of the current process (0 if unknown).
         inline int64_t parentPid()
         {

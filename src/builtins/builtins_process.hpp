@@ -94,6 +94,37 @@ namespace xell
     } // namespace spawned
 #endif
 
+    // PIDs of processes named `target` (pidof / kill_name). On Windows names
+    // are compared without ".exe" and case-insensitively.
+    inline std::vector<int64_t> pidsByName(const std::string &target)
+    {
+        auto norm = [](std::string s)
+        {
+#ifdef _WIN32
+            for (auto &c : s)
+                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (s.size() > 4 && s.compare(s.size() - 4, 4, ".exe") == 0)
+                s.resize(s.size() - 4);
+#endif
+            return s;
+        };
+        const std::string want = norm(target);
+        std::vector<int64_t> pids;
+        for (auto &p : os::listProcesses())
+        {
+            bool matched = norm(p.name) == want;
+            if (!matched && !p.cmdline.empty())
+            {
+                // Linux truncates comm to 15 chars: compare the program path too.
+                std::string prog = p.cmdline.substr(0, p.cmdline.find(' '));
+                matched = norm(std::filesystem::path(prog).filename().string()) == want || prog == target;
+            }
+            if (matched)
+                pids.push_back(p.pid);
+        }
+        return pids;
+    }
+
     // pstree text built from the process table: "name(pid)" lines, children
     // indented two spaces under their parent. Same output on every OS.
     inline std::string renderProcessTree(int64_t rootPid)
@@ -206,25 +237,25 @@ namespace xell
                 throw ArityError("kill_name", 1, (int)args.size(), line);
             if (!args[0].isString())
                 throw TypeError("kill_name() expects a string process name", line);
+            // Like killall: 0 if at least one process was killed, else 1.
+            const int64_t self = os::currentPid();
+            bool any = false;
+            for (int64_t pid : pidsByName(args[0].asString()))
+            {
+                if (pid == self)
+                    continue;
 #ifdef _WIN32
-            std::string cmd = "taskkill /IM " + args[0].asString() + " /F";
-            int ret = system(cmd.c_str());
-            return XObject::makeInt((int64_t)ret);
+                HANDLE h = OpenProcess(PROCESS_TERMINATE, FALSE, (DWORD)pid);
+                if (h)
+                {
+                    any = TerminateProcess(h, 1) != 0 || any;
+                    CloseHandle(h);
+                }
 #else
-            ProcessOptions popts;
-            popts.captureStdout = false;
-            popts.captureStderr = false;
-            popts.stdinMode = "closed";
-            try
-            {
-                auto res = ShellRunner::run({"killall", "--", args[0].asString()}, popts, line);
-                return XObject::makeInt((int64_t)res.exitCode);
-            }
-            catch (...)
-            {
-                return XObject::makeInt(1);
-            }
+                any = ::kill((pid_t)pid, SIGTERM) == 0 || any;
 #endif
+            }
+            return XObject::makeInt(any ? 0 : 1);
         };
 
         // =================================================================
@@ -282,32 +313,9 @@ namespace xell
                 throw ArityError("pidof", 1, (int)args.size(), line);
             if (!args[0].isString())
                 throw TypeError("pidof() expects a string name", line);
-            std::string target = args[0].asString();
-            auto norm = [](std::string s)
-            {
-#ifdef _WIN32
-                // Windows names carry ".exe" and are case-insensitive.
-                for (auto &c : s)
-                    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-                if (s.size() > 4 && s.compare(s.size() - 4, 4, ".exe") == 0)
-                    s.resize(s.size() - 4);
-#endif
-                return s;
-            };
-            const std::string want = norm(target);
             std::vector<XObject> pids;
-            for (auto &p : os::listProcesses())
-            {
-                bool matched = norm(p.name) == want;
-                if (!matched && !p.cmdline.empty())
-                {
-                    // Linux truncates comm to 15 chars: compare the program path too.
-                    std::string prog = p.cmdline.substr(0, p.cmdline.find(' '));
-                    matched = norm(std::filesystem::path(prog).filename().string()) == want || prog == target;
-                }
-                if (matched)
-                    pids.push_back(XObject::makeInt(p.pid));
-            }
+            for (int64_t pid : pidsByName(args[0].asString()))
+                pids.push_back(XObject::makeInt(pid));
             return XObject::makeList(std::move(pids));
         };
 
@@ -422,10 +430,43 @@ namespace xell
             if (!args[0].isString())
                 throw TypeError("nohup() expects a string command", line);
 #ifdef _WIN32
-            std::string cmd = "start /B " + args[0].asString();
-            system(cmd.c_str());
+            // Detached, output discarded, outside any parent job (so it
+            // survives the terminal that started xell). POSIX shell as on
+            // every OS; `$!` there would be an MSYS pid, so start it here.
+            std::string sh = findPosixShell();
+            std::string exe = sh.empty() ? (std::getenv("COMSPEC") ? std::getenv("COMSPEC") : "cmd.exe") : sh;
+            std::string cmdline = winproc::quoteArg(exe) + (sh.empty() ? " /d /c " : " -c ") +
+                                  winproc::quoteArg(args[0].asString());
+            std::wstring wexe = winproc::widen(exe), wcmd = winproc::widen(cmdline);
+            HANDLE nul = CreateFileW(L"NUL", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                     nullptr, OPEN_EXISTING, 0, nullptr);
+            if (nul != INVALID_HANDLE_VALUE)
+                SetHandleInformation(nul, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+            STARTUPINFOW si;
+            ZeroMemory(&si, sizeof(si));
+            si.cb = sizeof(si);
+            si.dwFlags = STARTF_USESTDHANDLES;
+            si.hStdInput = si.hStdOutput = si.hStdError = nul;
+            PROCESS_INFORMATION pi;
+            ZeroMemory(&pi, sizeof(pi));
+            const DWORD base = CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS;
+            BOOL ok = CreateProcessW(wexe.c_str(), &wcmd[0], nullptr, nullptr, nul != INVALID_HANDLE_VALUE,
+                                     base | CREATE_BREAKAWAY_FROM_JOB, nullptr, nullptr, &si, &pi);
+            if (!ok) // the parent job may not allow breakaway
+                ok = CreateProcessW(wexe.c_str(), &wcmd[0], nullptr, nullptr, nul != INVALID_HANDLE_VALUE,
+                                    base, nullptr, nullptr, &si, &pi);
+            if (nul != INVALID_HANDLE_VALUE)
+                CloseHandle(nul);
             XMap m;
             m.set("command", args[0]);
+            if (ok)
+            {
+                m.set("pid", XObject::makeInt((int64_t)pi.dwProcessId));
+                CloseHandle(pi.hThread);
+                CloseHandle(pi.hProcess);
+            }
+            else
+                m.set("pid", XObject::makeInt(0));
             return XObject::makeMap(std::move(m));
 #else
             ProcessOptions popts;
@@ -474,8 +515,21 @@ namespace xell
                 level = (int)args[1].asInt();
             }
 #ifdef _WIN32
-            int ret = system(args[0].asString().c_str());
-            return XObject::makeInt((int64_t)ret);
+            // No nice levels on Windows: run it at normal priority, through
+            // the POSIX shell like everywhere else.
+            (void)level;
+            ProcessOptions popts;
+            popts.captureStdout = false;
+            popts.captureStderr = false;
+            popts.stdinMode = "inherit";
+            try
+            {
+                return XObject::makeInt((int64_t)ShellRunner::run({"/bin/sh", "-c", args[0].asString()}, popts, line).exitCode);
+            }
+            catch (...)
+            {
+                return XObject::makeInt(1);
+            }
 #else
             ProcessOptions popts;
             popts.captureStdout = false;
