@@ -98,7 +98,7 @@ static std::string g_tmpDir;
 
 static void setupTmpDir()
 {
-    g_tmpDir = fs::temp_directory_path().string() + "/xell_json_test_" +
+    g_tmpDir = fs::temp_directory_path().generic_string() + "/xell_json_test_" +
                std::to_string(getpid());
     fs::create_directories(g_tmpDir);
 }

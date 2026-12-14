@@ -92,7 +92,7 @@ static std::string g_tmpDir;
 
 static void createTmpDir()
 {
-    g_tmpDir = (fs::temp_directory_path() / "xell_os_test").string();
+    g_tmpDir = (fs::temp_directory_path() / "xell_os_test").generic_string();
     fs::remove_all(g_tmpDir);
     fs::create_directories(g_tmpDir);
 }
@@ -292,7 +292,7 @@ static void testFilesystemCopyMove()
             {
         auto abs = os::absolute_path(".");
         XASSERT(abs.size() > 0);
-        XASSERT(abs[0] == '/'); /* Unix absolute starts with / */ });
+        XASSERT(std::filesystem::path(abs).is_absolute()); });
 
     runTest("file_name extracts filename", []()
             {

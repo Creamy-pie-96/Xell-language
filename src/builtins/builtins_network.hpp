@@ -146,28 +146,12 @@ namespace xell
         return result;
     }
 
-    // Helper: capture output of a shell command (Windows fallback)
-    static inline std::string captureNetCmd(const std::string &cmd)
-    {
-        std::string result;
-        FILE *fp = popen(cmd.c_str(), "r");
-        if (!fp)
-            return "";
-        char buf[4096];
-        while (fgets(buf, sizeof(buf), fp))
-            result += buf;
-        pclose(fp);
-        while (!result.empty() && (result.back() == '\n' || result.back() == '\r'))
-            result.pop_back();
-        return result;
-    }
-
     // Helper: check if an external command exists on PATH (no shell)
     static inline bool hasCmd(const std::string &name)
     {
 #ifdef _WIN32
-        std::string check = "where " + name + " >nul 2>&1";
-        return system(check.c_str()) == 0;
+        const char *pathEnv = std::getenv("PATH");
+        return !winproc::resolveProgram(name, pathEnv ? pathEnv : "").empty();
 #else
         const char *pathEnv = std::getenv("PATH");
         if (!pathEnv)
@@ -209,8 +193,7 @@ namespace xell
             }
             std::string host = args[0].asString();
 #ifdef _WIN32
-            std::string cmd = "ping -n " + std::to_string(count) + " " + host + " 2>&1";
-            return XObject::makeString(captureNetCmd(cmd));
+            return XObject::makeString(captureNetArgv({"ping", "-n", std::to_string(count), host}, line));
 #else
             return XObject::makeString(captureNetArgv({"ping", "-c", std::to_string(count), "--", host}, line));
 #endif
@@ -227,28 +210,12 @@ namespace xell
                 throw TypeError("http_get() expects a string URL", line);
             std::string url = args[0].asString();
 
-#ifdef _WIN32
-            std::string cmd = "curl -s -w '\\n%{http_code}' -D -";
-            if (args.size() == 2 && args[1].isMap())
-            {
-                auto lk = args[1].lock();
-                for (auto it = args[1].asMap().begin(); it.valid(); it.next())
-                {
-                    if (!it.key().isString() || !it.value().isString())
-                        throw TypeError("http_get() header keys and values must be strings", line);
-                    cmd += " -H '" + it.key().asString() + ": " + it.value().asString() + "'";
-                }
-            }
-            cmd += " '" + url + "' 2>/dev/null";
-            std::string raw = captureNetCmd(cmd);
-#else
             std::vector<std::string> argv = {"curl", "-s", "--connect-timeout", "15", "--max-time", "60", "-w", "\n%{http_code}", "-D", "-"};
             if (args.size() == 2)
                 appendCurlHeaders(argv, args[1], "http_get", line);
             argv.push_back("--");
             argv.push_back(url);
             std::string raw = captureNetArgv(argv, line);
-#endif
 
             return XObject::makeMap(parseHttpResponse(raw, true));
         };
@@ -268,28 +235,6 @@ namespace xell
             std::string url = args[0].asString();
             std::string body = args[1].asString();
 
-#ifdef _WIN32
-            std::string cmd = "curl -s -w '\\n%{http_code}' -X POST";
-            bool hasContentType = false;
-            if (args.size() == 3 && args[2].isMap())
-            {
-                auto lk = args[2].lock();
-                for (auto it = args[2].asMap().begin(); it.valid(); it.next())
-                {
-                    if (!it.key().isString() || !it.value().isString())
-                        throw TypeError("http_post() header keys and values must be strings", line);
-                    cmd += " -H '" + it.key().asString() + ": " + it.value().asString() + "'";
-                    std::string lower = it.key().asString();
-                    std::transform(lower.begin(), lower.end(), lower.begin(), ::tolower);
-                    if (lower == "content-type")
-                        hasContentType = true;
-                }
-            }
-            if (!hasContentType)
-                cmd += " -H 'Content-Type: application/json'";
-            cmd += " -d '" + body + "' '" + url + "' 2>/dev/null";
-            std::string raw = captureNetCmd(cmd);
-#else
             std::vector<std::string> argv = {"curl", "-s", "--connect-timeout", "15", "--max-time", "60", "-w", "\n%{http_code}", "-X", "POST"};
             bool hasContentType = false;
             if (args.size() == 3)
@@ -304,7 +249,6 @@ namespace xell
             argv.push_back("--");
             argv.push_back(url);
             std::string raw = captureNetArgv(argv, line);
-#endif
 
             return XObject::makeMap(parseHttpResponse(raw, false));
         };
@@ -323,21 +267,6 @@ namespace xell
 
             std::string url = args[0].asString();
             std::string body = args[1].asString();
-#ifdef _WIN32
-            std::string cmd = "curl -s -w '\\n%{http_code}' -X PUT";
-            if (args.size() == 3 && args[2].isMap())
-            {
-                auto lk = args[2].lock();
-                for (auto it = args[2].asMap().begin(); it.valid(); it.next())
-                {
-                    if (!it.key().isString() || !it.value().isString())
-                        throw TypeError("http_put() header keys and values must be strings", line);
-                    cmd += " -H '" + it.key().asString() + ": " + it.value().asString() + "'";
-                }
-            }
-            cmd += " -d '" + body + "' '" + url + "' 2>/dev/null";
-            std::string raw = captureNetCmd(cmd);
-#else
             std::vector<std::string> argv = {"curl", "-s", "--connect-timeout", "15", "--max-time", "60", "-w", "\n%{http_code}", "-X", "PUT"};
             if (args.size() == 3)
                 appendCurlHeaders(argv, args[2], "http_put", line);
@@ -346,7 +275,6 @@ namespace xell
             argv.push_back("--");
             argv.push_back(url);
             std::string raw = captureNetArgv(argv, line);
-#endif
             return XObject::makeMap(parseHttpResponse(raw, false));
         };
 
@@ -361,28 +289,12 @@ namespace xell
                 throw TypeError("http_delete() URL must be a string", line);
 
             std::string url = args[0].asString();
-#ifdef _WIN32
-            std::string cmd = "curl -s -w '\\n%{http_code}' -X DELETE";
-            if (args.size() == 2 && args[1].isMap())
-            {
-                auto lk = args[1].lock();
-                for (auto it = args[1].asMap().begin(); it.valid(); it.next())
-                {
-                    if (!it.key().isString() || !it.value().isString())
-                        throw TypeError("http_delete() header keys and values must be strings", line);
-                    cmd += " -H '" + it.key().asString() + ": " + it.value().asString() + "'";
-                }
-            }
-            cmd += " '" + url + "' 2>/dev/null";
-            std::string raw = captureNetCmd(cmd);
-#else
             std::vector<std::string> argv = {"curl", "-s", "--connect-timeout", "15", "--max-time", "60", "-w", "\n%{http_code}", "-X", "DELETE"};
             if (args.size() == 2)
                 appendCurlHeaders(argv, args[1], "http_delete", line);
             argv.push_back("--");
             argv.push_back(url);
             std::string raw = captureNetArgv(argv, line);
-#endif
             return XObject::makeMap(parseHttpResponse(raw, false));
         };
 
@@ -399,10 +311,6 @@ namespace xell
             std::string url = args[0].asString();
             std::string path = args[1].asString();
 
-#ifdef _WIN32
-            std::string cmd = "curl -sL -o \"" + path + "\" \"" + url + "\" 2>&1";
-            int ret = system(cmd.c_str());
-#else
             int ret = -1;
             ProcessOptions popts;
             popts.captureStdout = false;
@@ -436,7 +344,6 @@ namespace xell
             {
                 throw RuntimeError("download() requires curl or wget", line);
             }
-#endif
             if (ret != 0)
                 throw RuntimeError("download() failed: " + url, line);
             return XObject::makeBool(true);
@@ -518,7 +425,7 @@ namespace xell
             if (!args[0].isString())
                 throw TypeError("nslookup() expects a string hostname", line);
 #ifdef _WIN32
-            return XObject::makeString(captureNetCmd("nslookup " + args[0].asString() + " 2>nul"));
+            return XObject::makeString(captureNetArgv({"nslookup", args[0].asString()}, line));
 #else
             return XObject::makeString(captureNetArgv({"nslookup", args[0].asString()}, line));
 #endif
@@ -534,7 +441,7 @@ namespace xell
             if (!args[0].isString())
                 throw TypeError("host_lookup() expects a string hostname", line);
 #ifdef _WIN32
-            return XObject::makeString(captureNetCmd("nslookup " + args[0].asString() + " 2>nul"));
+            return XObject::makeString(captureNetArgv({"nslookup", args[0].asString()}, line));
 #else
             return XObject::makeString(captureNetArgv({"host", args[0].asString()}, line));
 #endif
@@ -549,11 +456,7 @@ namespace xell
                 throw ArityError("whois", 1, (int)args.size(), line);
             if (!args[0].isString())
                 throw TypeError("whois() expects a string domain", line);
-#ifdef _WIN32
-            return XObject::makeString(captureNetCmd("whois " + args[0].asString() + " 2>nul"));
-#else
             return XObject::makeString(captureNetArgv({"whois", args[0].asString()}, line));
-#endif
         };
 
         // =================================================================
@@ -566,7 +469,7 @@ namespace xell
             if (!args[0].isString())
                 throw TypeError("traceroute() expects a string host", line);
 #ifdef _WIN32
-            return XObject::makeString(captureNetCmd("tracert " + args[0].asString() + " 2>&1"));
+            return XObject::makeString(captureNetArgv({"tracert", "-h", "15", args[0].asString()}, line));
 #else
             // Try traceroute, fallback to tracepath
             if (hasCmd("traceroute"))
@@ -586,7 +489,7 @@ namespace xell
             if (args.size() > 0)
                 throw ArityError("netstat", 0, (int)args.size(), line);
 #ifdef _WIN32
-            return XObject::makeString(captureNetCmd("netstat -an 2>&1"));
+            return XObject::makeString(captureNetArgv({"netstat", "-an"}, line));
 #else
             if (hasCmd("netstat"))
                 return XObject::makeString(captureNetArgv({"netstat", "-tuln"}, line));
@@ -605,7 +508,7 @@ namespace xell
             if (args.size() > 0)
                 throw ArityError("ss", 0, (int)args.size(), line);
 #ifdef _WIN32
-            return XObject::makeString(captureNetCmd("netstat -an 2>&1"));
+            return XObject::makeString(captureNetArgv({"netstat", "-an"}, line));
 #else
             return XObject::makeString(captureNetArgv({"ss", "-tuln"}, line));
 #endif
@@ -619,7 +522,7 @@ namespace xell
             if (args.size() > 0)
                 throw ArityError("ifconfig", 0, (int)args.size(), line);
 #ifdef _WIN32
-            return XObject::makeString(captureNetCmd("ipconfig 2>&1"));
+            return XObject::makeString(captureNetArgv({"ipconfig"}, line));
 #else
             if (hasCmd("ifconfig"))
                 return XObject::makeString(captureNetArgv({"ifconfig"}, line));
@@ -638,7 +541,7 @@ namespace xell
             if (!args[0].isString())
                 throw TypeError("ip_cmd() expects a string argument", line);
 #ifdef _WIN32
-            return XObject::makeString(captureNetCmd("ipconfig 2>&1"));
+            return XObject::makeString(captureNetArgv({"ipconfig"}, line));
 #else
             std::vector<std::string> argv = {"ip"};
             auto words = splitWords(args[0].asString());
@@ -655,7 +558,7 @@ namespace xell
             if (args.size() > 0)
                 throw ArityError("route", 0, (int)args.size(), line);
 #ifdef _WIN32
-            return XObject::makeString(captureNetCmd("route print 2>&1"));
+            return XObject::makeString(captureNetArgv({"route", "print"}, line));
 #else
             if (hasCmd("route"))
                 return XObject::makeString(captureNetArgv({"route", "-n"}, line));
@@ -843,13 +746,9 @@ namespace xell
                 throw ArityError("rsync", 2, (int)args.size(), line);
             if (!args[0].isString() || !args[1].isString())
                 throw TypeError("rsync() expects (src: string, dest: string)", line);
-#ifdef _WIN32
-            throw RuntimeError("rsync() is not available on Windows", line);
-#else
             if (!hasCmd("rsync"))
                 throw RuntimeError("rsync() requires rsync to be installed", line);
             return XObject::makeString(captureNetArgv({"rsync", "-avz", args[0].asString(), args[1].asString()}, line));
-#endif
         };
 
         // =================================================================
@@ -918,19 +817,11 @@ namespace xell
                 throw ArityError("public_ip", 0, (int)args.size(), line);
 
             // Try multiple services
-#ifdef _WIN32
-            std::string ip = captureNetCmd("curl -s --max-time 5 ifconfig.me 2>nul");
-            if (ip.empty())
-                ip = captureNetCmd("curl -s --max-time 5 api.ipify.org 2>nul");
-            if (ip.empty())
-                ip = captureNetCmd("curl -s --max-time 5 icanhazip.com 2>nul");
-#else
             std::string ip = captureNetArgv({"curl", "-s", "--max-time", "5", "ifconfig.me"}, line);
             if (ip.empty())
                 ip = captureNetArgv({"curl", "-s", "--max-time", "5", "api.ipify.org"}, line);
             if (ip.empty())
                 ip = captureNetArgv({"curl", "-s", "--max-time", "5", "icanhazip.com"}, line);
-#endif
             if (ip.empty())
                 throw RuntimeError("public_ip() could not determine public IP (requires internet + curl)", line);
             return XObject::makeString(ip);

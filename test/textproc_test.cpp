@@ -92,7 +92,7 @@ static std::string g_testDir;
 
 static void setupTestDir()
 {
-    g_testDir = fs::temp_directory_path().string() + "/xell_textproc_test_" +
+    g_testDir = fs::temp_directory_path().generic_string() + "/xell_textproc_test_" +
                 std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
     fs::create_directories(g_testDir);
 }

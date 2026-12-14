@@ -204,6 +204,28 @@ namespace xell
         return cached;
     }
 
+    // Git for Windows' tool folder (<root>\usr\bin: gzip, xz, unzip, ...).
+    // The POSIX shell puts it on its own PATH, so direct program calls fall
+    // back to it too: both ways find the same tools. "" if unknown.
+    inline std::string posixToolDir()
+    {
+        static std::string cached = []() -> std::string
+        {
+            std::string sh = findPosixShell();
+            if (sh.empty())
+                return {};
+            std::filesystem::path dir = std::filesystem::path(sh).parent_path();
+            std::string leaf = winproc::lower(dir.filename().string());
+            std::filesystem::path root = dir.parent_path();
+            if (leaf == "bin" && winproc::lower(root.filename().string()) == "usr")
+                root = root.parent_path();
+            std::filesystem::path usrBin = root / "usr" / "bin";
+            std::error_code ec;
+            return std::filesystem::is_directory(usrBin, ec) ? usrBin.string() : std::string();
+        }();
+        return cached;
+    }
+
     class ShellRunner
     {
     public:
@@ -276,8 +298,21 @@ namespace xell
                 prog = sh;
             }
             std::string exe = resolveProgram(prog, pathVar);
+            if (exe.empty() && !posixToolDir().empty())
+                exe = resolveProgram(prog, posixToolDir());
             if (exe.empty())
                 throw ProcessError("Failed to execute '" + argv[0] + "': No such file or directory", line);
+
+            // Programs from the POSIX shell's folder (Git's usr\bin) use the
+            // MSYS exit-status convention for signals.
+            bool msysProgram = false;
+            {
+                std::string sh = findPosixShell();
+                std::string dir = lower(std::filesystem::path(exe).parent_path().string());
+                if (!sh.empty())
+                    msysProgram = dir == lower(std::filesystem::path(sh).parent_path().string()) ||
+                                  (!posixToolDir().empty() && dir == lower(posixToolDir()));
+            }
 
             std::string cmdline;
             std::string ext = lower(std::filesystem::path(exe).extension().string());
@@ -497,6 +532,16 @@ namespace xell
             {
                 result.signalNum = 15; // what SIGTERM reports on POSIX
                 result.exitCode = 128 + 15;
+                result.success = false;
+            }
+            else if (msysProgram && code >= 0x100 && code <= 0xffff && (code & 0xff) == 0 &&
+                     ((code >> 8) & 0x7f) >= 1 && ((code >> 8) & 0x7f) <= 64)
+            {
+                // An MSYS/Cygwin program killed by a signal exits with the
+                // wait status byte-swapped (signal << 8, 0x80 = core dump).
+                // Report it the way POSIX does.
+                result.signalNum = static_cast<int>((code >> 8) & 0x7f);
+                result.exitCode = 128 + result.signalNum;
                 result.success = false;
             }
             else

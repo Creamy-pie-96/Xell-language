@@ -557,7 +557,7 @@ namespace xell
                 {
                     std::ofstream ofs(candidate, std::ios::binary);
                     if (ofs)
-                        return XObject::makeString(candidate.string());
+                        return XObject::makeString(candidate.generic_string());
                 }
             }
             throw IOError("mktemp() failed to create temporary file", line);

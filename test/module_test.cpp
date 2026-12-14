@@ -132,7 +132,7 @@ static bool expectError(const std::string &source)
 static std::string g_testDir;
 static void setupTestDir()
 {
-    g_testDir = std::filesystem::temp_directory_path().string() + "/xell_module_test_" +
+    g_testDir = std::filesystem::temp_directory_path().generic_string() + "/xell_module_test_" +
                 std::to_string(getpid());
     std::filesystem::create_directories(g_testDir);
 }

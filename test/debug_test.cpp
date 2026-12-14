@@ -2747,6 +2747,8 @@ static void testDebugStress()
 
 int main()
 {
+    // Unbuffered: if a test crashes, the log shows which one.
+    std::cout << std::unitbuf;
     std::cout << "========================================\n";
     std::cout << " Xell Debug System Test Suite\n";
     std::cout << "========================================\n";

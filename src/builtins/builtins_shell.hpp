@@ -32,6 +32,7 @@
 #include <filesystem>
 #include <iostream>
 #include <mutex>
+#include <cctype>
 #include <string>
 #include <vector>
 #include <unordered_map>
@@ -66,6 +67,18 @@ namespace xell
             result.pop_back();
         return result;
     }
+
+#ifdef _WIN32
+    // Windows variable names are case-insensitive ("Path"); list them in
+    // upper case, as Python's os.environ does, so env_list()["PATH"] works
+    // the same on every OS.
+    inline std::string windowsEnvKey(std::string k)
+    {
+        for (char &c : k)
+            c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        return k;
+    }
+#endif
 
     inline void registerShellBuiltins(BuiltinTable &t, std::vector<std::string> &output, ShellState *shellState = nullptr)
     {
@@ -208,10 +221,8 @@ namespace xell
                     std::string entry(p);
                     size_t eq = entry.find('=');
                     if (eq != std::string::npos && eq > 0)
-                    {
-                        map.set(entry.substr(0, eq),
+                        map.set(windowsEnvKey(entry.substr(0, eq)),
                                 XObject::makeString(entry.substr(eq + 1)));
-                    }
                 }
                 FreeEnvironmentStringsA(env);
             }
@@ -255,7 +266,7 @@ namespace xell
                     std::string entry(p);
                     size_t eq = entry.find('=');
                     if (eq != std::string::npos && eq > 0)
-                        map.set(entry.substr(0, eq),
+                        map.set(windowsEnvKey(entry.substr(0, eq)),
                                 XObject::makeString(entry.substr(eq + 1)));
                 }
                 FreeEnvironmentStringsA(env);

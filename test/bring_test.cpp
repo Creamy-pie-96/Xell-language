@@ -137,7 +137,7 @@ static const std::string NESTED_FILE = NESTED_DIR + "/utils.xel";
 static void setupFixtures()
 {
     // Create directories
-    (void)std::system(("mkdir -p " + NESTED_DIR).c_str());
+    std::filesystem::create_directories(NESTED_DIR);
 
     // helpers.xel — functions + variables
     writeFile(HELPERS_FILE,
@@ -192,7 +192,8 @@ static void cleanupFixtures()
     removeFile(NESTED_FILE);
     removeFile(CIRCULAR_A);
     removeFile(CIRCULAR_B);
-    (void)std::system(("rm -rf " + TMPDIR).c_str());
+    std::error_code rmEc;
+    std::filesystem::remove_all(TMPDIR, rmEc);
 }
 
 // ============================================================================

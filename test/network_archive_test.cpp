@@ -95,7 +95,7 @@ static std::string g_testDir;
 
 static void setupTestDir()
 {
-    g_testDir = fs::temp_directory_path().string() + "/xell_netarch_test_" +
+    g_testDir = fs::temp_directory_path().generic_string() + "/xell_netarch_test_" +
                 std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
     fs::create_directories(g_testDir);
 }
@@ -229,7 +229,13 @@ static void testPing()
     runTest("ping localhost returns non-empty", []()
             {
         auto out = runXell("r = ping(\"127.0.0.1\", 1)\nprint(size(r) > 0)");
-        if (out[0] == "false" && std::system("ping -c 1 127.0.0.1 > /dev/null 2>&1") != 0)
+        if (out[0] == "false" && std::system(
+#ifdef _WIN32
+                                           "ping -n 1 127.0.0.1 > NUL 2>&1"
+#else
+                                           "ping -c 1 127.0.0.1 > /dev/null 2>&1"
+#endif
+                                           ) != 0)
         {
             std::cout << "  SKIP: ping localhost returns non-empty (ping not permitted in environment)\n";
             return;

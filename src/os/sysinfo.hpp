@@ -33,6 +33,9 @@
 #include <sys/sysinfo.h>
 #include <unistd.h>
 #endif
+#ifndef _WIN32
+#include <sys/utsname.h>
+#endif
 
 namespace xell
 {
@@ -387,6 +390,57 @@ namespace xell
             return ::getloadavg(out, 3) == 3;
         }
 #endif
+
+        // Parent of the current process (0 if unknown).
+        inline int64_t parentPid()
+        {
+#if defined(_WIN32)
+            const int64_t self = static_cast<int64_t>(GetCurrentProcessId());
+            for (const auto &p : listProcesses())
+                if (p.pid == self)
+                    return p.ppid;
+            return 0;
+#else
+            return static_cast<int64_t>(::getppid());
+#endif
+        }
+
+        // This machine's host name ("" if unknown).
+        inline std::string hostName()
+        {
+#if defined(_WIN32)
+            wchar_t buf[256];
+            DWORD n = 256;
+            if (!GetComputerNameExW(ComputerNameDnsHostname, buf, &n))
+                return {};
+            return narrowW(buf);
+#else
+            char buf[256] = {};
+            if (::gethostname(buf, sizeof(buf) - 1) != 0)
+                return {};
+            return buf;
+#endif
+        }
+
+        // OS kernel version: uname -r on POSIX, "major.minor.build" on Windows.
+        inline std::string kernelRelease()
+        {
+#if defined(_WIN32)
+            // RtlGetVersion is not affected by the manifest-based version lie.
+            using RtlGetVersionFn = LONG(WINAPI *)(OSVERSIONINFOW *);
+            HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+            auto fn = ntdll ? reinterpret_cast<RtlGetVersionFn>(GetProcAddress(ntdll, "RtlGetVersion")) : nullptr;
+            OSVERSIONINFOW v{};
+            v.dwOSVersionInfoSize = sizeof(v);
+            if (!fn || fn(&v) != 0)
+                return {};
+            return std::to_string(v.dwMajorVersion) + "." + std::to_string(v.dwMinorVersion) + "." +
+                   std::to_string(v.dwBuildNumber);
+#else
+            struct utsname u;
+            return ::uname(&u) == 0 ? std::string(u.release) : std::string();
+#endif
+        }
 
         // CPU usage in percent over the given interval.
         inline double cpuUsagePercent(int sampleMs = 100);

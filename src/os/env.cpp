@@ -36,7 +36,9 @@ namespace xell
         void env_set(const std::string &name, const std::string &value)
         {
 #ifdef _WIN32
-            if (!SetEnvironmentVariableA(name.c_str(), value.c_str()))
+            // _putenv_s updates both the C runtime copy (read by getenv) and
+            // the process environment (inherited by children).
+            if (_putenv_s(name.c_str(), value.c_str()) != 0)
                 throw IOError("cannot set environment variable '" + name + "'", 0);
 #else
             if (setenv(name.c_str(), value.c_str(), 1) != 0)
@@ -48,7 +50,7 @@ namespace xell
         void env_unset(const std::string &name)
         {
 #ifdef _WIN32
-            if (!SetEnvironmentVariableA(name.c_str(), NULL))
+            if (_putenv_s(name.c_str(), "") != 0) // "" removes it
                 throw IOError("cannot unset environment variable '" + name + "'", 0);
 #else
             if (unsetenv(name.c_str()) != 0)

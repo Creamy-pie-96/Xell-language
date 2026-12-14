@@ -11,7 +11,7 @@
 #include <vector>
 
 #ifdef _WIN32
-#include <cstdio>
+#include "../../shell/shell_runner.hpp"
 #else
 #include <csignal>
 #include <fcntl.h>
@@ -53,37 +53,22 @@ namespace completion
         if (argv.empty())
             return {};
 #ifdef _WIN32
-        std::string cmd;
-        for (const auto &a : argv)
+        ProcessOptions o;
+        o.stdinMode = "closed";
+        o.captureStderr = false;
+        o.timeoutSeconds = timeoutMs / 1000.0;
+        o.maxOutputBytes = maxBytes;
+        try
         {
-            if (!cmd.empty())
-                cmd += ' ';
-            if (a.find_first_of(" \t\"") == std::string::npos)
-                cmd += a;
-            else
-            {
-                cmd += '"';
-                for (char c : a)
-                {
-                    if (c == '"')
-                        cmd += '\\';
-                    cmd += c;
-                }
-                cmd += '"';
-            }
+            auto r = ShellRunner::run(argv, o);
+            if (r.timedOut)
+                return {};
+            return splitLines(r.stdoutStr);
         }
-        cmd += " 2>NUL";
-        (void)timeoutMs;
-        std::string out;
-        if (FILE *f = _popen(cmd.c_str(), "r"))
+        catch (...)
         {
-            char buf[4096];
-            size_t n;
-            while ((n = fread(buf, 1, sizeof(buf), f)) > 0 && out.size() < maxBytes)
-                out.append(buf, n);
-            _pclose(f);
+            return {};
         }
-        return splitLines(out);
 #else
         int fds[2];
         if (pipe(fds) != 0)

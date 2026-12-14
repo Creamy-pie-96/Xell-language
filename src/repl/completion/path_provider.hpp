@@ -97,7 +97,7 @@ namespace completion
 
 #ifdef _WIN32
         static constexpr const char *kSeparators = "/\\";
-        static constexpr char kDefaultSep = '\\';
+        static constexpr char kDefaultSep = '/'; // works everywhere; same results on every OS
 #else
         static constexpr const char *kSeparators = "/";
         static constexpr char kDefaultSep = '/';

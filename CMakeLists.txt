@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 project(Xell LANGUAGES CXX)
+include(${CMAKE_CURRENT_LIST_DIR}/cmake/FastLinker.cmake)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -205,4 +206,6 @@ add_test(NAME audit_class_variable_test COMMAND audit_class_variable_test)
 
 add_executable(peg_pipeline_test test/peg_pipeline_test.cpp)
 target_link_libraries(peg_pipeline_test xell_lib)
+target_compile_definitions(peg_pipeline_test PRIVATE XELL_BINARY_PATH="$<TARGET_FILE:xell>")
+add_dependencies(peg_pipeline_test xell)
 add_test(NAME peg_pipeline_test COMMAND peg_pipeline_test)

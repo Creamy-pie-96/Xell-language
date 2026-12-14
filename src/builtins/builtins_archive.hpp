@@ -31,12 +31,25 @@ namespace xell
 {
 
 #ifdef _WIN32
-    // Helper: run archive command and check exit code (Windows PowerShell fallback)
-    static inline int runArchiveCmd(const std::string &cmd)
+    // Windows' own tar.exe (bsdtar: reads/writes zip, takes C:\ paths), even
+    // when a GNU tar from Git or MSYS comes first on PATH.
+    static inline std::string windowsTar()
     {
-        return system(cmd.c_str());
+        const char *root = std::getenv("SystemRoot");
+        std::string p = std::string(root ? root : "C:\\Windows") + "\\System32\\tar.exe";
+        std::error_code ec;
+        return std::filesystem::exists(p, ec) ? p : std::string("tar");
     }
 #endif
+
+    static inline std::string tarProgram()
+    {
+#ifdef _WIN32
+        return windowsTar();
+#else
+        return "tar";
+#endif
+    }
 
     // Helper: run archive command via ShellRunner (direct argv, no shell)
     struct ArchiveRunResult
@@ -115,11 +128,26 @@ namespace xell
                 throw FileNotFoundError(src, line);
 
 #ifdef _WIN32
+            // bsdtar (Windows' own tar.exe) writes zip; same layout as POSIX
+            // zip: a folder's contents at the top, a file by its name only.
             ArchiveRunResult res;
+            std::filesystem::path absDest = std::filesystem::absolute(dest);
+            std::vector<std::string> argv = {windowsTar(), "-a", "-c", "-f", absDest.string()};
             if (std::filesystem::is_directory(src))
-                res = runArchiveArgv({"powershell", "-NoProfile", "-Command", "Compress-Archive", "-Path", src, "-DestinationPath", dest, "-Force"}, "", line);
+            {
+                argv.push_back("-C");
+                argv.push_back(src);
+                for (auto &e : std::filesystem::directory_iterator(src))
+                    argv.push_back(e.path().filename().string());
+            }
             else
-                res = runArchiveArgv({"powershell", "-NoProfile", "-Command", "Compress-Archive", "-Path", src, "-DestinationPath", dest, "-Force"}, "", line);
+            {
+                std::filesystem::path sp(src);
+                argv.push_back("-C");
+                argv.push_back(sp.has_parent_path() ? sp.parent_path().string() : ".");
+                argv.push_back(sp.filename().string());
+            }
+            res = runArchiveArgv(argv, "", line);
 #else
             ArchiveRunResult res;
             if (std::filesystem::is_directory(src))
@@ -162,7 +190,7 @@ namespace xell
             std::filesystem::path createdRoot = createDestDirTracked(dest);
 
 #ifdef _WIN32
-            ArchiveRunResult res = runArchiveArgv({"powershell", "-NoProfile", "-Command", "Expand-Archive", "-Path", src, "-DestinationPath", dest, "-Force"}, "", line);
+            ArchiveRunResult res = runArchiveArgv({windowsTar(), "-x", "-f", src, "-C", dest}, "", line);
 #else
             ArchiveRunResult res = runArchiveArgv({"unzip", "-o", "--", src, "-d", dest}, "", line);
 #endif
@@ -209,7 +237,7 @@ namespace xell
             // else plain .tar
 
             std::string tarOpt = "-c" + flag + "f";
-            ArchiveRunResult res = runArchiveArgv({"tar", tarOpt, dest, "--", src}, "", line);
+            ArchiveRunResult res = runArchiveArgv({tarProgram(), tarOpt, dest, "--", src}, "", line);
             if (res.exitCode != 0)
                 throwArchiveError("tar_create", res, line);
             return XObject::makeBool(true);
@@ -240,7 +268,7 @@ namespace xell
 
             std::filesystem::path createdRoot = createDestDirTracked(dest);
 
-            ArchiveRunResult res = runArchiveArgv({"tar", "-xf", src, "-C", dest}, "", line);
+            ArchiveRunResult res = runArchiveArgv({tarProgram(), "-xf", src, "-C", dest}, "", line);
             if (res.exitCode != 0)
             {
                 if (!createdRoot.empty())
@@ -413,7 +441,11 @@ namespace xell
             popts.captureStdout = true;
             popts.captureStderr = true;
             popts.stdinMode = "closed";
+#ifdef _WIN32
+            auto res = ShellRunner::run({windowsTar(), "-t", "-f", src}, popts, line);
+#else
             auto res = ShellRunner::run({"unzip", "-Z1", "--", src}, popts, line);
+#endif
             if (res.exitCode != 0)
                 throwArchiveError("zip_list", {res.exitCode, res.stderrStr}, line);
             std::vector<XObject> entries;
@@ -445,7 +477,7 @@ namespace xell
             popts.captureStdout = true;
             popts.captureStderr = true;
             popts.stdinMode = "closed";
-            auto res = ShellRunner::run({"tar", "-tf", src}, popts, line);
+            auto res = ShellRunner::run({tarProgram(), "-tf", src}, popts, line);
             if (res.exitCode != 0)
                 throwArchiveError("tar_list", {res.exitCode, res.stderrStr}, line);
             std::vector<XObject> entries;

@@ -83,6 +83,14 @@ static void touch(const fs::path &p, bool exec = false)
         fs::permissions(p, fs::perms::owner_all, fs::perm_options::add);
 }
 
+// An executable fixture name: Windows decides "executable" by extension
+// (PATHEXT), POSIX by permission bits.
+#ifdef _WIN32
+static const std::string kExeExt = ".cmd";
+#else
+static const std::string kExeExt = "";
+#endif
+
 static std::vector<std::string> values(const CompletionResult &r)
 {
     std::vector<std::string> v;
@@ -124,11 +132,18 @@ int main()
     fs::create_directories(root / "work" / "src" / "repl");
     touch(root / "work" / "desktop.txt");
     touch(root / "work" / "src" / "readme.md");
-    touch(root / "work" / "run.sh", true);
+    touch(root / "work" / ("run" + kExeExt + (kExeExt.empty() ? ".sh" : "")), true);
     fs::create_directories(root / "bin");
-    touch(root / "bin" / "xelltestcmd", true);
-    touch(root / "bin" / "xelltestother", true);
+    touch(root / "bin" / ("xelltestcmd" + kExeExt), true);
+    touch(root / "bin" / ("xelltestother" + kExeExt), true);
     touch(root / "bin" / "notexec");
+    // Branch generator fixture: a script on PATH, in each OS's script form.
+#ifdef _WIN32
+    std::ofstream(root / "bin" / "xellbranches.cmd") << "@echo main\r\n@echo feature/login\r\n@echo fix-1\r\n";
+#else
+    std::ofstream(root / "bin" / "xellbranches") << "#!/bin/sh\nprintf 'main\\nfeature/login\\nfix-1\\n'\n";
+    fs::permissions(root / "bin" / "xellbranches", fs::perms::owner_all, fs::perm_options::add);
+#endif
     fs::create_directories(root / "specs");
     std::ofstream(root / "specs" / "fakegit.json") << R"({
         "command": "fakegit",
@@ -141,7 +156,7 @@ int main()
             "stash":    { "subcommands": { "pop": {}, "push": {}, "list": {} } }
         },
         "generators": {
-            "branches": { "run": ["/usr/bin/printf", "main\nfeature/login\nfix-1\n"] }
+            "branches": { "run": ["xellbranches"] }
         }
     })";
     std::ofstream(root / "specs" / "broken.json") << "{ not json";
@@ -256,7 +271,7 @@ int main()
             {
         auto r = eng.complete("./", 2);
         auto v = values(r);
-        EXPECT(std::find(v.begin(), v.end(), "./run.sh") != v.end());
+        EXPECT(std::find(v.begin(), v.end(), "./run" + (kExeExt.empty() ? std::string(".sh") : kExeExt)) != v.end());
         EXPECT(std::find(v.begin(), v.end(), "./desktop.txt") == v.end()); });
     runTest("no match -> nothing", [&]
             { EXPECT(eng.complete("cd zzz", 6).candidates.empty()); });

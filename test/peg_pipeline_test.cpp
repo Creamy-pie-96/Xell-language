@@ -13,6 +13,7 @@
 #include "../src/peg_frontend/grammar_validator.hpp"
 #include "../src/peg_frontend/layout_preprocessor.hpp"
 #include "../src/peg_frontend/peg_engine.hpp"
+#include "../src/shell/shell_runner.hpp"
 #include <cassert>
 #include <cstdlib>
 #include <filesystem>
@@ -23,6 +24,24 @@
 #include <vector>
 
 namespace fs = std::filesystem;
+
+// Run a command line with the POSIX shell on every OS (std::system would use
+// cmd.exe on Windows). Returns the exit code.
+static int shRun(const std::string &cmd)
+{
+    xell::ProcessOptions o;
+    o.captureStdout = false;
+    o.captureStderr = false;
+    o.stdinMode = "closed";
+    try
+    {
+        return xell::ShellRunner::run({"/bin/sh", "-c", cmd}, o).exitCode;
+    }
+    catch (...)
+    {
+        return -1;
+    }
+}
 using namespace xell;
 
 static int g_passed = 0;
@@ -1065,10 +1084,14 @@ static void testCustomXesySubExprValidatorAndLayout(const std::string &tmpDir)
 static void testCliHardening(const std::string &tmpDir)
 {
     std::string xellBin;
+#ifdef XELL_BINARY_PATH
+    xellBin = "'" + std::string(XELL_BINARY_PATH) + "'"; // set by CMake, quoted for sh
+#else
     if (fs::exists("./xell"))
         xellBin = "./xell";
     else if (fs::exists("./build/xell"))
         xellBin = "./build/xell";
+#endif
     TEST_ASSERT(!xellBin.empty(), "xell CLI binary found for CLI hardening tests");
 
     std::string cliDir = tmpDir + "/cli";
@@ -1083,7 +1106,7 @@ static void testCliHardening(const std::string &tmpDir)
     // 1. xell --check resolves @grammar relative to file path
     {
         std::string cmd = xellBin + " --check \"" + appPath + "\" > /dev/null 2>&1";
-        int rc = std::system(cmd.c_str());
+        int rc = shRun(cmd);
         TEST_ASSERT(rc == 0, "xell --check resolves @grammar relative to file");
     }
 
@@ -1093,7 +1116,7 @@ static void testCliHardening(const std::string &tmpDir)
         std::string argsOut = cliDir + "/args_out.txt";
         writeTextFile(argsScript, "print(__args__[0])\n");
         std::string cmd = xellBin + " \"" + argsScript + "\" --peg > \"" + argsOut + "\" 2>&1";
-        int rc = std::system(cmd.c_str());
+        int rc = shRun(cmd);
         TEST_ASSERT(rc == 0, "xell script.xel --peg exits 0");
         std::ifstream in(argsOut);
         std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
@@ -1104,7 +1127,7 @@ static void testCliHardening(const std::string &tmpDir)
     {
         std::string genPath = cliDir + "/generated.xesy";
         std::string cmd = xellBin + " --gen_xesy \"" + genPath + "\" > /dev/null 2>&1";
-        int rc = std::system(cmd.c_str());
+        int rc = shRun(cmd);
         TEST_ASSERT(rc == 0, "xell --gen_xesy exits 0");
         std::ifstream in(genPath);
         std::string genContent((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
@@ -1125,7 +1148,7 @@ static void testCliHardening(const std::string &tmpDir)
                       "@grammar \"lang.xesy\"\nmodule ModA :\n    export def hi() :\n        give 1\n    ;\n;\n");
 
         std::string cmd1 = xellBin + " --make_module \"" + modDir + "\" > /dev/null 2>&1";
-        TEST_ASSERT(std::system(cmd1.c_str()) == 0, "xell --make_module exits 0");
+        TEST_ASSERT(shRun(cmd1) == 0, "xell --make_module exits 0");
         TEST_ASSERT(fs::exists(modDir + "/.xell_meta"), ".xell_meta created");
         TEST_ASSERT(!fs::exists(modDir + "/__xelcache__"), "no __xelcache__/ directory created");
 
@@ -1140,7 +1163,7 @@ static void testCliHardening(const std::string &tmpDir)
                       "# edited xesy\n[Meta]\ninherits = \"default\"\n[KeyWords]\nfn = \"def\"\n[PEG]\n");
 
         std::string cmd2 = xellBin + " --make_module --update \"" + modDir + "\" > /dev/null 2>&1";
-        TEST_ASSERT(std::system(cmd2.c_str()) == 0, "xell --make_module --update exits 0");
+        TEST_ASSERT(shRun(cmd2) == 0, "xell --make_module --update exits 0");
         std::string meta2;
         {
             std::ifstream in(modDir + "/.xell_meta");

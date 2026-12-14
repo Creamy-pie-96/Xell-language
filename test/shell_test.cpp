@@ -11,6 +11,7 @@
 // =============================================================================
 
 #include <filesystem>
+#include "../src/os/sysinfo.hpp"
 #include "../src/interpreter/interpreter.hpp"
 #include "../src/lexer/lexer.hpp"
 #include "../src/parser/parser.hpp"
@@ -983,7 +984,7 @@ void testParserShellBlockMultilineOptions()
             max_output=1048576,
             stdin="closed",
             check=false,
-            cwd="/tmp",
+            cwd=".",
             env={"CUSTOM_VAR": "multiline_ok"}
         )
         {
@@ -1302,8 +1303,19 @@ void testShellBlockTimeout()
     )");
     XASSERT_EQ(out.size(), 1u);
     XASSERT_EQ(out[0], "ProcessError");
-    int ret = std::system("ps -eo stat=,args= | awk '$1 !~ /^Z/ && $2 == \"sleep\" && $3 == \"1000\" {found=1} END {exit !found}'");
-    XASSERT(ret != 0);
+    // No `sleep 1000` may survive the timeout kill.
+    bool survivor = false;
+    for (auto &p : xell::os::listProcesses())
+    {
+        std::string n = p.name;
+        if (n == "sleep" || n == "sleep.exe")
+#ifdef _WIN32
+            survivor = true; // Windows reports no arguments; any sleep is ours
+#else
+            survivor = survivor || p.cmdline.find("1000") != std::string::npos;
+#endif
+    }
+    XASSERT(!survivor);
 }
 
 void testShellBlockOutputLimit()

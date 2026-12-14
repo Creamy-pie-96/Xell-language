@@ -651,7 +651,35 @@ namespace xell
         std::string start(int pid)
         {
             pid_ = pid;
+#ifdef _WIN32
+            path_ = "\\\\.\\pipe\\xell-debug-" + std::to_string(pid);
+            // Overlapped, so waiting for the IDE never blocks the interpreter.
+            pipe_ = CreateNamedPipeA(path_.c_str(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
+                                     PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT, 1, 65536, 65536, 0, nullptr);
+            if (pipe_ == INVALID_HANDLE_VALUE)
+                return "";
+            connectEv_ = CreateEventA(nullptr, TRUE, FALSE, nullptr);
+            ioEv_ = CreateEventA(nullptr, TRUE, FALSE, nullptr);
+            ZeroMemory(&connectOv_, sizeof(connectOv_));
+            connectOv_.hEvent = connectEv_;
+            if (ConnectNamedPipe(pipe_, &connectOv_))
+                connected_ = true;
+            else
+            {
+                DWORD err = GetLastError();
+                if (err == ERROR_PIPE_CONNECTED)
+                    connected_ = true;
+                else if (err == ERROR_IO_PENDING)
+                    connectPending_ = true;
+                else
+                {
+                    shutdown();
+                    return "";
+                }
+            }
+#else
             path_ = "/tmp/xell-debug-" + std::to_string(pid) + ".sock";
+#endif
 
 #ifndef _WIN32
             // Remove stale socket
@@ -695,7 +723,18 @@ namespace xell
             if (!ready_ || connected_)
                 return connected_;
 
-#ifndef _WIN32
+#ifdef _WIN32
+            if (connectPending_ && WaitForSingleObject(connectEv_, 0) == WAIT_OBJECT_0)
+            {
+                DWORD n = 0;
+                connectPending_ = false;
+                if (GetOverlappedResult(pipe_, &connectOv_, &n, FALSE))
+                {
+                    connected_ = true;
+                    return true;
+                }
+            }
+#else
             clientFd_ = ::accept(serverFd_, nullptr, nullptr);
             if (clientFd_ >= 0)
             {
@@ -724,6 +763,18 @@ namespace xell
             {
                 ssize_t n = ::write(clientFd_, msg.data() + total, msg.size() - total);
                 if (n <= 0)
+                {
+                    connected_ = false;
+                    return false;
+                }
+                total += n;
+            }
+#else
+            size_t total = 0;
+            while (total < msg.size())
+            {
+                DWORD n = 0;
+                if (!ioWindows(false, const_cast<char *>(msg.data()) + total, (DWORD)(msg.size() - total), n) || n == 0)
                 {
                     connected_ = false;
                     return false;
@@ -769,8 +820,26 @@ namespace xell
                     return line;
                 }
             }
+#else
+            char buf[4096];
+            while (true)
+            {
+                DWORD n = 0;
+                if (!ioWindows(true, buf, sizeof(buf), n) || n == 0)
+                {
+                    connected_ = false;
+                    return "";
+                }
+                recvBuffer_.append(buf, n);
+                nlPos = recvBuffer_.find('\n');
+                if (nlPos != std::string::npos)
+                {
+                    std::string line = recvBuffer_.substr(0, nlPos);
+                    recvBuffer_.erase(0, nlPos + 1);
+                    return line;
+                }
+            }
 #endif
-            return "";
         }
 
         bool poll(int timeoutMs = 0)
@@ -786,7 +855,19 @@ namespace xell
             pfd.events = POLLIN;
             return ::poll(&pfd, 1, timeoutMs) > 0 && (pfd.revents & POLLIN);
 #else
-            return false;
+            // Data waiting, or the IDE went away (recv() then reports it).
+            auto deadline = GetTickCount64() + (timeoutMs > 0 ? (ULONGLONG)timeoutMs : 0);
+            while (true)
+            {
+                DWORD avail = 0;
+                if (!PeekNamedPipe(pipe_, nullptr, 0, nullptr, &avail, nullptr))
+                    return true;
+                if (avail > 0)
+                    return true;
+                if (GetTickCount64() >= deadline)
+                    return false;
+                Sleep(5);
+            }
 #endif
         }
 
@@ -808,6 +889,32 @@ namespace xell
                 serverFd_ = -1;
                 ::unlink(path_.c_str());
             }
+#else
+            if (pipe_ != INVALID_HANDLE_VALUE)
+            {
+                if (connectPending_)
+                {
+                    CancelIo(pipe_);
+                    connectPending_ = false;
+                }
+                if (connected_)
+                {
+                    FlushFileBuffers(pipe_);
+                    DisconnectNamedPipe(pipe_);
+                }
+                CloseHandle(pipe_);
+                pipe_ = INVALID_HANDLE_VALUE;
+            }
+            if (connectEv_)
+            {
+                CloseHandle(connectEv_);
+                connectEv_ = nullptr;
+            }
+            if (ioEv_)
+            {
+                CloseHandle(ioEv_);
+                ioEv_ = nullptr;
+            }
 #endif
             connected_ = false;
             ready_ = false;
@@ -823,6 +930,24 @@ namespace xell
 #ifndef _WIN32
         int serverFd_ = -1;
         int clientFd_ = -1;
+#else
+        HANDLE pipe_ = INVALID_HANDLE_VALUE;
+        HANDLE connectEv_ = nullptr;
+        HANDLE ioEv_ = nullptr;
+        OVERLAPPED connectOv_{};
+        bool connectPending_ = false;
+
+        // One blocking read or write on the overlapped pipe.
+        bool ioWindows(bool reading, char *buf, DWORD len, DWORD &done)
+        {
+            OVERLAPPED ov{};
+            ResetEvent(ioEv_);
+            ov.hEvent = ioEv_;
+            BOOL ok = reading ? ReadFile(pipe_, buf, len, nullptr, &ov) : WriteFile(pipe_, buf, len, nullptr, &ov);
+            if (!ok && GetLastError() != ERROR_IO_PENDING)
+                return false;
+            return GetOverlappedResult(pipe_, &ov, &done, TRUE) != 0;
+        }
 #endif
     };
 

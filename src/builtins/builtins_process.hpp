@@ -29,6 +29,9 @@
 #include <regex>
 #include <algorithm>
 #include <filesystem>
+#include <functional>
+#include <map>
+#include <set>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -64,6 +67,80 @@ namespace xell
         while (!result.empty() && (result.back() == '\n' || result.back() == '\r'))
             result.pop_back();
         return result;
+    }
+
+#ifdef _WIN32
+    // Handles of processes started by spawn(): kept open so wait_pid() and
+    // jobs() still see a process that has already exited (like an unreaped
+    // child on POSIX).
+    namespace spawned
+    {
+        inline std::mutex &mu()
+        {
+            static std::mutex m;
+            return m;
+        }
+        inline std::map<int64_t, HANDLE> &handles()
+        {
+            static std::map<int64_t, HANDLE> h;
+            return h;
+        }
+        inline bool running(int64_t pid)
+        {
+            std::lock_guard<std::mutex> lock(mu());
+            auto it = handles().find(pid);
+            return it != handles().end() && WaitForSingleObject(it->second, 0) == WAIT_TIMEOUT;
+        }
+    } // namespace spawned
+#endif
+
+    // pstree text built from the process table: "name(pid)" lines, children
+    // indented two spaces under their parent. Same output on every OS.
+    inline std::string renderProcessTree(int64_t rootPid)
+    {
+        auto procs = os::listProcesses();
+        std::map<int64_t, std::vector<const os::ProcInfo *>> children;
+        std::map<int64_t, const os::ProcInfo *> byPid;
+        for (const auto &p : procs)
+            byPid[p.pid] = &p;
+        for (const auto &p : procs)
+            if (p.ppid != p.pid)
+                children[p.ppid].push_back(&p);
+        std::string out;
+        std::set<int64_t> seen;
+        std::function<void(const os::ProcInfo *, int)> walk = [&](const os::ProcInfo *p, int depth)
+        {
+            if (!seen.insert(p->pid).second)
+                return;
+            out += std::string(depth * 2, ' ') + p->name + "(" + std::to_string(p->pid) + ")\n";
+            auto it = children.find(p->pid);
+            if (it == children.end())
+                return;
+            auto kids = it->second;
+            std::sort(kids.begin(), kids.end(), [](auto *a, auto *b) { return a->pid < b->pid; });
+            for (auto *k : kids)
+                walk(k, depth + 1);
+        };
+        if (rootPid > 0)
+        {
+            auto it = byPid.find(rootPid);
+            if (it != byPid.end())
+                walk(it->second, 0);
+        }
+        else
+        {
+            // Roots: processes whose parent is not in the table.
+            std::vector<const os::ProcInfo *> roots;
+            for (const auto &p : procs)
+                if (p.ppid == p.pid || !byPid.count(p.ppid))
+                    roots.push_back(&p);
+            std::sort(roots.begin(), roots.end(), [](auto *a, auto *b) { return a->pid < b->pid; });
+            for (auto *r : roots)
+                walk(r, 0);
+        }
+        while (!out.empty() && out.back() == '\n')
+            out.pop_back();
+        return out;
     }
 
     inline void registerProcessBuiltins(BuiltinTable &t, ShellState *shellState = nullptr)
@@ -241,33 +318,14 @@ namespace xell
         {
             if (args.size() > 1)
                 throw ArityError("pstree", 0, (int)args.size(), line);
-#ifdef _WIN32
-            return XObject::makeString(captureCmd("tasklist /v"));
-#else
-            std::vector<std::string> argv = {"pstree"};
+            int64_t root = 0;
             if (args.size() == 1)
             {
                 if (!args[0].isInt())
                     throw TypeError("pstree() expects an integer PID", line);
-                argv.push_back(std::to_string(args[0].asInt()));
+                root = args[0].asInt();
             }
-            ProcessOptions popts;
-            popts.captureStdout = true;
-            popts.captureStderr = false;
-            popts.stdinMode = "closed";
-            try
-            {
-                auto res = ShellRunner::run(argv, popts, line);
-                std::string out = res.stdoutStr;
-                while (!out.empty() && (out.back() == '\n' || out.back() == '\r'))
-                    out.pop_back();
-                return XObject::makeString(out);
-            }
-            catch (...)
-            {
-                return XObject::makeString("");
-            }
-#endif
+            return XObject::makeString(renderProcessTree(root));
         };
 
         // =================================================================
@@ -285,12 +343,12 @@ namespace xell
             for (auto it = jobs.begin(); it != jobs.end();)
             {
 #ifdef _WIN32
-                oss << "[" << it->first << "] running  " << it->second << "\n";
-                ++it;
+                bool running = spawned::running(it->first);
 #else
                 int status = 0;
-                pid_t w = waitpid(static_cast<pid_t>(it->first), &status, WNOHANG);
-                if (w == 0)
+                bool running = waitpid(static_cast<pid_t>(it->first), &status, WNOHANG) == 0;
+#endif
+                if (running)
                 {
                     oss << "[" << it->first << "] running  " << it->second << "\n";
                     ++it;
@@ -299,7 +357,6 @@ namespace xell
                 {
                     it = jobs.erase(it);
                 }
-#endif
             }
             return XObject::makeString(oss.str());
         };
@@ -445,20 +502,36 @@ namespace xell
                 throw ArityError("wait_pid", 1, (int)args.size(), line);
             if (!args[0].isInt())
                 throw TypeError("wait_pid() expects an integer PID", line);
-#ifdef _WIN32
-            HANDLE hProc = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_INFORMATION,
-                                       FALSE, (DWORD)args[0].asInt());
-            if (!hProc)
-                throw ProcessError("wait_pid(): cannot open process", line);
-            WaitForSingleObject(hProc, INFINITE);
-            DWORD code = 0;
-            GetExitCodeProcess(hProc, &code);
-            CloseHandle(hProc);
-            return XObject::makeInt((int64_t)code);
-#else
             int64_t pid64 = args[0].asInt();
             if (pid64 <= 0)
                 throw ValueError("wait_pid() PID must be positive", line);
+#ifdef _WIN32
+            HANDLE h = nullptr;
+            {
+                std::lock_guard<std::mutex> lock(spawned::mu());
+                auto it = spawned::handles().find(pid64);
+                if (it != spawned::handles().end())
+                {
+                    h = it->second;
+                    spawned::handles().erase(it);
+                }
+            }
+            if (!h)
+            {
+                // Not ours: wait for it if it still exists (like POSIX).
+                h = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)pid64);
+                if (!h)
+                    return XObject::makeInt(0);
+                WaitForSingleObject(h, INFINITE);
+                CloseHandle(h);
+                return XObject::makeInt(0);
+            }
+            WaitForSingleObject(h, INFINITE);
+            DWORD code = 0;
+            GetExitCodeProcess(h, &code);
+            CloseHandle(h);
+            return XObject::makeInt((int64_t)code);
+#else
             int status = 0;
             pid_t result = waitpid((pid_t)pid64, &status, 0);
             if (result == -1)
@@ -479,11 +552,7 @@ namespace xell
         {
             if (!args.empty())
                 throw ArityError("ppid", 0, (int)args.size(), line);
-#ifdef _WIN32
-            return XObject::makeInt(0); // No direct API
-#else
-            return XObject::makeInt((int64_t)getppid());
-#endif
+            return XObject::makeInt(os::parentPid());
         };
 
         // =================================================================
@@ -496,20 +565,27 @@ namespace xell
             if (!args[0].isString())
                 throw TypeError("spawn() expects a string command", line);
 #ifdef _WIN32
-            STARTUPINFOA si;
+            // Same as POSIX: the command string runs in the POSIX shell.
+            std::string sh = findPosixShell();
+            std::string cmdExe = std::getenv("COMSPEC") ? std::getenv("COMSPEC") : "cmd.exe";
+            std::string exe = sh.empty() ? cmdExe : sh;
+            std::string cmdline = winproc::quoteArg(exe) + (sh.empty() ? " /d /c " : " -c ") +
+                                  winproc::quoteArg(args[0].asString());
+            std::wstring wexe = winproc::widen(exe), wcmd = winproc::widen(cmdline);
+            STARTUPINFOW si;
             PROCESS_INFORMATION pi;
             ZeroMemory(&si, sizeof(si));
             si.cb = sizeof(si);
             ZeroMemory(&pi, sizeof(pi));
-            std::string cmd = args[0].asString();
-            std::vector<char> cmdBuf(cmd.begin(), cmd.end());
-            cmdBuf.push_back('\0');
-            if (!CreateProcessA(NULL, cmdBuf.data(), NULL, NULL, FALSE,
+            if (!CreateProcessW(wexe.c_str(), &wcmd[0], NULL, NULL, FALSE,
                                 CREATE_NEW_PROCESS_GROUP, NULL, NULL, &si, &pi))
                 throw ProcessError("spawn(): failed to create process", line);
             int64_t pid = (int64_t)pi.dwProcessId;
-            CloseHandle(pi.hProcess);
             CloseHandle(pi.hThread);
+            {
+                std::lock_guard<std::mutex> lock(spawned::mu());
+                spawned::handles()[pid] = pi.hProcess;
+            }
             if (shellState)
             {
                 std::lock_guard<std::mutex> lock(shellState->mu);
@@ -569,102 +645,19 @@ namespace xell
             if (timeoutMs < 0)
                 throw ValueError("run_timeout() timeout must be non-negative", line);
 
-#ifdef _WIN32
-            STARTUPINFOA si;
-            PROCESS_INFORMATION pi;
-            ZeroMemory(&si, sizeof(si));
-            si.cb = sizeof(si);
-            ZeroMemory(&pi, sizeof(pi));
-            std::string cmd = "cmd.exe /c " + args[0].asString();
-            std::vector<char> cmdBuf(cmd.begin(), cmd.end());
-            cmdBuf.push_back('\0');
-            if (!CreateProcessA(NULL, cmdBuf.data(), NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi))
-                throw ProcessError("run_timeout(): failed to create process", line);
-            DWORD waitResult = WaitForSingleObject(pi.hProcess, static_cast<DWORD>(timeoutMs));
+            // POSIX shell on every OS; the whole process tree is killed on timeout.
+            ProcessOptions popts;
+            popts.captureStdout = true;
+            popts.captureStderr = false;
+            popts.stdinMode = "closed";
+            popts.hasMaxOutputLimit = false;
+            popts.timeoutSeconds = timeoutMs > 0 ? timeoutMs / 1000.0 : 0.001;
+            auto res = ShellRunner::run({"/bin/sh", "-c", args[0].asString()}, popts, line);
             XMap m;
-            if (waitResult == WAIT_TIMEOUT)
-            {
-                TerminateProcess(pi.hProcess, 1);
-                m.set("timed_out", XObject::makeBool(true));
-                m.set("exit_code", XObject::makeInt(-1));
-            }
-            else
-            {
-                DWORD code = 0;
-                GetExitCodeProcess(pi.hProcess, &code);
-                m.set("timed_out", XObject::makeBool(false));
-                m.set("exit_code", XObject::makeInt((int64_t)code));
-            }
-            m.set("stdout", XObject::makeString(""));
-            CloseHandle(pi.hProcess);
-            CloseHandle(pi.hThread);
+            m.set("timed_out", XObject::makeBool(res.timedOut));
+            m.set("exit_code", XObject::makeInt(res.timedOut || res.signalNum != 0 ? -1 : (int64_t)res.exitCode));
+            m.set("stdout", XObject::makeString(std::move(res.stdoutStr)));
             return XObject::makeMap(std::move(m));
-#else
-            int pipefd[2];
-            if (pipe(pipefd) != 0)
-                throw ProcessError("run_timeout(): pipe failed", line);
-            pid_t child = fork();
-            if (child < 0)
-            {
-                close(pipefd[0]);
-                close(pipefd[1]);
-                throw ProcessError("run_timeout(): fork failed", line);
-            }
-            if (child == 0)
-            {
-                setpgid(0, 0);
-                close(pipefd[0]);
-                dup2(pipefd[1], STDOUT_FILENO);
-                close(pipefd[1]);
-                execl("/bin/sh", "sh", "-c", args[0].asString().c_str(), nullptr);
-                _exit(127);
-            }
-            close(pipefd[1]);
-            int flags = fcntl(pipefd[0], F_GETFL, 0);
-            if (flags != -1)
-                fcntl(pipefd[0], F_SETFL, flags | O_NONBLOCK);
-
-            auto start = std::chrono::steady_clock::now();
-            int status = 0;
-            bool timedOut = false;
-            std::string capturedOut;
-            char buf[1024];
-            while (true)
-            {
-                ssize_t n = read(pipefd[0], buf, sizeof(buf));
-                while (n > 0)
-                {
-                    capturedOut.append(buf, static_cast<size_t>(n));
-                    n = read(pipefd[0], buf, sizeof(buf));
-                }
-                pid_t w = waitpid(child, &status, WNOHANG);
-                if (w > 0)
-                {
-                    while ((n = read(pipefd[0], buf, sizeof(buf))) > 0)
-                        capturedOut.append(buf, static_cast<size_t>(n));
-                    break;
-                }
-                auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-                                   std::chrono::steady_clock::now() - start)
-                                   .count();
-                if (elapsed >= timeoutMs)
-                {
-                    if (::kill(-child, SIGKILL) != 0)
-                        ::kill(child, SIGKILL);
-                    waitpid(child, &status, 0);
-                    timedOut = true;
-                    break;
-                }
-                std::this_thread::sleep_for(std::chrono::milliseconds(10));
-            }
-            close(pipefd[0]);
-            XMap m;
-            m.set("timed_out", XObject::makeBool(timedOut));
-            m.set("exit_code", XObject::makeInt(
-                                   timedOut ? -1 : (int64_t)(WIFEXITED(status) ? WEXITSTATUS(status) : -1)));
-            m.set("stdout", XObject::makeString(std::move(capturedOut)));
-            return XObject::makeMap(std::move(m));
-#endif
         };
 
         // =================================================================
@@ -689,8 +682,18 @@ namespace xell
             if (!args.empty())
                 throw ArityError("is_root", 0, (int)args.size(), line);
 #ifdef _WIN32
-            // Check admin on Windows (simplified)
-            return XObject::makeBool(false);
+            // Elevated (administrator) token = root.
+            bool elevated = false;
+            HANDLE tok = nullptr;
+            if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &tok))
+            {
+                TOKEN_ELEVATION e{};
+                DWORD n = 0;
+                if (GetTokenInformation(tok, TokenElevation, &e, sizeof(e), &n))
+                    elevated = e.TokenIsElevated != 0;
+                CloseHandle(tok);
+            }
+            return XObject::makeBool(elevated);
 #else
             return XObject::makeBool(::getuid() == 0);
 #endif
@@ -791,16 +794,20 @@ namespace xell
         {
             if (!args.empty())
                 throw ArityError("uname", 0, (int)args.size(), line);
-#ifdef _WIN32
             XMap m;
+#ifdef _WIN32
+            SYSTEM_INFO si;
+            GetNativeSystemInfo(&si);
+            const char *machine = si.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_ARM64   ? "arm64"
+                                  : si.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_AMD64 ? "x86_64"
+                                                                                              : "unknown";
             m.set("sysname", XObject::makeString("Windows"));
-            m.set("nodename", XObject::makeString(captureCmd("hostname")));
-            m.set("release", XObject::makeString(captureCmd("ver")));
-            m.set("machine", XObject::makeString("x86_64"));
-            return XObject::makeMap(std::move(m));
+            m.set("nodename", XObject::makeString(os::hostName()));
+            m.set("release", XObject::makeString(os::kernelRelease()));
+            m.set("version", XObject::makeString(os::kernelRelease()));
+            m.set("machine", XObject::makeString(machine));
 #else
             struct utsname u;
-            XMap m;
             if (::uname(&u) == 0)
             {
                 m.set("sysname", XObject::makeString(u.sysname));
@@ -809,8 +816,8 @@ namespace xell
                 m.set("version", XObject::makeString(u.version));
                 m.set("machine", XObject::makeString(u.machine));
             }
-            return XObject::makeMap(std::move(m));
 #endif
+            return XObject::makeMap(std::move(m));
         };
 
         // =================================================================
@@ -978,7 +985,8 @@ namespace xell
             default:
                 m.set("arch", XObject::makeString("unknown"));
             }
-            m.set("cpu_count", XObject::makeInt((int64_t)si.dwNumberOfProcessors));
+            m.set("kernel", XObject::makeString(os::kernelRelease()));
+            m.set("hostname", XObject::makeString(os::hostName()));
 #else
             struct utsname u;
             if (::uname(&u) == 0)
@@ -990,10 +998,8 @@ namespace xell
                 m.set("kernel", XObject::makeString(u.release));
                 m.set("hostname", XObject::makeString(u.nodename));
             }
-            // CPU count
-            long nprocs = sysconf(_SC_NPROCESSORS_ONLN);
-            m.set("cpu_count", XObject::makeInt(nprocs > 0 ? (int64_t)nprocs : 1));
 #endif
+            m.set("cpu_count", XObject::makeInt(os::cpuCount()));
             return XObject::makeMap(std::move(m));
         };
 

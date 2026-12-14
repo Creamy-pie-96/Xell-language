@@ -247,7 +247,7 @@ namespace xell
                 throw TypeError("readlink() expects a string path", line);
             try
             {
-                return XObject::makeString(fs::read_symlink(args[0].asString()).string());
+                return XObject::makeString(fs::read_symlink(args[0].asString()).generic_string());
             }
             catch (const fs::filesystem_error &e)
             {
@@ -366,7 +366,7 @@ namespace xell
             auto status = fs::status(p, ec);
             bool targetExists = !ec && fs::exists(status);
             XMap result;
-            result.set("path", XObject::makeString(fs::absolute(p).string()));
+            result.set("path", XObject::makeString(fs::absolute(p).generic_string()));
             result.set("is_file", XObject::makeBool(targetExists && fs::is_regular_file(status)));
             result.set("is_dir", XObject::makeBool(targetExists && fs::is_directory(status)));
             result.set("is_symlink", XObject::makeBool(isSymlink));
@@ -520,7 +520,7 @@ namespace xell
             {
                 std::string name = entry.path().filename().string();
                 if (std::regex_match(name, re))
-                    results.push_back(XObject::makeString(entry.path().string()));
+                    results.push_back(XObject::makeString(entry.path().generic_string()));
             }
             return XObject::makeList(std::move(results));
         };
@@ -548,7 +548,7 @@ namespace xell
                         continue;
                     std::string name = entry.path().filename().string();
                     if (std::regex_search(name, re))
-                        results.push_back(XObject::makeString(entry.path().string()));
+                        results.push_back(XObject::makeString(entry.path().generic_string()));
                 }
                 return XObject::makeList(std::move(results));
             }
@@ -574,7 +574,7 @@ namespace xell
                 if (ec)
                     continue;
                 if (entry.path().filename().string() == target)
-                    results.push_back(XObject::makeString(entry.path().string()));
+                    results.push_back(XObject::makeString(entry.path().generic_string()));
             }
             return XObject::makeList(std::move(results));
         };
@@ -622,7 +622,7 @@ namespace xell
             {
                 std::string name = entry.path().filename().string();
                 if (std::regex_match(name, re))
-                    results.push_back(XObject::makeString(entry.path().string()));
+                    results.push_back(XObject::makeString(entry.path().generic_string()));
             }
             std::sort(results.begin(), results.end(),
                       [](const XObject &a, const XObject &b)
@@ -731,7 +731,7 @@ namespace xell
 
             std::string rootName = root.filename().string();
             if (rootName.empty())
-                rootName = root.string();
+                rootName = root.generic_string();
             out << rootName << "\n";
             walk(root, "", 0);
             return XObject::makeString(out.str());
@@ -770,7 +770,7 @@ namespace xell
                 throw TypeError("realpath() expects a string path", line);
             try
             {
-                return XObject::makeString(fs::canonical(args[0].asString()).string());
+                return XObject::makeString(fs::canonical(args[0].asString()).generic_string());
             }
             catch (const fs::filesystem_error &e)
             {
@@ -793,7 +793,7 @@ namespace xell
                 else
                     result /= arg.asString();
             }
-            return XObject::makeString(result.string());
+            return XObject::makeString(result.generic_string());
         };
 
         // normalize(path) — resolve . and ..
@@ -804,7 +804,7 @@ namespace xell
             if (!args[0].isString())
                 throw TypeError("normalize() expects a string path", line);
             return XObject::makeString(
-                fs::path(args[0].asString()).lexically_normal().string());
+                fs::path(args[0].asString()).lexically_normal().generic_string());
         };
 
         // is_absolute(path)
@@ -814,7 +814,10 @@ namespace xell
                 throw ArityError("is_absolute", 1, (int)args.size(), line);
             if (!args[0].isString())
                 throw TypeError("is_absolute() expects a string path", line);
-            return XObject::makeBool(fs::path(args[0].asString()).is_absolute());
+            // "/usr/bin" counts as absolute on Windows too (rooted on the
+            // current drive), so scripts see the same answer on every OS.
+            fs::path p(args[0].asString());
+            return XObject::makeBool(p.is_absolute() || p.has_root_directory());
         };
 
         // relative_path(path, base) — get path relative to base
@@ -825,7 +828,7 @@ namespace xell
             if (!args[0].isString() || !args[1].isString())
                 throw TypeError("relative_path() expects two string paths", line);
             return XObject::makeString(
-                fs::relative(args[0].asString(), args[1].asString()).string());
+                fs::relative(args[0].asString(), args[1].asString()).generic_string());
         };
 
         // home_dir() — user home directory
@@ -848,7 +851,7 @@ namespace xell
         {
             if (!args.empty())
                 throw ArityError("temp_dir", 0, (int)args.size(), line);
-            return XObject::makeString(fs::temp_directory_path().string());
+            return XObject::makeString(fs::temp_directory_path().generic_string());
         };
 
         // =================================================================

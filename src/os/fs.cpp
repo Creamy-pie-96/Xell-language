@@ -135,7 +135,7 @@ namespace xell
 
             std::vector<std::string> result;
             for (const auto &entry : fs::directory_iterator(path, ec))
-                result.push_back(entry.path().string());
+                result.push_back(entry.path().generic_string());
             if (ec)
                 throw IOError("cannot list '" + path + "': " + ec.message(), 0);
             return result;
@@ -213,7 +213,7 @@ namespace xell
             auto p = fs::current_path(ec);
             if (ec)
                 throw IOError("cannot get current directory: " + ec.message(), 0);
-            return p.string();
+            return p.generic_string();
         }
 
         // ---- change_dir -----------------------------------------------------
@@ -237,7 +237,7 @@ namespace xell
             auto p = fs::absolute(path, ec);
             if (ec)
                 throw IOError("cannot resolve absolute path for '" + path + "': " + ec.message(), 0);
-            return p.string();
+            return p.generic_string();
         }
 
         // ---- file_name ------------------------------------------------------
@@ -249,7 +249,7 @@ namespace xell
         // ---- parent_path ----------------------------------------------------
         std::string parent_path(const std::string &path)
         {
-            return fs::path(path).parent_path().string();
+            return fs::path(path).parent_path().generic_string();
         }
 
         // ---- extension ------------------------------------------------------
