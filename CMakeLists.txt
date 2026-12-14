@@ -26,6 +26,11 @@ target_link_libraries(xell xell_lib)
 # ---- Install target (sudo make install) ----
 install(TARGETS xell DESTINATION bin)
 
+# Tab-completion specs for the Xell shell (git, docker, ...)
+install(DIRECTORY assets/completions/
+    DESTINATION share/xell/completions
+    FILES_MATCHING PATTERN "*.json")
+
 # Install customizer data to share directory
 install(DIRECTORY Extensions/xell-vscode/color_customizer/
     DESTINATION share/xell/color_customizer
@@ -57,6 +62,10 @@ add_test(NAME os_test COMMAND os_test)
 add_executable(bring_test test/bring_test.cpp)
 target_link_libraries(bring_test xell_lib)
 add_test(NAME bring_test COMMAND bring_test)
+
+add_executable(completion_test test/completion_test.cpp)
+target_link_libraries(completion_test xell_lib)
+add_test(NAME completion_test COMMAND completion_test)
 
 add_executable(shell_test test/shell_test.cpp)
 target_link_libraries(shell_test xell_lib)

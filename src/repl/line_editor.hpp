@@ -10,7 +10,7 @@
 
 #include "terminal.hpp"
 #include "history.hpp"
-#include "completer.hpp"
+#include "completion/completion_engine.hpp"
 #include <string>
 #include <vector>
 #include <algorithm>
@@ -21,8 +21,8 @@ namespace xell
     class LineEditor
     {
     public:
-        LineEditor(Terminal &term, History &hist, Completer &comp)
-            : term_(term), history_(hist), completer_(comp) {}
+        LineEditor(Terminal &term, History &hist, completion::CompletionEngine &comp)
+            : term_(term), history_(hist), completion_(comp) {}
 
         /// Enable terminal mode: Enter=execute, Shift+Enter=newline.
         /// In default mode (false): Enter=newline, Shift+Enter=execute.
@@ -42,6 +42,7 @@ namespace xell
             savedInput_.clear();
             lastDisplayLines_ = 0;
             lastCursorRow_ = 0;
+            lastKeyWasTab_ = false;
 
             refresh();
 
@@ -108,6 +109,11 @@ namespace xell
                                               trimmed == "run" || trimmed.substr(0, 4) == "run " ||
                                               trimmed.substr(0, 4) == "run(");
                         }
+
+                        // A shell command line is never a Xell block, even
+                        // with ':' in it ("echo ${X:-y}", "scp a host:b").
+                        if (isSingleLine && !isShellBuiltin)
+                            isShellBuiltin = completion_.isShellCommand(trimmed);
 
                         if (isReplCommand || isShellBuiltin)
                         {
@@ -346,6 +352,7 @@ namespace xell
                     break;
                 }
 
+                lastKeyWasTab_ = (ev.key == Key::TAB);
                 refresh();
             }
         }
@@ -362,8 +369,9 @@ namespace xell
     private:
         Terminal &term_;
         History &history_;
-        Completer &completer_;
+        completion::CompletionEngine &completion_;
         bool terminalMode_ = false;
+        bool lastKeyWasTab_ = false; // a second Tab in a row lists the matches
 
         std::vector<std::string> lines_;
         size_t row_ = 0;
@@ -544,65 +552,85 @@ namespace xell
             lines_[row_].erase(col_, end - col_);
         }
 
-        std::string wordAtCursor() const
+        /// Replace the word the completion context covers with `text`.
+        void replaceWord(const completion::CompletionContext &ctx, const std::string &text)
         {
-            if (col_ == 0 || row_ >= lines_.size())
-                return "";
-            const std::string &line = lines_[row_];
-            size_t start = col_;
-            while (start > 0 && isIdentChar(line[start - 1]))
-                start--;
-            return line.substr(start, col_ - start);
+            std::string &line = lines_[row_];
+            size_t start = std::min(ctx.replaceStart, line.size());
+            size_t end = std::min(std::max(ctx.replaceEnd, start), line.size());
+            line.replace(start, end - start, text);
+            col_ = start + text.size();
         }
 
-        static bool isIdentChar(char c)
-        {
-            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-                   (c >= '0' && c <= '9') || c == '_';
-        }
-
+        /// Tab: complete the word under the cursor.
+        ///   one match       -> insert it (dirs end in '/', others get a space)
+        ///   several matches -> insert their common prefix; if that adds
+        ///                      nothing, a second Tab lists them in columns
+        ///   Xell code with nothing typed -> indent (4 spaces)
         void handleTab()
         {
-            std::string prefix = wordAtCursor();
-            if (prefix.empty())
+            using namespace completion;
+            const bool repeat = lastKeyWasTab_;
+            CompletionResult res = completion_.complete(lines_[row_], col_);
+            const CompletionContext &ctx = res.ctx;
+            const auto &cands = res.candidates;
+
+            if (ctx.mode == LineMode::Xell && !ctx.inString && ctx.current.empty())
             {
                 lines_[row_].insert(col_, "    ");
                 col_ += 4;
                 return;
             }
-
-            auto matches = completer_.complete(prefix);
-            if (matches.empty())
+            if (cands.empty())
+            {
+                Terminal::write("\a");
                 return;
+            }
+            if (cands.size() == 1)
+            {
+                replaceWord(ctx, completion_.render(ctx, cands[0], true));
+                return;
+            }
 
-            if (matches.size() == 1)
+            std::string common = commonPrefix(cands, CompletionEngine::caseInsensitive());
+            if (common.size() > ctx.current.size())
             {
-                std::string suffix = matches[0].substr(prefix.size());
-                lines_[row_].insert(col_, suffix);
-                col_ += suffix.size();
+                replaceWord(ctx, completion_.renderValue(ctx, common, false));
+                return;
             }
-            else
+            if (!repeat)
             {
-                std::string common = Completer::commonPrefix(matches);
-                if (common.size() > prefix.size())
-                {
-                    std::string suffix = common.substr(prefix.size());
-                    lines_[row_].insert(col_, suffix);
-                    col_ += suffix.size();
-                }
-                else
-                {
-                    Terminal::write("\r\n");
-                    for (size_t i = 0; i < matches.size(); i++)
-                    {
-                        Terminal::write(matches[i]);
-                        if (i < matches.size() - 1)
-                            Terminal::write("  ");
-                    }
-                    Terminal::write("\r\n");
-                }
+                Terminal::write("\a");
+                return;
             }
+            listCandidates(cands);
         }
+
+        void listCandidates(const std::vector<completion::Candidate> &cands)
+        {
+            // Continue below the whole edit buffer, not just the cursor line.
+            size_t below = lines_.size() - 1 - row_;
+            if (below > 0)
+                Terminal::write("\033[" + std::to_string(below) + "B");
+            Terminal::write("\r\n");
+
+            if (cands.size() > kAskBeforeListing)
+            {
+                Terminal::write("Display all " + std::to_string(cands.size()) + " possibilities? (y or n)");
+                KeyEvent ev = term_.readKey();
+                if (!(ev.key == Key::CHAR && (ev.ch == 'y' || ev.ch == 'Y')))
+                {
+                    Terminal::write("\r\n");
+                    lastDisplayLines_ = 0; // redraw prompt + buffer below
+                    return;
+                }
+                Terminal::write("\r\n");
+            }
+            Terminal::write(completion::formatColumns(cands, term_.getWidth()));
+            lastDisplayLines_ = 0; // redraw prompt + buffer below the list
+        }
+
+        static constexpr size_t kAskBeforeListing = 100;
     };
 
 } // namespace xell

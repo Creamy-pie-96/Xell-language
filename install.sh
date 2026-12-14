@@ -229,6 +229,12 @@ if [ "$INSTALL_MODE" = "system" ]; then
         cp -r "$STDLIB_SRC"/* "$TMP_DATA/stdlib/" 2>/dev/null || true
     fi
 
+    COMPLETIONS_SRC="$SCRIPT_DIR/assets/completions"
+    if [ -d "$COMPLETIONS_SRC" ]; then
+        mkdir -p "$TMP_DATA/completions"
+        cp "$COMPLETIONS_SRC"/*.json "$TMP_DATA/completions/" 2>/dev/null || true
+    fi
+
     $SUDO mkdir -p "$SHARE_DIR"
     $SUDO cp -r "$TMP_DATA"/* "$SHARE_DIR/" 2>/dev/null || true
     ok "Data installed: $SHARE_DIR"
@@ -248,6 +254,13 @@ else
         mkdir -p "$SHARE_DIR/stdlib"
         cp -r "$STDLIB_SRC"/* "$SHARE_DIR/stdlib/" 2>/dev/null || true
         ok "Stdlib installed: $SHARE_DIR/stdlib/"
+    fi
+
+    COMPLETIONS_SRC="$SCRIPT_DIR/assets/completions"
+    if [ -d "$COMPLETIONS_SRC" ]; then
+        mkdir -p "$SHARE_DIR/completions"
+        cp "$COMPLETIONS_SRC"/*.json "$SHARE_DIR/completions/" 2>/dev/null || true
+        ok "Completions installed: $SHARE_DIR/completions/"
     fi
 fi
 

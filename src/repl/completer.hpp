@@ -81,6 +81,11 @@ namespace xell
             return matches;
         }
 
+        bool isKeyword(const std::string &name) const
+        {
+            return std::binary_search(keywords_.begin(), keywords_.end(), name);
+        }
+
         /// Find the longest common prefix among completions
         static std::string commonPrefix(const std::vector<std::string> &matches)
         {

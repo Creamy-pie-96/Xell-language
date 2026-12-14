@@ -30,6 +30,73 @@ namespace xell
     namespace os
     {
 
+        // MSVC argv quoting (CommandLineToArgvW rules).
+        static std::string quoteWinArg(const std::string &a)
+        {
+            if (!a.empty() && a.find_first_of(" \t\"") == std::string::npos)
+                return a;
+            std::string out = "\"";
+            size_t backslashes = 0;
+            for (char c : a)
+            {
+                if (c == '\\')
+                {
+                    ++backslashes;
+                    continue;
+                }
+                if (c == '"')
+                    out.append(backslashes * 2 + 1, '\\');
+                else
+                    out.append(backslashes, '\\');
+                backslashes = 0;
+                out += c;
+            }
+            out.append(backslashes * 2, '\\');
+            out += '"';
+            return out;
+        }
+
+        int run_argv(const std::vector<std::string> &argv)
+        {
+            if (argv.empty())
+                return 127;
+            std::string line;
+            std::string base = argv[0];
+            size_t slash = base.find_last_of("/\\");
+            if (slash != std::string::npos)
+                base = base.substr(slash + 1);
+            for (char &c : base)
+                c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+            if ((base == "cmd" || base == "cmd.exe") && argv.size() >= 2)
+            {
+                // cmd.exe parses its own command line: "/s /c "<line>"".
+                line = quoteWinArg(argv[0]);
+                for (size_t i = 1; i + 1 < argv.size(); ++i)
+                    line += " " + argv[i];
+                line += " \"" + argv.back() + "\"";
+            }
+            else
+            {
+                for (size_t i = 0; i < argv.size(); ++i)
+                    line += (i ? " " : "") + quoteWinArg(argv[i]);
+            }
+            std::vector<char> buf(line.begin(), line.end());
+            buf.push_back('\0');
+            STARTUPINFOA si;
+            PROCESS_INFORMATION pi;
+            ZeroMemory(&si, sizeof(si));
+            si.cb = sizeof(si);
+            ZeroMemory(&pi, sizeof(pi));
+            if (!CreateProcessA(NULL, buf.data(), NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi))
+                return 127;
+            WaitForSingleObject(pi.hProcess, INFINITE);
+            DWORD exitCode = 0;
+            GetExitCodeProcess(pi.hProcess, &exitCode);
+            CloseHandle(pi.hProcess);
+            CloseHandle(pi.hThread);
+            return static_cast<int>(exitCode);
+        }
+
         int run(const std::string &command)
         {
             STARTUPINFOA si;
@@ -170,6 +237,32 @@ namespace xell
 {
     namespace os
     {
+
+        int run_argv(const std::vector<std::string> &argv)
+        {
+            if (argv.empty())
+                return 127;
+            pid_t pid = fork();
+            if (pid < 0)
+                throw ProcessError("fork() failed for: " + argv[0], 0);
+            if (pid == 0)
+            {
+                std::vector<char *> args;
+                for (const auto &a : argv)
+                    args.push_back(const_cast<char *>(a.c_str()));
+                args.push_back(nullptr);
+                execvp(args[0], args.data());
+                _exit(127);
+            }
+            int status = 0;
+            if (waitpid(pid, &status, 0) < 0)
+                throw ProcessError("waitpid() failed for: " + argv[0], 0);
+            if (WIFEXITED(status))
+                return WEXITSTATUS(status);
+            if (WIFSIGNALED(status))
+                return -WTERMSIG(status);
+            return -1;
+        }
 
         int run(const std::string &command)
         {

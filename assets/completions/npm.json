@@ -1,0 +1,27 @@
+{
+  "commands": ["npm", "pnpm"],
+  "options": ["--help", "--version", "-g", "--global"],
+  "subcommands": {
+    "install":   { "options": ["-D", "--save-dev", "-g", "--global", "-E", "--save-exact", "--production", "--no-save", "--legacy-peer-deps", "--force"] },
+    "i":         { "options": ["-D", "--save-dev", "-g", "--global", "-E", "--save-exact"] },
+    "ci":        { "options": ["--production", "--ignore-scripts"] },
+    "uninstall": { "options": ["-g", "--global", "-D", "--save-dev"] },
+    "run":       { "args": "scripts" },
+    "run-script":{ "args": "scripts" },
+    "start": {}, "test": {}, "build": {},
+    "init":      { "options": ["-y", "--yes", "--scope"] },
+    "update":    { "options": ["-g", "--global"] },
+    "outdated":  { "options": ["-g", "--global", "--long"] },
+    "ls":        { "options": ["-g", "--global", "--depth", "--all"] },
+    "audit":     { "subcommands": { "fix": { "options": ["--force", "--dry-run"] }, "signatures": {} } },
+    "publish":   { "options": ["--access", "--tag", "--dry-run"] },
+    "pack":      { "options": ["--dry-run"] },
+    "link": {}, "unlink": {}, "cache": { "subcommands": { "clean": {}, "verify": {} } },
+    "exec":      { "args": "commands" },
+    "config":    { "subcommands": { "get": {}, "set": {}, "list": {}, "delete": {}, "edit": {} } },
+    "version":   { "args": ["major", "minor", "patch", "premajor", "preminor", "prepatch", "prerelease"] }
+  },
+  "generators": {
+    "scripts": { "run": ["node", "-e", "try{for(const k of Object.keys(require(process.cwd()+'/package.json').scripts||{}))console.log(k)}catch(e){}"], "cache_seconds": 5 }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "command": "docker",
+  "options": ["--help", "--version", "-H", "--host", "--context", "--log-level"],
+  "subcommands": {
+    "build":   { "options": ["-t", "--tag", "-f", "--file", "--no-cache", "--pull", "--build-arg", "--target", "--platform", "-q", "--progress"], "option_args": { "-t": "none", "--tag": "none", "-f": "files", "--file": "files", "--build-arg": "none", "--target": "none" }, "args": "dirs" },
+    "compose": { "options": ["-f", "--file", "-p", "--project-name", "--profile"], "option_args": { "-f": "files", "--file": "files" }, "subcommands": { "up": { "options": ["-d", "--detach", "--build", "--force-recreate", "--remove-orphans"] }, "down": { "options": ["-v", "--volumes", "--remove-orphans", "--rmi"] }, "ps": {}, "logs": { "options": ["-f", "--follow", "--tail"] }, "build": {}, "pull": {}, "restart": {}, "stop": {}, "start": {}, "exec": {}, "run": {}, "config": {} } },
+    "exec":    { "options": ["-i", "-t", "-it", "-d", "-e", "--env", "-u", "--user", "-w", "--workdir"], "option_args": { "-e": "none", "--env": "none", "-u": "none", "-w": "none" }, "args": "containers" },
+    "images":  { "options": ["-a", "--all", "-q", "--quiet", "--filter", "--format"] },
+    "inspect": { "options": ["-f", "--format", "--type"], "args": "containers+images" },
+    "kill":    { "args": "containers" },
+    "logs":    { "options": ["-f", "--follow", "--tail", "-t", "--timestamps", "--since"], "option_args": { "--tail": "none", "--since": "none" }, "args": "containers" },
+    "ps":      { "options": ["-a", "--all", "-q", "--quiet", "--filter", "--format", "-s", "--size", "-n", "-l"] },
+    "pull":    { "options": ["--platform", "-q", "--quiet", "-a", "--all-tags"] },
+    "push":    { "args": "images" },
+    "restart": { "args": "containers" },
+    "rm":      { "options": ["-f", "--force", "-v", "--volumes"], "args": "containers" },
+    "rmi":     { "options": ["-f", "--force"], "args": "images" },
+    "run":     { "options": ["-d", "--detach", "-i", "-t", "-it", "--rm", "--name", "-p", "--publish", "-v", "--volume", "-e", "--env", "--env-file", "-w", "--workdir", "--network", "--entrypoint", "-u", "--user", "--platform", "--gpus"], "option_args": { "--name": "none", "-p": "none", "--publish": "none", "-e": "none", "--env": "none", "--env-file": "files", "-w": "none", "--network": "none", "--entrypoint": "none", "-u": "none" }, "args": "images" },
+    "start":   { "options": ["-a", "-i"], "args": "containers" },
+    "stop":    { "options": ["-t", "--time"], "args": "containers" },
+    "system":  { "subcommands": { "df": {}, "prune": { "options": ["-a", "--all", "-f", "--force", "--volumes"] }, "info": {} } },
+    "volume":  { "subcommands": { "create": {}, "inspect": {}, "ls": {}, "prune": {}, "rm": {} } },
+    "network": { "subcommands": { "create": {}, "inspect": {}, "ls": {}, "prune": {}, "rm": {}, "connect": {}, "disconnect": {} } }
+  },
+  "generators": {
+    "containers": { "run": ["docker", "ps", "-a", "--format", "{{.Names}}"], "cache_seconds": 3 },
+    "images":     { "run": ["docker", "images", "--format", "{{.Repository}}:{{.Tag}}"], "cache_seconds": 10 }
+  }
+}

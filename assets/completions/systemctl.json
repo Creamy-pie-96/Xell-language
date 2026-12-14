@@ -1,0 +1,17 @@
+{
+  "command": "systemctl",
+  "options": ["--user", "--system", "--now", "--no-pager", "-a", "--all", "-t", "--type", "--state", "-q", "--quiet", "-f", "--force"],
+  "subcommands": {
+    "start": { "args": "units" }, "stop": { "args": "units" }, "restart": { "args": "units" },
+    "reload": { "args": "units" }, "status": { "args": "units" }, "enable": { "args": "units" },
+    "disable": { "args": "units" }, "is-active": { "args": "units" }, "is-enabled": { "args": "units" },
+    "is-failed": { "args": "units" }, "cat": { "args": "units" }, "edit": { "args": "units" },
+    "show": { "args": "units" }, "mask": { "args": "units" }, "unmask": { "args": "units" },
+    "kill": { "args": "units" }, "reset-failed": { "args": "units" },
+    "list-units": {}, "list-unit-files": {}, "list-timers": {}, "list-sockets": {},
+    "daemon-reload": {}, "poweroff": {}, "reboot": {}, "suspend": {}, "hibernate": {}
+  },
+  "generators": {
+    "units": { "run": ["systemctl", "list-unit-files", "--no-legend", "--no-pager", "--plain", "--type=service,timer,socket,target,mount"], "cache_seconds": 10, "field": 0 }
+  }
+}

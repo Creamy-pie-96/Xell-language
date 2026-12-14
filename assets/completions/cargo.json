@@ -1,0 +1,26 @@
+{
+  "command": "cargo",
+  "options": ["--help", "--version", "-v", "--verbose", "-q", "--quiet", "--color", "--offline", "-Z"],
+  "subcommands": {
+    "build":   { "options": ["--release", "-r", "--target", "--features", "-F", "--all-features", "--no-default-features", "-p", "--package", "--bin", "--example", "--workspace", "-j", "--jobs", "--profile"] },
+    "b":       { "options": ["--release", "-r"] },
+    "check":   { "options": ["--release", "--all-targets", "--workspace", "-p", "--package", "--features"] },
+    "c":       { "options": ["--release", "--all-targets"] },
+    "run":     { "options": ["--release", "-r", "--bin", "--example", "-p", "--package", "--features", "--"] },
+    "r":       { "options": ["--release", "-r", "--bin", "--"] },
+    "test":    { "options": ["--release", "--lib", "--doc", "--bins", "--tests", "--no-run", "-p", "--package", "--workspace", "--features", "--"] },
+    "t":       { "options": ["--release", "--"] },
+    "bench": {}, "doc": { "options": ["--open", "--no-deps"] }, "clean": { "options": ["--release", "--doc"] },
+    "new":     { "options": ["--bin", "--lib", "--name", "--vcs", "--edition"], "args": "dirs" },
+    "init":    { "options": ["--bin", "--lib", "--name", "--vcs", "--edition"], "args": "dirs" },
+    "add":     { "options": ["--dev", "--build", "--features", "-F", "--optional", "--no-default-features", "-p", "--package"] },
+    "remove":  { "options": ["--dev", "--build", "-p", "--package"] },
+    "update":  { "options": ["-p", "--package", "--dry-run", "--aggressive"] },
+    "fmt":     { "options": ["--all", "--check", "--"] },
+    "clippy":  { "options": ["--all-targets", "--all-features", "--fix", "--workspace", "--"] },
+    "install": { "options": ["--path", "--git", "--branch", "--tag", "--force", "--locked", "--root"], "option_args": { "--path": "dirs", "--root": "dirs" } },
+    "uninstall": {}, "search": {}, "publish": { "options": ["--dry-run", "--allow-dirty"] },
+    "tree":    { "options": ["-p", "--package", "-i", "--invert", "-d", "--duplicates", "--depth"] },
+    "metadata": { "options": ["--format-version", "--no-deps"] }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "commands": ["pip", "pip3"],
+  "options": ["--help", "--version", "-v", "--verbose", "-q", "--quiet", "--require-virtualenv"],
+  "subcommands": {
+    "install":   { "options": ["-r", "--requirement", "-e", "--editable", "-U", "--upgrade", "--user", "--no-deps", "--pre", "--force-reinstall", "-t", "--target", "--index-url", "--extra-index-url", "--no-cache-dir", "--break-system-packages"], "option_args": { "-r": "files", "--requirement": "files", "-e": "dirs", "--editable": "dirs", "-t": "dirs", "--target": "dirs", "--index-url": "none", "--extra-index-url": "none" }, "args": "files" },
+    "uninstall": { "options": ["-y", "--yes", "-r", "--requirement"], "option_args": { "-r": "files" }, "args": "packages" },
+    "show":      { "options": ["-f", "--files"], "args": "packages" },
+    "list":      { "options": ["-o", "--outdated", "-u", "--uptodate", "-e", "--editable", "-l", "--local", "--user", "--format"] },
+    "freeze":    { "options": ["-l", "--local", "--user", "--all", "-r"] },
+    "download":  { "options": ["-d", "--dest", "-r", "--requirement", "--no-deps"], "option_args": { "-d": "dirs", "--dest": "dirs", "-r": "files" } },
+    "wheel":     { "options": ["-w", "--wheel-dir", "-r", "--requirement", "--no-deps"], "option_args": { "-w": "dirs", "-r": "files" }, "args": "dirs" },
+    "check": {}, "config": { "subcommands": { "list": {}, "edit": {}, "get": {}, "set": {}, "unset": {}, "debug": {} } },
+    "cache": { "subcommands": { "dir": {}, "info": {}, "list": {}, "remove": {}, "purge": {} } },
+    "inspect": {}, "search": {}, "index": {}, "debug": {}
+  },
+  "generators": {
+    "packages": { "run": ["pip", "list", "--format=freeze", "--disable-pip-version-check"], "cache_seconds": 10, "field": 0, "separator": "==" }
+  }
+}

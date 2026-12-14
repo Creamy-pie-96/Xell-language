@@ -118,6 +118,12 @@ namespace xell
         /// Run a command, inheriting stdin/stdout/stderr. Returns exit code.
         int run(const std::string &command);
 
+        /// Run a program directly (no shell), inheriting stdin/stdout/stderr.
+        /// argv[0] is looked up on PATH. Returns the exit code (127 = could not
+        /// start). On Windows, a cmd.exe argv {cmd, /d, /s, /c, line} passes
+        /// `line` to cmd verbatim.
+        int run_argv(const std::vector<std::string> &argv);
+
         /// Run a command and capture stdout + stderr. Returns ProcessResult.
         ProcessResult run_capture(const std::string &command);
 

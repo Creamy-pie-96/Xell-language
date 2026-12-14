@@ -19,6 +19,7 @@
 #include "../common/frontend_compiler.hpp"
 #include "../interpreter/interpreter.hpp"
 #include "../os/os.hpp"
+#include "../shell/shell_backend.hpp"
 #include <iostream>
 #include <string>
 #include <cstdlib>
@@ -57,9 +58,15 @@ namespace xell
     class Repl
     {
     public:
-        Repl() : editor_(terminal_, history_, completer_)
+        Repl() : completion_(completer_), editor_(terminal_, history_, completion_)
         {
             completer_.setEnvironment(&interpreter_.globals());
+            // Completion treats a line as a shell command exactly when
+            // handleCommand() would run it as one.
+            completion_.setQuoteStyle(backend_.posixQuoting() ? completion::QuoteStyle::Posix
+                                                              : completion::QuoteStyle::Windows);
+            completion_.setCommandWordPredicate([this](const std::string &w)
+                                                { return !isXellKeyword(w) && (isExecutableOnPath(w) || isExplicitPath(w)); });
 
             // Detect if we're running inside the Xell Terminal emulator.
             // When XELL_TERMINAL=1, we use a shell-like prompt (user@host:cwd)
@@ -141,7 +148,9 @@ namespace xell
     private:
         Terminal terminal_;
         History history_;
+        ShellBackend backend_ = ShellBackend::fromEnvironment(); // runs command lines
         Completer completer_;
+        completion::CompletionEngine completion_;
         LineEditor editor_;
         Interpreter interpreter_;
         bool isTerminalMode_ = false;
@@ -157,7 +166,15 @@ namespace xell
         int shellRun(const std::string &cmd)
         {
             terminal_.disableRawMode();
-            int code = os::run(cmd);
+            int code = 127;
+            try
+            {
+                code = os::run_argv(backend_.argvFor(cmd));
+            }
+            catch (const std::exception &e)
+            {
+                Terminal::write(std::string(color::RED) + e.what() + color::RESET + "\r\n");
+            }
             terminal_.enableRawMode();
             return code;
         }
@@ -467,6 +484,21 @@ namespace xell
                 {
                     target = target.substr(1, target.size() - 2);
                 }
+#ifndef _WIN32
+                else
+                {
+                    // Unquoted: backslash escapes as in sh ("My\ Folder" ->
+                    // "My Folder"), which is also how Tab completion writes them.
+                    std::string unescaped;
+                    for (size_t i = 0; i < target.size(); ++i)
+                    {
+                        if (target[i] == '\\' && i + 1 < target.size())
+                            ++i;
+                        unescaped += target[i];
+                    }
+                    target = unescaped;
+                }
+#endif
                 // Default to home directory
                 if (target.empty() || target == "~")
                 {
