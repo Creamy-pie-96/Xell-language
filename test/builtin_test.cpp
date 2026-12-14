@@ -5,6 +5,7 @@
 // builtins. Each test runs Xell source and checks the captured print() output.
 // =============================================================================
 
+#include <cstdlib>
 #include "../src/interpreter/interpreter.hpp"
 #include "../src/lexer/lexer.hpp"
 #include "../src/parser/parser.hpp"
@@ -1494,6 +1495,12 @@ static void testStage1AuditFixes()
 
 int main()
 {
+#ifdef _WIN32
+    // These tests are written in POSIX sh. The default shell on Windows is
+    // cmd.exe, so run them in Git for Windows' sh (the same lookup as
+    // shell(sh)); the cmd default has its own tests.
+    _putenv_s("XELL_SHELL", "sh");
+#endif
     std::cout << "=======================================\n";
     std::cout << "   Xell Builtin Tests\n";
     std::cout << "=======================================\n";

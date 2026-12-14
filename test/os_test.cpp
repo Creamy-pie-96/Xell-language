@@ -511,6 +511,12 @@ static void testEdgeCases()
 
 int main()
 {
+#ifdef _WIN32
+    // These tests are written in POSIX sh. The default shell on Windows is
+    // cmd.exe, so run them in Git for Windows' sh (the same lookup as
+    // shell(sh)); the cmd default has its own tests.
+    _putenv_s("XELL_SHELL", "sh");
+#endif
     std::cout << "============================================" << std::endl;
     std::cout << "  Xell OS Abstraction Layer Tests" << std::endl;
     std::cout << "============================================" << std::endl;
