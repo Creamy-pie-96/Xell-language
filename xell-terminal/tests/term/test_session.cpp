@@ -171,4 +171,25 @@ TEST(session_pty_gets_term_env_and_cwd)
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     CHECK_EQ(snapRow(s.snapshot(), 0), std::string("xterm-256color|/tmp|ok"));
 }
+#else
+TEST(session_conpty_roundtrip)
+{
+    // Real ConPTY: output, environment override and exit code.
+    TerminalSession s(5, 60);
+    Profile p;
+    p.id = "cmd";
+    p.spawn.program = "cmd.exe";
+    p.spawn.args = {"/d", "/c", "echo hello-%MYVAR% & exit 3"};
+    p.spawn.env = {{"MYVAR", "ok"}};
+    CHECK(s.start(p));
+    for (int i = 0; i < 500 && s.isRunning(); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    CHECK(!s.isRunning());
+    CHECK_EQ(s.exitCode(), 3);
+    Snapshot snap = s.snapshot();
+    bool found = false;
+    for (int r = 0; r < snap.rows; ++r)
+        found |= snapRow(snap, r).find("hello-ok") != std::string::npos;
+    CHECK(found);
+}
 #endif

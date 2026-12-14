@@ -5,6 +5,11 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# Sources contain UTF-8 text; make MSVC read them as UTF-8.
+if(MSVC)
+    add_compile_options(/utf-8)
+endif()
+
 # ---- Core library (everything except main.cpp) ----
 add_library(xell_lib
     src/lexer/lexer.cpp
