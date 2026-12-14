@@ -25,6 +25,7 @@
 // =============================================================================
 
 #include "builtin_registry.hpp"
+#include "../shell/shell_resolver.hpp"
 #include "../lib/errors/error.hpp"
 #include "../os/os.hpp"
 #include "../shell/shell_runner.hpp"
@@ -50,23 +51,6 @@ extern char **environ;
 
 namespace xell
 {
-
-    // Helper: capture shell command output (shared pattern)
-    static inline std::string captureShellCmd(const std::string &cmd)
-    {
-        std::string result;
-        FILE *fp = popen(cmd.c_str(), "r");
-        if (!fp)
-            return "";
-        char buf[4096];
-        while (fgets(buf, sizeof(buf), fp))
-            result += buf;
-        pclose(fp);
-        // Trim trailing newline(s)
-        while (!result.empty() && (result.back() == '\n' || result.back() == '\r'))
-            result.pop_back();
-        return result;
-    }
 
 #ifdef _WIN32
     // Windows variable names are case-insensitive ("Path"); list them in
@@ -305,7 +289,7 @@ namespace xell
             if (!args[0].isString())
                 throw TypeError("which() expects a string command name", line);
 #ifdef _WIN32
-            std::string result = captureShellCmd("where " + args[0].asString() + " 2>nul");
+            std::string result = captureSystem(std::vector<std::string>{"where", args[0].asString()});
 #else
             ProcessOptions popts;
             popts.captureStdout = true;
@@ -340,7 +324,7 @@ namespace xell
             if (!args[0].isString())
                 throw TypeError("whereis() expects a string command name", line);
 #ifdef _WIN32
-            std::string result = captureShellCmd("where " + args[0].asString() + " 2>nul");
+            std::string result = captureSystem(std::vector<std::string>{"where", args[0].asString()});
 #else
             ProcessOptions popts;
             popts.captureStdout = true;
@@ -376,7 +360,7 @@ namespace xell
                 throw TypeError("type_cmd() expects a string command name", line);
 #ifdef _WIN32
             // Windows: use where
-            std::string result = captureShellCmd("where " + args[0].asString() + " 2>nul");
+            std::string result = captureSystem(std::vector<std::string>{"where", args[0].asString()});
             if (result.empty())
                 return XObject::makeString(args[0].asString() + ": not found");
             return XObject::makeString(args[0].asString() + " is " + result);
@@ -414,7 +398,7 @@ namespace xell
                 throw TypeError("man() expects a string topic", line);
 #ifdef _WIN32
             // Windows: use help
-            std::string result = captureShellCmd("help " + args[0].asString() + " 2>nul");
+            std::string result = captureSystem(std::vector<std::string>{"help", args[0].asString()});
 #else
             ProcessOptions popts;
             popts.captureStdout = true;

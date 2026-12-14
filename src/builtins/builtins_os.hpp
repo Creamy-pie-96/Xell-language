@@ -18,6 +18,7 @@
 // =============================================================================
 
 #include "builtin_registry.hpp"
+#include "process_call.hpp"
 #include "../os/os.hpp"
 #include "../shell/shell_runner.hpp"
 #include "../interpreter/shell_state.hpp"
@@ -386,60 +387,82 @@ namespace xell
         // Process builtins
         // =================================================================
 
-        // ---- run(command) — returns exit code --------------------------------
-        t["run"] = [&shellState](std::vector<XObject> &args, int line) -> XObject
+        // ---- run / run_capture: one implementation --------------------------
+        // command: a string (run by a shell: shell:, default the OS shell) or a
+        // list of strings (the program runs directly, no shell, no quoting).
+        auto runCommand = [&shellState](std::vector<XObject> &args, int line, bool capture) -> XObject
         {
+            const std::string who = capture ? "run_capture()" : "run()";
             if (args.size() != 1)
-                throw ArityError("run", 1, (int)args.size(), line);
-            if (!args[0].isString())
-                throw TypeError("run() expects a string command", line);
-            try
+                throw ArityError(capture ? "run_capture" : "run", 1, (int)args.size(), line);
+
+            ProcessCall call;
+            call.opts.stdinMode = "inherit";
+            call.opts.hasMaxOutputLimit = capture; // 16 MiB default for captures
+            for (auto &kv : BuiltinKwargs::take(capture ? "run_capture" : "run",
+                                                {"shell", "timeout", "cwd", "env", "max_output", "input", "check",
+                                                 "stderr", "binary", "stdin"},
+                                                line))
+                call.apply(kv.first, kv.second, line, who);
+            if (!capture && (call.binary || call.stderrMode == "capture"))
+                throw ValueError("run() does not capture output; use run_capture() for binary: or stderr: \"capture\"",
+                                 line);
+            call.finishStreams(capture, capture ? "capture" : "inherit");
+
+            ProcessExecutionResult r;
+            std::string label;
+            if (args[0].isList())
             {
-                std::string cmd = shellState.expandAlias(args[0].asString());
-                int code = os::run(cmd);
-                shellState.lastExitCode = code;
-                if (shellState.exitOnError && code != 0)
-                    throw CommandFailedError(cmd, code, line);
-                return XObject::makeInt(static_cast<int64_t>(code));
+                if (!call.shell.empty())
+                    throw ValueError(who + ": shell: cannot be used with an argument list (a list runs without a shell)",
+                                     line);
+                std::vector<std::string> argv;
+                {
+                    auto lk = args[0].lock();
+                    for (const auto &item : args[0].asList())
+                    {
+                        if (!item.isString())
+                            throw TypeError(who + ": every element of the argument list must be a string", line);
+                        argv.push_back(item.asString());
+                    }
+                }
+                if (argv.empty())
+                    throw ValueError(who + ": the argument list cannot be empty", line);
+                label = argv[0];
+                r = ShellRunner::run(argv, call.opts, line);
             }
-            catch (const CommandFailedError &)
+            else if (args[0].isString())
             {
-                throw; // re-throw set_e failures
+                label = shellState.expandAlias(args[0].asString());
+                r = runShellScript(resolveShell(call.shell, line), label, call.opts, line);
             }
-            catch (const ProcessError &e)
-            {
-                throw ProcessError(std::string(e.detail()), line);
-            }
+            else
+                throw TypeError(who + " expects a command string or a list of arguments", line);
+
+            call.raiseIfFailed(r, who, line);
+            shellState.lastExitCode = r.exitCode;
+            if (shellState.exitOnError && r.exitCode != 0)
+                throw CommandFailedError(label, r.exitCode, line);
+            if (!capture)
+                return XObject::makeInt(static_cast<int64_t>(r.exitCode));
+            XMap m;
+            m.set("exit_code", XObject::makeInt(static_cast<int64_t>(r.exitCode)));
+            m.set("stdout", call.value(r.stdoutStr));
+            m.set("stderr", call.value(r.stderrStr));
+            m.set("signal", XObject::makeInt(static_cast<int64_t>(r.signalNum)));
+            return XObject::makeMap(std::move(m));
+        };
+
+        // ---- run(command) — returns exit code --------------------------------
+        t["run"] = [runCommand](std::vector<XObject> &args, int line) -> XObject
+        {
+            return runCommand(args, line, false);
         };
 
         // ---- run_capture(command) — returns map {exit_code, stdout, stderr} --
-        t["run_capture"] = [&shellState](std::vector<XObject> &args, int line) -> XObject
+        t["run_capture"] = [runCommand](std::vector<XObject> &args, int line) -> XObject
         {
-            if (args.size() != 1)
-                throw ArityError("run_capture", 1, (int)args.size(), line);
-            if (!args[0].isString())
-                throw TypeError("run_capture() expects a string command", line);
-            try
-            {
-                std::string cmd = shellState.expandAlias(args[0].asString());
-                auto result = os::run_capture(cmd);
-                shellState.lastExitCode = result.exitCode;
-                XMap m;
-                m.set("exit_code", XObject::makeInt(static_cast<int64_t>(result.exitCode)));
-                m.set("stdout", XObject::makeString(std::move(result.stdoutOutput)));
-                m.set("stderr", XObject::makeString(std::move(result.stderrOutput)));
-                if (shellState.exitOnError && result.exitCode != 0)
-                    throw CommandFailedError(cmd, result.exitCode, line);
-                return XObject::makeMap(std::move(m));
-            }
-            catch (const CommandFailedError &)
-            {
-                throw;
-            }
-            catch (const ProcessError &e)
-            {
-                throw ProcessError(std::string(e.detail()), line);
-            }
+            return runCommand(args, line, true);
         };
 
         // ---- pid() — returns current process ID -----------------------------
@@ -622,11 +645,10 @@ namespace xell
             std::string cmd = shellState.expandAlias(args[0].asString());
             ProcessOptions popts;
             popts.cwd = args[1].asString();
-#ifdef _WIN32
-            auto res = ShellRunner::run({"cmd", "/c", cmd}, popts, line);
-#else
-            auto res = ShellRunner::run({"/bin/sh", "-c", cmd}, popts, line);
-#endif
+            popts.stdinMode = "inherit";
+            popts.captureStdout = false;
+            popts.captureStderr = false;
+            auto res = runShellScript(resolveShell("", line), cmd, popts, line);
             shellState.lastExitCode = res.exitCode;
             if (shellState.exitOnError && res.exitCode != 0)
                 throw CommandFailedError(cmd, res.exitCode, line);

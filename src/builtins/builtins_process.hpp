@@ -15,6 +15,7 @@
 #include "builtin_registry.hpp"
 #include "../lib/errors/error.hpp"
 #include "../shell/shell_runner.hpp"
+#include "../shell/shell_resolver.hpp"
 #include "../interpreter/shell_state.hpp"
 #include "../os/sysinfo.hpp"
 #include <cstdio>
@@ -51,23 +52,6 @@
 
 namespace xell
 {
-
-    // Helper: run a shell command and capture stdout
-    static inline std::string captureCmd(const std::string &cmd)
-    {
-        std::string result;
-        FILE *fp = popen(cmd.c_str(), "r");
-        if (!fp)
-            return "";
-        char buf[4096];
-        while (fgets(buf, sizeof(buf), fp))
-            result += buf;
-        pclose(fp);
-        // Trim trailing newline
-        while (!result.empty() && (result.back() == '\n' || result.back() == '\r'))
-            result.pop_back();
-        return result;
-    }
 
 #ifdef _WIN32
     // Handles of processes started by spawn(): kept open so wait_pid() and
@@ -431,12 +415,11 @@ namespace xell
                 throw TypeError("nohup() expects a string command", line);
 #ifdef _WIN32
             // Detached, output discarded, outside any parent job (so it
-            // survives the terminal that started xell). POSIX shell as on
-            // every OS; `$!` there would be an MSYS pid, so start it here.
-            std::string sh = findPosixShell();
-            std::string exe = sh.empty() ? (std::getenv("COMSPEC") ? std::getenv("COMSPEC") : "cmd.exe") : sh;
-            std::string cmdline = winproc::quoteArg(exe) + (sh.empty() ? " /d /c " : " -c ") +
-                                  winproc::quoteArg(args[0].asString());
+            // survives the terminal that started xell), in the default shell.
+            // The default shell, as for every command string.
+            auto shArgv = defaultShellArgv(args[0].asString());
+            std::string exe = shArgv[0];
+            std::string cmdline = winproc::commandLine(exe, shArgv);
             std::wstring wexe = winproc::widen(exe), wcmd = winproc::widen(cmdline);
             HANDLE nul = CreateFileW(L"NUL", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
                                      nullptr, OPEN_EXISTING, 0, nullptr);
@@ -477,7 +460,15 @@ namespace xell
             try
             {
                 auto res = ShellRunner::run(
-                    {"/bin/sh", "-c", "nohup /bin/sh -c \"$1\" > /dev/null 2>&1 & echo $!", "sh", args[0].asString()},
+                    [&]
+                    {
+                        // sh starts the command (in the default shell) detached
+                        // and prints its pid.
+                        std::vector<std::string> argv = {"/bin/sh", "-c", "nohup \"$@\" > /dev/null 2>&1 & echo $!", "sh"};
+                        for (auto &a : defaultShellArgv(args[0].asString()))
+                            argv.push_back(a);
+                        return argv;
+                    }(),
                     popts, line);
                 pidStr = res.stdoutStr;
             }
@@ -524,7 +515,7 @@ namespace xell
             popts.stdinMode = "inherit";
             try
             {
-                return XObject::makeInt((int64_t)ShellRunner::run({"/bin/sh", "-c", args[0].asString()}, popts, line).exitCode);
+                return XObject::makeInt((int64_t)runShellScript(resolveShell("", line), args[0].asString(), popts, line).exitCode);
             }
             catch (...)
             {
@@ -537,7 +528,10 @@ namespace xell
             popts.stdinMode = "inherit";
             try
             {
-                auto res = ShellRunner::run({"nice", "-n", std::to_string(level), "/bin/sh", "-c", args[0].asString()}, popts, line);
+                std::vector<std::string> argv = {"nice", "-n", std::to_string(level)};
+                for (auto &a : defaultShellArgv(args[0].asString()))
+                    argv.push_back(a);
+                auto res = ShellRunner::run(argv, popts, line);
                 return XObject::makeInt((int64_t)res.exitCode);
             }
             catch (...)
@@ -619,12 +613,10 @@ namespace xell
             if (!args[0].isString())
                 throw TypeError("spawn() expects a string command", line);
 #ifdef _WIN32
-            // Same as POSIX: the command string runs in the POSIX shell.
-            std::string sh = findPosixShell();
-            std::string cmdExe = std::getenv("COMSPEC") ? std::getenv("COMSPEC") : "cmd.exe";
-            std::string exe = sh.empty() ? cmdExe : sh;
-            std::string cmdline = winproc::quoteArg(exe) + (sh.empty() ? " /d /c " : " -c ") +
-                                  winproc::quoteArg(args[0].asString());
+            // The default shell, as for every command string.
+            auto shArgv = defaultShellArgv(args[0].asString());
+            std::string exe = shArgv[0];
+            std::string cmdline = winproc::commandLine(exe, shArgv);
             std::wstring wexe = winproc::widen(exe), wcmd = winproc::widen(cmdline);
             STARTUPINFOW si;
             PROCESS_INFORMATION pi;
@@ -699,14 +691,14 @@ namespace xell
             if (timeoutMs < 0)
                 throw ValueError("run_timeout() timeout must be non-negative", line);
 
-            // POSIX shell on every OS; the whole process tree is killed on timeout.
+            // Default shell; the whole process tree is killed on timeout.
             ProcessOptions popts;
             popts.captureStdout = true;
             popts.captureStderr = false;
             popts.stdinMode = "closed";
             popts.hasMaxOutputLimit = false;
             popts.timeoutSeconds = timeoutMs > 0 ? timeoutMs / 1000.0 : 0.001;
-            auto res = ShellRunner::run({"/bin/sh", "-c", args[0].asString()}, popts, line);
+            auto res = runShellScript(resolveShell("", line), args[0].asString(), popts, line);
             XMap m;
             m.set("timed_out", XObject::makeBool(res.timedOut));
             m.set("exit_code", XObject::makeInt(res.timedOut || res.signalNum != 0 ? -1 : (int64_t)res.exitCode));
@@ -902,7 +894,7 @@ namespace xell
             popts.stdinMode = "inherit";
             try
             {
-                auto res = ShellRunner::run({"/bin/sh", "-c", args[0].asString()}, popts, line);
+                auto res = runShellScript(resolveShell("", line), args[0].asString(), popts, line);
                 exitCode = res.exitCode;
             }
             catch (...)
@@ -956,7 +948,7 @@ namespace xell
                 popts.stdinMode = "closed";
                 try
                 {
-                    auto res = ShellRunner::run({"/bin/sh", "-c", args[0].asString()}, popts, line);
+                    auto res = runShellScript(resolveShell("", line), args[0].asString(), popts, line);
                     std::string out = res.stdoutStr;
                     while (!out.empty() && (out.back() == '\n' || out.back() == '\r'))
                         out.pop_back();
@@ -989,7 +981,10 @@ namespace xell
             popts.stdinMode = "closed";
             try
             {
-                auto res = ShellRunner::run({"strace", "-c", "/bin/sh", "-c", args[0].asString()}, popts, line);
+                std::vector<std::string> argv = {"strace", "-c"};
+                for (auto &a : defaultShellArgv(args[0].asString()))
+                    argv.push_back(a);
+                auto res = ShellRunner::run(argv, popts, line);
                 std::string out = res.stdoutStr + res.stderrStr;
                 while (!out.empty() && (out.back() == '\n' || out.back() == '\r'))
                     out.pop_back();
@@ -1010,9 +1005,9 @@ namespace xell
             if (!args.empty())
                 throw ArityError("lsof", 0, (int)args.size(), line);
 #ifdef _WIN32
-            return XObject::makeString(captureCmd("handle"));
+            return XObject::makeString(captureSystem(std::vector<std::string>{"handle"}));
 #else
-            return XObject::makeString(captureCmd("lsof -p " + std::to_string(getpid()) + " 2>/dev/null"));
+            return XObject::makeString(captureSystem("lsof -p " + std::to_string(getpid()) + " 2>/dev/null"));
 #endif
         };
 

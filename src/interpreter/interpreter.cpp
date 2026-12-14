@@ -6,7 +6,7 @@
 #include "../module/xmodule.hpp"
 #include "../common/frontend_compiler.hpp"
 #include "../os/os.hpp"
-#include "../shell/shell_adapter.hpp"
+#include "../builtins/process_call.hpp"
 #include "../shell/shell_runner.hpp"
 #include <sstream>
 #include <cmath>
@@ -5197,7 +5197,9 @@ namespace xell
         auto bit = builtins_.find(node->callee);
         if (bit != builtins_.end())
         {
+            BuiltinKwargs::Scope kwScope(namedArgsPtr);
             auto result = bit->second(args, node->line);
+            kwScope.check(node->callee, node->line);
 
             // Trace: emit VAR_CHANGED for mutating builtins (push, pop, etc.)
             if (trace_ && trace_->enabled && !args.empty())
@@ -6338,216 +6340,119 @@ namespace xell
 
     XObject Interpreter::evalShellCmd(const ShellCmdExpr *node)
     {
-        // Execute the shell command and collect stdout
-        std::string cmd = node->command;
-        // Same POSIX shell on every OS (see shellCapture).
-        int exitCode = 0;
-        std::string output = shellCapture(cmd, &exitCode);
-        if (exitCode == -1 && output.empty())
-            throw RuntimeError("Shell command failed to execute: " + cmd, node->line);
-        (void)exitCode;
+        // `$ cmd` = run_capture(cmd).stdout split into lines: the default
+        // shell, stderr and stdin stay the terminal's, 16 MiB output cap.
+        ProcessOptions o;
+        o.stdinMode = "inherit";
+        o.captureStdout = true;
+        o.captureStderr = false;
+        ProcessExecutionResult r;
+        try
+        {
+            r = runShellScript(resolveShell("", node->line), shellState_.expandAlias(node->command), o, node->line);
+        }
+        catch (const ProcessError &e)
+        {
+            throw RuntimeError("Shell command failed to execute: " + node->command + " (" + e.detail() + ")",
+                               node->line);
+        }
+        if (r.outputLimitExceeded)
+            throw ShellOutputLimitError("$ command output limit exceeded (" + std::to_string(o.maxOutputBytes) + " bytes)",
+                                        node->line, r.stdoutStr, "");
 
-        // Split output into lines
         std::vector<XObject> lines;
-        std::istringstream ss(output);
+        std::istringstream ss(r.stdoutStr);
         std::string line;
         while (std::getline(ss, line))
         {
-            // Remove trailing \r on Windows
             if (!line.empty() && line.back() == '\r')
-                line.pop_back();
+                line.pop_back(); // cmd.exe and Windows programs end lines with \r\n
             lines.push_back(XObject::makeString(line));
         }
-
         return XObject::makeList(std::move(lines));
     }
 
     XObject Interpreter::evalShellBlock(const ShellBlock *node)
     {
-        std::string stdinMode = (node->mode == ShellBlockMode::PLAIN) ? "inherit" : "closed";
-        bool check = (node->mode == ShellBlockMode::PLAIN) ? true : false;
-        double timeoutSeconds = 0.0;
-        bool hasMaxOutputLimit = (node->mode != ShellBlockMode::PLAIN);
-        size_t maxOutputBytes = 16 * 1024 * 1024;
-        std::string cwd = "";
-        std::unordered_map<std::string, std::string> envMap;
+        const bool capture = node->mode == ShellBlockMode::CAPTURE;
+        ProcessCall call;
+        call.opts.stdinMode = capture ? "closed" : "inherit";
+        call.check = !capture;
+        call.opts.hasMaxOutputLimit = capture;
 
         for (const auto &opt : node->options)
         {
             XObject val = eval(opt.value.get());
-            if (opt.name == "timeout")
-            {
-                if (!val.isInt() && !val.isFloat())
-                    throw TypeError("timeout option must be a number", opt.line);
-                timeoutSeconds = val.asNumber();
-                if (timeoutSeconds < 0.0)
-                    throw ValueError("timeout option must be non-negative", opt.line);
-            }
-            else if (opt.name == "max_output")
-            {
-                if (!val.isInt())
-                    throw TypeError("max_output option must be an integer", opt.line);
-                int64_t bytes = val.asInt();
-                if (bytes < 0)
-                    throw ValueError("max_output option must be non-negative", opt.line);
-                hasMaxOutputLimit = true;
-                maxOutputBytes = static_cast<size_t>(bytes);
-            }
-            else if (opt.name == "stdin")
-            {
-                if (!val.isString())
-                    throw TypeError("stdin option must be a string ('closed' or 'inherit')", opt.line);
-                std::string s = val.asString();
-                if (s != "closed" && s != "inherit")
-                    throw ValueError("stdin option must be 'closed' or 'inherit', got '" + s + "'", opt.line);
-                stdinMode = s;
-            }
-            else if (opt.name == "check")
-            {
-                if (!val.isBool())
-                    throw TypeError("check option must be a boolean", opt.line);
-                check = val.asBool();
-            }
-            else if (opt.name == "cwd")
-            {
-                if (!val.isString())
-                    throw TypeError("cwd option must be a string", opt.line);
-                cwd = val.asString();
-                if (!std::filesystem::exists(cwd))
-                    throw ProcessError("cwd directory does not exist: " + cwd, opt.line);
-            }
-            else if (opt.name == "env")
-            {
-                if (!val.isMap())
-                    throw TypeError("env option must be a map", opt.line);
-                for (auto it = val.asMap().begin(); it.valid(); it.next())
-                {
-                    std::string k = it.key().isString() ? it.key().asString() : it.key().toString();
-                    if (k.rfind("XELL_", 0) == 0)
-                        throw ValueError("User env cannot define variables starting with 'XELL_'", opt.line);
-                    envMap[k] = it.value().isString() ? it.value().asString() : it.value().toString();
-                }
-            }
+            if (!call.apply(opt.name, val, opt.line, "shell block"))
+                throw ValueError("Unknown shell block option '" + opt.name +
+                                     "'. Allowed options: shell, timeout, max_output, stdin, input, check, stderr, "
+                                     "binary, cwd, env",
+                                 opt.line);
         }
+        call.finishStreams(capture, capture ? "capture" : "inherit");
 
-        std::string shellPath = ShellAdapter::findShellExecutable();
+        const ShellSpec spec = resolveShell(call.shell, node->line);
+        if (!spec.supportsInterpolation() && !node->interpolatedExprs.empty())
+            throw RuntimeError("Shell interpolation @{...} is not supported for shell: " + spec.name, node->line);
 
-        if (!ShellAdapter::isPosixShell(shellPath) && !node->interpolatedExprs.empty())
-        {
-            throw RuntimeError("Shell interpolation @{...} is not supported for shell: " + shellPath, node->line);
-        }
-
-        // Assemble script with interpolation
+        // Assemble the script. Interpolated values travel in environment
+        // variables (XELL_<n>); the script only references them, so a value
+        // can never become shell code.
         std::string script;
         size_t exprIdx = 0;
-
         for (const auto &seg : node->segments)
         {
             if (!seg.isExpr)
             {
                 script += seg.text;
+                continue;
+            }
+            XObject val = eval(node->interpolatedExprs[exprIdx].get());
+            const bool unquoted = seg.quoteContext == ShellQuoteContext::UNQUOTED;
+            if (val.isMap())
+                throw TypeError("Dictionary interpolation inside shell block is not supported", seg.line);
+            if (val.isList())
+            {
+                const auto &list = val.asList();
+                std::string expansion;
+                for (size_t i = 0; i < list.size(); ++i)
+                {
+                    if (list[i].isMap() || list[i].isList())
+                        throw TypeError("Nested containers inside list interpolation are not supported", seg.line);
+                    std::string varName = "XELL_" + std::to_string(exprIdx) + "_" + std::to_string(i);
+                    call.opts.env[varName] = list[i].isString() ? list[i].asString() : list[i].toString();
+                    if (i > 0)
+                        expansion += " ";
+                    expansion += spec.varRef(varName, unquoted);
+                }
+                script += expansion;
             }
             else
             {
-                XObject val = eval(node->interpolatedExprs[exprIdx].get());
-
-                if (val.isMap())
-                {
-                    throw TypeError("Dictionary interpolation inside shell block is not supported", seg.line);
-                }
-
-                if (val.isList())
-                {
-                    const auto &list = val.asList();
-                    std::string expansion;
-                    for (size_t i = 0; i < list.size(); ++i)
-                    {
-                        if (list[i].isMap() || list[i].isList())
-                        {
-                            throw TypeError("Nested containers inside list interpolation are not supported", seg.line);
-                        }
-                        std::string varName = "XELL_" + std::to_string(exprIdx) + "_" + std::to_string(i);
-                        envMap[varName] = list[i].isString() ? list[i].asString() : list[i].toString();
-
-                        if (i > 0)
-                            expansion += " ";
-
-                        if (seg.quoteContext == ShellQuoteContext::UNQUOTED)
-                        {
-                            expansion += "\"$" + varName + "\"";
-                        }
-                        else
-                        {
-                            expansion += "$" + varName;
-                        }
-                    }
-                    script += expansion;
-                }
-                else
-                {
-                    std::string varName = "XELL_" + std::to_string(exprIdx);
-                    envMap[varName] = val.isString() ? val.asString() : val.toString();
-
-                    if (seg.quoteContext == ShellQuoteContext::UNQUOTED)
-                    {
-                        script += "\"$" + varName + "\"";
-                    }
-                    else
-                    {
-                        script += "$" + varName;
-                    }
-                }
-
-                exprIdx++;
+                std::string varName = "XELL_" + std::to_string(exprIdx);
+                call.opts.env[varName] = val.isString() ? val.asString() : val.toString();
+                script += spec.varRef(varName, unquoted);
             }
+            exprIdx++;
         }
 
-        std::string failFast = ShellAdapter::getFailFastPrefix(shellPath);
-        std::string fullScript = failFast + script;
+        const std::string failFast = spec.failFastPrefix();
+        ProcessExecutionResult result = runShellScript(spec, failFast + script, call.opts, node->line);
 
-        ProcessOptions popts;
-        popts.stdinMode = stdinMode;
-        popts.captureStdout = (node->mode == ShellBlockMode::CAPTURE);
-        popts.captureStderr = (node->mode == ShellBlockMode::CAPTURE);
-        popts.timeoutSeconds = timeoutSeconds;
-        popts.hasMaxOutputLimit = hasMaxOutputLimit;
-        popts.maxOutputBytes = maxOutputBytes;
-        popts.cwd = cwd;
-        popts.env = std::move(envMap);
-
-        std::vector<std::string> argv = {shellPath, "-c", fullScript};
-        ProcessExecutionResult result = ShellRunner::run(argv, popts, node->line);
-
-        if (result.timedOut)
-        {
-            throw ShellTimeoutError("Shell block timed out after " + std::to_string(timeoutSeconds) + "s",
-                                    node->line, result.stdoutStr, result.stderrStr);
-        }
-
-        if (result.outputLimitExceeded)
-        {
-            throw ShellOutputLimitError("Shell block output limit exceeded (" + std::to_string(maxOutputBytes) + " bytes)",
-                                        node->line, result.stdoutStr, result.stderrStr);
-        }
-
-        if (check && !result.success)
+        // Map a shell's "line N:" error back to the block's own lines.
+        int shellLine = -1;
+        if (call.check && !result.success && spec.kind == ShellSpec::Kind::Posix && !call.binary)
         {
             int linesInPrefix = 0;
             for (char ch : failFast)
-            {
-                if (ch == '\n')
-                    linesInPrefix++;
-            }
-
-            int shellLine = -1;
+                linesInPrefix += ch == '\n';
             std::regex re(R"((?:line\s+|:\s*)(\d+):)");
             std::smatch match;
             if (std::regex_search(result.stderrStr, match, re))
             {
                 try
                 {
-                    int reported = std::stoi(match[1].str());
-                    int adjusted = reported - linesInPrefix;
+                    int adjusted = std::stoi(match[1].str()) - linesInPrefix;
                     if (adjusted >= 1)
                         shellLine = adjusted;
                 }
@@ -6555,47 +6460,19 @@ namespace xell
                 {
                 }
             }
-
-            std::string reason = "Shell block failed with exit code " + std::to_string(result.exitCode);
-            if (result.signalNum > 0)
-            {
-                reason = "Shell block killed by signal " + std::to_string(result.signalNum);
-            }
-            if (shellLine > 0)
-            {
-                reason += " (shell line " + std::to_string(shellLine) + ")";
-            }
-            if (!result.stderrStr.empty())
-            {
-                size_t newlinePos = result.stderrStr.find('\n');
-                std::string firstErr = (newlinePos == std::string::npos) ? result.stderrStr : result.stderrStr.substr(0, newlinePos);
-                size_t start = firstErr.find_first_not_of(" \t\r\n");
-                size_t end = firstErr.find_last_not_of(" \t\r\n");
-                if (start != std::string::npos && end != std::string::npos)
-                {
-                    firstErr = firstErr.substr(start, end - start + 1);
-                    reason += ": " + firstErr;
-                }
-            }
-            throw ShellProcessError(reason, node->line, result.stdoutStr, result.stderrStr,
-                                    result.exitCode, result.signalNum, shellLine);
         }
+        call.raiseIfFailed(result, "Shell block", node->line, shellLine);
 
-        if (node->mode == ShellBlockMode::CAPTURE)
-        {
-            XMap res;
-            res.set("stdout", XObject::makeString(result.stdoutStr));
-            res.set("stderr", XObject::makeString(result.stderrStr));
-            res.set("code", XObject::makeInt(result.exitCode));
-            res.set("exit_code", XObject::makeInt(result.exitCode));
-            res.set("signal", XObject::makeInt(result.signalNum));
-            res.set("success", XObject::makeBool(result.success));
-            return XObject::makeMap(std::move(res));
-        }
-        else
-        {
+        if (!capture)
             return XObject::makeInt(result.exitCode);
-        }
+        XMap res;
+        res.set("stdout", call.value(result.stdoutStr));
+        res.set("stderr", call.value(result.stderrStr));
+        res.set("code", XObject::makeInt(result.exitCode));
+        res.set("exit_code", XObject::makeInt(result.exitCode));
+        res.set("signal", XObject::makeInt(result.signalNum));
+        res.set("success", XObject::makeBool(result.success));
+        return XObject::makeMap(std::move(res));
     }
 
     // ---- Comprehension helpers (shared recursive iteration) ----------------

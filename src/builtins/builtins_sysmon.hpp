@@ -13,6 +13,7 @@
 // =============================================================================
 
 #include "builtin_registry.hpp"
+#include "../shell/shell_resolver.hpp"
 #include "../lib/errors/error.hpp"
 #include "../shell/shell_runner.hpp"
 #include "../os/sysinfo.hpp"
@@ -38,22 +39,6 @@
 
 namespace xell
 {
-
-    // Helper: run a shell command and capture stdout
-    static inline std::string captureSysCmd(const std::string &cmd)
-    {
-        std::string result;
-        FILE *fp = popen(cmd.c_str(), "r");
-        if (!fp)
-            return "";
-        char buf[4096];
-        while (fgets(buf, sizeof(buf), fp))
-            result += buf;
-        pclose(fp);
-        while (!result.empty() && (result.back() == '\n' || result.back() == '\r'))
-            result.pop_back();
-        return result;
-    }
 
     inline void registerSysMonBuiltins(BuiltinTable &t)
     {
@@ -86,7 +71,7 @@ namespace xell
 #ifdef _WIN32
             return XObject::makeString("vmstat not available on Windows");
 #else
-            return XObject::makeString(captureSysCmd("vmstat 2>/dev/null"));
+            return XObject::makeString(captureSystem("vmstat 2>/dev/null"));
 #endif
         };
 
@@ -100,7 +85,7 @@ namespace xell
 #ifdef _WIN32
             return XObject::makeString("iostat not available on Windows");
 #else
-            return XObject::makeString(captureSysCmd("iostat 2>/dev/null || cat /proc/diskstats 2>/dev/null"));
+            return XObject::makeString(captureSystem("iostat 2>/dev/null || cat /proc/diskstats 2>/dev/null"));
 #endif
         };
 
@@ -114,7 +99,7 @@ namespace xell
 #ifdef _WIN32
             return XObject::makeString("mpstat not available on Windows");
 #else
-            return XObject::makeString(captureSysCmd("mpstat 2>/dev/null || cat /proc/stat 2>/dev/null"));
+            return XObject::makeString(captureSystem("mpstat 2>/dev/null || cat /proc/stat 2>/dev/null"));
 #endif
         };
 
@@ -128,7 +113,7 @@ namespace xell
 #ifdef _WIN32
             return XObject::makeString("sar not available on Windows");
 #else
-            return XObject::makeString(captureSysCmd("sar 1 1 2>/dev/null"));
+            return XObject::makeString(captureSystem("sar 1 1 2>/dev/null"));
 #endif
         };
 
@@ -192,9 +177,9 @@ namespace xell
             if (!args.empty())
                 throw ArityError("lscpu", 0, (int)args.size(), line);
 #ifdef _WIN32
-            return XObject::makeString(captureSysCmd("wmic cpu get /format:list"));
+            return XObject::makeString(captureSystem("wmic cpu get /format:list"));
 #else
-            std::string result = captureSysCmd("lscpu 2>/dev/null");
+            std::string result = captureSystem("lscpu 2>/dev/null");
             if (result.empty())
             {
                 // Fallback to /proc/cpuinfo
@@ -218,9 +203,9 @@ namespace xell
             if (!args.empty())
                 throw ArityError("lsmem", 0, (int)args.size(), line);
 #ifdef _WIN32
-            return XObject::makeString(captureSysCmd("wmic memorychip get /format:list"));
+            return XObject::makeString(captureSystem("wmic memorychip get /format:list"));
 #else
-            std::string result = captureSysCmd("lsmem 2>/dev/null");
+            std::string result = captureSystem("lsmem 2>/dev/null");
             if (result.empty())
             {
                 std::ifstream ifs("/proc/meminfo");
@@ -243,9 +228,9 @@ namespace xell
             if (!args.empty())
                 throw ArityError("lspci", 0, (int)args.size(), line);
 #ifdef _WIN32
-            return XObject::makeString(captureSysCmd("wmic path Win32_PnPEntity get Name"));
+            return XObject::makeString(captureSystem("wmic path Win32_PnPEntity get Name"));
 #else
-            return XObject::makeString(captureSysCmd("lspci 2>/dev/null"));
+            return XObject::makeString(captureSystem("lspci 2>/dev/null"));
 #endif
         };
 
@@ -257,9 +242,9 @@ namespace xell
             if (!args.empty())
                 throw ArityError("lsusb", 0, (int)args.size(), line);
 #ifdef _WIN32
-            return XObject::makeString(captureSysCmd("wmic path Win32_USBHub get Name"));
+            return XObject::makeString(captureSystem("wmic path Win32_USBHub get Name"));
 #else
-            return XObject::makeString(captureSysCmd("lsusb 2>/dev/null"));
+            return XObject::makeString(captureSystem("lsusb 2>/dev/null"));
 #endif
         };
 
@@ -271,9 +256,9 @@ namespace xell
             if (!args.empty())
                 throw ArityError("lsblk", 0, (int)args.size(), line);
 #ifdef _WIN32
-            return XObject::makeString(captureSysCmd("wmic diskdrive get /format:list"));
+            return XObject::makeString(captureSystem("wmic diskdrive get /format:list"));
 #else
-            return XObject::makeString(captureSysCmd("lsblk 2>/dev/null"));
+            return XObject::makeString(captureSystem("lsblk 2>/dev/null"));
 #endif
         };
 
@@ -380,7 +365,7 @@ namespace xell
 #ifdef _WIN32
             return XObject::makeString("dmesg not available on Windows");
 #else
-            return XObject::makeString(captureSysCmd("dmesg 2>/dev/null | tail -50"));
+            return XObject::makeString(captureSystem("dmesg 2>/dev/null | tail -50"));
 #endif
         };
 
@@ -401,7 +386,7 @@ namespace xell
 #ifdef _WIN32
             return XObject::makeString("journalctl not available on Windows");
 #else
-            return XObject::makeString(captureSysCmd("journalctl -n " + std::to_string(n) + " --no-pager 2>/dev/null"));
+            return XObject::makeString(captureSystem("journalctl -n " + std::to_string(n) + " --no-pager 2>/dev/null"));
 #endif
         };
 
@@ -413,9 +398,9 @@ namespace xell
             if (!args.empty())
                 throw ArityError("w_cmd", 0, (int)args.size(), line);
 #ifdef _WIN32
-            return XObject::makeString(captureSysCmd("query user"));
+            return XObject::makeString(captureSystem("query user"));
 #else
-            return XObject::makeString(captureSysCmd("w 2>/dev/null"));
+            return XObject::makeString(captureSystem("w 2>/dev/null"));
 #endif
         };
 
@@ -432,7 +417,7 @@ namespace xell
 #ifdef _WIN32
             return XObject::makeString("last_logins not available on Windows");
 #else
-            return XObject::makeString(captureSysCmd("last -n " + std::to_string(n) + " 2>/dev/null"));
+            return XObject::makeString(captureSystem("last -n " + std::to_string(n) + " 2>/dev/null"));
 #endif
         };
 
@@ -446,7 +431,7 @@ namespace xell
 #ifdef _WIN32
             return XObject::makeString("ulimit not available on Windows");
 #else
-            return XObject::makeString(captureSysCmd("ulimit -a 2>/dev/null"));
+            return XObject::makeString(captureSystem("ulimit -a 2>/dev/null"));
 #endif
         };
 
@@ -534,7 +519,7 @@ namespace xell
                 // No cal on Windows, use our own for current month
                 return XObject::makeString("cal not available with arguments on Windows");
 #else
-                return XObject::makeString(captureSysCmd(cmd + " 2>/dev/null"));
+                return XObject::makeString(captureSystem(cmd + " 2>/dev/null"));
 #endif
             }
         };

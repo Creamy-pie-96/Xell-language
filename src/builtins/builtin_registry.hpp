@@ -31,6 +31,81 @@ namespace xell
     /// The table the interpreter owns; modules insert into it.
     using BuiltinTable = std::unordered_map<std::string, BuiltinFn>;
 
+    // ---- Keyword arguments for builtins ---------------------------------------
+    // The interpreter publishes a call's `name: value` arguments here while the
+    // builtin runs. A builtin that accepts keywords reads them with
+    // BuiltinKwargs::take(); keywords left untaken are an error after the call
+    // (so a typo like `timout: 5` is never silently ignored).
+    struct BuiltinKwargs
+    {
+        using List = std::vector<std::pair<std::string, XObject>>;
+
+        static const List *&current()
+        {
+            static thread_local const List *p = nullptr;
+            return p;
+        }
+        static bool &taken()
+        {
+            static thread_local bool t = false;
+            return t;
+        }
+
+        /// The keyword arguments of the running builtin call (empty if none),
+        /// marking them as consumed. Throws on unknown names or duplicates.
+        static std::vector<std::pair<std::string, XObject>> take(const std::string &fn,
+                                                                 const std::vector<std::string> &allowed, int line)
+        {
+            taken() = true;
+            std::vector<std::pair<std::string, XObject>> out;
+            if (!current())
+                return out;
+            for (const auto &kv : *current())
+            {
+                bool ok = false;
+                for (const auto &a : allowed)
+                    ok = ok || a == kv.first;
+                if (!ok)
+                {
+                    std::string list;
+                    for (const auto &a : allowed)
+                        list += (list.empty() ? "" : ", ") + a;
+                    throw TypeError(fn + "() got an unexpected keyword argument '" + kv.first + "' (allowed: " + list + ")",
+                                    line);
+                }
+                for (const auto &seen : out)
+                    if (seen.first == kv.first)
+                        throw TypeError(fn + "() got keyword argument '" + kv.first + "' twice", line);
+                out.push_back(kv);
+            }
+            return out;
+        }
+
+        /// Scope set by the interpreter around one builtin call.
+        struct Scope
+        {
+            const List *prev;
+            bool prevTaken;
+            Scope(const List *kw) : prev(current()), prevTaken(taken())
+            {
+                current() = kw;
+                taken() = false;
+            }
+            /// After a successful call: keywords given but never read.
+            void check(const std::string &fn, int line) const
+            {
+                if (current() && !current()->empty() && !taken())
+                    throw TypeError(fn + "() does not take keyword arguments (got '" + current()->front().first + "')",
+                                    line);
+            }
+            ~Scope()
+            {
+                current() = prev;
+                taken() = prevTaken;
+            }
+        };
+    };
+
     // ---- Shared UTF-8 codepoint helpers -------------------------------------
 
     inline size_t utf8CpLenAt(const std::string &s, size_t i)

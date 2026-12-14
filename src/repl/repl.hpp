@@ -19,7 +19,7 @@
 #include "../common/frontend_compiler.hpp"
 #include "../interpreter/interpreter.hpp"
 #include "../os/os.hpp"
-#include "../shell/shell_backend.hpp"
+#include "../shell/shell_resolver.hpp"
 #include <iostream>
 #include <string>
 #include <cstdlib>
@@ -63,7 +63,7 @@ namespace xell
             completer_.setEnvironment(&interpreter_.globals());
             // Completion treats a line as a shell command exactly when
             // handleCommand() would run it as one.
-            completion_.setQuoteStyle(backend_.posixQuoting() ? completion::QuoteStyle::Posix
+            completion_.setQuoteStyle(backend_.kind == ShellSpec::Kind::Posix ? completion::QuoteStyle::Posix
                                                               : completion::QuoteStyle::Windows);
             completion_.setCommandWordPredicate([this](const std::string &w)
                                                 { return !isXellKeyword(w) && (isExecutableOnPath(w) || isExplicitPath(w)); });
@@ -148,7 +148,7 @@ namespace xell
     private:
         Terminal terminal_;
         History history_;
-        ShellBackend backend_ = ShellBackend::fromEnvironment(); // runs command lines
+        ShellSpec backend_ = replShell(); // runs command lines
         Completer completer_;
         completion::CompletionEngine completion_;
         LineEditor editor_;
@@ -163,13 +163,38 @@ namespace xell
         /// expect canonical mode (echo, line buffering, NL for Enter).
         /// This helper temporarily restores the original termios for the
         /// duration of the child, then re-enables raw mode.
+        /// $XELL_SHELL or the OS shell; a bad $XELL_SHELL falls back to the
+        /// OS shell with a warning rather than leaving the REPL unusable.
+        static ShellSpec replShell()
+        {
+            try
+            {
+                return resolveShell("");
+            }
+            catch (const std::exception &e)
+            {
+                Terminal::write(std::string(color::RED) + e.what() + color::RESET + "\r\n");
+#ifdef _WIN32
+                return resolveShell("cmd");
+#else
+                return resolveShell("/bin/sh");
+#endif
+            }
+        }
+
         int shellRun(const std::string &cmd)
         {
             terminal_.disableRawMode();
             int code = 127;
             try
             {
-                code = os::run_argv(backend_.argvFor(cmd));
+                // The same engine and shell table as run()/shell{}.
+                ProcessOptions o;
+                o.stdinMode = "inherit";
+                o.captureStdout = false;
+                o.captureStderr = false;
+                o.hasMaxOutputLimit = false;
+                code = runShellScript(backend_, cmd, o).exitCode;
             }
             catch (const std::exception &e)
             {
