@@ -365,7 +365,7 @@ namespace xterm
         };
 
         // Global 16px-aligned grid so adjacent panels share identical edge vertices (zero seams/leaks)
-        constexpr float kStep = 16.0f;
+        static constexpr float kStep = 16.0f;
         auto buildAxis = [](float a, float b, std::vector<float> &out)
         {
             out.clear();

@@ -13,7 +13,9 @@
 #include <vector>
 #include <filesystem>
 #include <fstream>
+#ifndef _WIN32
 #include <unistd.h>
+#endif
 
 namespace fs = std::filesystem;
 using namespace xell;

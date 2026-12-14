@@ -24,6 +24,7 @@
 #ifdef _WIN32
 // ======================= WINDOWS IMPLEMENTATION =============================
 #include <windows.h>
+#include "../shell/shell_runner.hpp"
 
 namespace xell
 {
@@ -97,124 +98,33 @@ namespace xell
             return static_cast<int>(exitCode);
         }
 
+        // Command strings are POSIX sh on every OS (Git for Windows' sh, see
+        // findPosixShell); without one installed, fall back to cmd.exe.
+        static std::vector<std::string> shellArgv(const std::string &command)
+        {
+            if (!findPosixShell().empty())
+                return {"/bin/sh", "-c", command};
+            const char *comspec = std::getenv("COMSPEC");
+            return {comspec && *comspec ? comspec : "cmd.exe", "/d", "/c", command};
+        }
+
         int run(const std::string &command)
         {
-            STARTUPINFOA si;
-            PROCESS_INFORMATION pi;
-            ZeroMemory(&si, sizeof(si));
-            si.cb = sizeof(si);
-            ZeroMemory(&pi, sizeof(pi));
-
-            // CreateProcess needs a mutable copy of the command string
-            std::vector<char> cmd(command.begin(), command.end());
-            cmd.push_back('\0');
-
-            // Use cmd.exe /c to execute the command (like system())
-            std::string full = "cmd.exe /c " + command;
-            std::vector<char> fullCmd(full.begin(), full.end());
-            fullCmd.push_back('\0');
-
-            if (!CreateProcessA(
-                    NULL,           // lpApplicationName
-                    fullCmd.data(), // lpCommandLine
-                    NULL,           // lpProcessAttributes
-                    NULL,           // lpThreadAttributes
-                    FALSE,          // bInheritHandles
-                    0,              // dwCreationFlags
-                    NULL,           // lpEnvironment
-                    NULL,           // lpCurrentDirectory
-                    &si,            // lpStartupInfo
-                    &pi))           // lpProcessInformation
-            {
-                throw ProcessError("failed to start process: " + command, 0);
-            }
-
-            WaitForSingleObject(pi.hProcess, INFINITE);
-
-            DWORD exitCode = 0;
-            GetExitCodeProcess(pi.hProcess, &exitCode);
-
-            CloseHandle(pi.hProcess);
-            CloseHandle(pi.hThread);
-
-            return static_cast<int>(exitCode);
+            ProcessOptions o;
+            o.stdinMode = "inherit";
+            o.captureStdout = false;
+            o.captureStderr = false;
+            o.hasMaxOutputLimit = false;
+            return ShellRunner::run(shellArgv(command), o).exitCode;
         }
 
         ProcessResult run_capture(const std::string &command)
         {
-            SECURITY_ATTRIBUTES sa;
-            sa.nLength = sizeof(sa);
-            sa.bInheritHandle = TRUE;
-            sa.lpSecurityDescriptor = NULL;
-
-            // Create pipes for stdout
-            HANDLE hStdoutRead = NULL, hStdoutWrite = NULL;
-            if (!CreatePipe(&hStdoutRead, &hStdoutWrite, &sa, 0))
-                throw ProcessError("failed to create stdout pipe", 0);
-            SetHandleInformation(hStdoutRead, HANDLE_FLAG_INHERIT, 0);
-
-            // Create pipes for stderr
-            HANDLE hStderrRead = NULL, hStderrWrite = NULL;
-            if (!CreatePipe(&hStderrRead, &hStderrWrite, &sa, 0))
-            {
-                CloseHandle(hStdoutRead);
-                CloseHandle(hStdoutWrite);
-                throw ProcessError("failed to create stderr pipe", 0);
-            }
-            SetHandleInformation(hStderrRead, HANDLE_FLAG_INHERIT, 0);
-
-            STARTUPINFOA si;
-            ZeroMemory(&si, sizeof(si));
-            si.cb = sizeof(si);
-            si.hStdOutput = hStdoutWrite;
-            si.hStdError = hStderrWrite;
-            si.dwFlags |= STARTF_USESTDHANDLES;
-
-            PROCESS_INFORMATION pi;
-            ZeroMemory(&pi, sizeof(pi));
-
-            std::string full = "cmd.exe /c " + command;
-            std::vector<char> fullCmd(full.begin(), full.end());
-            fullCmd.push_back('\0');
-
-            if (!CreateProcessA(NULL, fullCmd.data(), NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi))
-            {
-                CloseHandle(hStdoutRead);
-                CloseHandle(hStdoutWrite);
-                CloseHandle(hStderrRead);
-                CloseHandle(hStderrWrite);
-                throw ProcessError("failed to start process: " + command, 0);
-            }
-
-            // Close write ends in parent
-            CloseHandle(hStdoutWrite);
-            CloseHandle(hStderrWrite);
-
-            // Read stdout and stderr concurrently to avoid pipe buffer deadlock
-            std::string stdoutStr, stderrStr;
-            std::thread errThread([&]() {
-                char ebuf[4096];
-                DWORD eRead;
-                while (ReadFile(hStderrRead, ebuf, sizeof(ebuf), &eRead, NULL) && eRead > 0)
-                    stderrStr.append(ebuf, eRead);
-            });
-            char buffer[4096];
-            DWORD bytesRead;
-            while (ReadFile(hStdoutRead, buffer, sizeof(buffer), &bytesRead, NULL) && bytesRead > 0)
-                stdoutStr.append(buffer, bytesRead);
-            errThread.join();
-
-            WaitForSingleObject(pi.hProcess, INFINITE);
-
-            DWORD exitCode = 0;
-            GetExitCodeProcess(pi.hProcess, &exitCode);
-
-            CloseHandle(pi.hProcess);
-            CloseHandle(pi.hThread);
-            CloseHandle(hStdoutRead);
-            CloseHandle(hStderrRead);
-
-            return {static_cast<int>(exitCode), std::move(stdoutStr), std::move(stderrStr)};
+            ProcessOptions o;
+            o.stdinMode = "inherit";
+            o.hasMaxOutputLimit = false;
+            auto r = ShellRunner::run(shellArgv(command), o);
+            return {r.exitCode, std::move(r.stdoutStr), std::move(r.stderrStr)};
         }
 
         int get_pid()

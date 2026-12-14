@@ -5,9 +5,15 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# Sources contain UTF-8 text; make MSVC read them as UTF-8.
+# Sources contain UTF-8 text; make MSVC read them as UTF-8. Report the real
+# __cplusplus (cpp-peglib checks it), allow big objects (interpreter.cpp).
 if(MSVC)
-    add_compile_options(/utf-8)
+    add_compile_options(/utf-8 /Zc:__cplusplus /bigobj /EHsc)
+endif()
+if(WIN32)
+    # windows.h must not define min/max macros, and must not pull in the old
+    # winsock.h (we use winsock2). _CRT_SECURE_NO_WARNINGS: getenv etc.
+    add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
 endif()
 
 # ---- Core library (everything except main.cpp) ----
@@ -23,6 +29,15 @@ add_library(xell_lib
     src/os/process.cpp
 )
 target_include_directories(xell_lib PUBLIC src)
+if(WIN32)
+    # POSIX shims (popen, localtime_r, setenv, ...) visible in every file.
+    if(MSVC)
+        target_compile_options(xell_lib PUBLIC "/FI${CMAKE_CURRENT_SOURCE_DIR}/src/common/platform_compat.hpp")
+    else()
+        target_compile_options(xell_lib PUBLIC -include "${CMAKE_CURRENT_SOURCE_DIR}/src/common/platform_compat.hpp")
+    endif()
+    target_link_libraries(xell_lib PUBLIC ws2_32 iphlpapi psapi)
+endif()
 
 # ---- Main executable ----
 add_executable(xell src/main.cpp)
@@ -78,6 +93,8 @@ add_test(NAME shell_test COMMAND shell_test)
 
 add_executable(builtin_test test/builtin_test.cpp)
 target_link_libraries(builtin_test xell_lib)
+target_compile_definitions(builtin_test PRIVATE XELL_BINARY_PATH="$<TARGET_FILE:xell>")
+add_dependencies(builtin_test xell)
 add_test(NAME builtin_test COMMAND builtin_test)
 
 add_executable(forloop_test test/forloop_test.cpp)
@@ -174,6 +191,8 @@ add_test(NAME debug_test COMMAND debug_test)
 
 add_executable(debug_ipc_test test/debug_ipc_test.cpp)
 target_link_libraries(debug_ipc_test xell_lib)
+target_compile_definitions(debug_ipc_test PRIVATE XELL_BINARY_PATH="$<TARGET_FILE:xell>")
+add_dependencies(debug_ipc_test xell)
 add_test(NAME debug_ipc_test COMMAND debug_ipc_test)
 
 add_executable(threading_test test/threading_test.cpp)

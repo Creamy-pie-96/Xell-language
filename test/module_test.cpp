@@ -24,7 +24,9 @@
 #include <fstream>
 #include <cstdlib>
 #include <filesystem>
+#ifndef _WIN32
 #include <unistd.h>
+#endif
 
 #include "../src/lexer/lexer.hpp"
 #include "../src/parser/parser.hpp"

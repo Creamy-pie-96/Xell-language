@@ -1464,7 +1464,11 @@ static void testStage1AuditFixes()
         XASSERT_EQ(out[1], std::string("[10, 20]"));
         XASSERT_EQ(out[2], std::string("true"));
 
+#ifdef XELL_BINARY_PATH
+        std::string xellBin = XELL_BINARY_PATH; // set by CMake: the xell built alongside
+#else
         std::string xellBin = std::filesystem::exists("./build/xell") ? "./build/xell" : "./xell";
+#endif
         if (std::filesystem::exists(xellBin))
         {
             int status = std::system(("echo 'exit(42)' | " + xellBin + " > /dev/null 2>&1").c_str());

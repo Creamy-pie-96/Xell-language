@@ -471,7 +471,7 @@ namespace xterm
             const float fh = static_cast<float>(canvas_h_);
             const float x1 = x0 + fw;
             const float y1 = y0 + fh;
-            constexpr float kStep = 16.0f;
+            static constexpr float kStep = 16.0f;
             auto buildAxis = [](float a, float b, std::vector<float> &out)
             {
                 out.clear();

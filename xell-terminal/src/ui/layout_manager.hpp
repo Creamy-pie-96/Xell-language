@@ -4167,12 +4167,12 @@ namespace xterm
                 int exitCode = 0;
                 std::string symbolsJson;
                 std::string diagnosticOutput;
-                std::string cmd = "\"" + xellBin + "\" --check-symbols";
+                std::string cmd = shq(xellBin) + " --check-symbols";
                 if (!filePath.empty())
                 {
                     auto dir = std::filesystem::path(filePath).parent_path().string();
                     if (!dir.empty())
-                        cmd = "cd \"" + dir + "\" && " + cmd;
+                        cmd = "cd " + shq(dir) + " && " + cmd;
                 }
                 captureCommandSplitOutput(
                     cmd, fullContent, exitCode,
@@ -4363,7 +4363,7 @@ namespace xterm
             std::string xellBin = findXellBinary();
 
             // Run xell --check <file> and capture output
-            std::string cmd = xellBin + " --check \"" + filePath + "\"";
+            std::string cmd = shq(xellBin) + " --check " + shq(filePath);
             int exitCode = 0;
             std::string output = captureCommand(cmd, exitCode);
 
@@ -4707,7 +4707,7 @@ namespace xterm
         bool usingDap_ = false;
         DebugState debugState_;
         std::string debugSocketPath_;
-        pid_t debugChildPid_ = 0;
+        std::unique_ptr<ChildProcess> debugChild_; // xell --debug
         bool debugLaunching_ = false; // waiting for socket connection
 
         // Glassmorphic File Explorer context menu & confirmation modal
@@ -6515,7 +6515,7 @@ namespace xterm
         {
             std::string xellBin = findXellBinary();
             int exitCode = 0;
-            std::string cmd = xellBin + " --trace-vars \"" + filePath + "\"";
+            std::string cmd = shq(xellBin) + " --trace-vars " + shq(filePath);
             if (!sourceDir.empty())
                 cmd += " --source-dir \"" + sourceDir + "\"";
             traceJsonCache_ = captureCommand(cmd, exitCode);
@@ -6748,116 +6748,61 @@ namespace xterm
             std::string xellBin = findXellBinary();
             std::string sourceDir = std::filesystem::path(filePath).parent_path().string();
 
-            // Launch xell --debug directly with fork/exec.
-            // We capture stderr via a pipe to read the XELL_DEBUG_SOCKET: line.
-            int stderrPipe[2];
-            if (pipe(stderrPipe) != 0)
+            // Launch xell --debug and read its stderr for the
+            // XELL_DEBUG_SOCKET:<path> line (stdout, the trace JSON, is not needed).
+            debugChild_ = std::make_unique<ChildProcess>();
             {
-                activeEditor().setStatusMessage("❌ Failed to create pipe for debug launch");
-                return;
-            }
-
-            pid_t pid = fork();
-            if (pid < 0)
-            {
-                close(stderrPipe[0]);
-                close(stderrPipe[1]);
-                activeEditor().setStatusMessage("❌ Failed to fork for debug launch");
-                return;
-            }
-
-            if (pid == 0)
-            {
-                // Child process — run xell --debug <file>
-                setsid();             // new process group
-                close(stderrPipe[0]); // close read end
-
-                // Redirect stderr to the pipe so parent can read XELL_DEBUG_SOCKET:
-                dup2(stderrPipe[1], STDERR_FILENO);
-                close(stderrPipe[1]);
-
-                // Redirect stdout to /dev/null (trace JSON goes to stdout, we don't need it now)
-                int devnull = open("/dev/null", O_WRONLY);
-                if (devnull >= 0)
+                ChildProcess::Options opts;
+                opts.argv = {xellBin, "--debug", filePath};
+                if (!sourceDir.empty())
                 {
-                    dup2(devnull, STDOUT_FILENO);
-                    close(devnull);
+                    opts.argv.push_back("--source-dir");
+                    opts.argv.push_back(sourceDir);
                 }
-
-                // Build args
-                if (sourceDir.empty())
-                    execlp(xellBin.c_str(), xellBin.c_str(), "--debug", filePath.c_str(), nullptr);
-                else
-                    execlp(xellBin.c_str(), xellBin.c_str(), "--debug", filePath.c_str(),
-                           "--source-dir", sourceDir.c_str(), nullptr);
-                _exit(127);
+                opts.pipeStdin = false;
+                opts.captureStdout = false;
+                opts.mergeStderr = false;
+                opts.captureStderr = true;
+                if (!debugChild_->start(opts))
+                {
+                    debugChild_.reset();
+                    activeEditor().setStatusMessage("❌ Failed to start xell --debug");
+                    return;
+                }
             }
 
-            // Parent process
-            close(stderrPipe[1]); // close write end
-            debugChildPid_ = pid;
-
-            // Read stderr from the child (non-blocking with timeout).
-            // The child should write XELL_DEBUG_SOCKET:<path> very quickly.
             debugSocketPath_.clear();
             {
-                // Set the read end to non-blocking
-                int flags = fcntl(stderrPipe[0], F_GETFL, 0);
-                fcntl(stderrPipe[0], F_SETFL, flags | O_NONBLOCK);
-
                 std::string stderrBuf;
                 char buf[512];
-                int elapsed = 0;
-                const int intervalUs = 20000;  // 20ms
-                const int timeoutUs = 3000000; // 3 seconds
-
-                while (elapsed < timeoutUs)
+                const std::string prefix = "XELL_DEBUG_SOCKET:";
+                auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+                while (std::chrono::steady_clock::now() < deadline)
                 {
-                    ssize_t n = read(stderrPipe[0], buf, sizeof(buf) - 1);
-                    if (n > 0)
-                    {
-                        buf[n] = '\0';
-                        stderrBuf.append(buf, n);
-
-                        // Check if we have the socket path line
-                        const std::string prefix = "XELL_DEBUG_SOCKET:";
-                        auto pos = stderrBuf.find(prefix);
-                        if (pos != std::string::npos)
-                        {
-                            auto lineEnd = stderrBuf.find('\n', pos);
-                            if (lineEnd != std::string::npos)
-                                debugSocketPath_ = stderrBuf.substr(pos + prefix.size(), lineEnd - pos - prefix.size());
-                            else
-                                debugSocketPath_ = stderrBuf.substr(pos + prefix.size());
-                            // Trim whitespace
-                            while (!debugSocketPath_.empty() && (debugSocketPath_.back() == '\n' || debugSocketPath_.back() == '\r' || debugSocketPath_.back() == ' '))
-                                debugSocketPath_.pop_back();
-                            break;
-                        }
-                    }
-                    else if (n == 0)
-                    {
+                    std::ptrdiff_t n = debugChild_->readErr(buf, sizeof(buf), 20);
+                    if (n < 0)
                         break; // EOF — child closed stderr
-                    }
-                    // else n < 0 → EAGAIN, nothing to read yet
-
-                    usleep(intervalUs);
-                    elapsed += intervalUs;
+                    if (n == 0)
+                        continue;
+                    stderrBuf.append(buf, static_cast<size_t>(n));
+                    auto pos = stderrBuf.find(prefix);
+                    if (pos == std::string::npos)
+                        continue;
+                    auto lineEnd = stderrBuf.find('\n', pos);
+                    if (lineEnd == std::string::npos)
+                        continue; // wait for the whole line
+                    debugSocketPath_ = stderrBuf.substr(pos + prefix.size(), lineEnd - pos - prefix.size());
+                    while (!debugSocketPath_.empty() && (debugSocketPath_.back() == '\r' || debugSocketPath_.back() == ' '))
+                        debugSocketPath_.pop_back();
+                    break;
                 }
-
-                close(stderrPipe[0]);
+                debugChild_->discardErr();
             }
 
             if (debugSocketPath_.empty())
             {
                 activeEditor().setStatusMessage("❌ Failed to start debug session (no socket path)");
-                // Kill the child if it's still running
-                if (debugChildPid_ > 0)
-                {
-                    kill(debugChildPid_, SIGKILL);
-                    waitpid(debugChildPid_, nullptr, 0);
-                    debugChildPid_ = 0;
-                }
+                debugChild_.reset(); // kills it if still running
                 return;
             }
 
@@ -6866,12 +6811,7 @@ namespace xterm
             {
                 activeEditor().setStatusMessage("❌ Failed to connect to debug socket");
                 debugSocketPath_.clear();
-                if (debugChildPid_ > 0)
-                {
-                    kill(debugChildPid_, SIGKILL);
-                    waitpid(debugChildPid_, nullptr, 0);
-                    debugChildPid_ = 0;
-                }
+                debugChild_.reset(); // kills it if still running
                 return;
             }
 
@@ -6916,19 +6856,15 @@ namespace xterm
                 usingDap_ = false;
             }
             debugClient_.disconnect();
-            // Kill the debug child process if still running
-            if (debugChildPid_ > 0)
+            // Kill the debug child (and anything it started) if still running
+            if (debugChild_)
             {
-                kill(-debugChildPid_, SIGTERM); // kill process group
-                kill(debugChildPid_, SIGTERM);
-                usleep(50000); // 50ms grace
-                kill(-debugChildPid_, SIGKILL);
-                kill(debugChildPid_, SIGKILL);
-                waitpid(debugChildPid_, nullptr, 0); // reap zombie
+                debugChild_->killTree();
+                debugChild_->wait();
+                debugChild_.reset();
             }
             debugState_ = DebugState{};
             debugSocketPath_.clear();
-            debugChildPid_ = 0;
             activeEditor().clearDebugLine();
         }
 
@@ -6989,11 +6925,10 @@ namespace xterm
             if (!debugClient_.isConnected() && debugState_.active)
             {
                 // Check if child process is still alive
-                if (debugChildPid_ > 0)
+                int childExit = 0;
+                if (debugChild_)
                 {
-                    int status = 0;
-                    pid_t result = waitpid(debugChildPid_, &status, WNOHANG);
-                    if (result > 0)
+                    if (debugChild_->tryWait(childExit))
                     {
                         // Child exited — program finished (socket closed before we read "finished")
                         replPanel_.appendTimelineEvent("[session] Debug session ended (process exited)");

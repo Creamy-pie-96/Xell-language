@@ -1,3 +1,4 @@
+#include "../common/platform_compat.hpp"
 #include "interpreter.hpp"
 #include "../xobject/gc.hpp"
 #include "debug_ipc.hpp"
@@ -4552,8 +4553,8 @@ namespace xell
             {
                 int64_t newVal = 0;
                 bool overflow = (op == "++")
-                                    ? __builtin_add_overflow(val.asInt(), int64_t(1), &newVal)
-                                    : __builtin_sub_overflow(val.asInt(), int64_t(1), &newVal);
+                                    ? xell::checkedAdd(val.asInt(), int64_t(1), &newVal)
+                                    : xell::checkedSub(val.asInt(), int64_t(1), &newVal);
                 if (overflow)
                     throw OverflowError("integer " + op + " overflow", node->line);
                 XObject result = XObject::makeInt(newVal);
@@ -4605,8 +4606,8 @@ namespace xell
             int64_t oldVal = val.asInt();
             int64_t newVal = 0;
             bool overflow = (node->op == "++")
-                                ? __builtin_add_overflow(oldVal, int64_t(1), &newVal)
-                                : __builtin_sub_overflow(oldVal, int64_t(1), &newVal);
+                                ? xell::checkedAdd(oldVal, int64_t(1), &newVal)
+                                : xell::checkedSub(oldVal, int64_t(1), &newVal);
             if (overflow)
                 throw OverflowError("integer " + node->op + " overflow", node->line);
             currentEnv_->set(ident->name, XObject::makeInt(newVal), node->line);
@@ -6425,7 +6426,7 @@ namespace xell
                 if (!val.isString())
                     throw TypeError("cwd option must be a string", opt.line);
                 cwd = val.asString();
-                if (access(cwd.c_str(), F_OK) != 0)
+                if (!std::filesystem::exists(cwd))
                     throw ProcessError("cwd directory does not exist: " + cwd, opt.line);
             }
             else if (opt.name == "env")
@@ -7263,7 +7264,7 @@ namespace xell
                 if (left.isInt() && right.isInt())
                 {
                     int64_t res = 0;
-                    if (__builtin_add_overflow(left.asInt(), right.asInt(), &res))
+                    if (xell::checkedAdd(left.asInt(), right.asInt(), &res))
                         throw OverflowError("integer addition overflow", line);
                     return XObject::makeInt(res);
                 }
@@ -7318,14 +7319,14 @@ namespace xell
                 if (op == "-")
                 {
                     int64_t res = 0;
-                    if (__builtin_sub_overflow(l, r, &res))
+                    if (xell::checkedSub(l, r, &res))
                         throw OverflowError("integer subtraction overflow", line);
                     return XObject::makeInt(res);
                 }
                 if (op == "*")
                 {
                     int64_t res = 0;
-                    if (__builtin_mul_overflow(l, r, &res))
+                    if (xell::checkedMul(l, r, &res))
                         throw OverflowError("integer multiplication overflow", line);
                     return XObject::makeInt(res);
                 }
@@ -7413,13 +7414,13 @@ namespace xell
                 {
                     if (e & 1)
                     {
-                        if (__builtin_mul_overflow(result, b, &result))
+                        if (xell::checkedMul(result, b, &result))
                             throw OverflowError("integer exponentiation overflow", line);
                     }
                     e >>= 1;
                     if (e > 0)
                     {
-                        if (__builtin_mul_overflow(b, b, &b))
+                        if (xell::checkedMul(b, b, &b))
                             throw OverflowError("integer exponentiation overflow", line);
                     }
                 }

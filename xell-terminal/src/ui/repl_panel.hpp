@@ -41,18 +41,7 @@
 #include "terminal_view.hpp"
 #include "terminal_manager.hpp"
 
-#ifdef _WIN32
-#define popen _popen
-#define pclose _pclose
-#include <sys/types.h>
-#else
-#include <sys/wait.h>
-#include <sys/select.h>
-#include <unistd.h>
-#include <signal.h>
-#include <fcntl.h>
-#include <poll.h>
-#endif
+#include "../platform/child_process.hpp"
 
 namespace xterm
 {
@@ -104,74 +93,43 @@ namespace xterm
 
     // ─── Shell output capture utility ────────────────────────────────────
 
-    // Atomic PID of the currently running child process (0 if none).
-    // Used by killRunningProcess() to send SIGKILL for emergency stop.
-    static inline std::atomic<pid_t> runningChildPid_{0};
+    // The program currently running in the OUTPUT tab (null if none).
+    // Shared between the execution thread (runCommandStreaming), sendInput()
+    // and killRunningProcess() on the UI thread.
+    static inline std::mutex runningChildMutex_;
+    static inline std::shared_ptr<ChildProcess> runningChild_;
+    // True while that program's stdin is open for interactive input.
+    static inline std::atomic<bool> childStdinOpen_{false};
 
-    // Stdin write fd for the running child process (for interactive input).
-    // -1 when no process is running. Set during runCommandStreaming, used by sendInput().
-    static inline std::atomic<int> childStdinFd_{-1};
-    static inline std::mutex stdinMutex_;
+    // Quote one word for the POSIX shell that runs our commands (sh -c).
+    // Single quotes keep Windows backslashes and spaces literal.
+    static inline std::string shq(const std::string &s)
+    {
+        std::string out = "'";
+        for (char c : s)
+        {
+            if (c == '\'')
+                out += "'\\''";
+            else
+                out += c;
+        }
+        return out + "'";
+    }
 
+    static inline void stripTrailingNewlines(std::string &s)
+    {
+        while (!s.empty() && (s.back() == '\n' || s.back() == '\r'))
+            s.pop_back();
+    }
+
+    // Run a shell command; stdout+stderr captured together, stdin empty.
     static inline std::string captureCommand(const std::string &cmd, int &exitCode)
     {
         std::string result;
-        int pipeOut[2];
-        int pipeIn[2]; // stdin pipe: parent closes write end immediately
-        if (pipe(pipeOut) != 0)
-        {
-            exitCode = -1;
-            return "[failed to create pipe]";
-        }
-        if (pipe(pipeIn) != 0)
-        {
-            close(pipeOut[0]);
-            close(pipeOut[1]);
-            exitCode = -1;
-            return "[failed to create stdin pipe]";
-        }
-        pid_t pid = fork();
-        if (pid < 0)
-        {
-            close(pipeOut[0]);
-            close(pipeOut[1]);
-            close(pipeIn[0]);
-            close(pipeIn[1]);
-            exitCode = -1;
-            return "[failed to fork]";
-        }
-        if (pid == 0)
-        {
-            // Child — create new process group so we can kill all descendants
-            setsid();
-            close(pipeOut[0]);
-            close(pipeIn[1]);              // close write end of stdin pipe
-            dup2(pipeIn[0], STDIN_FILENO); // child reads from stdin pipe
-            dup2(pipeOut[1], STDOUT_FILENO);
-            dup2(pipeOut[1], STDERR_FILENO);
-            close(pipeIn[0]);
-            close(pipeOut[1]);
-            execl("/bin/sh", "sh", "-c", cmd.c_str(), nullptr);
-            _exit(127);
-        }
-        // Parent (non-interactive helper: do not touch global runningChildPid_ / childStdinFd_)
-        close(pipeOut[1]);
-        close(pipeIn[0]);
-        close(pipeIn[1]);
-
-        char buf[4096];
-        ssize_t n;
-        while ((n = read(pipeOut[0], buf, sizeof(buf))) > 0)
-            result.append(buf, n);
-        close(pipeOut[0]);
-
-        int status = 0;
-        waitpid(pid, &status, 0);
-        exitCode = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
-
-        // Strip trailing newline
-        while (!result.empty() && (result.back() == '\n' || result.back() == '\r'))
-            result.pop_back();
+        exitCode = ChildProcess::runShell(cmd, "", result);
+        if (exitCode == -1 && result.empty())
+            return "[failed to start command]";
+        stripTrailingNewlines(result);
         return result;
     }
 
@@ -179,37 +137,29 @@ namespace xterm
     /// Returns true if input was sent, false if no process is running.
     static inline bool sendInput(const std::string &input)
     {
-        std::lock_guard<std::mutex> lock(stdinMutex_);
-        int fd = childStdinFd_.load();
-        if (fd < 0)
+        std::shared_ptr<ChildProcess> child;
+        {
+            std::lock_guard<std::mutex> lock(runningChildMutex_);
+            child = runningChild_;
+        }
+        if (!child || !child->stdinOpen())
             return false;
-        std::string data = input + "\n";
-        ssize_t written = write(fd, data.c_str(), data.size());
-        return written > 0;
+        return child->writeIn(input + "\n");
     }
 
-    /// Kill the running child process (emergency stop)
+    /// Kill the running child process and everything it started (emergency stop).
     /// Returns true if a process was actually killed.
     static inline bool killRunningProcess()
     {
-        pid_t pid = runningChildPid_.load();
-        if (pid > 0)
+        std::shared_ptr<ChildProcess> child;
         {
-            // Kill the entire session group (setsid was called in child)
-            // -pid kills the process group led by pid
-            kill(-pid, SIGTERM); // Try graceful first
-            kill(pid, SIGTERM);
-            // Give a tiny moment, then SIGKILL
-            usleep(50000); // 50ms
-            kill(-pid, SIGKILL);
-            int ret = kill(pid, SIGKILL);
-            // Reap to prevent zombie
-            int status = 0;
-            waitpid(pid, &status, WNOHANG);
-            runningChildPid_.store(0);
-            return true; // we attempted kill on a real PID
+            std::lock_guard<std::mutex> lock(runningChildMutex_);
+            child = runningChild_;
         }
-        return false; // nothing was running
+        if (!child)
+            return false;
+        child->killTree();
+        return true;
     }
 
     // Pipe a string to a command's stdin and capture its stdout+stderr.
@@ -218,161 +168,10 @@ namespace xterm
         const std::string &cmd, const std::string &input, int &exitCode)
     {
         std::string result;
-        int pipeIn[2], pipeOut[2];
-        if (pipe(pipeIn) != 0)
-        {
-            exitCode = -1;
-            return "[failed to create pipes]";
-        }
-        if (pipe(pipeOut) != 0)
-        {
-            close(pipeIn[0]);
-            close(pipeIn[1]);
-            exitCode = -1;
-            return "[failed to create pipes]";
-        }
-        pid_t pid = fork();
-        if (pid < 0)
-        {
-            close(pipeIn[0]);
-            close(pipeIn[1]);
-            close(pipeOut[0]);
-            close(pipeOut[1]);
-            exitCode = -1;
-            return "[failed to fork]";
-        }
-        if (pid == 0)
-        {
-            // Child: wire up stdin/stdout/stderr
-            close(pipeIn[1]);
-            close(pipeOut[0]);
-            dup2(pipeIn[0], STDIN_FILENO);
-            dup2(pipeOut[1], STDOUT_FILENO);
-            dup2(pipeOut[1], STDERR_FILENO);
-            close(pipeIn[0]);
-            close(pipeOut[1]);
-            execl("/bin/sh", "sh", "-c", cmd.c_str(), nullptr);
-            _exit(127);
-        }
-        // Parent: multiplex writing input and reading output via poll() to avoid pipe deadlock
-        close(pipeIn[0]);
-        close(pipeOut[1]);
-
-        int inFlags = fcntl(pipeIn[1], F_GETFL, 0);
-        if (inFlags >= 0)
-            fcntl(pipeIn[1], F_SETFL, inFlags | O_NONBLOCK);
-        int outFlags = fcntl(pipeOut[0], F_GETFL, 0);
-        if (outFlags >= 0)
-            fcntl(pipeOut[0], F_SETFL, outFlags | O_NONBLOCK);
-
-        size_t sent = 0;
-        bool inOpen = !input.empty();
-        if (!inOpen)
-            close(pipeIn[1]);
-        bool outOpen = true;
-        char buf[4096];
-
-        while (inOpen || outOpen)
-        {
-            struct pollfd pfds[2]{};
-            nfds_t nfds = 0;
-            if (inOpen)
-            {
-                pfds[nfds].fd = pipeIn[1];
-                pfds[nfds].events = POLLOUT;
-                nfds++;
-            }
-            if (outOpen)
-            {
-                pfds[nfds].fd = pipeOut[0];
-                pfds[nfds].events = POLLIN;
-                nfds++;
-            }
-            int ret = ::poll(pfds, nfds, -1);
-            if (ret < 0)
-            {
-                if (errno == EINTR)
-                    continue;
-                break;
-            }
-            for (nfds_t i = 0; i < nfds; i++)
-            {
-                if (inOpen && pfds[i].fd == pipeIn[1])
-                {
-                    if (pfds[i].revents & (POLLERR | POLLHUP | POLLNVAL))
-                    {
-                        close(pipeIn[1]);
-                        inOpen = false;
-                    }
-                    else if (pfds[i].revents & POLLOUT)
-                    {
-                        ssize_t n = write(pipeIn[1], input.data() + sent, input.size() - sent);
-                        if (n > 0)
-                        {
-                            sent += (size_t)n;
-                            if (sent >= input.size())
-                            {
-                                close(pipeIn[1]);
-                                inOpen = false;
-                            }
-                        }
-                        else if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR))
-                        {
-                            // try again on next poll
-                        }
-                        else
-                        {
-                            close(pipeIn[1]);
-                            inOpen = false;
-                        }
-                    }
-                }
-                else if (outOpen && pfds[i].fd == pipeOut[0])
-                {
-                    if (pfds[i].revents & (POLLIN | POLLHUP))
-                    {
-                        while (true)
-                        {
-                            ssize_t n = read(pipeOut[0], buf, sizeof(buf));
-                            if (n > 0)
-                                result.append(buf, n);
-                            else if (n == 0)
-                            {
-                                close(pipeOut[0]);
-                                outOpen = false;
-                                break;
-                            }
-                            else if (errno == EAGAIN || errno == EWOULDBLOCK)
-                                break;
-                            else if (errno == EINTR)
-                                continue;
-                            else
-                            {
-                                close(pipeOut[0]);
-                                outOpen = false;
-                                break;
-                            }
-                        }
-                    }
-                    else if (pfds[i].revents & (POLLERR | POLLNVAL))
-                    {
-                        close(pipeOut[0]);
-                        outOpen = false;
-                    }
-                }
-            }
-        }
-        if (inOpen)
-            close(pipeIn[1]);
-        if (outOpen)
-            close(pipeOut[0]);
-
-        int status = 0;
-        waitpid(pid, &status, 0);
-        exitCode = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
-
-        while (!result.empty() && (result.back() == '\n' || result.back() == '\r'))
-            result.pop_back();
+        exitCode = ChildProcess::runShell(cmd, input, result);
+        if (exitCode == -1 && result.empty())
+            return "[failed to start command]";
+        stripTrailingNewlines(result);
         return result;
     }
 
@@ -383,204 +182,9 @@ namespace xterm
         const std::string &cmd, const std::string &input, int &exitCode,
         std::string &stdoutStr, std::string &stderrStr)
     {
-        stdoutStr.clear();
-        stderrStr.clear();
-        int pipeIn[2], pipeOut[2], pipeErr[2];
-        if (pipe(pipeIn) != 0)
-        {
-            exitCode = -1;
-            return "[failed to create pipes]";
-        }
-        if (pipe(pipeOut) != 0)
-        {
-            close(pipeIn[0]);
-            close(pipeIn[1]);
-            exitCode = -1;
-            return "[failed to create pipes]";
-        }
-        if (pipe(pipeErr) != 0)
-        {
-            close(pipeIn[0]);
-            close(pipeIn[1]);
-            close(pipeOut[0]);
-            close(pipeOut[1]);
-            exitCode = -1;
-            return "[failed to create pipes]";
-        }
-        pid_t pid = fork();
-        if (pid < 0)
-        {
-            close(pipeIn[0]);
-            close(pipeIn[1]);
-            close(pipeOut[0]);
-            close(pipeOut[1]);
-            close(pipeErr[0]);
-            close(pipeErr[1]);
-            exitCode = -1;
-            return "[failed to fork]";
-        }
-        if (pid == 0)
-        {
-            // Child
-            close(pipeIn[1]);
-            close(pipeOut[0]);
-            close(pipeErr[0]);
-            dup2(pipeIn[0], STDIN_FILENO);
-            dup2(pipeOut[1], STDOUT_FILENO);
-            dup2(pipeErr[1], STDERR_FILENO);
-            close(pipeIn[0]);
-            close(pipeOut[1]);
-            close(pipeErr[1]);
-            execl("/bin/sh", "sh", "-c", cmd.c_str(), nullptr);
-            _exit(127);
-        }
-        // Parent: multiplex stdin write with stdout/stderr reads via poll()
-        close(pipeIn[0]);
-        close(pipeOut[1]);
-        close(pipeErr[1]);
-
-        int inFlags = fcntl(pipeIn[1], F_GETFL, 0);
-        if (inFlags >= 0)
-            fcntl(pipeIn[1], F_SETFL, inFlags | O_NONBLOCK);
-        int outFlags = fcntl(pipeOut[0], F_GETFL, 0);
-        if (outFlags >= 0)
-            fcntl(pipeOut[0], F_SETFL, outFlags | O_NONBLOCK);
-        int errFlags = fcntl(pipeErr[0], F_GETFL, 0);
-        if (errFlags >= 0)
-            fcntl(pipeErr[0], F_SETFL, errFlags | O_NONBLOCK);
-
-        size_t sent = 0;
-        bool inOpen = !input.empty();
-        if (!inOpen)
-            close(pipeIn[1]);
-        bool outOpen = true, errOpen = true;
-        char buf[4096];
-
-        auto drainFd = [&](int fd, std::string &dst, bool &isOpen)
-        {
-            while (true)
-            {
-                ssize_t n = read(fd, buf, sizeof(buf));
-                if (n > 0)
-                    dst.append(buf, n);
-                else if (n == 0)
-                {
-                    close(fd);
-                    isOpen = false;
-                    break;
-                }
-                else if (errno == EAGAIN || errno == EWOULDBLOCK)
-                    break;
-                else if (errno == EINTR)
-                    continue;
-                else
-                {
-                    close(fd);
-                    isOpen = false;
-                    break;
-                }
-            }
-        };
-
-        while (inOpen || outOpen || errOpen)
-        {
-            struct pollfd pfds[3]{};
-            nfds_t nfds = 0;
-            if (inOpen)
-            {
-                pfds[nfds].fd = pipeIn[1];
-                pfds[nfds].events = POLLOUT;
-                nfds++;
-            }
-            if (outOpen)
-            {
-                pfds[nfds].fd = pipeOut[0];
-                pfds[nfds].events = POLLIN;
-                nfds++;
-            }
-            if (errOpen)
-            {
-                pfds[nfds].fd = pipeErr[0];
-                pfds[nfds].events = POLLIN;
-                nfds++;
-            }
-            int ret = ::poll(pfds, nfds, -1);
-            if (ret < 0)
-            {
-                if (errno == EINTR)
-                    continue;
-                break;
-            }
-            for (nfds_t i = 0; i < nfds; i++)
-            {
-                if (inOpen && pfds[i].fd == pipeIn[1])
-                {
-                    if (pfds[i].revents & (POLLERR | POLLHUP | POLLNVAL))
-                    {
-                        close(pipeIn[1]);
-                        inOpen = false;
-                    }
-                    else if (pfds[i].revents & POLLOUT)
-                    {
-                        ssize_t n = write(pipeIn[1], input.data() + sent, input.size() - sent);
-                        if (n > 0)
-                        {
-                            sent += (size_t)n;
-                            if (sent >= input.size())
-                            {
-                                close(pipeIn[1]);
-                                inOpen = false;
-                            }
-                        }
-                        else if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR))
-                        {
-                        }
-                        else
-                        {
-                            close(pipeIn[1]);
-                            inOpen = false;
-                        }
-                    }
-                }
-                else if (outOpen && pfds[i].fd == pipeOut[0])
-                {
-                    if (pfds[i].revents & (POLLIN | POLLHUP))
-                        drainFd(pipeOut[0], stdoutStr, outOpen);
-                    else if (pfds[i].revents & (POLLERR | POLLNVAL))
-                    {
-                        close(pipeOut[0]);
-                        outOpen = false;
-                    }
-                }
-                else if (errOpen && pfds[i].fd == pipeErr[0])
-                {
-                    if (pfds[i].revents & (POLLIN | POLLHUP))
-                        drainFd(pipeErr[0], stderrStr, errOpen);
-                    else if (pfds[i].revents & (POLLERR | POLLNVAL))
-                    {
-                        close(pipeErr[0]);
-                        errOpen = false;
-                    }
-                }
-            }
-        }
-        if (inOpen)
-            close(pipeIn[1]);
-        if (outOpen)
-            close(pipeOut[0]);
-        if (errOpen)
-            close(pipeErr[0]);
-
-        int status = 0;
-        waitpid(pid, &status, 0);
-        exitCode = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
-
-        // Strip trailing newlines
-        while (!stdoutStr.empty() && (stdoutStr.back() == '\n' || stdoutStr.back() == '\r'))
-            stdoutStr.pop_back();
-        while (!stderrStr.empty() && (stderrStr.back() == '\n' || stderrStr.back() == '\r'))
-            stderrStr.pop_back();
-
+        exitCode = ChildProcess::runShell(cmd, input, stdoutStr, &stderrStr);
+        stripTrailingNewlines(stdoutStr);
+        stripTrailingNewlines(stderrStr);
         return stderrStr; // return stderr for backward compat (diagnostics)
     }
 
@@ -732,7 +336,7 @@ namespace xterm
             }
 
             // Execute
-            std::string cmd = xellBin_ + " " + tmpFile;
+            std::string cmd = shq(xellBin_) + " " + shq(tmpFile);
             result.output = captureCommand(cmd, result.exitCode);
 
             // Parse for errors vs output
@@ -760,7 +364,7 @@ namespace xterm
         ExecResult runFile(const std::string &filePath)
         {
             ExecResult result;
-            std::string cmd = xellBin_ + " \"" + filePath + "\"";
+            std::string cmd = shq(xellBin_) + " " + shq(filePath);
             result.output = captureCommand(cmd, result.exitCode);
 
             if (result.exitCode != 0)
@@ -800,7 +404,7 @@ namespace xterm
             }
 
             int exitCode;
-            std::string out = captureCommand(xellBin_ + " " + tmpFile, exitCode);
+            std::string out = captureCommand(shq(xellBin_) + " " + shq(tmpFile), exitCode);
             if (exitCode != 0)
                 return ""; // evaluation failed silently
             return out;
@@ -881,7 +485,7 @@ namespace xterm
 
             int exitCode = 0;
             // Suppress stderr so error messages don't pollute __VAR__ output
-            std::string output = captureCommand(xellBin_ + " " + tmpFile + " 2>/dev/null", exitCode);
+            std::string output = captureCommand(shq(xellBin_) + " " + shq(tmpFile) + " 2>/dev/null", exitCode);
 
             // Parse __VAR__ lines
             std::istringstream ss(output);
@@ -1851,7 +1455,7 @@ namespace xterm
             const int padX = contentRect.x + 12;
             const int maxW = std::max(40, contentRect.w - 30);
 
-            const bool showStdin = (activeTab_ == BottomTab::OUTPUT && isExecuting_.load() && childStdinFd_.load() >= 0);
+            const bool showStdin = (activeTab_ == BottomTab::OUTPUT && isExecuting_.load() && childStdinOpen_.load());
             const int stdinBarH = showStdin ? 28 : 0;
             const bool hasTableHeader = (activeTab_ == BottomTab::VARIABLES && !variables_.empty()) ||
                                         (activeTab_ == BottomTab::OBJECTS && !staticSymbols_.empty());
@@ -2333,7 +1937,7 @@ namespace xterm
         bool isPointInStdinBox(int /*localX*/, int localY) const
         {
             return activeTab_ == BottomTab::OUTPUT &&
-                   isExecuting_.load() && childStdinFd_.load() >= 0 &&
+                   isExecuting_.load() && childStdinOpen_.load() &&
                    !lastPixelContentRect_.empty() &&
                    localY >= lastPixelContentRect_.h - 28 && localY < lastPixelContentRect_.h;
         }
@@ -2436,203 +2040,108 @@ namespace xterm
         }
 
         // ── Streaming command execution ─────────────────────────────────
-        // Forks a child, streams stdout/stderr into fileOutputLog_ line-by-line
-        // in real time, and keeps childStdinFd_ open for interactive input.
-        // Called from the execution thread (runCode/runFile).
+        // Runs the command, streams stdout/stderr into fileOutputLog_
+        // line-by-line in real time, and keeps its stdin open for interactive
+        // input (sendInput). Called from the execution thread (runCode/runFile).
         void runCommandStreaming(const std::string &cmd, int &exitCode)
         {
-            int pipeOut[2]; // child stdout/stderr → parent reads
-            int pipeIn[2];  // parent writes → child stdin
-            if (pipe(pipeOut) != 0)
+            auto child = std::make_shared<ChildProcess>();
+            ChildProcess::Options opts;
+            opts.argv = ChildProcess::shellArgv(cmd);
+            opts.pipeStdin = true;
+            opts.mergeStderr = true;
+            if (!child->start(opts))
             {
                 exitCode = -1;
                 return;
             }
-            if (pipe(pipeIn) != 0)
             {
-                close(pipeOut[0]);
-                close(pipeOut[1]);
-                exitCode = -1;
-                return;
+                std::lock_guard<std::mutex> lock(runningChildMutex_);
+                runningChild_ = child;
             }
+            childStdinOpen_.store(true);
 
-            pid_t pid = fork();
-            if (pid < 0)
-            {
-                close(pipeOut[0]);
-                close(pipeOut[1]);
-                close(pipeIn[0]);
-                close(pipeIn[1]);
-                exitCode = -1;
-                return;
-            }
-
-            if (pid == 0)
-            {
-                // Child
-                setsid();
-                close(pipeOut[0]);
-                close(pipeIn[1]);
-                dup2(pipeIn[0], STDIN_FILENO);
-                dup2(pipeOut[1], STDOUT_FILENO);
-                dup2(pipeOut[1], STDERR_FILENO);
-                close(pipeIn[0]);
-                close(pipeOut[1]);
-                execl("/bin/sh", "sh", "-c", cmd.c_str(), nullptr);
-                _exit(127);
-            }
-
-            // Parent
-            close(pipeOut[1]);
-            close(pipeIn[0]);
-            runningChildPid_.store(pid);
-            {
-                std::lock_guard<std::mutex> lock(stdinMutex_);
-                childStdinFd_.store(pipeIn[1]);
-            }
-
-            // Make stdout pipe non-blocking so we can poll
-            int flags = fcntl(pipeOut[0], F_GETFL, 0);
-            fcntl(pipeOut[0], F_SETFL, flags | O_NONBLOCK);
-
-            // Helper: flush lineBuffer as a partial line (e.g. input prompt)
             std::string lineBuffer;
-            char buf[4096];
-            bool childDone = false;
-
+            auto pushLine = [&](std::string text, bool scroll)
+            {
+                REPLLine line;
+                line.text = std::move(text);
+                line.kind = REPLLine::OUTPUT;
+                std::lock_guard<std::mutex> lock(outputMutex_);
+                if ((int)line.text.size() > maxOutputLineWidth_)
+                    maxOutputLineWidth_ = (int)line.text.size();
+                fileOutputLog_.push_back(std::move(line));
+                if (scroll)
+                    fileScrollOffset_ = std::max(0, (int)fileOutputLog_.size() - contentHeight());
+            };
+            // A partial line with no newline after a pause is most likely an
+            // input() prompt waiting for the user: show it.
             auto flushLineBuffer = [&]()
             {
                 if (!lineBuffer.empty())
                 {
-                    REPLLine line;
-                    line.text = lineBuffer;
-                    line.kind = REPLLine::OUTPUT;
-                    {
-                        std::lock_guard<std::mutex> lock(outputMutex_);
-                        fileOutputLog_.push_back(line);
-                        fileScrollOffset_ = std::max(0,
-                                                     (int)fileOutputLog_.size() - contentHeight());
-                    }
+                    pushLine(lineBuffer, true);
                     lineBuffer.clear();
                 }
             };
-
-            while (!childDone)
+            auto consume = [&](const char *buf, std::ptrdiff_t n)
             {
-                // Use select() with timeout to detect when child is blocked (waiting for input)
-                fd_set readfds;
-                FD_ZERO(&readfds);
-                FD_SET(pipeOut[0], &readfds);
-                struct timeval tv;
-                tv.tv_sec = 0;
-                tv.tv_usec = 50000; // 50ms timeout
-
-                int sel = select(pipeOut[0] + 1, &readfds, nullptr, nullptr, &tv);
-
-                // Check if child exited (non-blocking)
-                int status = 0;
-                pid_t w = waitpid(pid, &status, WNOHANG);
-                if (w > 0)
+                for (std::ptrdiff_t i = 0; i < n; i++)
                 {
-                    childDone = true;
-                    exitCode = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
-                }
-
-                if (sel > 0)
-                {
-                    // Data available — read it
-                    ssize_t n;
-                    while ((n = read(pipeOut[0], buf, sizeof(buf))) > 0)
+                    if (buf[i] == '\n')
                     {
-                        for (ssize_t i = 0; i < n; i++)
-                        {
-                            if (buf[i] == '\n')
-                            {
-                                REPLLine line;
-                                line.text = lineBuffer;
-                                line.kind = REPLLine::OUTPUT;
-                                {
-                                    std::lock_guard<std::mutex> lock(outputMutex_);
-                                    fileOutputLog_.push_back(line);
-                                    if ((int)line.text.size() > maxOutputLineWidth_)
-                                        maxOutputLineWidth_ = (int)line.text.size();
-                                    fileScrollOffset_ = std::max(0,
-                                                                 (int)fileOutputLog_.size() - contentHeight());
-                                }
-                                lineBuffer.clear();
-                            }
-                            else if (buf[i] == '\r')
-                            {
-                                // Carriage return means "return to start of line".
-                                // Reset the in-progress line so redraw-style terminal
-                                // output does not duplicate/cross text.
-                                lineBuffer.clear();
-                            }
-                            else
-                            {
-                                lineBuffer += buf[i];
-                            }
-                        }
+                        pushLine(lineBuffer, true);
+                        lineBuffer.clear();
                     }
+                    else if (buf[i] == '\r')
+                    {
+                        // Carriage return means "return to start of line".
+                        // Reset the in-progress line so redraw-style terminal
+                        // output does not duplicate/cross text.
+                        lineBuffer.clear();
+                    }
+                    else
+                        lineBuffer += buf[i];
                 }
-                else if (sel == 0)
+            };
+
+            char buf[4096];
+            bool exited = false;
+            while (true)
+            {
+                std::ptrdiff_t n = child->readOut(buf, sizeof(buf), 50);
+                if (n > 0)
                 {
-                    // Timeout — no data for 50ms. If there's a partial line in the buffer,
-                    // flush it (it's likely an input() prompt waiting for user input).
-                    flushLineBuffer();
+                    consume(buf, n);
+                    continue;
+                }
+                if (n < 0)
+                    break; // EOF: the program and everything it started closed output
+                // No data for 50ms.
+                flushLineBuffer();
+                int code = 0;
+                if (child->tryWait(code))
+                {
+                    // Exited, but a background child may still hold the pipe:
+                    // take what is already there and stop.
+                    exited = true;
+                    while ((n = child->readOut(buf, sizeof(buf), 0)) > 0)
+                        consume(buf, n);
+                    break;
                 }
             }
-
-            // Final drain — read any remaining data after child exit
-            {
-                ssize_t n;
-                while ((n = read(pipeOut[0], buf, sizeof(buf))) > 0)
-                {
-                    for (ssize_t i = 0; i < n; i++)
-                    {
-                        if (buf[i] == '\n')
-                        {
-                            REPLLine line;
-                            line.text = lineBuffer;
-                            line.kind = REPLLine::OUTPUT;
-                            {
-                                std::lock_guard<std::mutex> lock(outputMutex_);
-                                fileOutputLog_.push_back(line);
-                                if ((int)line.text.size() > maxOutputLineWidth_)
-                                    maxOutputLineWidth_ = (int)line.text.size();
-                            }
-                            lineBuffer.clear();
-                        }
-                        else if (buf[i] == '\r')
-                        {
-                            lineBuffer.clear();
-                        }
-                        else
-                        {
-                            lineBuffer += buf[i];
-                        }
-                    }
-                }
-            }
+            (void)exited;
 
             // Flush any remaining partial line
             flushLineBuffer();
 
-            close(pipeOut[0]);
-            runningChildPid_.store(0);
+            childStdinOpen_.store(false);
+            child->closeIn();
+            exitCode = child->wait();
             {
-                std::lock_guard<std::mutex> lock(stdinMutex_);
-                int stdinFd = childStdinFd_.exchange(-1);
-                if (stdinFd >= 0)
-                    close(stdinFd);
-            }
-
-            // If we haven't reaped yet (shouldn't happen but just in case)
-            if (!childDone)
-            {
-                int status = 0;
-                waitpid(pid, &status, 0);
-                exitCode = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+                std::lock_guard<std::mutex> lock(runningChildMutex_);
+                if (runningChild_ == child)
+                    runningChild_.reset();
             }
 
             // Update scroll to end
@@ -2690,13 +2199,13 @@ namespace xterm
                 // Write code to temp file
                 std::string tmpDir = "/tmp/xell";
                 std::filesystem::create_directories(tmpDir);
-                std::string tmpFile = tmpDir + "/xell_run_" + std::to_string(getpid()) + ".xel";
+                std::string tmpFile = tmpDir + "/xell_run_" + std::to_string(ChildProcess::currentPid()) + ".xel";
                 {
                     FILE *f = fopen(tmpFile.c_str(), "w");
                     if (f) { fprintf(f, "%s\n", code.c_str()); fclose(f); }
                 }
                 std::string xellBin = session_.getXellBin();
-                std::string cmd = xellBin + " \"" + tmpFile + "\"";
+                std::string cmd = shq(xellBin) + " " + shq(tmpFile);
                 if (!sourceDir.empty())
                     cmd += " --source-dir \"" + sourceDir + "\"";
                 int exitCode = 0;
@@ -2738,7 +2247,7 @@ namespace xterm
 
             execThread_ = std::thread([this, cmd, cwd]()
                                       {
-                std::string fullCmd = cwd.empty() ? cmd : ("cd \"" + cwd + "\" && " + cmd);
+                std::string fullCmd = cwd.empty() ? cmd : ("cd " + shq(cwd) + " && " + cmd);
                 int exitCode = 0;
                 runCommandStreaming(fullCmd, exitCode);
                 {
@@ -2782,7 +2291,7 @@ namespace xterm
             execThread_ = std::thread([this, filePath]()
                                       {
                 std::string xellBin = session_.getXellBin();
-                std::string cmd = xellBin + " \"" + filePath + "\"";
+                std::string cmd = shq(xellBin) + " " + shq(filePath);
                 int exitCode = 0;
                 runCommandStreaming(cmd, exitCode);
                 // Build result for polling
@@ -2806,7 +2315,7 @@ namespace xterm
         // Check if a child process is running and has stdin open (waiting for input)
         bool isWaitingForInput() const
         {
-            return isExecuting_.load() && childStdinFd_.load() >= 0;
+            return isExecuting_.load() && childStdinOpen_.load();
         }
 
         // Poll for async execution results (called from tick or render)
@@ -2992,7 +2501,7 @@ namespace xterm
                 }
             }
             // Interactive stdin input when a process is running and waiting for input
-            if (isExecuting_.load() && childStdinFd_.load() >= 0)
+            if (isExecuting_.load() && childStdinOpen_.load())
             {
                 stdinInputBuffer_.insert(stdinCursor_, text);
                 stdinCursor_ += (int)text.size();
@@ -3542,7 +3051,7 @@ namespace xterm
 
             // Interactive stdin input when a process is running and waiting for input.
             // Switch to OUTPUT tab and intercept keys regardless of current tab.
-            if (isExecuting_.load() && childStdinFd_.load() >= 0)
+            if (isExecuting_.load() && childStdinOpen_.load())
             {
                 activeTab_ = BottomTab::OUTPUT; // ensure user sees the output
                 if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER)
@@ -4542,7 +4051,7 @@ namespace xterm
             if (h < 2 || w <= 0)
                 return;
             int contentH = h - 1; // row 0 = tabs
-            bool showInputBar = isExecuting_.load() && childStdinFd_.load() >= 0;
+            bool showInputBar = isExecuting_.load() && childStdinOpen_.load();
             int outputH = showInputBar ? contentH - 1 : contentH; // reserve last row for input
 
             // Take a snapshot under lock to avoid races with streaming thread

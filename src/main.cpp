@@ -728,10 +728,8 @@ static int checkFile(const std::string &path, bool emitSymbols = false)
 static int checkStdin(bool emitSymbols = false)
 {
     // For stdin, try to use CWD as source dir for import resolution
-    char *cwd = getcwd(nullptr, 0);
-    std::string dir = cwd ? std::string(cwd) : "";
-    if (cwd)
-        free(cwd);
+    std::error_code cwdEc;
+    std::string dir = std::filesystem::current_path(cwdEc).string();
     return lintSource(readStdin(), dir, emitSymbols);
 }
 

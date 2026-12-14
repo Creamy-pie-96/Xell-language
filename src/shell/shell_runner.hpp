@@ -7,6 +7,16 @@
 #include <cstring>
 #include <cerrno>
 #include <cstdlib>
+#include "../lib/errors/error.hpp"
+
+#ifdef _WIN32
+#include <windows.h>
+#include <atomic>
+#include <algorithm>
+#include <filesystem>
+#include <mutex>
+#include <thread>
+#else
 #include <unistd.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -15,9 +25,9 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <time.h>
-#include "../lib/errors/error.hpp"
 
 extern char **environ;
+#endif
 
 namespace xell
 {
@@ -145,6 +155,10 @@ namespace xell
         bool outputLimitExceeded = false;
         bool success = false;
     };
+
+#ifndef _WIN32
+    // The POSIX shell used for command strings ("sh -c ...").
+    inline std::string findPosixShell() { return "/bin/sh"; }
 
     class ShellRunner
     {
@@ -604,4 +618,9 @@ namespace xell
             return result;
         }
     };
+#endif // !_WIN32
 } // namespace xell
+
+#ifdef _WIN32
+#include "shell_runner_win.hpp"
+#endif

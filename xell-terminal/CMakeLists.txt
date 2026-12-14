@@ -12,7 +12,11 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # Sources contain UTF-8 text; make MSVC read them as UTF-8.
 if(MSVC)
-    add_compile_options(/utf-8)
+    add_compile_options(/utf-8 /Zc:__cplusplus /bigobj /EHsc)
+endif()
+if(WIN32)
+    # windows.h must not define min/max macros.
+    add_compile_definitions(NOMINMAX _CRT_SECURE_NO_WARNINGS)
 endif()
 
 # ---- Find or Fetch SDL3 and SDL3_ttf ----------------------------------------
@@ -103,6 +107,7 @@ set(TERMINAL_SOURCES
     src/main.cpp
     src/terminal/screen_buffer.cpp
     src/ui/terminal_view.cpp
+    src/platform/child_process.cpp
     src/ui/terminal_input.cpp
     src/settings/terminal_settings.cpp
     src/renderer/renderer.cpp
@@ -141,6 +146,13 @@ option(XELL_BUILD_TERM_TESTS "Build the headless terminal engine tests" ON)
 if(XELL_BUILD_TERM_TESTS)
     enable_testing()
     add_subdirectory(tests/term)
+
+    # Portable child-process helper used by the IDE (REPL panel, debugger).
+    add_executable(xell-platform-tests tests/platform/test_child_process.cpp src/platform/child_process.cpp)
+    target_include_directories(xell-platform-tests PRIVATE src ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    find_package(Threads REQUIRED)
+    target_link_libraries(xell-platform-tests PRIVATE Threads::Threads)
+    add_test(NAME xell-platform-tests COMMAND xell-platform-tests)
 endif()
 
 if(APPLE)

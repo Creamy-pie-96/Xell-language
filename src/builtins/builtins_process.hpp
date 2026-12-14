@@ -16,6 +16,7 @@
 #include "../lib/errors/error.hpp"
 #include "../shell/shell_runner.hpp"
 #include "../interpreter/shell_state.hpp"
+#include "../os/sysinfo.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -42,7 +43,6 @@
 #include <pwd.h>
 #include <grp.h>
 #include <sys/utsname.h>
-#include <sys/sysinfo.h>
 #include <dirent.h>
 #endif
 
@@ -76,73 +76,17 @@ namespace xell
         {
             if (!args.empty())
                 throw ArityError("ps", 0, (int)args.size(), line);
-#ifdef _WIN32
             std::vector<XObject> procs;
-            HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-            if (snap != INVALID_HANDLE_VALUE)
+            for (auto &p : os::listProcesses())
             {
-                PROCESSENTRY32 pe;
-                pe.dwSize = sizeof(pe);
-                if (Process32First(snap, &pe))
-                {
-                    do
-                    {
-                        XMap m;
-                        m.set("pid", XObject::makeInt((int64_t)pe.th32ProcessID));
-                        m.set("name", XObject::makeString(pe.szExeFile));
-                        m.set("ppid", XObject::makeInt((int64_t)pe.th32ParentProcessID));
-                        procs.push_back(XObject::makeMap(std::move(m)));
-                    } while (Process32Next(snap, &pe));
-                }
-                CloseHandle(snap);
-            }
-            return XObject::makeList(std::move(procs));
-#else
-            std::vector<XObject> procs;
-            // Parse /proc for process info
-            for (auto &entry : std::filesystem::directory_iterator("/proc"))
-            {
-                std::string name = entry.path().filename().string();
-                // Check if directory name is a PID (all digits)
-                bool isPid = !name.empty() && std::all_of(name.begin(), name.end(), ::isdigit);
-                if (!isPid || !entry.is_directory())
-                    continue;
-                int64_t pid = std::stoll(name);
-                // Read comm (process name)
-                std::string commPath = "/proc/" + name + "/comm";
-                std::string comm;
-                std::ifstream cfs(commPath);
-                if (cfs)
-                    std::getline(cfs, comm);
-                // Read status for PPid and memory
-                std::string statusPath = "/proc/" + name + "/status";
-                int64_t ppid = 0;
-                int64_t vmrss = 0;
-                std::ifstream sfs(statusPath);
-                if (sfs)
-                {
-                    std::string sl;
-                    while (std::getline(sfs, sl))
-                    {
-                        if (sl.substr(0, 5) == "PPid:")
-                            ppid = std::stoll(sl.substr(5));
-                        else if (sl.substr(0, 6) == "VmRSS:")
-                        {
-                            std::istringstream iss(sl.substr(6));
-                            iss >> vmrss;
-                            vmrss *= 1024; // kB to bytes
-                        }
-                    }
-                }
                 XMap m;
-                m.set("pid", XObject::makeInt(pid));
-                m.set("name", XObject::makeString(comm));
-                m.set("ppid", XObject::makeInt(ppid));
-                m.set("mem", XObject::makeInt(vmrss));
+                m.set("pid", XObject::makeInt(p.pid));
+                m.set("name", XObject::makeString(p.name));
+                m.set("ppid", XObject::makeInt(p.ppid));
+                m.set("mem", XObject::makeInt(p.rssBytes));
                 procs.push_back(XObject::makeMap(std::move(m)));
             }
             return XObject::makeList(std::move(procs));
-#endif
         };
 
         // =================================================================
@@ -246,51 +190,9 @@ namespace xell
                 throw TypeError("pgrep() expects a string pattern", line);
             std::string pattern = args[0].asString();
             std::vector<XObject> pids;
-#ifdef _WIN32
-            // Iterate processes on Windows
-            HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-            if (snap != INVALID_HANDLE_VALUE)
-            {
-                PROCESSENTRY32 pe;
-                pe.dwSize = sizeof(pe);
-                if (Process32First(snap, &pe))
-                {
-                    do
-                    {
-                        if (std::string(pe.szExeFile).find(pattern) != std::string::npos)
-                            pids.push_back(XObject::makeInt((int64_t)pe.th32ProcessID));
-                    } while (Process32Next(snap, &pe));
-                }
-                CloseHandle(snap);
-            }
-#else
-            // Parse /proc
-            std::error_code ec;
-            for (auto &entry : std::filesystem::directory_iterator(
-                     "/proc", std::filesystem::directory_options::skip_permission_denied, ec))
-            {
-                if (ec)
-                    continue;
-                std::string name = entry.path().filename().string();
-                bool isPid = !name.empty() && std::all_of(name.begin(), name.end(), ::isdigit);
-                if (!isPid)
-                    continue;
-                std::ifstream cfs("/proc/" + name + "/comm");
-                std::string comm;
-                bool matched = false;
-                if (cfs && std::getline(cfs, comm) && comm.find(pattern) != std::string::npos)
-                    matched = true;
-                if (!matched)
-                {
-                    std::ifstream cmdfs("/proc/" + name + "/cmdline");
-                    std::string cmdline;
-                    if (cmdfs && std::getline(cmdfs, cmdline, '\0') && cmdline.find(pattern) != std::string::npos)
-                        matched = true;
-                }
-                if (matched)
-                    pids.push_back(XObject::makeInt(std::stoll(name)));
-            }
-#endif
+            for (auto &p : os::listProcesses())
+                if (p.name.find(pattern) != std::string::npos || p.cmdline.find(pattern) != std::string::npos)
+                    pids.push_back(XObject::makeInt(p.pid));
             return XObject::makeList(std::move(pids));
         };
 
@@ -304,54 +206,31 @@ namespace xell
             if (!args[0].isString())
                 throw TypeError("pidof() expects a string name", line);
             std::string target = args[0].asString();
-            std::vector<XObject> pids;
+            auto norm = [](std::string s)
+            {
 #ifdef _WIN32
-            HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-            if (snap != INVALID_HANDLE_VALUE)
+                // Windows names carry ".exe" and are case-insensitive.
+                for (auto &c : s)
+                    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                if (s.size() > 4 && s.compare(s.size() - 4, 4, ".exe") == 0)
+                    s.resize(s.size() - 4);
+#endif
+                return s;
+            };
+            const std::string want = norm(target);
+            std::vector<XObject> pids;
+            for (auto &p : os::listProcesses())
             {
-                PROCESSENTRY32 pe;
-                pe.dwSize = sizeof(pe);
-                if (Process32First(snap, &pe))
+                bool matched = norm(p.name) == want;
+                if (!matched && !p.cmdline.empty())
                 {
-                    do
-                    {
-                        if (std::string(pe.szExeFile) == target)
-                            pids.push_back(XObject::makeInt((int64_t)pe.th32ProcessID));
-                    } while (Process32Next(snap, &pe));
-                }
-                CloseHandle(snap);
-            }
-#else
-            std::error_code ec;
-            for (auto &entry : std::filesystem::directory_iterator(
-                     "/proc", std::filesystem::directory_options::skip_permission_denied, ec))
-            {
-                if (ec)
-                    continue;
-                std::string name = entry.path().filename().string();
-                bool isPid = !name.empty() && std::all_of(name.begin(), name.end(), ::isdigit);
-                if (!isPid)
-                    continue;
-                std::ifstream cfs("/proc/" + name + "/comm");
-                std::string comm;
-                bool matched = false;
-                if (cfs && std::getline(cfs, comm) && comm == target)
-                    matched = true;
-                if (!matched && target.size() > 15)
-                {
-                    std::ifstream cmdfs("/proc/" + name + "/cmdline");
-                    std::string cmdline;
-                    if (cmdfs && std::getline(cmdfs, cmdline, '\0'))
-                    {
-                        std::string base = std::filesystem::path(cmdline).filename().string();
-                        if (base == target || cmdline == target)
-                            matched = true;
-                    }
+                    // Linux truncates comm to 15 chars: compare the program path too.
+                    std::string prog = p.cmdline.substr(0, p.cmdline.find(' '));
+                    matched = norm(std::filesystem::path(prog).filename().string()) == want || prog == target;
                 }
                 if (matched)
-                    pids.push_back(XObject::makeInt(std::stoll(name)));
+                    pids.push_back(XObject::makeInt(p.pid));
             }
-#endif
             return XObject::makeList(std::move(pids));
         };
 
@@ -941,14 +820,7 @@ namespace xell
         {
             if (!args.empty())
                 throw ArityError("uptime", 0, (int)args.size(), line);
-#ifdef _WIN32
-            return XObject::makeInt((int64_t)(GetTickCount64() / 1000));
-#else
-            struct sysinfo si;
-            if (::sysinfo(&si) == 0)
-                return XObject::makeInt((int64_t)si.uptime);
-            return XObject::makeInt(0);
-#endif
+            return XObject::makeInt(os::uptimeSeconds());
         };
 
         // =================================================================

@@ -76,5 +76,5 @@ jobs:
         run: cmake -S xell-terminal -B build-app -DCMAKE_BUILD_TYPE=Release
       - name: Build
         run: cmake --build build-app --config Release --parallel
-      - name: Engine tests (inside the app build)
-        run: ctest --test-dir build-app -C Release --output-on-failure -R xell-term-tests
+      - name: Engine + platform tests (inside the app build)
+        run: ctest --test-dir build-app -C Release --output-on-failure -R "xell-(term|platform)-tests"

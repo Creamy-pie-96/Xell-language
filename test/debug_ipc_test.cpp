@@ -486,6 +486,10 @@ struct DebugSession
 
 static std::string getXellBinary()
 {
+#ifdef XELL_BINARY_PATH
+    if (std::filesystem::exists(XELL_BINARY_PATH))
+        return XELL_BINARY_PATH; // set by CMake: the xell built alongside
+#endif
     // Look relative to test binary first, then fallback
     std::string buildDir = std::filesystem::path(__FILE__).parent_path().parent_path().string() + "/build";
     std::string path = buildDir + "/xell";

@@ -7,6 +7,7 @@
 //                 PI, E, INF
 // =============================================================================
 
+#include "../common/platform_compat.hpp"
 #include "builtin_registry.hpp"
 #include <cctype>
 #include <cmath>
@@ -238,13 +239,13 @@ namespace xell
                 {
                     if (e & 1)
                     {
-                        if (__builtin_mul_overflow(result, cur, &result))
+                        if (xell::checkedMul(result, cur, &result))
                             return XObject::makeFloat(std::pow(static_cast<double>(base), static_cast<double>(exp)));
                     }
                     e >>= 1;
                     if (e > 0)
                     {
-                        if (__builtin_mul_overflow(cur, cur, &cur))
+                        if (xell::checkedMul(cur, cur, &cur))
                             return XObject::makeFloat(std::pow(static_cast<double>(base), static_cast<double>(exp)));
                     }
                 }
@@ -841,7 +842,7 @@ namespace xell
             }
             uint64_t q = orig_a / a;
             uint64_t prod = 0;
-            if (__builtin_mul_overflow(q, orig_b, &prod) || prod > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()))
+            if (xell::checkedMul(q, orig_b, &prod) || prod > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()))
                 throw ValueError("lcm() integer overflow", line);
             return XObject::makeInt(static_cast<int64_t>(prod));
         };

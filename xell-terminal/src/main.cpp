@@ -513,12 +513,8 @@ int main(int argc, char *argv[])
             if (projectDir.empty())
             {
                 // Fallback to parent process CWD
-                char *cwd = getcwd(nullptr, 0);
-                if (cwd)
-                {
-                    projectDir = cwd;
-                    free(cwd);
-                }
+                std::error_code cwdEc;
+                projectDir = std::filesystem::current_path(cwdEc).string();
             }
             if (!projectDir.empty())
             {

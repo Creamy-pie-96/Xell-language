@@ -19,8 +19,10 @@
 #include <string>
 #include <vector>
 #include <cassert>
+#ifndef _WIN32
 #include <unistd.h>
 #include <sys/wait.h>
+#endif
 
 using namespace xell;
 
@@ -47,6 +49,21 @@ static std::vector<std::string> runXell(const std::string &source)
 // Helper: run Xell source in an isolated child process to guard against crash signals
 static bool runInChildProcess(const std::string &source, std::vector<std::string> &lines, int &exitCode, int &termSignal)
 {
+#ifdef _WIN32
+    // No fork() on Windows: run in-process (no crash isolation).
+    termSignal = 0;
+    try
+    {
+        lines = runXell(source);
+        exitCode = 0;
+    }
+    catch (...)
+    {
+        lines.clear();
+        exitCode = 1;
+    }
+    return true;
+#else
     int pipefd[2];
     if (pipe(pipefd) == -1)
         return false;
@@ -117,6 +134,7 @@ static bool runInChildProcess(const std::string &source, std::vector<std::string
         return false;
     }
     return false;
+#endif
 }
 
 // Helper: run Xell source and verify whether an exception matching ExcType is thrown

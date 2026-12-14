@@ -15,6 +15,7 @@
 #include "builtin_registry.hpp"
 #include "../lib/errors/error.hpp"
 #include "../shell/shell_runner.hpp"
+#include "../os/sysinfo.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -32,7 +33,6 @@
 #include <windows.h>
 #else
 #include <unistd.h>
-#include <sys/sysinfo.h>
 #include <sys/utsname.h>
 #endif
 
@@ -64,56 +64,15 @@ namespace xell
         {
             if (!args.empty())
                 throw ArityError("free", 0, (int)args.size(), line);
+            os::MemInfo mi = os::memory();
             XMap m;
-#ifdef _WIN32
-            MEMORYSTATUSEX ms;
-            ms.dwLength = sizeof(ms);
-            if (GlobalMemoryStatusEx(&ms))
-            {
-                m.set("total", XObject::makeInt((int64_t)ms.ullTotalPhys));
-                m.set("free", XObject::makeInt((int64_t)ms.ullAvailPhys));
-                m.set("used", XObject::makeInt((int64_t)(ms.ullTotalPhys - ms.ullAvailPhys)));
-                m.set("swap_total", XObject::makeInt((int64_t)ms.ullTotalPageFile));
-                m.set("swap_free", XObject::makeInt((int64_t)ms.ullAvailPageFile));
-            }
-#else
-            std::ifstream ifs("/proc/meminfo");
-            if (ifs)
-            {
-                std::string key;
-                int64_t val;
-                std::string unit;
-                int64_t memTotal = 0, memFree = 0, memAvail = 0, buffers = 0, cached = 0;
-                int64_t swapTotal = 0, swapFree = 0;
-                std::string sl;
-                while (std::getline(ifs, sl))
-                {
-                    std::istringstream iss(sl);
-                    iss >> key >> val >> unit;
-                    if (key == "MemTotal:")
-                        memTotal = val * 1024;
-                    else if (key == "MemFree:")
-                        memFree = val * 1024;
-                    else if (key == "MemAvailable:")
-                        memAvail = val * 1024;
-                    else if (key == "Buffers:")
-                        buffers = val * 1024;
-                    else if (key == "Cached:")
-                        cached = val * 1024;
-                    else if (key == "SwapTotal:")
-                        swapTotal = val * 1024;
-                    else if (key == "SwapFree:")
-                        swapFree = val * 1024;
-                }
-                m.set("total", XObject::makeInt(memTotal));
-                m.set("free", XObject::makeInt(memAvail > 0 ? memAvail : memFree));
-                m.set("used", XObject::makeInt(memTotal - (memAvail > 0 ? memAvail : memFree)));
-                m.set("buffers", XObject::makeInt(buffers));
-                m.set("cached", XObject::makeInt(cached));
-                m.set("swap_total", XObject::makeInt(swapTotal));
-                m.set("swap_free", XObject::makeInt(swapFree));
-            }
-#endif
+            m.set("total", XObject::makeInt(mi.total));
+            m.set("free", XObject::makeInt(mi.available));
+            m.set("used", XObject::makeInt(mi.total - mi.available));
+            m.set("buffers", XObject::makeInt(mi.buffers));
+            m.set("cached", XObject::makeInt(mi.cached));
+            m.set("swap_total", XObject::makeInt(mi.swapTotal));
+            m.set("swap_free", XObject::makeInt(mi.swapFree));
             return XObject::makeMap(std::move(m));
         };
 
@@ -180,14 +139,7 @@ namespace xell
         {
             if (!args.empty())
                 throw ArityError("cpu_count", 0, (int)args.size(), line);
-#ifdef _WIN32
-            SYSTEM_INFO si;
-            GetNativeSystemInfo(&si);
-            return XObject::makeInt((int64_t)si.dwNumberOfProcessors);
-#else
-            long n = sysconf(_SC_NPROCESSORS_ONLN);
-            return XObject::makeInt(n > 0 ? (int64_t)n : 1);
-#endif
+            return XObject::makeInt(static_cast<int64_t>(os::cpuCount()));
         };
 
         // =================================================================
@@ -198,46 +150,7 @@ namespace xell
         {
             if (!args.empty())
                 throw ArityError("cpu_usage", 0, (int)args.size(), line);
-#ifdef _WIN32
-            return XObject::makeFloat(0.0);
-#else
-            auto readCpuStats = []() -> std::vector<int64_t>
-            {
-                std::ifstream ifs("/proc/stat");
-                std::string l;
-                std::getline(ifs, l);
-                std::istringstream iss(l);
-                std::string cpu;
-                iss >> cpu;
-                std::vector<int64_t> vals;
-                int64_t v;
-                while (iss >> v)
-                    vals.push_back(v);
-                return vals;
-            };
-
-            auto s1 = readCpuStats();
-            std::this_thread::sleep_for(std::chrono::milliseconds(100));
-            auto s2 = readCpuStats();
-
-            if (s1.size() < 4 || s2.size() < 4)
-                return XObject::makeFloat(0.0);
-
-            int64_t total1 = 0, total2 = 0;
-            for (auto v : s1)
-                total1 += v;
-            for (auto v : s2)
-                total2 += v;
-            int64_t idle1 = s1[3], idle2 = s2[3]; // 4th field is idle
-
-            int64_t totalDiff = total2 - total1;
-            int64_t idleDiff = idle2 - idle1;
-
-            if (totalDiff == 0)
-                return XObject::makeFloat(0.0);
-            double usage = 100.0 * (1.0 - (double)idleDiff / (double)totalDiff);
-            return XObject::makeFloat(usage);
-#endif
+            return XObject::makeFloat(os::cpuUsagePercent(100));
         };
 
         // =================================================================
@@ -247,18 +160,7 @@ namespace xell
         {
             if (!args.empty())
                 throw ArityError("mem_total", 0, (int)args.size(), line);
-#ifdef _WIN32
-            MEMORYSTATUSEX ms;
-            ms.dwLength = sizeof(ms);
-            if (GlobalMemoryStatusEx(&ms))
-                return XObject::makeInt((int64_t)ms.ullTotalPhys);
-            return XObject::makeInt(0);
-#else
-            struct sysinfo si;
-            if (::sysinfo(&si) == 0)
-                return XObject::makeInt((int64_t)si.totalram * si.mem_unit);
-            return XObject::makeInt(0);
-#endif
+            return XObject::makeInt(os::memory().total);
         };
 
         // =================================================================
@@ -268,31 +170,7 @@ namespace xell
         {
             if (!args.empty())
                 throw ArityError("mem_free", 0, (int)args.size(), line);
-#ifdef _WIN32
-            MEMORYSTATUSEX ms;
-            ms.dwLength = sizeof(ms);
-            if (GlobalMemoryStatusEx(&ms))
-                return XObject::makeInt((int64_t)ms.ullAvailPhys);
-            return XObject::makeInt(0);
-#else
-            // Use MemAvailable from /proc/meminfo (more accurate than sysinfo)
-            std::ifstream ifs("/proc/meminfo");
-            std::string sl;
-            while (std::getline(ifs, sl))
-            {
-                if (sl.substr(0, 14) == "MemAvailable:")
-                {
-                    std::istringstream iss(sl.substr(14));
-                    int64_t val;
-                    iss >> val;
-                    return XObject::makeInt(val * 1024);
-                }
-            }
-            struct sysinfo si;
-            if (::sysinfo(&si) == 0)
-                return XObject::makeInt((int64_t)si.freeram * si.mem_unit);
-            return XObject::makeInt(0);
-#endif
+            return XObject::makeInt(os::memory().available);
         };
 
         // =================================================================
@@ -302,33 +180,8 @@ namespace xell
         {
             if (!args.empty())
                 throw ArityError("mem_used", 0, (int)args.size(), line);
-#ifdef _WIN32
-            MEMORYSTATUSEX ms;
-            ms.dwLength = sizeof(ms);
-            if (GlobalMemoryStatusEx(&ms))
-                return XObject::makeInt((int64_t)(ms.ullTotalPhys - ms.ullAvailPhys));
-            return XObject::makeInt(0);
-#else
-            int64_t total = 0, avail = 0;
-            std::ifstream ifs("/proc/meminfo");
-            std::string sl;
-            while (std::getline(ifs, sl))
-            {
-                if (sl.substr(0, 9) == "MemTotal:")
-                {
-                    std::istringstream iss(sl.substr(9));
-                    iss >> total;
-                    total *= 1024;
-                }
-                else if (sl.substr(0, 14) == "MemAvailable:")
-                {
-                    std::istringstream iss(sl.substr(14));
-                    iss >> avail;
-                    avail *= 1024;
-                }
-            }
-            return XObject::makeInt(total - avail);
-#endif
+            os::MemInfo mi = os::memory();
+            return XObject::makeInt(mi.total - mi.available);
         };
 
         // =================================================================
@@ -735,23 +588,9 @@ namespace xell
         {
             if (!args.empty())
                 throw ArityError("loadavg", 0, (int)args.size(), line);
-            double a = 0.0, b = 0.0, c = 0.0;
-#ifndef _WIN32
-            double loads[3] = {0.0, 0.0, 0.0};
-            if (::getloadavg(loads, 3) == 3)
-            {
-                a = loads[0];
-                b = loads[1];
-                c = loads[2];
-            }
-            else
-            {
-                std::ifstream ifs("/proc/loadavg");
-                if (ifs)
-                    ifs >> a >> b >> c;
-            }
-#endif
-            return XObject::makeList({XObject::makeFloat(a), XObject::makeFloat(b), XObject::makeFloat(c)});
+            double l[3];
+            os::loadAverage(l);
+            return XObject::makeList({XObject::makeFloat(l[0]), XObject::makeFloat(l[1]), XObject::makeFloat(l[2])});
         };
     }
 
