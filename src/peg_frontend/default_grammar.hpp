@@ -469,7 +469,8 @@ Postfix_Call    <- SlotCallee '(' _ SlotArgs? _ ')'                    { ast_nam
 SlotCallee      <- Postfix                                             { ast_name: slot_callee }
 SlotArgs        <- ArgItem (_ ',' _ ArgItem)*                          { ast_name: slot_args }
 ArgItem         <- NamedArgExpr / Expression
-NamedArgExpr    <- SlotName _ ':' _ SlotValue                          { ast_name: NamedArgExpr }
+NamedArgExpr    <- SlotArgName _ ':' _ SlotValue                       { ast_name: NamedArgExpr }
+SlotArgName     <- < Identifier / 'shell' ![a-zA-Z0-9_] >              { ast_name: slot_name }
 
 Postfix_Index   <- SlotPostfixObj '[' _ SlotIndex _ ']'                { ast_name: IndexAccess }
 Postfix_Slice   <- SlotPostfixObj '[' _ SlotSliceStart? ':' SlotSliceEnd? (':' SlotSliceStep?)? ']' { ast_name: SliceExpr }
@@ -529,7 +530,10 @@ InCaseExpr      <- KW_INCASE SlotSubject _ BlockStart _ SlotExprClauses _ KW_ELS
 SlotExprClauses <- InCaseExprBranch+                                   { ast_name: slot_clauses }
 InCaseExprBranch <- (InCaseIs / InCaseBelong / InCaseBind) (_ KW_IF SlotGuard)? _ ':' _ SlotValue _ { ast_name: slot_incase_expr_clause }
 
-ShellBlock      <- KW_SHELL ('->' < Identifier > ('(' _ SlotArgs? _ ')')?)? _ < '{' ( ![{}] . / '{' ( ![{}] . )* '}' )* '}' > { no_whitespace; ast_name: ShellBlock }
+ShellBlock      <- KW_SHELL ('->' ShellMode)? _ ('(' _ SlotArgs? _ ')')? _ ShellBody { no_whitespace; ast_name: ShellBlock }
+ShellBody       <- < '{' ~ShellBraces* '}' >                           { no_whitespace; ast_name: slot_body }
+ShellBraces     <- ![{}] . / '{' ~ShellBraces* '}'
+ShellMode       <- < Identifier >                                      { ast_name: slot_mode }
 ShellCmdExpr    <- '$' < [^\n]* >                                      { no_whitespace; ast_name: ShellCmdExpr }
 
 ListComprehension <- '[' _ SlotValue _ SlotCompClauses _ ']'           { ast_name: ListComprehension }

@@ -1480,8 +1480,10 @@ namespace xell
                     continue;
                 }
                 Token tok = readIdentifierOrKeyword();
-                if (tok.type == TokenType::SHELL)
+                if (tok.type == TokenType::SHELL && shellLexState_ != ShellLexState::IN_SHELL_ARGS)
                 {
+                    // (inside shell(...)'s own option list, `shell` is the
+                    // option name in `shell: "bash"`, not a new block)
                     shellLexState_ = ShellLexState::AFTER_SHELL;
                 }
                 else if (shellLexState_ == ShellLexState::AFTER_SHELL_ARROW && tok.value == "capture")

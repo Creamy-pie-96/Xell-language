@@ -1706,24 +1706,17 @@ namespace xell
             {
                 auto sb = std::make_unique<ShellBlock>(ShellBlockMode::PLAIN, ln);
                 sb->span = sp;
-                std::vector<std::string> toks;
-                std::function<void(const std::shared_ptr<peg::Ast> &)> gather = [&](const std::shared_ptr<peg::Ast> &n) {
-                    if (!n) return;
-                    if (!n->token.empty())
-                        toks.emplace_back(n->token);
-                    for (const auto &c : n->nodes)
-                        gather(c);
-                };
-                gather(node);
-
-                if (!toks.empty())
+                if (auto mSlot = firstSlot(slots, "slot_mode"))
                 {
-                    for (const auto &tok : toks)
-                    {
-                        if (tok == "capture")
-                            sb->mode = ShellBlockMode::CAPTURE;
-                    }
-                    std::string body = toks.back();
+                    std::string m = trimStr(tokenText(mSlot));
+                    if (m == "capture")
+                        sb->mode = ShellBlockMode::CAPTURE;
+                    else
+                        throw ParseError("Expected 'capture' after 'shell->', got '" + m + "'", ln);
+                }
+                if (auto bodySlot = firstSlot(slots, "slot_body"))
+                {
+                    std::string body = tokenText(bodySlot);
                     if (body.size() >= 2 && body.front() == '{' && body.back() == '}')
                         body = body.substr(1, body.size() - 2);
                     // Parse @{expr} interpolations using active PEG subExprParser
@@ -1762,8 +1755,25 @@ namespace xell
                 }
                 if (auto aSlot = firstSlot(slots, "slot_args"))
                 {
+                    bool first = true;
                     for (auto &arg : lowerExprList(aSlot))
                     {
+                        const bool isFirst = first;
+                        first = false;
+                        if (isFirst && !dynamic_cast<NamedArgExpr *>(arg.get()))
+                        {
+                            // shell(bash) { ... }: a bare word is the shell's
+                            // name; anything else is an expression for it.
+                            ShellOption opt;
+                            opt.name = "shell";
+                            opt.line = ln;
+                            if (auto *id = dynamic_cast<Identifier *>(arg.get()))
+                                opt.value = std::make_unique<StringLiteral>(id->name, ln);
+                            else
+                                opt.value = std::move(arg);
+                            sb->options.push_back(std::move(opt));
+                            continue;
+                        }
                         if (auto *na = dynamic_cast<NamedArgExpr *>(arg.get()))
                         {
                             ShellOption opt;

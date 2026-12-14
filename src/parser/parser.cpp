@@ -3962,7 +3962,8 @@ namespace xell
                 return std::make_unique<SpreadExpr>(std::move(operand), sln);
             }
             // Check for named argument: identifier COLON expr OR identifier EQUAL expr
-            if (check(TokenType::IDENTIFIER) &&
+            // (`shell` is a keyword but also an option name: run(cmd, shell: "bash"))
+            if ((check(TokenType::IDENTIFIER) || check(TokenType::SHELL)) &&
                 (peekToken(1).type == TokenType::COLON || peekToken(1).type == TokenType::EQUAL))
             {
                 int sln = current().line;
@@ -4030,20 +4031,35 @@ namespace xell
             consume(TokenType::RPAREN, "Expected ')' after shell options");
 
             static const std::unordered_set<std::string> validOptions = {
-                "timeout", "max_output", "stdin", "check", "cwd", "env"
+                "shell", "timeout", "max_output", "stdin", "input", "check", "stderr", "binary", "cwd", "env"
             };
 
-            for (auto &arg : rawArgs)
+            for (size_t argIdx = 0; argIdx < rawArgs.size(); ++argIdx)
             {
+                auto &arg = rawArgs[argIdx];
                 auto *named = dynamic_cast<NamedArgExpr *>(arg.get());
+                if (!named && argIdx == 0)
+                {
+                    // shell(bash) { ... } / shell("C:/tools/sh.exe") { ... }:
+                    // a bare word is the shell's name, not a variable.
+                    int argLine = arg->line;
+                    ExprPtr nameExpr;
+                    if (auto *id = dynamic_cast<Identifier *>(arg.get()))
+                        nameExpr = std::make_unique<StringLiteral>(id->name, argLine);
+                    else
+                        nameExpr = std::move(arg);
+                    seenOptions.insert("shell");
+                    options.push_back({"shell", std::move(nameExpr), argLine});
+                    continue;
+                }
                 if (!named)
                 {
-                    throw ParseError("Shell block options must be named arguments (e.g., timeout: 10 or timeout=10)", arg->line);
+                    throw ParseError("Shell block options must be named arguments (e.g., timeout: 10 or timeout=10); only the first argument may be the shell name", arg->line);
                 }
 
                 if (validOptions.find(named->name) == validOptions.end())
                 {
-                    throw ParseError("Unknown shell block option '" + named->name + "'. Allowed options: timeout, max_output, stdin, check, cwd, env", named->line);
+                    throw ParseError("Unknown shell block option '" + named->name + "'. Allowed options: shell, timeout, max_output, stdin, input, check, stderr, binary, cwd, env", named->line);
                 }
 
                 if (seenOptions.find(named->name) != seenOptions.end())
