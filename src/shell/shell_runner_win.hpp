@@ -162,6 +162,40 @@ namespace xell
             }
             return {};
         }
+        /// The command line for CreateProcess: MSVC quoting rules, except
+        /// for cmd.exe, which takes everything after /c verbatim inside one
+        /// pair of quotes (its own parser; backslash escapes would change it).
+        inline std::string commandLine(const std::string &exe, const std::vector<std::string> &argv)
+        {
+            std::string cmdline = quoteArg(exe);
+            bool isCmd = lower(std::filesystem::path(exe).filename().string()) == "cmd.exe";
+            size_t i = 1;
+            if (isCmd)
+            {
+                bool hasC = false;
+                for (size_t k = 1; k < argv.size(); ++k)
+                    hasC = hasC || lower(argv[k]) == "/c" || lower(argv[k]) == "/k";
+                if (hasC)
+                {
+                    for (; i < argv.size(); ++i)
+                    {
+                        cmdline += " " + argv[i];
+                        if (lower(argv[i]) == "/c" || lower(argv[i]) == "/k")
+                        {
+                            ++i;
+                            break;
+                        }
+                    }
+                    std::string rest;
+                    for (; i < argv.size(); ++i)
+                        rest += (rest.empty() ? "" : " ") + argv[i];
+                    return cmdline + " \"" + rest + "\"";
+                }
+            }
+            for (; i < argv.size(); ++i)
+                cmdline += " " + quoteArg(argv[i]);
+            return cmdline;
+        }
     } // namespace winproc
 
     // True if the file starts with "#!" (a script, not an executable image).
@@ -352,16 +386,14 @@ namespace xell
                 msysProgram = true;
             }
             else
-            {
-                cmdline = quoteArg(exe);
-                for (size_t i = 1; i < argv.size(); ++i)
-                    cmdline += " " + quoteArg(argv[i]);
-            }
+                cmdline = commandLine(exe, argv);
 
             // ---- std handles
             SECURITY_ATTRIBUTES sa{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
-            HANDLE inRead = INVALID_HANDLE_VALUE;
+            HANDLE inRead = INVALID_HANDLE_VALUE, inWrite = nullptr;
             HANDLE outRead = nullptr, outWrite = nullptr, errRead = nullptr, errWrite = nullptr;
+            const bool wantOut = opts.captureStdout;
+            const bool wantErr = opts.captureStderr && !opts.mergeStderr;
             std::vector<HANDLE> toClose;
             auto cleanup = [&]()
             {
@@ -371,7 +403,25 @@ namespace xell
                 toClose.clear();
             };
 
-            if (opts.stdinMode == "closed")
+            auto nullHandle = [&]() -> HANDLE
+            {
+                HANDLE h = CreateFileW(L"NUL", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa,
+                                       OPEN_EXISTING, 0, nullptr);
+                toClose.push_back(h);
+                return h == INVALID_HANDLE_VALUE ? nullptr : h;
+            };
+
+            if (opts.hasInput)
+            {
+                if (!CreatePipe(&inRead, &inWrite, &sa, 0))
+                {
+                    cleanup();
+                    throw ProcessError("Failed to create stdin pipe: " + errorText(GetLastError()), line);
+                }
+                SetHandleInformation(inWrite, HANDLE_FLAG_INHERIT, 0);
+                toClose.push_back(inRead);
+            }
+            else if (opts.stdinMode == "closed")
             {
                 inRead = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr);
                 toClose.push_back(inRead);
@@ -398,10 +448,12 @@ namespace xell
                 return nullptr;
             };
 
-            if (opts.captureStdout)
+            if (wantOut)
             {
                 if (!CreatePipe(&outRead, &outWrite, &sa, 0))
                 {
+                    if (inWrite)
+                        CloseHandle(inWrite);
                     cleanup();
                     throw ProcessError("Failed to create stdout pipe: " + errorText(GetLastError()), line);
                 }
@@ -409,22 +461,26 @@ namespace xell
                 toClose.push_back(outWrite);
             }
             else
-                outWrite = inheritStd(STD_OUTPUT_HANDLE);
+                outWrite = opts.discardStdout ? nullHandle() : inheritStd(STD_OUTPUT_HANDLE);
 
-            if (opts.captureStderr)
+            if (wantErr)
             {
                 if (!CreatePipe(&errRead, &errWrite, &sa, 0))
                 {
                     if (outRead)
                         CloseHandle(outRead);
+                    if (inWrite)
+                        CloseHandle(inWrite);
                     cleanup();
                     throw ProcessError("Failed to create stderr pipe: " + errorText(GetLastError()), line);
                 }
                 SetHandleInformation(errRead, HANDLE_FLAG_INHERIT, 0);
                 toClose.push_back(errWrite);
             }
+            else if (opts.mergeStderr)
+                errWrite = outWrite; // 2>&1
             else
-                errWrite = inheritStd(STD_ERROR_HANDLE);
+                errWrite = opts.discardStderr ? nullHandle() : inheritStd(STD_ERROR_HANDLE);
 
             // Only these handles are inherited.
             std::vector<HANDLE> inherit;
@@ -473,6 +529,8 @@ namespace xell
             cleanup(); // child has its copies now
             if (!ok)
             {
+                if (inWrite)
+                    CloseHandle(inWrite);
                 if (outRead)
                     CloseHandle(outRead);
                 if (errRead)
@@ -503,7 +561,24 @@ namespace xell
                         limitHit = true;
                 }
             };
-            std::thread tOut, tErr;
+            std::thread tOut, tErr, tIn;
+            if (inWrite)
+            {
+                // Feed the input, then close: the program sees end of file.
+                // A program that stops reading just ends the write.
+                tIn = std::thread([&opts, inWrite]()
+                                  {
+                    size_t off = 0;
+                    while (off < opts.input.size())
+                    {
+                        DWORD chunk = static_cast<DWORD>(std::min<size_t>(opts.input.size() - off, 1 << 16));
+                        DWORD n = 0;
+                        if (!WriteFile(inWrite, opts.input.data() + off, chunk, &n, nullptr) || n == 0)
+                            break;
+                        off += n;
+                    }
+                    CloseHandle(inWrite); });
+            }
             if (outRead)
                 tOut = std::thread(reader, outRead, std::ref(rawStdout));
             if (errRead)
@@ -532,6 +607,8 @@ namespace xell
             // After a kill, the pipes close once the whole tree is gone.
             if (killed && job)
                 TerminateJobObject(job, 143);
+            if (tIn.joinable())
+                tIn.join(); // the pipe broke when the process ended
             if (tOut.joinable())
                 tOut.join();
             if (tErr.joinable())
@@ -548,8 +625,8 @@ namespace xell
                 CloseHandle(job);
 
             ProcessExecutionResult result;
-            result.stdoutStr = decodeUtf8Lossy(rawStdout);
-            result.stderrStr = decodeUtf8Lossy(rawStderr);
+            result.stdoutStr = opts.rawOutput ? std::move(rawStdout) : decodeUtf8Lossy(rawStdout);
+            result.stderrStr = opts.rawOutput ? std::move(rawStderr) : decodeUtf8Lossy(rawStderr);
             result.timedOut = timedOut;
             result.outputLimitExceeded = limitHit.load();
             if (killed)

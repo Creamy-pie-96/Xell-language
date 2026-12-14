@@ -26,6 +26,10 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <time.h>
+#include <pthread.h>
+#ifdef __linux__
+#include <sys/syscall.h>
+#endif
 
 extern char **environ;
 #endif
@@ -136,9 +140,15 @@ namespace xell
 
     struct ProcessOptions
     {
-        std::string stdinMode = "closed"; // "inherit" or "closed"
+        std::string stdinMode = "closed"; // "inherit" or "closed" (ignored when hasInput)
+        bool hasInput = false;            // feed `input` to stdin, then close it
+        std::string input;
         bool captureStdout = true;
         bool captureStderr = true;
+        bool mergeStderr = false;   // stderr goes wherever stdout goes (2>&1)
+        bool discardStdout = false; // stdout -> null device (when not captured)
+        bool discardStderr = false; // stderr -> null device (when not captured/merged)
+        bool rawOutput = false;     // keep output bytes as-is (no UTF-8 repair)
         double timeoutSeconds = 0.0;     // 0 = no timeout
         bool hasMaxOutputLimit = true;
         size_t maxOutputBytes = 16 * 1024 * 1024; // default 16 MiB
@@ -164,12 +174,12 @@ namespace xell
     class ShellRunner
     {
     private:
-        static void killProcessGroup(pid_t pid, int &status)
+        static void killProcessGroup(pid_t pid, int &status, bool ownGroup = true)
         {
-            // Send SIGTERM to entire process group (-pid)
-            kill(-pid, SIGTERM);
-
-            // 2.0s grace period
+            // SIGTERM to the whole process group (or just the child, when it
+            // shares ours), 2 s grace, then SIGKILL.
+            const pid_t target = ownGroup ? -pid : pid;
+            kill(target, SIGTERM);
             auto graceStart = std::chrono::steady_clock::now();
             bool reaped = false;
             while (std::chrono::duration<double>(std::chrono::steady_clock::now() - graceStart).count() < 2.0)
@@ -183,12 +193,38 @@ namespace xell
                 struct timespec ts = {0, 10000000}; // 10ms
                 nanosleep(&ts, nullptr);
             }
-
             if (!reaped)
             {
-                kill(-pid, SIGKILL);
+                kill(target, SIGKILL);
                 waitpid(pid, &status, 0);
             }
+        }
+
+        // Child side, after the std fds are set up: close every other
+        // inherited descriptor (sockets, files, other children's pipes) so
+        // nothing of the interpreter leaks into the program. Only `keep`
+        // (the close-on-exec error pipe) survives until exec.
+        static void closeInheritedFds(int keep, long maxFd)
+        {
+#if defined(__linux__) && defined(SYS_close_range)
+            bool ok = true;
+            if (keep > 3)
+                ok = syscall(SYS_close_range, 3u, static_cast<unsigned>(keep - 1), 0u) == 0;
+            if (ok && syscall(SYS_close_range, static_cast<unsigned>(keep + 1), ~0u, 0u) == 0)
+                return;
+#endif
+            for (int fd = 3; fd < maxFd; ++fd)
+                if (fd != keep)
+                    close(fd);
+        }
+
+        static void closePair(int p[2])
+        {
+            if (p[0] >= 0)
+                close(p[0]);
+            if (p[1] >= 0)
+                close(p[1]);
+            p[0] = p[1] = -1;
         }
 
     public:
@@ -197,48 +233,46 @@ namespace xell
                                           int line = 0)
         {
             if (argv.empty())
-            {
                 throw ProcessError("Cannot execute empty command", line);
-            }
 
-            if (!opts.cwd.empty())
-            {
-                if (access(opts.cwd.c_str(), F_OK) != 0)
-                {
-                    throw ProcessError("cwd directory does not exist: " + opts.cwd, line);
-                }
-            }
+            if (!opts.cwd.empty() && access(opts.cwd.c_str(), F_OK) != 0)
+                throw ProcessError("cwd directory does not exist: " + opts.cwd, line);
 
+            const bool wantOut = opts.captureStdout;
+            const bool wantErr = opts.captureStderr && !opts.mergeStderr;
+
+            int stdinPipe[2] = {-1, -1};
             int stdoutPipe[2] = {-1, -1};
             int stderrPipe[2] = {-1, -1};
             int errPipe[2] = {-1, -1};
-
-            if (opts.captureStdout)
+            auto closeAll = [&]()
             {
-                if (pipe(stdoutPipe) != 0)
-                    throw ProcessError("Failed to create stdout pipe: " + std::string(strerror(errno)), line);
-                fcntl(stdoutPipe[0], F_SETFL, O_NONBLOCK);
-            }
+                closePair(stdinPipe);
+                closePair(stdoutPipe);
+                closePair(stderrPipe);
+                closePair(errPipe);
+            };
 
-            if (opts.captureStderr)
+            if (opts.hasInput && pipe(stdinPipe) != 0)
+                throw ProcessError("Failed to create stdin pipe: " + std::string(strerror(errno)), line);
+            if (wantOut && pipe(stdoutPipe) != 0)
             {
-                if (pipe(stderrPipe) != 0)
-                {
-                    if (opts.captureStdout) { close(stdoutPipe[0]); close(stdoutPipe[1]); }
-                    throw ProcessError("Failed to create stderr pipe: " + std::string(strerror(errno)), line);
-                }
-                fcntl(stderrPipe[0], F_SETFL, O_NONBLOCK);
+                closeAll();
+                throw ProcessError("Failed to create stdout pipe: " + std::string(strerror(errno)), line);
             }
-
+            if (wantErr && pipe(stderrPipe) != 0)
+            {
+                closeAll();
+                throw ProcessError("Failed to create stderr pipe: " + std::string(strerror(errno)), line);
+            }
             if (pipe(errPipe) != 0)
             {
-                if (opts.captureStdout) { close(stdoutPipe[0]); close(stdoutPipe[1]); }
-                if (opts.captureStderr) { close(stderrPipe[0]); close(stderrPipe[1]); }
+                closeAll();
                 throw ProcessError("Failed to create error pipe: " + std::string(strerror(errno)), line);
             }
             fcntl(errPipe[1], F_SETFD, FD_CLOEXEC);
 
-            // Prepare environment
+            // Environment: current env + overrides
             std::unordered_map<std::string, std::string> mergedEnv;
             if (environ)
             {
@@ -247,15 +281,11 @@ namespace xell
                     std::string entry(*e);
                     size_t eq = entry.find('=');
                     if (eq != std::string::npos)
-                    {
                         mergedEnv[entry.substr(0, eq)] = entry.substr(eq + 1);
-                    }
                 }
             }
             for (const auto &[k, v] : opts.env)
-            {
                 mergedEnv[k] = v;
-            }
 
             std::vector<std::string> envStrings;
             std::vector<char *> envp;
@@ -268,7 +298,7 @@ namespace xell
             }
             envp.push_back(nullptr);
 
-            // Resolve executable path via PATH (from mergedEnv first, then process env)
+            // Resolve the program through PATH (the child's PATH first)
             std::string executablePath = argv[0];
             if (executablePath.find('/') == std::string::npos)
             {
@@ -278,344 +308,311 @@ namespace xell
                     pathStr = pathIt->second;
                 else if (const char *pathEnv = std::getenv("PATH"))
                     pathStr = pathEnv;
-
-                if (!pathStr.empty())
+                size_t pos = 0;
+                while (!pathStr.empty() && pos <= pathStr.size())
                 {
-                    size_t pos = 0;
-                    while (pos <= pathStr.size())
+                    size_t sep = pathStr.find(':', pos);
+                    if (sep == std::string::npos)
+                        sep = pathStr.size();
+                    std::string dir = pathStr.substr(pos, sep - pos);
+                    if (dir.empty())
+                        dir = ".";
+                    std::string full = dir + "/" + executablePath;
+                    struct stat st;
+                    if (stat(full.c_str(), &st) == 0 && S_ISREG(st.st_mode) && access(full.c_str(), X_OK) == 0)
                     {
-                        size_t sep = pathStr.find(':', pos);
-                        if (sep == std::string::npos)
-                            sep = pathStr.size();
-                        std::string dir = pathStr.substr(pos, sep - pos);
-                        if (dir.empty())
-                            dir = ".";
-                        std::string full = dir + "/" + executablePath;
-                        struct stat st;
-                        if (stat(full.c_str(), &st) == 0 && S_ISREG(st.st_mode) &&
-                            access(full.c_str(), X_OK) == 0)
-                        {
-                            executablePath = full;
-                            break;
-                        }
-                        if (sep == pathStr.size())
-                            break;
-                        pos = sep + 1;
+                        executablePath = full;
+                        break;
                     }
+                    if (sep == pathStr.size())
+                        break;
+                    pos = sep + 1;
                 }
             }
 
-            // Prepare argv
             std::vector<char *> childArgv;
             childArgv.reserve(argv.size() + 1);
             for (const auto &arg : argv)
-            {
                 childArgv.push_back(const_cast<char *>(arg.c_str()));
-            }
             childArgv.push_back(nullptr);
+
+            // Everything the child needs is computed before fork().
+            long maxFd = sysconf(_SC_OPEN_MAX);
+            if (maxFd < 0 || maxFd > 65536)
+                maxFd = 65536;
+            const bool stdinNull = !opts.hasInput && opts.stdinMode == "closed";
+            const bool stdoutNull = !wantOut && opts.discardStdout;
+            const bool stderrNull = !wantErr && !opts.mergeStderr && opts.discardStderr;
+
+            // A child that reads the terminal and has no timeout stays in our
+            // process group, like a shell's foreground job: Ctrl-C reaches
+            // it, and /dev/tty (less, sudo, ssh, an editor) works. Anything
+            // else gets its own session, so a timeout or output limit can
+            // kill the whole tree and it can't grab the terminal.
+            const bool ownSession = !(opts.stdinMode == "inherit" && !opts.hasInput && opts.timeoutSeconds <= 0);
 
             pid_t pid = fork();
             if (pid < 0)
             {
-                if (opts.captureStdout) { close(stdoutPipe[0]); close(stdoutPipe[1]); }
-                if (opts.captureStderr) { close(stderrPipe[0]); close(stderrPipe[1]); }
-                close(errPipe[0]); close(errPipe[1]);
-                throw ProcessError("fork() failed: " + std::string(strerror(errno)), line);
+                int e = errno;
+                closeAll();
+                throw ProcessError("fork() failed: " + std::string(strerror(e)), line);
             }
 
             if (pid == 0)
             {
-                // Child process
-                setsid();
-                close(errPipe[0]);
-
-                // Configure stdin
-                if (opts.stdinMode == "closed")
+                // ---- child
+                if (ownSession)
+                    setsid();
+                signal(SIGPIPE, SIG_DFL);
+                if (opts.hasInput)
+                    dup2(stdinPipe[0], STDIN_FILENO);
+                if (wantOut)
+                    dup2(stdoutPipe[1], STDOUT_FILENO);
+                if (wantErr)
+                    dup2(stderrPipe[1], STDERR_FILENO);
+                if (stdinNull || stdoutNull || stderrNull)
                 {
-                    int nullFd = open("/dev/null", O_RDONLY);
+                    int nullFd = open("/dev/null", O_RDWR);
                     if (nullFd >= 0)
                     {
-                        dup2(nullFd, STDIN_FILENO);
-                        close(nullFd);
+                        if (stdinNull)
+                            dup2(nullFd, STDIN_FILENO);
+                        if (stdoutNull)
+                            dup2(nullFd, STDOUT_FILENO);
+                        if (stderrNull)
+                            dup2(nullFd, STDERR_FILENO);
+                        if (nullFd > 2)
+                            close(nullFd);
                     }
                 }
+                if (opts.mergeStderr)
+                    dup2(STDOUT_FILENO, STDERR_FILENO);
+                closeInheritedFds(errPipe[1], maxFd);
 
-                // Configure stdout
-                if (opts.captureStdout)
+                if (!opts.cwd.empty() && chdir(opts.cwd.c_str()) != 0)
                 {
-                    close(stdoutPipe[0]);
-                    dup2(stdoutPipe[1], STDOUT_FILENO);
-                    close(stdoutPipe[1]);
+                    int err = errno;
+                    ssize_t w = write(errPipe[1], &err, sizeof(err));
+                    (void)w;
+                    _exit(127);
                 }
-
-                // Configure stderr
-                if (opts.captureStderr)
-                {
-                    close(stderrPipe[0]);
-                    dup2(stderrPipe[1], STDERR_FILENO);
-                    close(stderrPipe[1]);
-                }
-
-                // Configure cwd
-                if (!opts.cwd.empty())
-                {
-                    if (chdir(opts.cwd.c_str()) != 0)
-                    {
-                        int err = errno;
-                        ssize_t w = write(errPipe[1], &err, sizeof(err));
-                        (void)w;
-                        _exit(127);
-                    }
-                }
-
-                // Execute
                 execve(executablePath.c_str(), childArgv.data(), envp.data());
-
                 int err = errno;
                 ssize_t w = write(errPipe[1], &err, sizeof(err));
                 (void)w;
                 _exit(127);
             }
 
-            // Parent process
+            // ---- parent
             close(errPipe[1]);
-            if (opts.captureStdout) close(stdoutPipe[1]);
-            if (opts.captureStderr) close(stderrPipe[1]);
+            errPipe[1] = -1;
+            if (stdinPipe[0] >= 0) { close(stdinPipe[0]); stdinPipe[0] = -1; }
+            if (stdoutPipe[1] >= 0) { close(stdoutPipe[1]); stdoutPipe[1] = -1; }
+            if (stderrPipe[1] >= 0) { close(stderrPipe[1]); stderrPipe[1] = -1; }
 
-            // Check if execve failed
             int childErr = 0;
-            ssize_t nErr = read(errPipe[0], &childErr, sizeof(childErr));
+            ssize_t nErr;
+            do
+                nErr = read(errPipe[0], &childErr, sizeof(childErr));
+            while (nErr < 0 && errno == EINTR);
             close(errPipe[0]);
+            errPipe[0] = -1;
             if (nErr == sizeof(childErr))
             {
                 int st = 0;
                 waitpid(pid, &st, 0);
-                if (opts.captureStdout) close(stdoutPipe[0]);
-                if (opts.captureStderr) close(stderrPipe[0]);
+                closeAll();
                 throw ProcessError("Failed to execute '" + argv[0] + "': " + std::string(strerror(childErr)), line);
             }
 
-            std::string rawStdout;
-            std::string rawStderr;
+            std::string rawStdout, rawStderr;
             bool timedOut = false;
             bool outputLimitExceeded = false;
             int status = 0;
+            const bool hasTimeout = opts.timeoutSeconds > 0.0;
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::duration<double>(opts.timeoutSeconds);
 
-            bool hasTimeout = opts.timeoutSeconds > 0.0;
-            auto startTime = std::chrono::steady_clock::now();
-            auto deadline = startTime + std::chrono::duration<double>(opts.timeoutSeconds);
-
-            if (opts.captureStdout || opts.captureStderr)
+            int inFd = stdinPipe[1], outFd = stdoutPipe[0], errFd = stderrPipe[0];
+            stdinPipe[1] = stdoutPipe[0] = stderrPipe[0] = -1; // owned below
+            size_t inOff = 0;
+            if (inFd >= 0)
             {
-                pollfd pfds[2];
-                int nfds = 0;
-                int stdoutIdx = -1;
-                int stderrIdx = -1;
-
-                if (opts.captureStdout)
+                if (opts.input.empty())
                 {
-                    stdoutIdx = nfds;
-                    pfds[nfds].fd = stdoutPipe[0];
-                    pfds[nfds].events = POLLIN | POLLHUP | POLLERR;
-                    pfds[nfds].revents = 0;
-                    nfds++;
+                    close(inFd);
+                    inFd = -1;
                 }
+                else
+                    fcntl(inFd, F_SETFL, O_NONBLOCK);
+            }
+            if (outFd >= 0)
+                fcntl(outFd, F_SETFL, O_NONBLOCK);
+            if (errFd >= 0)
+                fcntl(errFd, F_SETFL, O_NONBLOCK);
 
-                if (opts.captureStderr)
-                {
-                    stderrIdx = nfds;
-                    pfds[nfds].fd = stderrPipe[0];
-                    pfds[nfds].events = POLLIN | POLLHUP | POLLERR;
-                    pfds[nfds].revents = 0;
-                    nfds++;
-                }
+            // A program that exits without reading its input makes write()
+            // raise SIGPIPE: keep it blocked here and swallow it afterwards.
+            sigset_t pipeSet, oldMask;
+            sigemptyset(&pipeSet);
+            sigaddset(&pipeSet, SIGPIPE);
+            const bool maskPipe = inFd >= 0;
+            if (maskPipe)
+                pthread_sigmask(SIG_BLOCK, &pipeSet, &oldMask);
 
-                size_t totalBytes = 0;
-                bool stdoutClosed = !opts.captureStdout;
-                bool stderrClosed = !opts.captureStderr;
+            size_t totalBytes = 0;
+            auto drain = [&](int &fd, std::string &dst)
+            {
                 char buf[4096];
-
-                while (!stdoutClosed || !stderrClosed)
+                while (true)
                 {
-                    int timeoutMs = -1;
-                    if (hasTimeout)
+                    ssize_t n = read(fd, buf, sizeof(buf));
+                    if (n > 0)
                     {
-                        auto now = std::chrono::steady_clock::now();
-                        if (now >= deadline)
+                        totalBytes += static_cast<size_t>(n);
+                        dst.append(buf, static_cast<size_t>(n));
+                        if (opts.hasMaxOutputLimit && totalBytes > opts.maxOutputBytes)
                         {
-                            timedOut = true;
-                            break;
+                            outputLimitExceeded = true;
+                            return;
                         }
-                        auto remMs = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
-                        timeoutMs = (remMs < 0) ? 0 : static_cast<int>(remMs);
+                        continue;
                     }
+                    if (n < 0 && errno == EINTR)
+                        continue;
+                    if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+                        return;
+                    close(fd); // EOF or error
+                    fd = -1;
+                    return;
+                }
+            };
 
-                    int ret = poll(pfds, nfds, timeoutMs);
-                    if (ret < 0)
-                    {
-                        if (errno == EINTR) continue;
-                        break;
-                    }
-                    if (ret == 0)
+            while ((inFd >= 0 || outFd >= 0 || errFd >= 0) && !outputLimitExceeded)
+            {
+                int waitMs = -1;
+                if (hasTimeout)
+                {
+                    auto now = std::chrono::steady_clock::now();
+                    if (now >= deadline)
                     {
                         timedOut = true;
                         break;
                     }
-
-                    // Read stdout
-                    if (stdoutIdx >= 0 && !stdoutClosed && (pfds[stdoutIdx].revents & (POLLIN | POLLHUP | POLLERR | POLLNVAL)))
+                    waitMs = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count());
+                }
+                pollfd pfds[3];
+                int n = 0, iIn = -1, iOut = -1, iErr = -1;
+                if (inFd >= 0) { iIn = n; pfds[n++] = {inFd, POLLOUT, 0}; }
+                if (outFd >= 0) { iOut = n; pfds[n++] = {outFd, POLLIN, 0}; }
+                if (errFd >= 0) { iErr = n; pfds[n++] = {errFd, POLLIN, 0}; }
+                int ret = poll(pfds, n, waitMs);
+                if (ret < 0)
+                {
+                    if (errno == EINTR)
+                        continue;
+                    break;
+                }
+                if (ret == 0)
+                {
+                    timedOut = hasTimeout;
+                    if (hasTimeout)
+                        break;
+                    continue;
+                }
+                if (iIn >= 0 && pfds[iIn].revents)
+                {
+                    if (pfds[iIn].revents & POLLOUT)
                     {
-                        if (pfds[stdoutIdx].revents & POLLNVAL)
+                        ssize_t w = write(inFd, opts.input.data() + inOff, opts.input.size() - inOff);
+                        if (w > 0)
+                            inOff += static_cast<size_t>(w);
+                        if ((w < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) ||
+                            inOff >= opts.input.size())
                         {
-                            pfds[stdoutIdx].fd = -1;
-                            stdoutClosed = true;
+                            close(inFd); // done, or the program stopped reading
+                            inFd = -1;
                         }
-                        else while (true)
-                        {
-                            ssize_t n = read(pfds[stdoutIdx].fd, buf, sizeof(buf));
-                            if (n > 0)
-                            {
-                                totalBytes += static_cast<size_t>(n);
-                                rawStdout.append(buf, static_cast<size_t>(n));
-                                if (opts.hasMaxOutputLimit && totalBytes > opts.maxOutputBytes)
-                                {
-                                    outputLimitExceeded = true;
-                                    break;
-                                }
-                            }
-                            else if (n == 0)
-                            {
-                                close(pfds[stdoutIdx].fd);
-                                pfds[stdoutIdx].fd = -1;
-                                stdoutClosed = true;
-                                break;
-                            }
-                            else
-                            {
-                                if (errno == EAGAIN || errno == EWOULDBLOCK) break;
-                                close(pfds[stdoutIdx].fd);
-                                pfds[stdoutIdx].fd = -1;
-                                stdoutClosed = true;
-                                break;
-                            }
-                        }
-                        if (outputLimitExceeded) break;
                     }
-
-                    // Read stderr
-                    if (stderrIdx >= 0 && !stderrClosed && (pfds[stderrIdx].revents & (POLLIN | POLLHUP | POLLERR | POLLNVAL)))
+                    else
                     {
-                        if (pfds[stderrIdx].revents & POLLNVAL)
-                        {
-                            pfds[stderrIdx].fd = -1;
-                            stderrClosed = true;
-                        }
-                        else while (true)
-                        {
-                            ssize_t n = read(pfds[stderrIdx].fd, buf, sizeof(buf));
-                            if (n > 0)
-                            {
-                                totalBytes += static_cast<size_t>(n);
-                                rawStderr.append(buf, static_cast<size_t>(n));
-                                if (opts.hasMaxOutputLimit && totalBytes > opts.maxOutputBytes)
-                                {
-                                    outputLimitExceeded = true;
-                                    break;
-                                }
-                            }
-                            else if (n == 0)
-                            {
-                                close(pfds[stderrIdx].fd);
-                                pfds[stderrIdx].fd = -1;
-                                stderrClosed = true;
-                                break;
-                            }
-                            else
-                            {
-                                if (errno == EAGAIN || errno == EWOULDBLOCK) break;
-                                close(pfds[stderrIdx].fd);
-                                pfds[stderrIdx].fd = -1;
-                                stderrClosed = true;
-                                break;
-                            }
-                        }
-                        if (outputLimitExceeded) break;
+                        close(inFd);
+                        inFd = -1;
                     }
                 }
+                if (iOut >= 0 && pfds[iOut].revents)
+                    drain(outFd, rawStdout);
+                if (iErr >= 0 && pfds[iErr].revents && !outputLimitExceeded)
+                    drain(errFd, rawStderr);
+            }
+            for (int *fd : {&inFd, &outFd, &errFd})
+                if (*fd >= 0)
+                {
+                    close(*fd);
+                    *fd = -1;
+                }
+            if (maskPipe)
+            {
+                sigset_t pending;
+                sigpending(&pending);
+                if (sigismember(&pending, SIGPIPE))
+                {
+                    int sig = 0;
+                    sigwait(&pipeSet, &sig);
+                }
+                pthread_sigmask(SIG_SETMASK, &oldMask, nullptr);
+            }
 
-                if (stdoutIdx >= 0 && !stdoutClosed)
+            // Wait for the exit (pipes may close earlier than the process).
+            if (timedOut || outputLimitExceeded)
+                killProcessGroup(pid, status, ownSession);
+            else if (hasTimeout)
+            {
+                while (true)
                 {
-                    close(pfds[stdoutIdx].fd);
-                    stdoutClosed = true;
-                }
-                if (stderrIdx >= 0 && !stderrClosed)
-                {
-                    close(pfds[stderrIdx].fd);
-                    stderrClosed = true;
-                }
-
-                if (timedOut || outputLimitExceeded)
-                {
-                    killProcessGroup(pid, status);
-                }
-                else
-                {
-                    waitpid(pid, &status, 0);
+                    pid_t r = waitpid(pid, &status, WNOHANG);
+                    if (r > 0)
+                        break;
+                    if (r < 0)
+                    {
+                        if (errno == EINTR)
+                            continue;
+                        break;
+                    }
+                    if (std::chrono::steady_clock::now() >= deadline)
+                    {
+                        timedOut = true;
+                        killProcessGroup(pid, status, ownSession);
+                        break;
+                    }
+                    struct timespec ts = {0, 10000000}; // 10ms
+                    nanosleep(&ts, nullptr);
                 }
             }
             else
             {
-                // Plain mode (inherited stdout/stderr)
-                if (hasTimeout)
+                while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
                 {
-                    while (true)
-                    {
-                        pid_t r = waitpid(pid, &status, WNOHANG);
-                        if (r > 0) break;
-                        if (r < 0) { if (errno == EINTR) continue; break; }
-
-                        auto now = std::chrono::steady_clock::now();
-                        if (now >= deadline)
-                        {
-                            timedOut = true;
-                            killProcessGroup(pid, status);
-                            break;
-                        }
-                        struct timespec ts = {0, 10000000}; // 10ms
-                        nanosleep(&ts, nullptr);
-                    }
-                }
-                else
-                {
-                    waitpid(pid, &status, 0);
                 }
             }
 
             ProcessExecutionResult result;
-            result.stdoutStr = decodeUtf8Lossy(rawStdout);
-            result.stderrStr = decodeUtf8Lossy(rawStderr);
+            result.stdoutStr = opts.rawOutput ? std::move(rawStdout) : decodeUtf8Lossy(rawStdout);
+            result.stderrStr = opts.rawOutput ? std::move(rawStderr) : decodeUtf8Lossy(rawStderr);
             result.timedOut = timedOut;
             result.outputLimitExceeded = outputLimitExceeded;
-
             if (WIFEXITED(status))
             {
                 result.exitCode = WEXITSTATUS(status);
-                result.signalNum = 0;
-                result.success = (result.exitCode == 0) && !timedOut && !outputLimitExceeded;
+                result.success = result.exitCode == 0 && !timedOut && !outputLimitExceeded;
             }
             else if (WIFSIGNALED(status))
             {
                 result.signalNum = WTERMSIG(status);
                 result.exitCode = 128 + result.signalNum;
-                result.success = false;
             }
             else
-            {
                 result.exitCode = -1;
-                result.signalNum = 0;
-                result.success = false;
-            }
-
             return result;
         }
     };
@@ -625,51 +622,3 @@ namespace xell
 #ifdef _WIN32
 #include "shell_runner_win.hpp"
 #endif
-
-namespace xell
-{
-    // Run a command string with the POSIX shell (sh -c) and return its
-    // stdout; stderr and stdin stay the caller's. Like popen(cmd, "r") on
-    // POSIX, and the same shell on Windows (no cmd.exe), so a command string
-    // means the same thing on every OS. exitCode: -1 if it could not start.
-    inline std::string shellCapture(const std::string &cmd, int *exitCode = nullptr)
-    {
-#ifdef _WIN32
-        ProcessOptions o;
-        o.stdinMode = "inherit";
-        o.captureStdout = true;
-        o.captureStderr = false;
-        o.hasMaxOutputLimit = false;
-        try
-        {
-            auto r = ShellRunner::run({"/bin/sh", "-c", cmd}, o);
-            if (exitCode)
-                *exitCode = r.exitCode;
-            return r.stdoutStr;
-        }
-        catch (...)
-        {
-            if (exitCode)
-                *exitCode = -1;
-            return {};
-        }
-#else
-        std::string out;
-        FILE *fp = ::popen(cmd.c_str(), "r");
-        if (!fp)
-        {
-            if (exitCode)
-                *exitCode = -1;
-            return out;
-        }
-        char buf[4096];
-        size_t n;
-        while ((n = fread(buf, 1, sizeof(buf), fp)) > 0)
-            out.append(buf, n);
-        int st = ::pclose(fp);
-        if (exitCode)
-            *exitCode = st == -1 ? -1 : (WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st));
-        return out;
-#endif
-    }
-} // namespace xell
