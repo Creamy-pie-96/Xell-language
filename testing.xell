@@ -1,18 +1,43 @@
-x = input("name")
-y=3
-c=4
-t=5
-m="hello"
-u=6
-v = "hello"
-shell
-{
-pwd
-}
--->afa<--
-#
-print("ho"+x)
+# Core Variables And Data Types
 
-x = y
-z = 2*y
-# hehe
+# Primitives
+count = 42                     # integer
+pi = 3.14159                   # float
+z = 2 + 3i                     # complex number (2+3i)
+name = "Xell"                  # string
+ready = true                   # boolean
+nothing = none                 # null value
+data = b"\x48\x65\x6c\x6c\x6f" # byte string
+
+# Collections
+list = [1, 2, 3]
+tuple = (1, "two", 3.0)
+set = {1, 2, 3}                 # mutable set
+frozen = ~{1, 2, 3}             # immutable frozen_set
+map = { "a": 1, "b": 2 }
+
+# Print values and types
+print(f"count: {count} | type: {type(count)}")
+print(f"pi: {pi} | type: {type(pi)}")
+print(f"z: {z} | type: {type(z)}")
+print(f"name: {name} | type: {type(name)}")
+print(f"ready: {ready} | type: {type(ready)}")
+print(f"nothing: {nothing} | type: {type(nothing)}")
+print(f"data: {data} | type: {type(data)}")
+
+print(f"list: {list} | type: {type(list)}")
+print(f"tuple: {tuple} | type: {type(tuple)}")
+print(f"set: {set} | type: {type(set)}")
+print(f"frozen: {frozen} | type: {type(frozen)}")
+print(f"map: {map} | type: {type(map)}")
+
+fn greet(name:str,parenless=true): 
+    print(type(name))
+    return = str(f"hello,{name}")
+    if parenless : print return
+    else : give return
+    ;
+;
+
+greet "prithu"
+print(greet (10,false))

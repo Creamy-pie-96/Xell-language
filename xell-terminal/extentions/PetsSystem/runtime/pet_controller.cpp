@@ -2,10 +2,14 @@
 
 #include <SDL3/SDL.h>
 
+#include "common/json.hpp"
+
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <iostream>
+#include <sstream>
 
 namespace xell::pets
 {
@@ -64,6 +68,11 @@ namespace xell::pets
         std::vector<std::filesystem::path> candidates;
         if (base)
             candidates.push_back(std::filesystem::path(base) / "assets/pets" / fname);
+        {
+            // Installed layout: <prefix>/bin/xell-terminal -> <prefix>/share/xell-terminal/assets/pets
+            if (base)
+                candidates.push_back(std::filesystem::path(base) / ".." / "share" / "xell-terminal" / "assets/pets" / fname);
+        }
         candidates.push_back(std::filesystem::path("assets/pets") / fname);
         candidates.push_back(std::filesystem::path("extentions/PetsSystem/assets/free-low-poly-animals-cc0/GLB") / fname);
         candidates.push_back(std::filesystem::path("../extentions/PetsSystem/assets/free-low-poly-animals-cc0/GLB") / fname);
@@ -109,6 +118,11 @@ namespace xell::pets
         sdlRenderer_ = renderer;
         if (!petRenderer_.init(128))
             return false;
+        if (!emotes_.init(petRenderer_, renderer, displaySizePx_))
+            std::cerr << "[PetController] Emotes disabled (sprite bake failed)\n";
+        config_.init();
+        applyConfig();
+        loadLearned();
         initialized_ = true;
         syncActivePets();
         return true;
@@ -118,6 +132,7 @@ namespace xell::pets
     {
         if (!initialized_)
             return;
+        saveLearned();
         {
             GlContextGuard guard(petRenderer_);
             auto view = registry_.view<PetComponent>();
@@ -127,6 +142,7 @@ namespace xell::pets
             social_.clear();
             modelCache_.clear();
         }
+        emotes_.shutdown();
         petRenderer_.shutdown();
         initialized_ = false;
     }
@@ -156,6 +172,36 @@ namespace xell::pets
         return {220.0f + 140.0f * static_cast<float>(idx), 220.0f};
     }
 
+    // The pet's real silhouette, facing you and turned to walk, from one synchronous render each.
+    PetBounds PetController::measureBounds(PetSpecies species, PetComponent &pet, const PetModel &model)
+    {
+        if (auto it = boundsCache_.find(species); it != boundsCache_.end())
+            return it->second;
+
+        const float D = displaySizePx_;
+        const float pivot = PetRenderer::kFootPivot;
+        auto toBox = [&](const glm::vec4 &uv) {
+            return BodyBox{(uv.x - 0.5f) * D, (uv.z - 0.5f) * D, (uv.y - pivot) * D, (uv.w - pivot) * D};
+        };
+        PetBounds b;
+        glm::vec4 front{}, side{};
+        GlContextGuard guard(petRenderer_);
+        if (petRenderer_.measureSilhouette(model, pet.animator.jointMatrices(), pet.animator.nodeWorldTransforms(), 0.0f, front) &&
+            petRenderer_.measureSilhouette(model, pet.animator.jointMatrices(), pet.animator.nodeWorldTransforms(), 68.0f, side))
+        {
+            b.front = toBox(front);
+            b.side = toBox(side);
+            b.measured = true;
+            boundsCache_[species] = b;
+        }
+        else
+        {
+            const float hw = D * pet.personality.bodyHalfWidthFrac; // fallback, not cached
+            b.front = b.side = BodyBox{-hw, hw, -D * 0.7f, 0.0f};
+        }
+        return b;
+    }
+
     void PetController::spawnPet(PetSpecies species)
     {
         const PetModel *model = getOrLoadModel(species);
@@ -171,8 +217,7 @@ namespace xell::pets
 
         auto &pet = registry_.emplace<PetComponent>(e);
         pet.species = species;
-        pet.personality = defaultPersonality(species);
-        pet.personality.baseAwarenessPx = awarenessRadiusPx_;
+        pet.personality = personalityFor(species);
         if (auto &saved = savedMemory_[static_cast<std::size_t>(species)])
         {
             pet.memory = *saved; // affection, home bed, etc. survive a toggle
@@ -180,6 +225,8 @@ namespace xell::pets
         }
         pet.rng.seed(static_cast<std::minstd_rand::result_type>(rng_()));
         pet.animator.bindModel(model);
+        pet.agentId = brain::agentIdOf(e);
+        pet.bounds = measureBounds(species, pet, *model);
 
         GlContextGuard guard(petRenderer_);
         pet.renderTarget = petRenderer_.createTarget(sdlRenderer_);
@@ -194,7 +241,9 @@ namespace xell::pets
             return;
         auto &pet = registry_.get<PetComponent>(e);
         savedMemory_[static_cast<std::size_t>(pet.species)] = pet.memory;
+        saveLearned();
         social_.abortFor(e);
+        emotes_.forget(e);
         if (session_.diagnostic.claimedBy == e)
             session_.diagnostic.claimedBy = entt::null;
         {
@@ -262,6 +311,7 @@ namespace xell::pets
         else if (std::strcmp(key, "petHeadLookInnerPx") == 0)
         {
             const float v = std::clamp(value, 0.0f, 400.0f);
+            headLookInnerPx_ = v;
             auto view = registry_.view<PetComponent>();
             for (auto entity : view)
                 view.get<PetComponent>(entity).personality.headLookInnerPx = v;
@@ -290,6 +340,8 @@ namespace xell::pets
         }
 
         const float vw = static_cast<float>(viewportW_), vh = static_cast<float>(viewportH_);
+        environment_.setCeiling(kPetTopMargin + displaySizePx_);
+        navigator_.setSprite(displaySizePx_, kPetTopMargin);
         environment_.setSurfaces(rects, count, vw, vh);
         navigator_.setSurfaces(rects, count, vw, vh);
 
@@ -379,7 +431,10 @@ namespace xell::pets
             const float moved = cursor_.hasPosition() ? glm::length(pos - cursor_.pos()) : 1.0e9f;
             cursor_.push(pos, now);
             if (moved > 4.0f)
+            {
                 session_.idleSinceInput = 0.0f; // micro-jitter doesn't count as activity
+                session_.noteMouse();
+            }
             break;
         }
         case T::CaretMoved:
@@ -402,6 +457,7 @@ namespace xell::pets
             else
                 broadcast({StimulusType::FileSaved, where, now});
             session_.sinceFileSaved = 0.0f;
+            session_.addPulse(where, 0.5f, 5.0f);
             break;
         }
         case T::BuildStarted:
@@ -409,11 +465,13 @@ namespace xell::pets
             session_.buildRunning = true;
             session_.buildElapsed = 0.0f;
             broadcast({StimulusType::BuildStarted, pos, now});
+            session_.addPulse(pos, 0.8f, 10.0f, 200.0f);
             break;
         case T::BuildCompleted:
             session_.idleSinceInput = 0.0f;
             session_.buildRunning = false;
             session_.sinceBuildEnded = 0.0f;
+            session_.addPulse(pos, event.ok ? 0.6f : 0.9f, 8.0f, 200.0f);
             if (event.ok)
             {
                 const int streakBefore = session_.buildFailStreak;
@@ -438,6 +496,7 @@ namespace xell::pets
         case T::DiagnosticRaised:
             session_.idleSinceInput = 0.0f;
             assignDiagnostic(pos);
+            session_.addPulse(pos, 0.7f, 10.0f);
             break;
         case T::BreakpointHit:
             session_.idleSinceInput = 0.0f;
@@ -445,6 +504,11 @@ namespace xell::pets
             session_.breakpointPos = pos;
             session_.breakpointElapsed = 0.0f;
             broadcast({StimulusType::BreakpointHit, pos, now});
+            session_.addPulse(pos, 1.0f, 15.0f);
+            break;
+        case T::OutputBurst:
+            // Streaming output is not user input: only feeds the interactivity field.
+            session_.addPulse(pos, std::clamp(event.value, 0.0f, 1.0f), 3.0f, 180.0f);
             break;
         case T::DebugContinued:
             session_.idleSinceInput = 0.0f;
@@ -460,7 +524,115 @@ namespace xell::pets
     BrainWorld PetController::makeWorld(double now)
     {
         return BrainWorld{registry_, environment_, navigator_, cursor_, session_, social_,
-                          pendingImpulses_, hardLandings_, now, displaySizePx_};
+                          pendingImpulses_, hardLandings_, now, displaySizePx_, &config_.config().social};
+    }
+
+    // ------------------------------------------------------------ pets.json
+    PetPersonality PetController::personalityFor(PetSpecies s) const
+    {
+        PetPersonality p = config_.config().of(s);
+        p.baseAwarenessPx = awarenessRadiusPx_; // app settings (Settings > Pet) apply to every pet
+        if (headLookInnerPx_ >= 0.0f)
+            p.headLookInnerPx = headLookInnerPx_;
+        return p;
+    }
+
+    // Live: personalities and tunings change, memories (what each pet feels and learned) don't.
+    void PetController::applyConfig()
+    {
+        appliedConfig_ = config_.generation();
+        emotes_.setTuning(config_.config().emotes);
+        auto view = registry_.view<PetComponent>();
+        for (auto e : view)
+        {
+            auto &pet = view.get<PetComponent>(e);
+            pet.personality = personalityFor(pet.species);
+        }
+    }
+
+    // ------------------------------------------------------- pets_memory.json
+    // What the pets learned (who they like, which places) survives restarts. Kept apart from
+    // pets.json so editing the characteristics never wipes it.
+    void PetController::saveLearned()
+    {
+        std::array<const PetMemory *, kSpeciesCount> mem{};
+        auto view = registry_.view<const PetComponent>();
+        for (auto e : view)
+        {
+            const auto &pet = view.get<const PetComponent>(e);
+            mem[static_cast<std::size_t>(pet.species)] = &pet.memory;
+        }
+        for (std::size_t i = 0; i < kSpeciesCount; ++i)
+            if (!mem[i] && savedMemory_[i])
+                mem[i] = &*savedMemory_[i];
+
+        std::ostringstream o;
+        o << "{\n  \"version\": 1";
+        char buf[32];
+        for (std::size_t i = 0; i < kSpeciesCount; ++i)
+        {
+            if (!mem[i])
+                continue;
+            const PetMemory &m = *mem[i];
+            o << ",\n  \"" << speciesKey(static_cast<PetSpecies>(i)) << "\": {\n";
+            std::snprintf(buf, sizeof(buf), "%.4f", m.affection);
+            o << "    \"affection\": " << buf << ",\n    \"liking\": [";
+            for (std::size_t k = 0; k < kSpeciesCount; ++k)
+            {
+                std::snprintf(buf, sizeof(buf), "%.4f", m.liking[k]);
+                o << (k ? ", " : "") << buf;
+            }
+            o << "],\n    \"places\": [";
+            for (std::size_t k = 0; k < m.places.v.size(); ++k)
+            {
+                std::snprintf(buf, sizeof(buf), "%.3f", m.places.v[k]);
+                o << (k ? (k % PlaceMap::kW ? ", " : ",\n      ") : "") << buf;
+            }
+            o << "]\n  }";
+        }
+        o << "\n}\n";
+        writeTextFile(petMemoryPath(), o.str());
+    }
+
+    void PetController::loadLearned()
+    {
+        std::string text;
+        if (!readTextFile(petMemoryPath(), text))
+            return; // nothing learned yet
+        json::Value root;
+        try
+        {
+            root = json::parse(text);
+        }
+        catch (const std::exception &e)
+        {
+            std::cerr << "[pets] " << petMemoryPath().string() << ": " << e.what() << " (starting fresh)\n";
+            return;
+        }
+        for (PetSpecies s : kAllSpecies)
+        {
+            const json::Value &v = root[speciesKey(s)];
+            if (!v.isObject())
+                continue;
+            auto &slot = savedMemory_[static_cast<std::size_t>(s)];
+            if (!slot)
+                slot = PetMemory{};
+            PetMemory &m = *slot;
+            m.affection = std::clamp(static_cast<float>(v.getFloat("affection", m.affection)), 0.0f, 1.0f);
+            const json::Value &lk = v["liking"];
+            if (lk.isArray() && lk.asArray().size() == kSpeciesCount)
+            {
+                for (std::size_t k = 0; k < kSpeciesCount; ++k)
+                    if (lk[k].isNumber())
+                        m.liking[k] = std::clamp(static_cast<float>(lk[k].asFloat()), -1.0f, 1.0f);
+                m.likingSeeded = true;
+            }
+            const json::Value &pl = v["places"];
+            if (pl.isArray() && pl.asArray().size() == m.places.v.size())
+                for (std::size_t k = 0; k < m.places.v.size(); ++k)
+                    if (pl[k].isNumber())
+                        m.places.v[k] = std::clamp(static_cast<float>(pl[k].asFloat()), -1.0f, 1.0f);
+        }
     }
 
     void PetController::handleHardLandings()
@@ -498,14 +670,47 @@ namespace xell::pets
         cursor_.update(now, dt);
         session_.update(dt);
 
+        if (config_.poll(dtSeconds) || config_.generation() != appliedConfig_)
+            applyConfig();
+        memorySaveTimer_ -= dt;
+        if (memorySaveTimer_ <= 0.0f)
+        {
+            memorySaveTimer_ = 60.0f;
+            saveLearned();
+        }
+
         BrainWorld world = makeWorld(now);
         social_.update(world, dt);
 
         auto view = registry_.view<PetComponent, PetPhysicsState>();
+
+        // Every pet is an obstacle to the others (snapshot once per tick, before anyone moves).
+        {
+            std::vector<AgentBox> agents;
+            for (auto entity : view)
+            {
+                const auto &pet = view.get<PetComponent>(entity);
+                const auto &phys = view.get<PetPhysicsState>(entity);
+                if (pet.attachedToCursor)
+                    continue;
+                AgentBox a;
+                a.id = pet.agentId;
+                a.species = static_cast<std::uint8_t>(pet.species);
+                a.x = phys.x;
+                a.y = phys.y;
+                a.box = brain::bodyBox(pet, phys);
+                a.onGround = phys.onGround;
+                a.surfaceId = phys.currentSurfaceId;
+                agents.push_back(a);
+            }
+            environment_.setAgents(std::move(agents));
+        }
+
         for (auto entity : view)
             brain::tick(world, entity, view.get<PetComponent>(entity), view.get<PetPhysicsState>(entity), dt);
 
         handleHardLandings();
+        emotes_.update(registry_, dt);
 
         // 60 FPS skeletal animation + async PBO FBO update
         constexpr float kAnimStep = 1.0f / 60.0f;
@@ -521,6 +726,12 @@ namespace xell::pets
                 if (const PetModel *m = getOrLoadModel(pet.species))
                 {
                     pet.animator.update(stepDt);
+                    glm::vec3 head;
+                    if (pet.animator.headModelPosition(head))
+                    {
+                        pet.headUV = PetRenderer::spriteUV(head, phys.yawDeg);
+                        pet.headKnown = true;
+                    }
                     petRenderer_.renderFrame(pet.renderTarget, *m, pet.animator.jointMatrices(), pet.animator.nodeWorldTransforms(), phys.yawDeg);
                 }
             }
@@ -562,7 +773,9 @@ namespace xell::pets
             const auto &pet = view.get<PetComponent>(entity);
             const auto &phys = view.get<PetPhysicsState>(entity);
             const float footDip = visualOffsetSampler_ ? visualOffsetSampler_(phys.x, phys.y) : 0.0f;
-            petRenderer_.composite(renderer, pet.renderTarget, phys.x, phys.y + footDip, displaySizePx_);
+            petRenderer_.composite(renderer, pet.renderTarget, phys.x, phys.y + footDip, displaySizePx_,
+                                   pet.body.scaleX, pet.body.scaleY, pet.body.leanDeg);
         }
+        emotes_.render(renderer, registry_, displaySizePx_); // on top of every pet
     }
 } // namespace xell::pets

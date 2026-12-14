@@ -3,28 +3,31 @@
   "metadata": {
     "title": "testing",
     "created": "2026-12-09T22:45:31Z",
-    "modified": "2026-12-09T22:47:24Z",
+    "modified": "2026-12-11T18:38:51Z",
     "kernel": "xell",
     "kernel_version": "0.1"
   },
   "cells": [
     {
+      "id": "d6c4a10d",
+      "type": "markdown",
+      "source": "# Learing Xell. Getting started with basic prints",
+      "outputs": [],
+      "execution_count": null,
+      "metadata": {}
+    },
+    {
       "id": "57891abb",
       "type": "code",
-      "source": "print \"hi\"\nfor i in range(200):\n    i*2 \n    ;\n",
-      "outputs": [
-        {
-          "type": "stdout",
-          "text": "hi"
-        }
-      ],
-      "execution_count": 1,
+      "source": "print(\"hello, xell\")\nname = input(\"Enter your name\")\nprint(f\"Hello,{name}!\")",
+      "outputs": [],
+      "execution_count": null,
       "metadata": {}
     },
     {
       "id": "1ea656c0",
       "type": "markdown",
-      "source": "# Xell Builtins Audit\n\n## Overview\n\n### What is solid\n- **Registration & core dispatch:** Every `builtins_*.hpp` module is cleanly wired into `register_all.hpp` and `module_registry.hpp` with no duplicate or conflicting builtin names.\n- **Core I/O, math, collections, and regex happy paths:** Basic arithmetic, trigonometry, list/map/set primitives, JSON parsing/serialization, shell command execution, and standard regex matching work reliably on normal inputs, and RNG builtins (`random`, `random_int`, `random_choice`) properly use `thread_local` state.\n",
+      "source": "# Variables",
       "outputs": [],
       "execution_count": null,
       "metadata": {}
@@ -32,14 +35,70 @@
     {
       "id": "f3a1f9b6",
       "type": "code",
-      "source": "print \"hoo\"\nfor i in range(200):\n    i*2 \n    ;",
+      "source": "x = 10 \nimmutable y = 20\nz = y\nz = 30\nprint(type(x), type(y))\nprint(x, y, z)\n",
+      "outputs": [],
+      "execution_count": null,
+      "metadata": {}
+    },
+    {
+      "id": "571c7365",
+      "type": "code",
+      "source": "# Core Variables And Data Types\n\n# Primitives\ncount = 42                     # integer\npi = 3.14159                   # float\nz = 2 + 3i                     # complex number (2+3i)\nname = \"Xell\"                  # string\nready = true                   # boolean\nnothing = none                 # null value\ndata = b\"\\x48\\x65\\x6c\\x6c\\x6f\" # byte string\n\n# Collections\nlist = [1, 2, 3]\ntuple = (1, \"two\", 3.0)\nset = {1, 2, 3}                 # mutable set\nfrozen = ~{1, 2, 3}             # immutable frozen_set\nmap = { \"a\": 1, \"b\": 2 }\n",
+      "outputs": [],
+      "execution_count": null,
+      "metadata": {}
+    },
+    {
+      "id": "9790d9db",
+      "type": "markdown",
+      "source": "# Functions",
+      "outputs": [],
+      "execution_count": null,
+      "metadata": {}
+    },
+    {
+      "id": "58c6902a",
+      "type": "code",
+      "source": "fn greet(name): \n    print(f\"hello,{name}\")\n    ;\n\nprint(greet(\"prithu\"))",
+      "outputs": [],
+      "execution_count": null,
+      "metadata": {}
+    },
+    {
+      "id": "1a8cc6a5",
+      "type": "markdown",
+      "source": "# Conditionals and loop",
+      "outputs": [],
+      "execution_count": null,
+      "metadata": {}
+    },
+    {
+      "id": "109a86b7",
+      "type": "code",
+      "source": "for i in range(40):\n    if i%2 is 0: print \"even\" .\n    elif i%3 is 0 and i%5 is 0: print \"divisible by 3 and 5\" .\n    else : print \"holly shit\";\n    ;",
+      "outputs": [],
+      "execution_count": null,
+      "metadata": {}
+    },
+    {
+      "id": "5c8d2952",
+      "type": "markdown",
+      "source": "# shell command checking",
+      "outputs": [],
+      "execution_count": null,
+      "metadata": {}
+    },
+    {
+      "id": "f90f9b8c",
+      "type": "code",
+      "source": "$echo \"Repository clean\"",
       "outputs": [
         {
           "type": "stdout",
-          "text": "hoo"
+          "text": "Repository clean"
         }
       ],
-      "execution_count": 2,
+      "execution_count": 4,
       "metadata": {}
     }
   ]

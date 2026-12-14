@@ -152,7 +152,7 @@ namespace xterm
 
             if (isHovered)
             {
-                const Color symCol{22, 26, 34, 225};
+                const Color symCol{22, 26, 34, 235};
                 if (id == 1) // Close: crisp X
                 {
                     ui.drawLineThick(cx - 2.8f, cy - 2.8f, cx + 2.8f, cy + 2.8f, 1.5f, symCol);
@@ -162,19 +162,30 @@ namespace xterm
                 {
                     ui.drawLineThick(cx - 3.3f, cy, cx + 3.3f, cy, 1.6f, symCol);
                 }
-                else if (id == 3) // Maximize / Restore: opposing corner arrows
+                else if (id == 3) // Maximize / Restore: crisp square / overlapping squares
                 {
                     if (!maximized)
                     {
-                        // Maximize: outward arrows (top-right & bottom-left)
-                        ui.fillTriangle({cx + 3.2f, cy - 3.2f}, {cx + 0.2f, cy - 3.2f}, {cx + 3.2f, cy - 0.2f}, symCol);
-                        ui.fillTriangle({cx - 3.2f, cy + 3.2f}, {cx - 0.2f, cy + 3.2f}, {cx - 3.2f, cy + 0.2f}, symCol);
+                        // Maximize: crisp hollow square
+                        const float r = 3.2f;
+                        ui.drawLineThick(cx - r, cy - r, cx + r, cy - r, 1.5f, symCol);
+                        ui.drawLineThick(cx + r, cy - r, cx + r, cy + r, 1.5f, symCol);
+                        ui.drawLineThick(cx + r, cy + r, cx - r, cy + r, 1.5f, symCol);
+                        ui.drawLineThick(cx - r, cy + r, cx - r, cy - r, 1.5f, symCol);
                     }
                     else
                     {
-                        // Restore: inward arrows pointing toward center
-                        ui.fillTriangle({cx + 0.6f, cy - 0.6f}, {cx + 3.6f, cy - 0.6f}, {cx + 0.6f, cy - 3.6f}, symCol);
-                        ui.fillTriangle({cx - 0.6f, cy + 0.6f}, {cx - 3.6f, cy + 0.6f}, {cx - 0.6f, cy + 3.6f}, symCol);
+                        // Restore: two overlapping squares
+                        // Front square (bottom-left)
+                        ui.drawLineThick(cx - 3.4f, cy - 1.4f, cx + 1.4f, cy - 1.4f, 1.6f, symCol);
+                        ui.drawLineThick(cx + 1.4f, cy - 1.4f, cx + 1.4f, cy + 3.4f, 1.6f, symCol);
+                        ui.drawLineThick(cx + 1.4f, cy + 3.4f, cx - 3.4f, cy + 3.4f, 1.6f, symCol);
+                        ui.drawLineThick(cx - 3.4f, cy + 3.4f, cx - 3.4f, cy - 1.4f, 1.6f, symCol);
+                        // Back square (top-right, behind front square)
+                        ui.drawLineThick(cx - 1.4f, cy - 1.4f, cx - 1.4f, cy - 3.4f, 1.6f, symCol);
+                        ui.drawLineThick(cx - 1.4f, cy - 3.4f, cx + 3.4f, cy - 3.4f, 1.6f, symCol);
+                        ui.drawLineThick(cx + 3.4f, cy - 3.4f, cx + 3.4f, cy + 1.4f, 1.6f, symCol);
+                        ui.drawLineThick(cx + 3.4f, cy + 1.4f, cx + 1.4f, cy + 1.4f, 1.6f, symCol);
                     }
                 }
             }

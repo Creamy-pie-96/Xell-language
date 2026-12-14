@@ -246,7 +246,7 @@ incase score :
 ```xell
 try :
     # ...
-;
+
 catch e :
     incase e->type :
         is "TypeError" : handle_type_error(e) ;

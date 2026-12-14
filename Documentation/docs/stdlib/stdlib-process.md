@@ -168,7 +168,7 @@ print("This does NOT run")
 set_e()
 try:
     run("ls /nonexistent")
-;
+
 catch e:
     print("Command failed: " + e->message)
 ;

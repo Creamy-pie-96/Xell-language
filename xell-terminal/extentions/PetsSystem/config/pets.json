@@ -1,0 +1,606 @@
+{
+  "_about": "Xell pets. Every characteristic of each pet; saved edits apply live. Missing keys use built-in defaults; delete this file to regenerate it.",
+  "version": 1,
+  "species": {
+    "cat": {
+      "Temperament": {
+        "curiosityBase": 1.25,
+        "sociability": 0.6,
+        "playfulness": 0.65,
+        "laziness": 0.45,
+        "patrolTendency": 0.55,
+        "mischiefGain": 1
+      },
+      "Energy": {
+        "awakeDrain": 0.006,
+        "moveDrain": 0.012,
+        "sleepRecharge": 0.09
+      },
+      "Goals": {
+        "wPatrol": 0.9,
+        "wExplore": 0.7,
+        "wCozy": 1.4,
+        "wSleep": 1.2,
+        "wQuirk": 1,
+        "wTease": 0.35,
+        "goalBoredomSec": 40,
+        "goalRecoverySec": 50,
+        "goalStickiness": 0.08
+      },
+      "Mood": {
+        "moodTauSec": 8,
+        "moodKickTauSec": 25,
+        "valBaseline": 0.12,
+        "valAffection": 0.9,
+        "valAnnoyance": 1.3,
+        "valEnergy": 0.25,
+        "valPlace": 0.5,
+        "valEvents": 1,
+        "aroBaseline": -0.1,
+        "aroEnergy": 1.3,
+        "aroMischief": 0.6,
+        "aroSocial": 0.3,
+        "aroActivity": 0.3,
+        "moodPetGain": 0.4,
+        "moodHopGain": 0.5,
+        "humThreshold": 0.55,
+        "humIntervalSec": 16,
+        "huffThreshold": -0.35,
+        "huffIntervalSec": 12
+      },
+      "MoodEvents": {
+        "kickPetted": 0.5,
+        "kickShooed": -0.8,
+        "kickTreat": 0.3,
+        "kickBuildPassed": 0.3,
+        "kickBuildFailed": -0.3,
+        "kickHardLanding": -0.2,
+        "kickPlayedWell": 0.5,
+        "kickPokedAwake": -0.5,
+        "kickRefused": -0.25,
+        "kickLeftAlone": -0.12
+      },
+      "MoodGoals": {
+        "moodPatrolV": 0.05,
+        "moodPatrolA": 0.15,
+        "moodExploreV": 0.1,
+        "moodExploreA": 0.35,
+        "moodCozyV": 0.25,
+        "moodCozyA": -0.1,
+        "moodSleepV": 0,
+        "moodSleepA": -0.45,
+        "moodQuirkV": 0.1,
+        "moodQuirkA": 0,
+        "moodTeaseV": 0.15,
+        "moodTeaseA": 0.3,
+        "moodSocialV": 0.2,
+        "moodSocialA": 0.15
+      },
+      "Social": {
+        "wNuzzle": 1.3,
+        "wPoke": 0.7,
+        "wCurlUp": 1.4,
+        "wTag": 0.8,
+        "wStepAway": 0.9,
+        "socialRangePx": 380,
+        "refuseBias": 0.2,
+        "likingBaseline": 0.2,
+        "likingGain": 0.12,
+        "likingLoss": 0.18,
+        "likingTauSec": 900,
+        "wLiking": 0.5
+      },
+      "Places": {
+        "wPlace": 0.8,
+        "placeHalfLifeSec": 1800,
+        "placeSigma": 0.06,
+        "placePetted": 0.25,
+        "placeSlept": 0.02,
+        "placeTreat": 0.3,
+        "placeShooed": -0.6,
+        "placeHardLanding": -0.3,
+        "placeSleepBoost": 2
+      },
+      "Movement": {
+        "walkSpeed": 110,
+        "runSpeed": 230,
+        "turnRateDegPerSec": 330,
+        "jumpMaxRisePx": 220,
+        "jumpMaxGapPx": 260,
+        "canGlide": false,
+        "glideMaxFallSpeed": 90
+      },
+      "Hops": {
+        "hopPx": 26,
+        "hopArcPx": 52,
+        "hopDropArcPx": 18,
+        "hopMinArcPx": 10,
+        "hopDriftPx": 36,
+        "hopMaxVx": 420,
+        "evadeHopPx": 110
+      },
+      "Body": {
+        "bodyHalfWidthFrac": 0.26,
+        "personalSpacePx": 30,
+        "separationSpeed": 45
+      },
+      "Obstacles": {
+        "obstacleWait": 0.7,
+        "obstacleHop": 0.55,
+        "obstacleDetour": 0.25,
+        "obstaclePatienceSec": 2.2,
+        "obstacleLearnRate": 0.25
+      },
+      "Petting": {
+        "petWindowSec": 1,
+        "petMinStrokes": 2,
+        "petInsideFraction": 0.7,
+        "petPleasure": 1,
+        "petToleranceSec": 600,
+        "purrHz": 9.5,
+        "purrAmp": 0.014,
+        "breatheHz": 0.75,
+        "breatheAmp": 0.04,
+        "petLeanDeg": 8,
+        "petEyeClose": 1
+      },
+      "Emotes": {
+        "emoteScale": 1,
+        "heartIntervalSec": 0.42,
+        "zzzIntervalSec": 2.4
+      },
+      "Cursor": {
+        "innerLookWeight": 0,
+        "zoneHysteresisPx": 8,
+        "perchPawRadiusPx": 12,
+        "perchDwellSec": 0.22,
+        "perchMaxCursorSpeed": 70,
+        "perchBreakDist": 36,
+        "perchBreakSpeed": 480,
+        "perchCooldown": 1.5,
+        "perchBoredSec": 40,
+        "shooAvoidSec": 18,
+        "lowEnergyAloofness": 1
+      },
+      "Where": {
+        "muY": 0.5,
+        "sigmaY": 0.25,
+        "dPref": 85,
+        "sigmaD": 55,
+        "wHeight": 0.3,
+        "wMind": 1.2,
+        "wOpen": 0.4,
+        "wInteract": 0.6,
+        "wBoredom": 1,
+        "tauMemSec": 25,
+        "temperature": 0.35,
+        "moodPhase": 0,
+        "crowdAversion": 0.7,
+        "wFocus": 1
+      }
+    },
+    "fox": {
+      "Temperament": {
+        "curiosityBase": 1.4,
+        "sociability": 0.8,
+        "playfulness": 0.8,
+        "laziness": 0.25,
+        "patrolTendency": 0.4,
+        "mischiefGain": 1.4
+      },
+      "Energy": {
+        "awakeDrain": 0.0035,
+        "moveDrain": 0.008,
+        "sleepRecharge": 0.09
+      },
+      "Goals": {
+        "wPatrol": 0.8,
+        "wExplore": 1.4,
+        "wCozy": 0.6,
+        "wSleep": 0.7,
+        "wQuirk": 0.8,
+        "wTease": 1.2,
+        "goalBoredomSec": 16,
+        "goalRecoverySec": 25,
+        "goalStickiness": 0.08
+      },
+      "Mood": {
+        "moodTauSec": 8,
+        "moodKickTauSec": 25,
+        "valBaseline": 0.18,
+        "valAffection": 0.9,
+        "valAnnoyance": 1.3,
+        "valEnergy": 0.25,
+        "valPlace": 0.5,
+        "valEvents": 1,
+        "aroBaseline": 0.15,
+        "aroEnergy": 1.3,
+        "aroMischief": 0.6,
+        "aroSocial": 0.3,
+        "aroActivity": 0.3,
+        "moodPetGain": 0.4,
+        "moodHopGain": 0.7,
+        "humThreshold": 0.45,
+        "humIntervalSec": 16,
+        "huffThreshold": -0.35,
+        "huffIntervalSec": 12
+      },
+      "MoodEvents": {
+        "kickPetted": 0.5,
+        "kickShooed": -0.8,
+        "kickTreat": 0.3,
+        "kickBuildPassed": 0.3,
+        "kickBuildFailed": -0.3,
+        "kickHardLanding": -0.2,
+        "kickPlayedWell": 0.5,
+        "kickPokedAwake": -0.5,
+        "kickRefused": -0.25,
+        "kickLeftAlone": -0.12
+      },
+      "MoodGoals": {
+        "moodPatrolV": 0.05,
+        "moodPatrolA": 0.15,
+        "moodExploreV": 0.1,
+        "moodExploreA": 0.35,
+        "moodCozyV": 0.25,
+        "moodCozyA": -0.1,
+        "moodSleepV": 0,
+        "moodSleepA": -0.45,
+        "moodQuirkV": 0.1,
+        "moodQuirkA": 0,
+        "moodTeaseV": 0.15,
+        "moodTeaseA": 0.3,
+        "moodSocialV": 0.2,
+        "moodSocialA": 0.15
+      },
+      "Social": {
+        "wNuzzle": 0.9,
+        "wPoke": 1.5,
+        "wCurlUp": 0.7,
+        "wTag": 1.6,
+        "wStepAway": 0.5,
+        "socialRangePx": 380,
+        "refuseBias": 0.05,
+        "likingBaseline": 0.3,
+        "likingGain": 0.12,
+        "likingLoss": 0.1,
+        "likingTauSec": 900,
+        "wLiking": 0.5
+      },
+      "Places": {
+        "wPlace": 0.4,
+        "placeHalfLifeSec": 1800,
+        "placeSigma": 0.06,
+        "placePetted": 0.25,
+        "placeSlept": 0.02,
+        "placeTreat": 0.3,
+        "placeShooed": -0.6,
+        "placeHardLanding": -0.3,
+        "placeSleepBoost": 2
+      },
+      "Movement": {
+        "walkSpeed": 130,
+        "runSpeed": 260,
+        "turnRateDegPerSec": 420,
+        "jumpMaxRisePx": 220,
+        "jumpMaxGapPx": 300,
+        "canGlide": false,
+        "glideMaxFallSpeed": 90
+      },
+      "Hops": {
+        "hopPx": 38,
+        "hopArcPx": 60,
+        "hopDropArcPx": 18,
+        "hopMinArcPx": 10,
+        "hopDriftPx": 48,
+        "hopMaxVx": 420,
+        "evadeHopPx": 110
+      },
+      "Body": {
+        "bodyHalfWidthFrac": 0.26,
+        "personalSpacePx": 24,
+        "separationSpeed": 45
+      },
+      "Obstacles": {
+        "obstacleWait": 0.2,
+        "obstacleHop": 0.85,
+        "obstacleDetour": 0.45,
+        "obstaclePatienceSec": 0.9,
+        "obstacleLearnRate": 0.25
+      },
+      "Petting": {
+        "petWindowSec": 1,
+        "petMinStrokes": 2,
+        "petInsideFraction": 0.7,
+        "petPleasure": 0.75,
+        "petToleranceSec": 25,
+        "purrHz": 11,
+        "purrAmp": 0.01,
+        "breatheHz": 1.1,
+        "breatheAmp": 0.03,
+        "petLeanDeg": 10,
+        "petEyeClose": 0.7
+      },
+      "Emotes": {
+        "emoteScale": 1,
+        "heartIntervalSec": 0.5,
+        "zzzIntervalSec": 2
+      },
+      "Cursor": {
+        "innerLookWeight": 0,
+        "zoneHysteresisPx": 8,
+        "perchPawRadiusPx": 12,
+        "perchDwellSec": 0.22,
+        "perchMaxCursorSpeed": 70,
+        "perchBreakDist": 36,
+        "perchBreakSpeed": 480,
+        "perchCooldown": 1.5,
+        "perchBoredSec": 40,
+        "shooAvoidSec": 15,
+        "lowEnergyAloofness": 0
+      },
+      "Where": {
+        "muY": 0.82,
+        "sigmaY": 0.18,
+        "dPref": 240,
+        "sigmaD": 100,
+        "wHeight": 0.5,
+        "wMind": 0.5,
+        "wOpen": 1,
+        "wInteract": 1.1,
+        "wBoredom": 1,
+        "tauMemSec": 12,
+        "temperature": 0.5,
+        "moodPhase": 2.1,
+        "crowdAversion": 1,
+        "wFocus": 1
+      }
+    },
+    "owl": {
+      "Temperament": {
+        "curiosityBase": 0.95,
+        "sociability": 0.5,
+        "playfulness": 0.45,
+        "laziness": 0.55,
+        "patrolTendency": 0.7,
+        "mischiefGain": 0.5
+      },
+      "Energy": {
+        "awakeDrain": 0.005,
+        "moveDrain": 0.01,
+        "sleepRecharge": 0.09
+      },
+      "Goals": {
+        "wPatrol": 0.6,
+        "wExplore": 0.9,
+        "wCozy": 0.5,
+        "wSleep": 1,
+        "wQuirk": 0.8,
+        "wTease": 0,
+        "goalBoredomSec": 60,
+        "goalRecoverySec": 60,
+        "goalStickiness": 0.08
+      },
+      "Mood": {
+        "moodTauSec": 8,
+        "moodKickTauSec": 25,
+        "valBaseline": 0.05,
+        "valAffection": 0.9,
+        "valAnnoyance": 1.3,
+        "valEnergy": 0.25,
+        "valPlace": 0.5,
+        "valEvents": 1,
+        "aroBaseline": -0.05,
+        "aroEnergy": 1.3,
+        "aroMischief": 0.6,
+        "aroSocial": 0.3,
+        "aroActivity": 0.3,
+        "moodPetGain": 0.4,
+        "moodHopGain": 0.3,
+        "humThreshold": 0.55,
+        "humIntervalSec": 16,
+        "huffThreshold": -0.25,
+        "huffIntervalSec": 12
+      },
+      "MoodEvents": {
+        "kickPetted": 0.5,
+        "kickShooed": -0.8,
+        "kickTreat": 0.3,
+        "kickBuildPassed": 0.3,
+        "kickBuildFailed": -0.3,
+        "kickHardLanding": -0.2,
+        "kickPlayedWell": 0.5,
+        "kickPokedAwake": -0.5,
+        "kickRefused": -0.25,
+        "kickLeftAlone": -0.12
+      },
+      "MoodGoals": {
+        "moodPatrolV": 0.05,
+        "moodPatrolA": 0.15,
+        "moodExploreV": 0.1,
+        "moodExploreA": 0.35,
+        "moodCozyV": 0.25,
+        "moodCozyA": -0.1,
+        "moodSleepV": 0,
+        "moodSleepA": -0.45,
+        "moodQuirkV": 0.1,
+        "moodQuirkA": 0,
+        "moodTeaseV": 0.15,
+        "moodTeaseA": 0.3,
+        "moodSocialV": 0.2,
+        "moodSocialA": 0.15
+      },
+      "Social": {
+        "wNuzzle": 0.5,
+        "wPoke": 0.3,
+        "wCurlUp": 0.8,
+        "wTag": 0.4,
+        "wStepAway": 1.4,
+        "socialRangePx": 380,
+        "refuseBias": 0.35,
+        "likingBaseline": 0.1,
+        "likingGain": 0.08,
+        "likingLoss": 0.18,
+        "likingTauSec": 900,
+        "wLiking": 0.5
+      },
+      "Places": {
+        "wPlace": 1,
+        "placeHalfLifeSec": 1800,
+        "placeSigma": 0.06,
+        "placePetted": 0.25,
+        "placeSlept": 0.02,
+        "placeTreat": 0.3,
+        "placeShooed": -0.6,
+        "placeHardLanding": -0.3,
+        "placeSleepBoost": 2
+      },
+      "Movement": {
+        "walkSpeed": 95,
+        "runSpeed": 210,
+        "turnRateDegPerSec": 260,
+        "jumpMaxRisePx": 320,
+        "jumpMaxGapPx": 480,
+        "canGlide": true,
+        "glideMaxFallSpeed": 90
+      },
+      "Hops": {
+        "hopPx": 54,
+        "hopArcPx": 44,
+        "hopDropArcPx": 10,
+        "hopMinArcPx": 10,
+        "hopDriftPx": 36,
+        "hopMaxVx": 420,
+        "evadeHopPx": 140
+      },
+      "Body": {
+        "bodyHalfWidthFrac": 0.26,
+        "personalSpacePx": 40,
+        "separationSpeed": 45
+      },
+      "Obstacles": {
+        "obstacleWait": 0.6,
+        "obstacleHop": 0.4,
+        "obstacleDetour": 0.6,
+        "obstaclePatienceSec": 1.4,
+        "obstacleLearnRate": 0.25
+      },
+      "Petting": {
+        "petWindowSec": 1,
+        "petMinStrokes": 2,
+        "petInsideFraction": 0.7,
+        "petPleasure": 0.35,
+        "petToleranceSec": 6,
+        "purrHz": 9,
+        "purrAmp": 0,
+        "breatheHz": 0.5,
+        "breatheAmp": 0.025,
+        "petLeanDeg": 4,
+        "petEyeClose": 0.6
+      },
+      "Emotes": {
+        "emoteScale": 1,
+        "heartIntervalSec": 1.1,
+        "zzzIntervalSec": 3.2
+      },
+      "Cursor": {
+        "innerLookWeight": 0,
+        "zoneHysteresisPx": 8,
+        "perchPawRadiusPx": 12,
+        "perchDwellSec": 0.22,
+        "perchMaxCursorSpeed": 70,
+        "perchBreakDist": 36,
+        "perchBreakSpeed": 480,
+        "perchCooldown": 1.5,
+        "perchBoredSec": 40,
+        "shooAvoidSec": 20,
+        "lowEnergyAloofness": 0
+      },
+      "Where": {
+        "muY": 0.18,
+        "sigmaY": 0.14,
+        "dPref": 380,
+        "sigmaD": 120,
+        "wHeight": 1.1,
+        "wMind": 0.3,
+        "wOpen": 0.8,
+        "wInteract": 0.1,
+        "wBoredom": 1,
+        "tauMemSec": 45,
+        "temperature": 0.18,
+        "moodPhase": 4.2,
+        "crowdAversion": 1,
+        "wFocus": 1.4
+      }
+    }
+  },
+  "emotes": {
+    "Hearts": {
+      "heartSize": 0.24,
+      "heartGrowSec": 0.26,
+      "heartHoldSec": 0.6,
+      "heartPopSec": 0.2,
+      "heartRise": 0.32,
+      "heartSpread": 0.14,
+      "heartTiltDeg": 14,
+      "heartStartX": 0.1,
+      "heartStartY": 0.12
+    },
+    "Zzz": {
+      "zSize": 0.22,
+      "zStartScale": 0.35,
+      "zStaggerSec": 0.4,
+      "zLifeSec": 1.55,
+      "zPopSec": 0.18,
+      "zRise": 0.42,
+      "zDrift": 0.14,
+      "zSway": 0.035,
+      "zTiltDeg": -12,
+      "zStartX": 0.1,
+      "zStartY": 0.08
+    },
+    "Puff": {
+      "puffSize": 0.22,
+      "puffLifeSec": 0.9,
+      "puffDrift": 0.22,
+      "puffRise": 0.06
+    },
+    "Spark": {
+      "sparkSize": 0.24,
+      "sparkLifeSec": 0.6,
+      "sparkSpinDeg": 140,
+      "sparkRise": 0.1
+    },
+    "Note": {
+      "noteSize": 0.2,
+      "noteLifeSec": 1.7,
+      "noteRise": 0.45,
+      "noteSway": 0.05,
+      "noteTiltDeg": 12
+    },
+    "Common": {
+      "popRingScale": 1.7,
+      "endFadeSec": 0.2
+    }
+  },
+  "social": {
+    "Rules": {
+      "utilityScale": 1,
+      "acceptSharpness": 6,
+      "sessionCooldownSec": 45,
+      "partnerCooldownSec": 6,
+      "nuzzleGapPx": 30,
+      "nuzzleSec": 4,
+      "napSidePx": 48,
+      "pokeApproachPx": 40,
+      "tagTouchPx": 46,
+      "tagChaseSec": 3.5,
+      "fleeAvoidPx": 120,
+      "stepAwayPx": 90,
+      "stepAwayTriggerMul": 2.5,
+      "approachTimeoutSec": 10,
+      "inviteTimeoutSec": 2,
+      "moodMatchGain": 2.5
+    }
+  }
+}

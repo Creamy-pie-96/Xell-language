@@ -127,6 +127,7 @@ namespace xell::pets
         }
 
         boneOverrides_.clear();
+        clipPoseBlends_.clear();
         headNodeIdx_ = findBoneNodeIndex("head");
         if (headNodeIdx_ < 0)
             headNodeIdx_ = findBoneNodeIndex("neck");
@@ -183,6 +184,36 @@ namespace xell::pets
     void PetAnimator::clearAllBoneOverrides()
     {
         boneOverrides_.clear();
+    }
+
+    bool PetAnimator::headModelPosition(glm::vec3 &out) const
+    {
+        if (headNodeIdx_ < 0 || headNodeIdx_ >= static_cast<int>(nodeWorld_.size()))
+            return false;
+        out = glm::vec3(nodeWorld_[static_cast<std::size_t>(headNodeIdx_)][3]);
+        return true;
+    }
+
+    void PetAnimator::clearHeadOverride()
+    {
+        if (headNodeIdx_ >= 0)
+            boneOverrides_.erase(headNodeIdx_);
+    }
+
+    void PetAnimator::setNodePoseFromClip(const std::string &nodeName, const std::string &clipName, float weight)
+    {
+        const int node = findBoneNodeIndex(nodeName);
+        if (node < 0)
+            return;
+        if (weight <= 0.001f)
+        {
+            clipPoseBlends_.erase(node);
+            return;
+        }
+        const int clip = findClipIndex(clipName);
+        if (clip < 0)
+            return;
+        clipPoseBlends_[node] = ClipPoseBlend{clip, std::min(1.0f, weight)};
     }
 
     void PetAnimator::aimHeadAt(const glm::vec2 &petPos, const glm::vec2 &targetPos, float bodyYawDeg, float weight)
@@ -337,6 +368,20 @@ namespace xell::pets
 
             if (alpha >= 1.0f)
                 prevClip_ = -1;
+        }
+
+        // Borrowed node poses from other clips (static per clip: sampled at its start)
+        for (const auto &kv : clipPoseBlends_)
+        {
+            const int idx = kv.first;
+            if (idx < 0 || idx >= static_cast<int>(poseA_.size()) || kv.second.weight <= 0.001f)
+                continue;
+            poseC_.resize(poseA_.size());
+            evaluateClip(kv.second.clipIdx, 0.0f, poseC_);
+            const float a = kv.second.weight;
+            poseA_[idx].t = glm::mix(poseA_[idx].t, poseC_[idx].t, a);
+            poseA_[idx].r = glm::normalize(glm::slerp(poseA_[idx].r, poseC_[idx].r, a));
+            poseA_[idx].s = glm::mix(poseA_[idx].s, poseC_[idx].s, a);
         }
 
         // Apply per-bone procedural rotation overrides (e.g. Head cursor tracking)

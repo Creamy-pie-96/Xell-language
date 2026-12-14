@@ -899,7 +899,7 @@ class Secret:
 s = Secret()
 try:
     s->fail()
-;
+
 catch e:
 ;
 print(s->secret_data)
@@ -1152,7 +1152,7 @@ class Secret:
 s = Secret()
 try:
     s->fail()
-;
+
 catch e:
 ;
 print(s->secret_data)

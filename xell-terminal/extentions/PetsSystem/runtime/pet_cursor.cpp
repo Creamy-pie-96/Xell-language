@@ -89,7 +89,7 @@ namespace xell::pets
     GestureResult detectGesture(const CursorTracker &tracker, const GestureQuery &q, double now, const GestureTuning &k)
     {
         CursorSample s[CursorTracker::kCapacity];
-        const std::size_t n = tracker.samplesSince(now - k.teaseWindow, s, CursorTracker::kCapacity, true);
+        const std::size_t n = tracker.samplesSince(now - std::max(k.teaseWindow, k.petWindow), s, CursorTracker::kCapacity, true);
         if (n < 2)
             return {};
 

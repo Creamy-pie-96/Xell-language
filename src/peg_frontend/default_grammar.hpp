@@ -222,7 +222,7 @@ ContinueStmt    <- KW_CONTINUE                                         { ast_nam
 
 TryCatchStmt    <- KW_TRY _ BlockStart _ SlotBody _ SlotCatches (_ KW_FINALLY _ BlockStart _ SlotFinally _)? BlockEnd { ast_name: TryCatchStmt }
 SlotCatches     <- CatchClause (_ CatchClause)*                        { ast_name: slot_catches }
-CatchClause     <- KW_CATCH SlotName (_ KW_IS SlotCatchTypes)? _ BlockStart _ SlotBody _ { ast_name: slot_catch_clause }
+CatchClause     <- KW_CATCH SlotName (_ KW_BELONG SlotCatchTypes)? _ BlockStart _ SlotBody _ { ast_name: slot_catch_clause }
 SlotCatchTypes  <- CatchTypeItem (_ KW_OR _ CatchTypeItem)*            { ast_name: slot_types }
 CatchTypeItem   <- < Identifier >                                      { ast_name: slot_catch_type }
 SlotFinally     <- (Statement (_ Statement)*)?                         { ast_name: slot_finally }
@@ -406,7 +406,11 @@ SlotBitAndLhs   <- BitwiseAnd                                          { ast_nam
 SlotBitAndOp    <- _ < '&' !'&' >                                      { no_whitespace; ast_name: slot_op }
 SlotEqRhs       <- Equality                                            { ast_name: slot_rhs }
 
-Equality        <- Equality_Bin / Comparison
+Equality        <- Equality_Belong / Equality_Bin / Comparison
+Equality_Belong <- SlotEqLhs SlotBelongOp SlotBelongRhs                 { ast_name: BinaryExpr }
+SlotBelongOp    <- OpKwBelong                                           { ast_name: slot_op }
+OpKwBelong      <- KW_BELONG                                            { ast_name: kw_belong }
+SlotBelongRhs   <- < Identifier >                                       { ast_name: slot_rhs }
 Equality_Bin    <- SlotEqLhs SlotEqOp SlotCompRhs                      { ast_name: BinaryExpr }
 SlotEqLhs       <- Equality                                            { ast_name: slot_lhs }
 SlotEqOp        <- (OpKwIs / OpKwEq / OpKwNe / < '==' / '!=' >)        { ast_name: slot_op }
@@ -707,7 +711,7 @@ Identifier      <- !(Keyword) < [a-zA-Z_][a-zA-Z0-9_]* >               { no_whit
                     "ElifBranch <- KW_ELIF SlotCond _ BlockStart _ SlotBody _ BlockEnd _ { ast_name: slot_elif }\n"
                     "IfStmt     <- KW_IF SlotCond _ BlockStart _ SlotBody _ BlockEnd (_ ElifBranch)* (_ KW_ELSE _ BlockStart _ SlotElseBody _ BlockEnd)? { ast_name: IfStmt }\n"
                     "TryCatchStmt <- KW_TRY _ BlockStart _ SlotBody _ BlockEnd _ SlotCatches (_ KW_FINALLY _ BlockStart _ SlotFinally _ BlockEnd)? { ast_name: TryCatchStmt }\n"
-                    "CatchClause  <- KW_CATCH SlotName (_ KW_IS SlotCatchTypes)? _ BlockStart _ SlotBody _ BlockEnd _ { ast_name: slot_catch_clause }\n"
+                    "CatchClause  <- KW_CATCH SlotName (_ KW_BELONG SlotCatchTypes)? _ BlockStart _ SlotBody _ BlockEnd _ { ast_name: slot_catch_clause }\n"
                     "InCaseStmt <- KW_INCASE SlotSubject _ BlockStart _ SlotClauses (_ KW_ELSE _ BlockStart _ SlotElseBody _ BlockEnd)? _ BlockEnd { ast_name: InCaseStmt }\n"
                     "InCaseBranch <- (InCaseIs / InCaseBelong / InCaseBind) (_ KW_IF SlotGuard)? _ BlockStart _ SlotBody _ BlockEnd _ { ast_name: slot_incase_clause }\n";
                 mergePegRulesInto(braceRules, order, rules, &ruleUserLines, 0);
@@ -720,7 +724,7 @@ Identifier      <- !(Keyword) < [a-zA-Z_][a-zA-Z0-9_]* >               { no_whit
                     "ElifBranch <- KW_ELIF SlotCond _ BlockStart _ SlotBody _ BlockEnd _ { ast_name: slot_elif }\n"
                     "IfStmt     <- KW_IF SlotCond _ BlockStart _ SlotBody _ BlockEnd (_ ElifBranch)* (_ KW_ELSE _ BlockStart _ SlotElseBody _ BlockEnd)? { ast_name: IfStmt }\n"
                     "TryCatchStmt <- KW_TRY _ BlockStart _ SlotBody _ BlockEnd _ SlotCatches (_ KW_FINALLY _ BlockStart _ SlotFinally _ BlockEnd)? { ast_name: TryCatchStmt }\n"
-                    "CatchClause  <- KW_CATCH SlotName (_ KW_IS SlotCatchTypes)? _ BlockStart _ SlotBody _ BlockEnd _ { ast_name: slot_catch_clause }\n"
+                    "CatchClause  <- KW_CATCH SlotName (_ KW_BELONG SlotCatchTypes)? _ BlockStart _ SlotBody _ BlockEnd _ { ast_name: slot_catch_clause }\n"
                     "InCaseStmt <- KW_INCASE SlotSubject _ BlockStart _ SlotClauses (_ KW_ELSE _ BlockStart _ SlotElseBody _ BlockEnd)? _ BlockEnd { ast_name: InCaseStmt }\n"
                     "InCaseBranch <- (InCaseIs / InCaseBelong / InCaseBind) (_ KW_IF SlotGuard)? _ BlockStart _ SlotBody _ BlockEnd _ { ast_name: slot_incase_clause }\n";
                 mergePegRulesInto(indentRules, order, rules, &ruleUserLines, 0);

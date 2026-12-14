@@ -170,6 +170,11 @@ namespace xterm
         cell.lastError = false;
         cell.runStartMs = SDL_GetTicks();
         cell.lastDurationSec = -1.0;
+        waitingForInput_ = false;
+        waitingCellId_.clear();
+        inputPrompt_.clear();
+        stdinInputBuffer_.clear();
+        stdinCursor_ = 0;
 
         if (!kernel_.execute(cell.id, cell.source))
         {
@@ -202,6 +207,11 @@ namespace xterm
     void NotebookView::stopExecution()
     {
         runAllActive_ = false;
+        waitingForInput_ = false;
+        waitingCellId_.clear();
+        inputPrompt_.clear();
+        stdinInputBuffer_.clear();
+        stdinCursor_ = 0;
         uint64_t now = SDL_GetTicks();
         for (auto &c : doc_.cells)
         {
@@ -219,6 +229,11 @@ namespace xterm
     void NotebookView::restartKernel()
     {
         runAllActive_ = false;
+        waitingForInput_ = false;
+        waitingCellId_.clear();
+        inputPrompt_.clear();
+        stdinInputBuffer_.clear();
+        stdinCursor_ = 0;
         for (auto &c : doc_.cells)
             c.running = false;
         kernel_.interruptAndRestart();
@@ -284,17 +299,35 @@ namespace xterm
         KernelResponse resp;
         while (kernel_.pollResponse(resp))
         {
+            if (resp.status == "input_request")
+            {
+                waitingForInput_ = true;
+                waitingCellId_ = resp.cellId;
+                inputPrompt_ = resp.promptText;
+                stdinInputBuffer_.clear();
+                stdinCursor_ = 0;
+                caretResetMs_ = SDL_GetTicks();
+                continue;
+            }
+
             uint64_t now = SDL_GetTicks();
             for (size_t i = 0; i < doc_.cells.size(); ++i)
             {
                 auto &c = doc_.cells[i];
                 if (c.id == resp.cellId)
                 {
+                    if (waitingCellId_ == resp.cellId)
+                    {
+                        waitingForInput_ = false;
+                        waitingCellId_.clear();
+                        inputPrompt_.clear();
+                        stdinInputBuffer_.clear();
+                        stdinCursor_ = 0;
+                    }
                     c.running = false;
                     c.lastDurationSec = static_cast<double>(now - c.runStartMs) / 1000.0;
                     if (resp.executionCount >= 0)
                         c.executionCount = resp.executionCount;
-                    c.outputs.clear();
                     if (!resp.stdoutText.empty())
                         c.outputs.push_back({"stdout", resp.stdoutText});
                     if (!resp.resultText.empty())
@@ -560,6 +593,14 @@ namespace xterm
                     measuredOuts.push_back(std::move(mo));
                 }
             }
+            const bool isWaitingCell = (isCode && waitingForInput_ && cell.id == waitingCellId_);
+            const int inputBarH = monoSmallH + 14;
+            if (isWaitingCell)
+            {
+                if (cell.outputs.empty())
+                    outputsH += 8;
+                outputsH += inputBarH + 4;
+            }
 
             int cardH = headerH + bodyH + outputsH + 10;
             PixelRect cardRect{cardX, curY, maxCardW, cardH};
@@ -675,6 +716,13 @@ namespace xterm
                 // Cell body
                 PixelRect cellBodyRect{innerX, cardRect.y + headerH + 2, innerW, bodyH - 4};
                 ed.codeRect = isEditing ? cellBodyRect : PixelRect{};
+                ed.codeLineH = codeLineH;
+                {
+                    // Measure a long run to get an accurate fractional-free advance
+                    int w16 = ui.measureText(std::string(16, 'M'), UIFontRole::MonoCode).first;
+                    ed.codeCharW = std::max(1, (w16 + 8) / 16);
+                    ed.codeAdvance16 = w16;
+                }
                 cellHits_.push_back({ci, cardRect, cellBodyRect, isCode, isEditing});
 
                 if (isEditing)
@@ -838,7 +886,8 @@ namespace xterm
                     // Rendered Markdown using existing MarkdownView!
                     std::string mdText = cell.source.empty() ? "*Empty markdown cell — double-click to edit*" : cell.source;
                     MarkdownView::render(ui, cellBodyRect.inset(4, 4), 0, mdText, theme, mdCopyHits_,
-                                         hoverX, hoverY, mdCopiedBlockIdx_);
+                                         hoverX, hoverY, mdCopiedBlockIdx_, Color{0, 0, 0, 0}, nullptr,
+                                         &petSurfaces_, 0x600000ULL + static_cast<std::uint64_t>(ci) * 0x1000ULL);
                 }
 
                 // Cell outputs
@@ -867,6 +916,37 @@ namespace xterm
                                         mo.lines[li], UIFontRole::MonoSmall, outCol, std::max(20, outCard.w - 16));
                         }
                         oy += mo.h + 4;
+                    }
+                }
+                if (isWaitingCell)
+                {
+                    int iy = cellBodyRect.y + cellBodyRect.h + 6;
+                    if (measuredOuts.empty())
+                        ui.drawHairlineH(innerX, iy - 3, innerW, theme.surfaces.borderSubtle);
+                    for (const auto &mo : measuredOuts)
+                        iy += mo.h + 4;
+
+                    PixelRect inBox{innerX, iy, innerW, inputBarH};
+                    ui.fillRoundedRect(inBox, 5.0f, theme.text.accent.withAlpha(22));
+                    ui.strokeRoundedRect(inBox, 5.0f, theme.text.accent.withAlpha(180), 1.2f);
+
+                    std::string prefix = inputPrompt_.empty() ? ">> " : (inputPrompt_ + " ");
+                    std::string fullLine = prefix + stdinInputBuffer_;
+                    int textX = inBox.x + 8;
+                    int textY = inBox.y + (inputBarH - monoSmallH) / 2;
+                    ui.drawText(textX, textY, prefix, UIFontRole::MonoSmall, theme.text.accent);
+                    int prefW = ui.measureText(prefix, UIFontRole::MonoSmall).first;
+                    if (!stdinInputBuffer_.empty())
+                        ui.drawText(textX + prefW, textY, stdinInputBuffer_, UIFontRole::MonoSmall,
+                                    theme.text.primary, std::max(20, inBox.w - 16 - prefW));
+
+                    if (((nowMs - caretResetMs_) / 530) % 2 == 0)
+                    {
+                        std::string beforeCaret = stdinInputBuffer_.substr(
+                            0, std::min(stdinInputBuffer_.size(), static_cast<size_t>(std::max(0, stdinCursor_))));
+                        int caretX = textX + prefW + ui.measureText(beforeCaret, UIFontRole::MonoSmall).first;
+                        caretX = std::min(caretX, inBox.x + inBox.w - 6);
+                        ui.fillRect({caretX, textY, 2, monoSmallH}, theme.text.accent);
                     }
                 }
             }
@@ -973,10 +1053,11 @@ namespace xterm
         if (br.empty())
             return ed.cursor;
         int relY = absY - (br.y + 4);
-        int row = std::clamp(relY / 20, 0, std::max(0, ed.buffer.lineCount() - 1));
+        int row = std::clamp(relY / std::max(1, ed.codeLineH), 0, std::max(0, ed.buffer.lineCount() - 1));
         int lineLen = static_cast<int>(ed.buffer.getLine(row).size());
         int relX = std::max(0, absX - (br.x + 34));
-        int col = std::clamp(relX / 9, 0, lineLen);
+        // Round to nearest character boundary using the real glyph advance
+        int col = std::clamp((relX * 16 + ed.codeAdvance16 / 2) / std::max(1, ed.codeAdvance16), 0, lineLen);
         return {row, col};
     }
 
@@ -1328,6 +1409,96 @@ namespace xterm
         const bool ctrl = (mod & SDL_KMOD_CTRL) != 0;
         const bool shift = (mod & SDL_KMOD_SHIFT) != 0;
 
+        if (waitingForInput_)
+        {
+            if (ctrl && key == SDLK_C)
+            {
+                stopExecution();
+                return true;
+            }
+            if (ctrl && key == SDLK_V)
+            {
+                if (char *clip = SDL_GetClipboardText())
+                {
+                    std::string txt(clip);
+                    SDL_free(clip);
+                    for (char &ch : txt)
+                        if (ch == '\r' || ch == '\n')
+                            ch = ' ';
+                    stdinInputBuffer_.insert(static_cast<size_t>(stdinCursor_), txt);
+                    stdinCursor_ += static_cast<int>(txt.size());
+                    caretResetMs_ = SDL_GetTicks();
+                }
+                return true;
+            }
+            if (key == SDLK_RETURN || key == SDLK_KP_ENTER)
+            {
+                std::string sent = stdinInputBuffer_;
+                for (auto &c : doc_.cells)
+                {
+                    if (c.id == waitingCellId_)
+                    {
+                        std::string echo = (inputPrompt_.empty() ? "> " : inputPrompt_ + " ") + sent;
+                        c.outputs.push_back({"stdout", echo});
+                        break;
+                    }
+                }
+                waitingForInput_ = false;
+                waitingCellId_.clear();
+                inputPrompt_.clear();
+                stdinInputBuffer_.clear();
+                stdinCursor_ = 0;
+                kernel_.sendInputReply(sent);
+                return true;
+            }
+            if (key == SDLK_BACKSPACE)
+            {
+                if (stdinCursor_ > 0 && !stdinInputBuffer_.empty())
+                {
+                    stdinInputBuffer_.erase(static_cast<size_t>(stdinCursor_ - 1), 1);
+                    --stdinCursor_;
+                    caretResetMs_ = SDL_GetTicks();
+                }
+                return true;
+            }
+            if (key == SDLK_DELETE)
+            {
+                if (stdinCursor_ < static_cast<int>(stdinInputBuffer_.size()))
+                {
+                    stdinInputBuffer_.erase(static_cast<size_t>(stdinCursor_), 1);
+                    caretResetMs_ = SDL_GetTicks();
+                }
+                return true;
+            }
+            if (key == SDLK_LEFT)
+            {
+                if (stdinCursor_ > 0)
+                    --stdinCursor_;
+                caretResetMs_ = SDL_GetTicks();
+                return true;
+            }
+            if (key == SDLK_RIGHT)
+            {
+                if (stdinCursor_ < static_cast<int>(stdinInputBuffer_.size()))
+                    ++stdinCursor_;
+                caretResetMs_ = SDL_GetTicks();
+                return true;
+            }
+            if (key == SDLK_HOME)
+            {
+                stdinCursor_ = 0;
+                caretResetMs_ = SDL_GetTicks();
+                return true;
+            }
+            if (key == SDLK_END)
+            {
+                stdinCursor_ = static_cast<int>(stdinInputBuffer_.size());
+                caretResetMs_ = SDL_GetTicks();
+                return true;
+            }
+            return true;
+        }
+
         if (ctrl && key == SDLK_S)
         {
             save();
@@ -1595,6 +1766,14 @@ namespace xterm
     {
         if (!utf8 || !*utf8)
             return false;
+        if (waitingForInput_)
+        {
+            std::string txt(utf8);
+            stdinInputBuffer_.insert(static_cast<size_t>(stdinCursor_), txt);
+            stdinCursor_ += static_cast<int>(txt.size());
+            caretResetMs_ = SDL_GetTicks();
+            return true;
+        }
         if (activeCell_ < 0 || activeCell_ >= static_cast<int>(doc_.cells.size()))
             return false;
         auto &cell = doc_.cells[activeCell_];

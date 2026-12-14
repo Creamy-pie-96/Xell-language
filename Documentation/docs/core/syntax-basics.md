@@ -120,7 +120,7 @@ Xell has several literal forms:
 - **Tuple**: `(1, 2, 3)` or `(1,)` for single element.
 - **Set**: `{1, 2, 3}` (mutable)
 - **Frozen set**: `~{1, 2, 3}` (immutable; `~{}` for empty)
-- **Map**: `{ "key": "value", "answer": 42 }`
+- **Map**: `{ "key": "value", "answer": 42 
 
 ---
 

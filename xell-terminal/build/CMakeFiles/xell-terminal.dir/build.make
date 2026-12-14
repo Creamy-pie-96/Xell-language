@@ -783,6 +783,34 @@ CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_controller.cpp.s:
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_controller.cpp.s"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_controller.cpp -o CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_controller.cpp.s
 
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_emotes.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_emotes.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_emotes.cpp
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_emotes.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_52) "Building CXX object CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_emotes.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_emotes.cpp.o -MF CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_emotes.cpp.o.d -o CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_emotes.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_emotes.cpp
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_emotes.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_emotes.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_emotes.cpp > CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_emotes.cpp.i
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_emotes.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_emotes.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_emotes.cpp -o CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_emotes.cpp.s
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_config.cpp.o: CMakeFiles/xell-terminal.dir/flags.make
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_config.cpp.o: /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_config.cpp
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_config.cpp.o: CMakeFiles/xell-terminal.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_53) "Building CXX object CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_config.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_config.cpp.o -MF CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_config.cpp.o.d -o CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_config.cpp.o -c /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_config.cpp
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_config.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_config.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_config.cpp > CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_config.cpp.i
+
+CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_config.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_config.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/runtime/pet_config.cpp -o CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_config.cpp.s
+
 # Object files for target xell-terminal
 xell__terminal_OBJECTS = \
 "CMakeFiles/xell-terminal.dir/src/main.cpp.o" \
@@ -835,7 +863,9 @@ xell__terminal_OBJECTS = \
 "CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_locomotion.cpp.o" \
 "CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_social.cpp.o" \
 "CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_brain.cpp.o" \
-"CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_controller.cpp.o"
+"CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_controller.cpp.o" \
+"CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_emotes.cpp.o" \
+"CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_config.cpp.o"
 
 # External object files for target xell-terminal
 xell__terminal_EXTERNAL_OBJECTS =
@@ -891,6 +921,8 @@ xell-terminal: CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_lo
 xell-terminal: CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_social.cpp.o
 xell-terminal: CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_brain.cpp.o
 xell-terminal: CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_controller.cpp.o
+xell-terminal: CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_emotes.cpp.o
+xell-terminal: CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_config.cpp.o
 xell-terminal: CMakeFiles/xell-terminal.dir/build.make
 xell-terminal: _deps/sdl3-build/libSDL3.a
 xell-terminal: _deps/sdl3_ttf-build/libSDL3_ttf.a
@@ -904,11 +936,14 @@ xell-terminal: /usr/lib/x86_64-linux-gnu/libfreetype.so
 xell-terminal: /usr/lib/x86_64-linux-gnu/libGLX.so
 xell-terminal: /usr/lib/x86_64-linux-gnu/libOpenGL.so
 xell-terminal: CMakeFiles/xell-terminal.dir/link.txt
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_52) "Linking CXX executable xell-terminal"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/home/DATA/CODE/code/Xell/xell-terminal/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_54) "Linking CXX executable xell-terminal"
 	$(CMAKE_COMMAND) -E cmake_link_script CMakeFiles/xell-terminal.dir/link.txt --verbose=$(VERBOSE)
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --blue --bold "Copying 3D pet GLB assets to build directory"
 	/usr/bin/cmake -E make_directory /home/DATA/CODE/code/Xell/xell-terminal/build/assets/pets
 	/usr/bin/cmake -E copy_directory /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/assets/free-low-poly-animals-cc0/GLB /home/DATA/CODE/code/Xell/xell-terminal/build/assets/pets
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --blue --bold "Copying default pets.json to build directory"
+	/usr/bin/cmake -E make_directory /home/DATA/CODE/code/Xell/xell-terminal/build/assets/pets
+	/usr/bin/cmake -E copy_if_different /home/DATA/CODE/code/Xell/xell-terminal/extentions/PetsSystem/config/pets.json /home/DATA/CODE/code/Xell/xell-terminal/build/assets/pets/pets.json
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --blue --bold "Copying fonts to build directory"
 	/usr/bin/cmake -E make_directory /home/DATA/CODE/code/Xell/xell-terminal/build/assets/fonts
 	/usr/bin/cmake -E copy_if_different /home/DATA/CODE/code/Xell/xell-terminal/assets/fonts/JetBrainsMonoNerdFont-Regular.ttf /home/DATA/CODE/code/Xell/xell-terminal/build/assets/fonts/JetBrainsMonoNerdFont-Regular.ttf

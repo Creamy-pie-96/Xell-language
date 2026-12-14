@@ -185,7 +185,7 @@ try:
         print("before_error")
         1 / 0
     ;
-; catch e:
+catch e:
     print("caught:" + e->message)
 ;
 )XEL");
@@ -202,7 +202,7 @@ try:
     let Res("1") be a, Res("2") be b, Res("3") be c:
         1 / 0
     ;
-; catch e:
+catch e:
     print("caught")
 ;
 )XEL");
@@ -232,7 +232,7 @@ try:
     let BadExit() be b:
         print("body")
     ;
-; catch e:
+catch e:
     print("caught:" + e->message)
 ;
 )XEL");
@@ -261,7 +261,7 @@ try:
     let Res("ok") be r1, Bad() be r2:
         print("never")
     ;
-; catch e:
+catch e:
     print("caught:" + e->message)
 ;
 )XEL");
@@ -418,7 +418,7 @@ try:
     let FailEnter() be x:
         print("never")
     ;
-; catch e:
+catch e:
     print("caught:" + e->message)
 ;
 )XEL");
@@ -432,7 +432,7 @@ try:
     let Res("r") be r:
         1 / 0
     ;
-; catch e:
+catch e:
     print("caught")
 ;
 )XEL");
@@ -459,7 +459,7 @@ try:
         print("body_fail")
         0 - none
     ;
-; catch e:
+catch e:
     print("caught:" + e->message)
 ;
 )XEL");

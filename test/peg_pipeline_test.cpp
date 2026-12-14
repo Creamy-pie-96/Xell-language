@@ -946,7 +946,7 @@ print(c->add(5))
 err_caught = false
 try :
     z = 1 - "bad"
-catch e is TypeError :
+catch e belong TypeError :
     err_caught = true
 ;
 print(err_caught)

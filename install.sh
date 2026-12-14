@@ -35,11 +35,14 @@ INSTALL_MODE="local"
 CLEAN=false
 RUN_TESTS=false
 
+WITH_PETS=true
 for arg in "$@"; do
     case "$arg" in
         --system) INSTALL_MODE="system" ;;
         --local)  INSTALL_MODE="local" ;;
         --clean)  CLEAN=true ;;
+        --no-pets) WITH_PETS=false ;;
+        --with-pets) WITH_PETS=true ;;
         --test)   RUN_TESTS=true ;;
         --help|-h)
             echo "Usage: ./install.sh [--local|--system] [--clean] [--test]"
@@ -47,6 +50,7 @@ for arg in "$@"; do
             echo "  --local   Install to ~/.local/bin (default, no sudo)"
             echo "  --system  Install to /usr/local/bin (needs sudo)"
             echo "  --clean   Clean build directory first"
+            echo "  --no-pets Build/install without the 3D pet companion (default: with pets)"
             echo "  --test    Build test targets and run tests"
             exit 0
             ;;
@@ -272,7 +276,8 @@ if [ -d "$TERMINAL_SRC" ]; then
         TERMINAL_BUILD="$TERMINAL_SRC/build"
         mkdir -p "$TERMINAL_BUILD"
         cd "$TERMINAL_BUILD"
-        cmake .. -DCMAKE_BUILD_TYPE=Release >/dev/null 2>&1
+        if [ "$WITH_PETS" = true ]; then PET_FLAG=ON; else PET_FLAG=OFF; fi
+        cmake .. -DCMAKE_BUILD_TYPE=Release -DXELL_ENABLE_PET=$PET_FLAG >/dev/null 2>&1
         cmake --build . -j"$(nproc)" 2>&1 | tail -5
 
         if [ -f "$TERMINAL_BUILD/xell-terminal" ]; then
@@ -306,6 +311,20 @@ if [ -d "$TERMINAL_SRC" ]; then
                 [ -f "$LANG_DATA_SRC" ] && cp "$LANG_DATA_SRC" "$TMP_TERM/language_data.json"
                 [ -f "$SNIPPETS_SRC" ] && cp "$SNIPPETS_SRC" "$TMP_TERM/xell_snippets.json"
 
+                # Editor language registry + Tree-sitter grammars/queries
+                [ -f "$TERMINAL_BUILD/assets/languages.json" ] && \
+                    cp "$TERMINAL_BUILD/assets/languages.json" "$TMP_TERM/languages.json"
+                [ -d "$TERMINAL_BUILD/assets/tree-sitter" ] && \
+                    cp -r "$TERMINAL_BUILD/assets/tree-sitter" "$TMP_TERM/tree-sitter"
+
+                # Pet models + default pets.json (root can't read the source tree, so stage them too)
+                if [ "$WITH_PETS" = true ]; then
+                    mkdir -p "$TMP_TERM/pets"
+                    [ -d "$TERMINAL_BUILD/assets/pets" ] && cp "$TERMINAL_BUILD"/assets/pets/* "$TMP_TERM/pets/" 2>/dev/null
+                    [ -f "$TERMINAL_SRC/extentions/PetsSystem/config/pets.json" ] && \
+                        cp "$TERMINAL_SRC/extentions/PetsSystem/config/pets.json" "$TMP_TERM/pets/pets.json"
+                fi
+
                 # Install binary
                 $SUDO mkdir -p "$BIN_DIR"
                 $SUDO mv "$TMP_TERM/xell-terminal" "$BIN_DIR/xell-terminal"
@@ -326,6 +345,20 @@ if [ -d "$TERMINAL_SRC" ]; then
                     $SUDO cp "$TMP_TERM/language_data.json" "$TERM_SHARE_DIR/"
                 [ -f "$TMP_TERM/xell_snippets.json" ] && \
                     $SUDO cp "$TMP_TERM/xell_snippets.json" "$TERM_SHARE_DIR/"
+
+                [ -f "$TMP_TERM/languages.json" ] && \
+                    $SUDO cp "$TMP_TERM/languages.json" "$TERM_SHARE_DIR/"
+                if [ -d "$TMP_TERM/tree-sitter" ]; then
+                    $SUDO rm -rf "$TERM_SHARE_DIR/tree-sitter"
+                    $SUDO cp -r "$TMP_TERM/tree-sitter" "$TERM_SHARE_DIR/tree-sitter"
+                fi
+
+                # Pet models + default pets.json. The app copies pets.json to ~/.config/xell/ on
+                # first run (or generates it); the user's own copy is never touched here.
+                if [ "$WITH_PETS" = true ] && [ -n "$(ls -A "$TMP_TERM/pets" 2>/dev/null)" ]; then
+                    $SUDO mkdir -p "$TERM_SHARE_DIR/assets/pets"
+                    $SUDO cp "$TMP_TERM"/pets/* "$TERM_SHARE_DIR/assets/pets/"
+                fi
 
                 rm -rf "$TMP_TERM"
 
@@ -354,6 +387,25 @@ if [ -d "$TERMINAL_SRC" ]; then
                 SNIPPETS_SRC="$TERMINAL_BUILD/assets/xell_snippets.json"
                 [ -f "$LANG_DATA_SRC" ] && cp "$LANG_DATA_SRC" "$TERM_SHARE_DIR/"
                 [ -f "$SNIPPETS_SRC" ] && cp "$SNIPPETS_SRC" "$TERM_SHARE_DIR/"
+
+                # Editor language registry + Tree-sitter grammars/queries
+                [ -f "$TERMINAL_BUILD/assets/languages.json" ] && cp "$TERMINAL_BUILD/assets/languages.json" "$TERM_SHARE_DIR/"
+                if [ -d "$TERMINAL_BUILD/assets/tree-sitter" ]; then
+                    rm -rf "$TERM_SHARE_DIR/tree-sitter"
+                    cp -r "$TERMINAL_BUILD/assets/tree-sitter" "$TERM_SHARE_DIR/tree-sitter"
+                fi
+
+                # Install pet models
+                if [ "$WITH_PETS" = true ] && [ -d "$TERMINAL_BUILD/assets/pets" ]; then
+                    mkdir -p "$TERM_SHARE_DIR/assets/pets"
+                    cp "$TERMINAL_BUILD"/assets/pets/* "$TERM_SHARE_DIR/assets/pets/"
+                fi
+                # Default pet characteristics (first run copies it to ~/.config/xell/pets.json;
+                # an existing user copy is never overwritten)
+                if [ "$WITH_PETS" = true ] && [ -f "$TERMINAL_SRC/extentions/PetsSystem/config/pets.json" ]; then
+                    mkdir -p "$TERM_SHARE_DIR/assets/pets"
+                    cp "$TERMINAL_SRC/extentions/PetsSystem/config/pets.json" "$TERM_SHARE_DIR/assets/pets/pets.json"
+                fi
             fi
             ok "Terminal installed: $BIN_DIR/xell-terminal"
             ok "Fonts installed: $TERM_SHARE_DIR/fonts/"

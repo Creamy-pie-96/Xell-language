@@ -4217,6 +4217,16 @@ namespace xell
     {
         const std::string &op = node->op;
 
+        // x belong TypeName -> bool (type/class check; RHS is a bare type name)
+        if (op == "belong")
+        {
+            XObject subject = eval(node->left.get());
+            const auto *id = dynamic_cast<const Identifier *>(node->right.get());
+            if (!id)
+                throw TypeError("'belong' expects a type name on the right", node->line);
+            return XObject::makeBool(matchesType(subject, id->name));
+        }
+
         // ================================================================
         // Pipe operator: "|>"
         //   Strings: shell pipe (concatenate with " | ")
@@ -4379,28 +4389,18 @@ namespace xell
             }
         }
 
-        // Instance-of check: obj is ClassName
+        // Value equality: a is b / a is not b (types are checked with 'belong')
         if (op == "is" || op == "is not")
         {
             bool negate = (op == "is not");
             bool result = false;
-            if (left.isInstance() && right.isStructDef())
+            try
             {
-                const XInstance &inst = left.asInstance();
-                const XStructDef &def = right.asStructDef();
-                result = inst.structDef->isOrInherits(def.name);
+                result = left.equals(right);
             }
-            else
+            catch (const ValueError &ve)
             {
-                // Fallback: treat as equality for non-instance operands
-                try
-                {
-                    result = left.equals(right);
-                }
-                catch (const ValueError &ve)
-                {
-                    throw ValueError(ve.detail(), node->line);
-                }
+                throw ValueError(ve.detail(), node->line);
             }
             return XObject::makeBool(negate ? !result : result);
         }
@@ -4654,7 +4654,7 @@ namespace xell
             return obj.isFrozenSet();
         // Check for custom class/struct instances
         if (obj.isInstance())
-            return obj.asInstance().structDef->name == typeName;
+            return obj.asInstance().structDef->isOrInherits(typeName); // subtype-aware
         return false; // unknown type name
     }
 

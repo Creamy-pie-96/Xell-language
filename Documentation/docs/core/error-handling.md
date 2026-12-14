@@ -55,7 +55,7 @@ Bare throw is **not yet supported** – it is a placeholder for future re‑thro
 ```xell
 try :
     x = 10 / 0
-;
+
 catch e :
     print("Caught: " + e->message)
 ;
@@ -71,13 +71,13 @@ You can catch specific error types:
 ```xell
 try :
     # code that might throw
-;
-catch e is TypeError :
+
+catch e belong TypeError :
     print("Type error: " + e->message)
-;
-catch e is ValueError or IndexError :
+
+catch e belong ValueError or IndexError :
     print("Value or index error: " + e->message)
-;
+
 catch e :
     print("Other error: " + e->message)
 ;
@@ -96,10 +96,10 @@ A `finally` block runs regardless of whether an error was thrown:
 try :
     file = open("data.txt")
     # process file
-;
+
 catch e :
     print("Error: " + e->message)
-;
+
 finally :
     close(file)   # always executed
 ;
@@ -116,12 +116,12 @@ finally :
 try :
     try :
         throw "inner"
-    ;
+    
     catch e :
         print("inner catch")
         throw "rethrow from inner"   # propagates to outer
     ;
-;
+
 catch e :
     print("outer catch")
 ;
@@ -169,7 +169,7 @@ Every caught error is an **instance** with the following fields:
 ```xell
 try :
     throw "test"
-;
+
 catch e :
     print(e->type)          # "RuntimeError"
     print(e->line)          # line number
@@ -201,7 +201,7 @@ fn parse_number(s):
 try :
     conn = connect_db()
     # work with connection
-;
+
 finally :
     if conn : conn->close() ;
 ;
@@ -212,7 +212,7 @@ finally :
 ```xell
 try :
     process_file("data.txt")
-;
+
 catch e :
     throw { "message": "Processing failed: " + e->message, "type": e->type }
 ;

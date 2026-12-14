@@ -923,10 +923,40 @@ static int runKernel()
 
             try
             {
+                interpreter.setInputHook([&cellId](const std::string &prompt) -> std::string
+                                         {
+                    xell::json::Object reqMsg;
+                    reqMsg["status"] = "input_request";
+                    reqMsg["cell_id"] = cellId;
+                    reqMsg["prompt"] = prompt;
+                    std::cout << xell::json::stringify(reqMsg) << std::endl;
+
+                    std::string replyLine;
+                    while (std::getline(std::cin, replyLine))
+                    {
+                        if (replyLine.empty())
+                            continue;
+                        try
+                        {
+                            auto reply = xell::json::parse(replyLine);
+                            std::string act = reply.getString("action");
+                            if (act == "input_reply")
+                                return reply.getString("text");
+                            if (act == "shutdown")
+                                std::exit(0);
+                        }
+                        catch (...)
+                        {
+                            return replyLine;
+                        }
+                    }
+                    return ""; });
+
                 auto program = xell::FrontendCompiler::parse(
                     code, xell::CompileOptions{"<kernel>", "", false, 1, &interpreter.sourceMap()});
 
                 interpreter.run(program);
+                interpreter.setInputHook(nullptr);
 
                 // Collect output from print() calls
                 const auto &output = interpreter.output();
@@ -940,12 +970,14 @@ static int runKernel()
             }
             catch (const xell::XellError &e)
             {
+                interpreter.setInputHook(nullptr);
                 stderrStr = e.what();
                 status = "error";
                 interpreter.clearOutput();
             }
             catch (const std::exception &e)
             {
+                interpreter.setInputHook(nullptr);
                 stderrStr = std::string("Fatal: ") + e.what();
                 status = "error";
                 interpreter.clearOutput();

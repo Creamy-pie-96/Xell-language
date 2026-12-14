@@ -20,10 +20,11 @@ namespace xterm
     struct KernelResponse
     {
         std::string cellId;
-        std::string status; // "ok", "error", "reset_ok", "shutdown_ok"
+        std::string status; // "ok", "error", "reset_ok", "shutdown_ok", "input_request"
         std::string stdoutText;
         std::string stderrText;
         std::string resultText;
+        std::string promptText;
         int executionCount = -1;
     };
 
@@ -39,6 +40,7 @@ namespace xterm
         bool start();
         void stop();
         bool execute(const std::string &cellId, const std::string &code);
+        bool sendInputReply(const std::string &text);
         bool reset();
         void interruptAndRestart();
 

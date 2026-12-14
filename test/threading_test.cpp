@@ -259,7 +259,7 @@ static void testThreadingModule()
             "  let mtx be _:\n"
             "    throw \"boom\"\n"
             "  ;\n"
-            "; catch e:\n"
+            "catch e:\n"
             "  print(mtx->is_locked())\n"
             ";\n"
             "print(mtx->try_lock())\n"

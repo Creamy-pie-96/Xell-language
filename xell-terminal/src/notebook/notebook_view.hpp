@@ -58,6 +58,7 @@ namespace xterm
         bool handleTextInput(const char *utf8);
 
         DesiredCursor desiredCursor(int absX, int absY) const;
+        bool isWaitingForInput() const { return waitingForInput_; }
         const std::vector<SurfaceRect> &petSurfaces() const { return petSurfaces_; }
 
     private:
@@ -69,6 +70,9 @@ namespace xterm
             BufferPos selAnchor{0, 0};
             bool draggingSelection = false;
             PixelRect codeRect{}; // last rendered code area (abs coords)
+            int codeLineH = 20;   // last rendered line height (px)
+            int codeCharW = 9;    // last rendered monospace advance (px)
+            int codeAdvance16 = 144; // width of 16 mono chars (px), for precise hit-testing
             std::unordered_map<int, std::string> lintErrors;
             bool lintDirty = false;
             uint64_t lastEditMs = 0;
@@ -146,5 +150,10 @@ namespace xterm
         std::future<CellLintResult> lintFuture_;
         uint32_t lastThemeSig_ = 0;
         std::vector<SurfaceRect> petSurfaces_;
+        bool waitingForInput_ = false;
+        std::string waitingCellId_;
+        std::string inputPrompt_;
+        std::string stdinInputBuffer_;
+        int stdinCursor_ = 0;
     };
 } // namespace xterm

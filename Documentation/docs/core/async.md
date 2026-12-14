@@ -136,7 +136,7 @@ async fn test():
 # Calling test() will propagate the error
 try :
     test()
-;
+
 catch e :
     print("Caught: " + e->message)
 ;
@@ -184,7 +184,7 @@ async fn retry_operation(times):
         try :
             result = await fragile_operation()
             give result
-        ;
+        
         catch e :
             attempt += 1
             if attempt >= times : throw e ;

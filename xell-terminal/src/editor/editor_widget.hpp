@@ -885,6 +885,7 @@ namespace xterm
         {
             return activeTab_ >= 0 && activeTab_ < (int)tabs_.size() && tabs_[activeTab_].markdownPreview;
         }
+        const std::vector<SurfaceRect> &markdownPetSurfaces() const { return mdPetSurfaces_; }
         bool handleMarkdownPreviewWheel(int delta)
         {
             if (!isMarkdownPreview())
@@ -1019,12 +1020,13 @@ namespace xterm
             PixelRect inner{bodyRect.x + 24, bodyRect.y + 14, std::max(80, bodyRect.w - 48), std::max(20, bodyRect.h - 24)};
             mdCopyHits_.clear();
             mdLinkHits_.clear();
+            mdPetSurfaces_.clear();
             int totalH = MarkdownView::measureHeight(ui, md, inner.w);
             mdMaxScrollY_ = std::max(0, totalH - inner.h);
             int scrollY = std::clamp(tab.mdPreviewScrollY, 0, mdMaxScrollY_);
             const_cast<EditorTab &>(tabs_[activeTab_]).mdPreviewScrollY = scrollY;
             MarkdownView::render(ui, inner, scrollY, md, theme, mdCopyHits_, hoverX, hoverY, mdCopiedBlockIdx_,
-                                 Color{0, 0, 0, 0}, &mdLinkHits_);
+                                 Color{0, 0, 0, 0}, &mdLinkHits_, &mdPetSurfaces_, 0x500000ULL);
             if (mdMaxScrollY_ > 0)
             {
                 float visRatio = static_cast<float>(inner.h) / static_cast<float>(std::max(1, totalH));
@@ -1819,6 +1821,7 @@ namespace xterm
         mutable bool minimapHovered_ = false;
         mutable std::vector<MarkdownCopyHit> mdCopyHits_;
         mutable std::vector<MarkdownLinkHit> mdLinkHits_;
+        mutable std::vector<SurfaceRect> mdPetSurfaces_;
         mutable std::vector<BreadcrumbHit> breadcrumbHits_;
         mutable int mdMaxScrollY_ = 0;
         mutable int mdCopiedBlockIdx_ = -1;

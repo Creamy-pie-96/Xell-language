@@ -5,6 +5,8 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <iterator>
 
 namespace xterm
 {
@@ -32,7 +34,10 @@ namespace xterm
             kOpacitySlider = 18,      // index = 0 (master), 1..8 (sections)
             kTogglePetSetting = 19,   // index = 0 (enabled), 1 (cat), 2 (fox), 3 (owl)
             kToggleJellySetting = 20, // index = 0 (jelly UI), 1 (jelly editor text)
-            kPetAwarenessInput = 21   // text input for pet awareness radius (px)
+            kPetAwarenessInput = 21,  // text input for pet awareness radius (px)
+            kPetSpeciesTab = 22,      // index = species (0 cat, 1 fox, 2 owl)
+            kPetSlider = 23,          // index = kPersonalityFields index
+            kPetButton = 24           // index = 0 open pets.json, 1 reset species, 2 reload
         };
 
         std::string toLowerStr(std::string s)
@@ -54,6 +59,10 @@ namespace xterm
         statusBanner_.clear();
         caretResetMs_ = SDL_GetTicks();
         syncDraftFromManager();
+#ifdef XELL_ENABLE_PET
+        draggingPetField_ = -1;
+        loadPetDraft();
+#endif
         colorPicker_.onColorChanged = [this](int idx, Color col, bool commit)
         {
             auto fields = buildColorFields();
@@ -234,6 +243,65 @@ namespace xterm
         }
         applyDraftLive(persist);
     }
+
+#ifdef XELL_ENABLE_PET
+    namespace pets = xell::pets;
+
+    void SettingsPanel::loadPetDraft()
+    {
+        petDraft_ = pets::PetConfig::defaults();
+        std::string text;
+        if (pets::readTextFile(pets::petConfigPath(), text))
+            pets::petConfigFromJson(text, petDraft_);
+    }
+
+    // Re-reads the file and changes just this one value, so hand edits made meanwhile survive.
+    void SettingsPanel::savePetField(int fieldIdx)
+    {
+        if (fieldIdx < 0 || fieldIdx >= static_cast<int>(std::size(pets::kPersonalityFields)))
+            return;
+        pets::PetConfig fresh = pets::PetConfig::defaults();
+        std::string text;
+        if (pets::readTextFile(pets::petConfigPath(), text) && !pets::petConfigFromJson(text, fresh).ok)
+        {
+            statusBanner_ = "pets.json has a syntax error: fix it, or Reset to defaults";
+            return;
+        }
+        const char *key = pets::kPersonalityFields[fieldIdx].key;
+        double v = 0.0;
+        pets::getField(petDraft_.species[static_cast<std::size_t>(petSpecies_)], key, v);
+        pets::setField(fresh.species[static_cast<std::size_t>(petSpecies_)], key, v);
+        if (pets::writeTextFile(pets::petConfigPath(), pets::petConfigToJson(fresh)))
+            petDraft_ = fresh;
+        petLastSaveMs_ = SDL_GetTicks();
+    }
+
+    void SettingsPanel::applyPetSliderFromMouseX(int mx, bool save)
+    {
+        if (draggingPetField_ < 0 || petDragRect_.w <= 0)
+            return;
+        const pets::PetFieldInfo &f = pets::kPersonalityFields[draggingPetField_];
+        const double t = std::clamp(static_cast<double>(mx - petDragRect_.x) / std::max(1, petDragRect_.w), 0.0, 1.0);
+        pets::setField(petDraft_.species[static_cast<std::size_t>(petSpecies_)], f.key, f.min + t * (f.max - f.min));
+        if (save || SDL_GetTicks() - petLastSaveMs_ > 150) // live while dragging, without hammering the disk
+            savePetField(draggingPetField_);
+    }
+
+    void SettingsPanel::resetPetSpecies()
+    {
+        pets::PetConfig fresh = pets::PetConfig::defaults();
+        std::string text;
+        if (pets::readTextFile(pets::petConfigPath(), text))
+            pets::petConfigFromJson(text, fresh); // a broken file is replaced wholesale below
+        const auto sp = static_cast<pets::PetSpecies>(petSpecies_);
+        fresh.of(sp) = pets::defaultPersonality(sp);
+        if (pets::writeTextFile(pets::petConfigPath(), pets::petConfigToJson(fresh)))
+        {
+            petDraft_ = fresh;
+            statusBanner_ = std::string("Reset the ") + pets::speciesKey(sp) + " to its defaults";
+        }
+    }
+#endif
 
     bool SettingsPanel::handleEvent(const SDL_Event &event)
     {
@@ -517,6 +585,10 @@ namespace xterm
             hoverPxY_ = static_cast<int>(event.motion.y);
             if (draggingOpacityIdx_ >= 0 && (event.motion.state & SDL_BUTTON_LMASK))
                 applyOpacityFromMouseX(hoverPxX_, false);
+#ifdef XELL_ENABLE_PET
+            if (draggingPetField_ >= 0 && (event.motion.state & SDL_BUTTON_LMASK))
+                applyPetSliderFromMouseX(hoverPxX_, false);
+#endif
             return true;
         }
 
@@ -527,6 +599,13 @@ namespace xterm
                 applyOpacityFromMouseX(static_cast<int>(event.button.x), true);
                 draggingOpacityIdx_ = -1;
             }
+#ifdef XELL_ENABLE_PET
+            if (draggingPetField_ >= 0)
+            {
+                applyPetSliderFromMouseX(static_cast<int>(event.button.x), true);
+                draggingPetField_ = -1;
+            }
+#endif
             return true;
         }
 
@@ -655,9 +734,43 @@ namespace xterm
                     else if (it->index == 1) draftVisual_.petCat = !draftVisual_.petCat;
                     else if (it->index == 2) draftVisual_.petFox = !draftVisual_.petFox;
                     else if (it->index == 3) draftVisual_.petOwl = !draftVisual_.petOwl;
+                    else if (it->index == 4) draftVisual_.petQuiet = !draftVisual_.petQuiet;
                     applyDraftLive(true);
                     return true;
                 }
+#ifdef XELL_ENABLE_PET
+                case kPetSpeciesTab:
+                    petSpecies_ = std::clamp(it->index, 0, 2);
+                    return true;
+                case kPetSlider:
+                    draggingPetField_ = it->index;
+                    petDragRect_ = it->rect;
+                    applyPetSliderFromMouseX(mx, false);
+                    return true;
+                case kPetButton:
+                    if (it->index == 0)
+                    {
+                        // make sure it exists (the pets create it on start; this covers a deleted file)
+                        std::error_code ec;
+                        if (!std::filesystem::exists(pets::petConfigPath(), ec))
+                            pets::writeTextFile(pets::petConfigPath(), pets::petConfigToJson(petDraft_));
+                        if (onOpenFile)
+                        {
+                            onOpenFile(pets::petConfigPath().string());
+                            close();
+                        }
+                        else
+                            statusBanner_ = pets::petConfigPath().string();
+                    }
+                    else if (it->index == 1)
+                        resetPetSpecies();
+                    else
+                    {
+                        loadPetDraft();
+                        statusBanner_ = "Reloaded pets.json";
+                    }
+                    return true;
+#endif
                 case kToggleJellySetting:
                 {
                     if (it->index == 0) draftVisual_.jellyUiEnabled = !draftVisual_.jellyUiEnabled;
@@ -704,6 +817,8 @@ namespace xterm
                         draftVisual_.jellyWobblinessPct = std::clamp(draftVisual_.jellyWobblinessPct + delta * 5, 25, 200);
                     else if (it->index == 8)
                         draftVisual_.jellyMouseSensitivityPct = std::clamp(draftVisual_.jellyMouseSensitivityPct + delta * 10, 10, 200);
+                    else if (it->index == 9)
+                        draftVisual_.petHeadLookInnerPx = std::clamp(draftVisual_.petHeadLookInnerPx + delta * 4, 0, 400);
                     applyDraftLive(true);
                     return true;
                 }
@@ -814,8 +929,11 @@ namespace xterm
         ui.fillSurface(rail, theme.surfaces.sidebarBg);
         ui.drawHairlineV(rail.x + rail.w - 1, rail.y, rail.h, theme.surfaces.borderSubtle);
 
-        const char *kCats[2] = {"Themes & Visuals", "Keybindings"};
-        for (int i = 0; i < 2; ++i)
+        if (!petAvailable_ && category_ == Category::Pet)
+            category_ = Category::Themes;
+        const char *kCats[3] = {"Themes & Visuals", "Keybindings", "Pet"};
+        const int catCount = petAvailable_ ? 3 : 2;
+        for (int i = 0; i < catCount; ++i)
         {
             PixelRect cr{rail.x + 10, rail.y + 14 + i * 38, rail.w - 20, 32};
             pushTarget(cr, kCategory, i);
@@ -1050,79 +1168,6 @@ namespace xterm
             }
             y += 8;
 
-#ifdef XELL_ENABLE_PET
-            // 2b. 3D Companion Pets (Runtime Toggle + Multi-Pet Selection)
-            ui.drawText(padX, y, "3D COMPANION PETS", UIFontRole::UISmall, theme.text.muted);
-            y += smallH + 6;
-            {
-                struct PetToggleItem { const char *label; bool on; };
-                PetToggleItem petItems[4] = {
-                    {"Enable 3D Pets", draftVisual_.petEnabled},
-                    {"Cat (CC0)", draftVisual_.petCat},
-                    {"Fox (CC0)", draftVisual_.petFox},
-                    {"Owl (CC0)", draftVisual_.petOwl}};
-                for (int pi = 0; pi < 4; ++pi)
-                {
-                    PixelRect pr{padX, y, contentW, 30};
-                    ui.fillRoundedRect(pr, 6.0f, theme.controls.inputBg.withAlpha(130));
-                    ui.drawText(pr.x + 12, pr.y + (pr.h - smallH) / 2, petItems[pi].label, UIFontRole::UISmall, theme.text.primary);
-                    PixelRect pill{pr.x + pr.w - 64, pr.y + 3, 56, 24};
-                    pushTarget(pill, kTogglePetSetting, pi);
-                    drawBtn(pill, petItems[pi].on ? "On" : "Off", petItems[pi].on);
-                    y += 33;
-                }
-                // Wobbliness stepper row (index = 7)
-                {
-                    PixelRect wr{padX, y, contentW, 30};
-                    ui.fillRoundedRect(wr, 6.0f, theme.controls.inputBg.withAlpha(130));
-                    ui.drawText(wr.x + 12, wr.y + (wr.h - smallH) / 2, "Wobbliness", UIFontRole::UISmall, theme.text.primary);
-
-                    PixelRect plusBtn{wr.x + wr.w - 32, wr.y + 3, 24, 24};
-                    PixelRect valBox{plusBtn.x - 54, wr.y + 3, 50, 24};
-                    PixelRect minusBtn{valBox.x - 28, wr.y + 3, 24, 24};
-                    pushTarget(minusBtn, kStepper, 7, -1);
-                    pushTarget(plusBtn, kStepper, 7, +1);
-                    drawBtn(minusBtn, "-", false);
-                    std::string wStr = std::to_string(draftVisual_.jellyWobblinessPct) + "%";
-                    int ww = ui.measureText(wStr, UIFontRole::UISmall).first;
-                    ui.drawText(valBox.x + (valBox.w - ww) / 2, valBox.y + (valBox.h - smallH) / 2, wStr, UIFontRole::UISmall, theme.text.accent);
-                    drawBtn(plusBtn, "+", false);
-                    y += 33;
-                }
-                // Awareness Radius text input row (30..800 px)
-                {
-                    PixelRect ar{padX, y, contentW, 30};
-                    ui.fillRoundedRect(ar, 6.0f, theme.controls.inputBg.withAlpha(130));
-                    ui.drawText(ar.x + 12, ar.y + (ar.h - smallH) / 2, "Awareness Radius (px)", UIFontRole::UISmall, theme.text.primary);
-
-                    bool editingRad = (activeFieldIdx_ == -4);
-                    PixelRect radBox{ar.x + ar.w - 88, ar.y + 3, 80, 24};
-                    pushTarget(radBox, kPetAwarenessInput);
-                    ui.fillRoundedRect(radBox, 5.0f, theme.controls.inputBg);
-                    ui.strokeRoundedRect(radBox, 5.0f,
-                                         editingRad ? theme.controls.inputFocusBorder : theme.controls.inputBorder, 1.0f);
-                    std::string radVal = editingRad ? fieldBuffer_ : std::to_string(draftVisual_.petAwarenessRadiusPx);
-                    if (editingRad && fieldSelAnchor_ >= 0 && fieldSelAnchor_ != fieldCursor_)
-                    {
-                        int a = std::clamp(fieldSelAnchor_, 0, static_cast<int>(radVal.size()));
-                        int b = std::clamp(fieldCursor_, 0, static_cast<int>(radVal.size()));
-                        int s = std::min(a, b), e = std::max(a, b);
-                        int x1 = radBox.x + 8 + ui.measureText(radVal.substr(0, s), UIFontRole::UISmall).first;
-                        int x2 = radBox.x + 8 + ui.measureText(radVal.substr(0, e), UIFontRole::UISmall).first;
-                        ui.fillRect({x1, radBox.y + 4, std::max(2, x2 - x1), radBox.h - 8}, theme.controls.itemSelected);
-                    }
-                    ui.drawText(radBox.x + 8, radBox.y + (radBox.h - smallH) / 2, radVal, UIFontRole::UISmall, theme.text.accent, radBox.w - 16);
-                    if (editingRad && caretOn)
-                    {
-                        int cpos = std::clamp(fieldCursor_, 0, static_cast<int>(radVal.size()));
-                        int cx = radBox.x + 8 + ui.measureText(radVal.substr(0, cpos), UIFontRole::UISmall).first;
-                        ui.drawHairlineV(cx, radBox.y + 4, radBox.h - 8, theme.text.accent);
-                    }
-                    y += 33;
-                }
-            }
-            y += 8;
-#endif
 
             // 2c. Jelly UI Physics Effects (works independently with or without pets)
             ui.drawText(padX, y, "JELLY UI EFFECTS", UIFontRole::UISmall, theme.text.muted);
@@ -1250,6 +1295,164 @@ namespace xterm
             }
             if (colIdx != 0)
                 y += 34;
+        }
+        else if (category_ == Category::Pet)
+        {
+#ifdef XELL_ENABLE_PET
+            auto rowBg = [&](PixelRect r) { ui.fillRoundedRect(r, 6.0f, theme.controls.inputBg.withAlpha(130)); };
+
+            // 1. Which pets, and how they treat you
+            ui.drawText(padX, y, "COMPANIONS", UIFontRole::UISmall, theme.text.muted);
+            y += smallH + 6;
+            {
+                struct PetToggleItem { const char *label; bool on; };
+                PetToggleItem petItems[5] = {
+                    {"Enable 3D Pets", draftVisual_.petEnabled},
+                    {"Cat (CC0)", draftVisual_.petCat},
+                    {"Fox (CC0)", draftVisual_.petFox},
+                    {"Owl (CC0)", draftVisual_.petOwl},
+                    {"Quiet mode (no games, fewer interruptions)", draftVisual_.petQuiet}};
+                for (int pi = 0; pi < 5; ++pi)
+                {
+                    PixelRect pr{padX, y, contentW, 30};
+                    rowBg(pr);
+                    ui.drawText(pr.x + 12, pr.y + (pr.h - smallH) / 2, petItems[pi].label, UIFontRole::UISmall, theme.text.primary, pr.w - 90);
+                    PixelRect pill{pr.x + pr.w - 64, pr.y + 3, 56, 24};
+                    pushTarget(pill, kTogglePetSetting, pi);
+                    drawBtn(pill, petItems[pi].on ? "On" : "Off", petItems[pi].on);
+                    y += 33;
+                }
+                // Awareness radius text input (30..800 px)
+                {
+                    PixelRect ar{padX, y, contentW, 30};
+                    rowBg(ar);
+                    ui.drawText(ar.x + 12, ar.y + (ar.h - smallH) / 2, "Awareness radius (px)", UIFontRole::UISmall, theme.text.primary);
+                    bool editingRad = (activeFieldIdx_ == -4);
+                    PixelRect radBox{ar.x + ar.w - 88, ar.y + 3, 80, 24};
+                    pushTarget(radBox, kPetAwarenessInput);
+                    ui.fillRoundedRect(radBox, 5.0f, theme.controls.inputBg);
+                    ui.strokeRoundedRect(radBox, 5.0f,
+                                         editingRad ? theme.controls.inputFocusBorder : theme.controls.inputBorder, 1.0f);
+                    std::string radVal = editingRad ? fieldBuffer_ : std::to_string(draftVisual_.petAwarenessRadiusPx);
+                    if (editingRad && fieldSelAnchor_ >= 0 && fieldSelAnchor_ != fieldCursor_)
+                    {
+                        int a = std::clamp(fieldSelAnchor_, 0, static_cast<int>(radVal.size()));
+                        int b = std::clamp(fieldCursor_, 0, static_cast<int>(radVal.size()));
+                        int s0 = std::min(a, b), e0 = std::max(a, b);
+                        int x1 = radBox.x + 8 + ui.measureText(radVal.substr(0, s0), UIFontRole::UISmall).first;
+                        int x2 = radBox.x + 8 + ui.measureText(radVal.substr(0, e0), UIFontRole::UISmall).first;
+                        ui.fillRect({x1, radBox.y + 4, std::max(2, x2 - x1), radBox.h - 8}, theme.controls.itemSelected);
+                    }
+                    ui.drawText(radBox.x + 8, radBox.y + (radBox.h - smallH) / 2, radVal, UIFontRole::UISmall, theme.text.accent, radBox.w - 16);
+                    if (editingRad && caretOn)
+                    {
+                        int cpos = std::clamp(fieldCursor_, 0, static_cast<int>(radVal.size()));
+                        int cx = radBox.x + 8 + ui.measureText(radVal.substr(0, cpos), UIFontRole::UISmall).first;
+                        ui.drawHairlineV(cx, radBox.y + 4, radBox.h - 8, theme.text.accent);
+                    }
+                    y += 33;
+                }
+                // Interaction (head-look inner) radius stepper (index = 9)
+                {
+                    PixelRect hr{padX, y, contentW, 30};
+                    rowBg(hr);
+                    ui.drawText(hr.x + 12, hr.y + (hr.h - smallH) / 2, "Interaction radius (px)", UIFontRole::UISmall, theme.text.primary);
+                    PixelRect plusBtn{hr.x + hr.w - 32, hr.y + 3, 24, 24};
+                    PixelRect valBox{plusBtn.x - 54, hr.y + 3, 50, 24};
+                    PixelRect minusBtn{valBox.x - 28, hr.y + 3, 24, 24};
+                    pushTarget(minusBtn, kStepper, 9, -1);
+                    pushTarget(plusBtn, kStepper, 9, +1);
+                    drawBtn(minusBtn, "-", false);
+                    std::string hStr = std::to_string(draftVisual_.petHeadLookInnerPx);
+                    int hw = ui.measureText(hStr, UIFontRole::UISmall).first;
+                    ui.drawText(valBox.x + (valBox.w - hw) / 2, valBox.y + (valBox.h - smallH) / 2, hStr, UIFontRole::UISmall, theme.text.accent);
+                    drawBtn(plusBtn, "+", false);
+                    y += 33;
+                }
+            }
+            y += 10;
+
+            // 2. Each pet's character (pets.json; the pets pick changes up live)
+            ui.drawText(padX, y, "CHARACTER", UIFontRole::UISmall, theme.text.muted);
+            y += smallH + 6;
+            {
+                const char *names[3] = {"Cat", "Fox", "Owl"};
+                int tx = padX;
+                for (int i = 0; i < 3; ++i)
+                {
+                    PixelRect tr{tx, y, 76, 28};
+                    pushTarget(tr, kPetSpeciesTab, i);
+                    drawBtn(tr, names[i], petSpecies_ == i);
+                    tx += 82;
+                }
+                y += 34;
+                PixelRect openB{padX, y, 132, 28};
+                PixelRect resetB{openB.x + openB.w + 8, y, 132, 28};
+                PixelRect reloadB{resetB.x + resetB.w + 8, y, 80, 28};
+                pushTarget(openB, kPetButton, 0);
+                pushTarget(resetB, kPetButton, 1);
+                pushTarget(reloadB, kPetButton, 2);
+                drawBtn(openB, "Open pets.json");
+                drawBtn(resetB, std::string("Reset ") + names[petSpecies_]);
+                drawBtn(reloadB, "Reload");
+                y += 36;
+                ui.drawText(padX, y, "Saved to pets.json as you drag and applied to the pet live. Everything else "
+                                     "(mood weights, hops, emotes, social rules) is in the file.",
+                            UIFontRole::UISmall, theme.text.muted, contentW);
+                y += smallH + 10;
+            }
+
+            const auto &P = petDraft_.species[static_cast<std::size_t>(std::clamp(petSpecies_, 0, 2))];
+            std::string lastGroup;
+            const int fieldCount = static_cast<int>(std::size(pets::kPersonalityFields));
+            for (int fi = 0; fi < fieldCount; ++fi)
+            {
+                const pets::PetFieldInfo &f = pets::kPersonalityFields[fi];
+                if (!f.ui)
+                    continue;
+                if (lastGroup != f.group)
+                {
+                    lastGroup = f.group;
+                    y += 4;
+                    ui.drawText(padX + 2, y, f.group, UIFontRole::UISmall, theme.text.secondary);
+                    y += smallH + 4;
+                }
+                PixelRect r{padX, y, contentW, 30};
+                rowBg(r);
+                const int sliderL = r.x + std::min(250, r.w / 2);
+                const int sliderR = r.x + r.w - 84;
+                ui.drawText(r.x + 12, r.y + (r.h - smallH) / 2, f.label, UIFontRole::UISmall, theme.text.primary,
+                            std::max(40, sliderL - r.x - 20));
+                double v = 0.0;
+                pets::getField(P, f.key, v);
+                const double range = f.max - f.min;
+                char buf[32];
+                if (range <= 0.11)
+                    std::snprintf(buf, sizeof(buf), "%.4f", v);
+                else if (range <= 3.1)
+                    std::snprintf(buf, sizeof(buf), "%.2f", v);
+                else
+                    std::snprintf(buf, sizeof(buf), "%.0f", v);
+                int vw = ui.measureText(buf, UIFontRole::UISmall).first;
+                ui.drawText(r.x + r.w - 12 - vw, r.y + (r.h - smallH) / 2, buf, UIFontRole::UISmall, theme.text.accent);
+                if (sliderR - sliderL >= 60)
+                {
+                    PixelRect track{sliderL, r.y + 4, sliderR - sliderL, 22};
+                    pushTarget(track, kPetSlider, fi);
+                    const float ratio = range > 0.0 ? static_cast<float>((v - f.min) / range) : 0.0f;
+                    const bool active = draggingPetField_ == fi;
+                    PixelRect barR{track.x, track.y + (track.h - 6) / 2, track.w, 6};
+                    ui.fillRoundedRect(barR, 3.0f, theme.surfaces.borderSubtle);
+                    int fillW = std::clamp(static_cast<int>(std::lround(ratio * static_cast<float>(track.w))), 0, track.w);
+                    if (fillW > 0)
+                        ui.fillRoundedRect({barR.x, barR.y, fillW, barR.h}, 3.0f, theme.text.accent);
+                    ui.fillCircle(static_cast<float>(barR.x + fillW), static_cast<float>(barR.y + 3), active ? 7.0f : 5.5f,
+                                  theme.text.primary);
+                }
+                y += 33;
+            }
+            y += 8;
+#endif
         }
         else // Keybindings
         {

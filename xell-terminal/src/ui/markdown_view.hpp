@@ -4,6 +4,7 @@
 #include <vector>
 #include "../renderer/ui_renderer.hpp"
 #include "../theme/theme.hpp"
+#include "extension_overlay.hpp"
 
 namespace xterm
 {
@@ -38,6 +39,8 @@ namespace xterm
                           int hoverY = -1,
                           int copiedBlockIdx = -1,
                           Color baseTextColor = Color{0, 0, 0, 0},
-                          std::vector<MarkdownLinkHit> *linkHitsOut = nullptr);
+                          std::vector<MarkdownLinkHit> *linkHitsOut = nullptr,
+                          std::vector<SurfaceRect> *surfacesOut = nullptr,
+                          std::uint64_t surfaceIdBase = 0x500000ULL);
     };
 } // namespace xterm

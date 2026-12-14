@@ -141,13 +141,13 @@ Errors are exceptions with a rich hierarchy, structured error objects, and clean
 ```xell
 try :
     result = risky_operation()
-;
-catch e is TypeError :
+
+catch e belong TypeError :
     print("Type error: " + e->message)
-;
+
 catch e :
     print("Other error: " + e->message)
-;
+
 finally :
     print("Cleanup")
 ;
@@ -206,6 +206,15 @@ Run external commands, capture output, and build pipelines directly in your Xell
 $ls -la               # execute and print output
 lines = $git log  # capture as list of lines
 set_e()               # throw on command failure
+run(cmd)
+shell{
+    ls -al | grep "my file"
+    pwd
+    ./myapp >/dev/null 2>&1 &
+    (whole shell automation scripts)
+    }
+
+
 ```
 
 ### 9. Decorators

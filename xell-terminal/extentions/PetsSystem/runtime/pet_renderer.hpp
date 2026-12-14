@@ -43,12 +43,30 @@ namespace xell::pets
                          float yawDeg);
 
         /// Composite the pet texture onto the main SDL_Renderer at screen position (footX, footY).
+        /// scaleX/scaleY squash the sprite and leanDeg tilts it; both pivot on the feet.
         void composite(SDL_Renderer *sdlRenderer, const PetRenderTarget &target,
-                       float footX, float footY, float displaySizePx);
+                       float footX, float footY, float displaySizePx,
+                       float scaleX = 1.0f, float scaleY = 1.0f, float leanDeg = 0.0f);
+
+        /// Fraction of the sprite's height that sits above the feet.
+        static constexpr float kFootPivot = 0.82f;
+
+        /// Tight box of the rendered silhouette (alpha) in sprite space, 0..1 with y down:
+        /// (left, top, right, bottom). Synchronous readback: call once per species, not per frame.
+        /// Returns false when nothing was drawn.
+        bool measureSilhouette(const PetModel &model, const std::vector<glm::mat4> &jointMatrices,
+                               const std::vector<glm::mat4> &nodeWorldTransforms, float yawDeg, glm::vec4 &outBox);
+
+        /// Where a model-space point lands in the sprite (0..1, y down), for the same camera and yaw.
+        static glm::vec2 spriteUV(const glm::vec3 &modelPoint, float yawDeg);
 
         bool isReady() const { return ready_; }
 
     private:
+        void drawModel(const PetModel &model, const std::vector<glm::mat4> &jointMatrices,
+                       const std::vector<glm::mat4> &nodeWorldTransforms, float yawDeg);
+        static glm::mat4 cameraViewProj();
+        static glm::mat4 rootModel(float yawDeg);
         bool compileSkinningShader();
         bool createFbo(int size);
 

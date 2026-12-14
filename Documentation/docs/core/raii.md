@@ -132,7 +132,7 @@ try :
     let File("data.txt") be file :
         # process file
     ;
-;
+
 catch e :
     print("Error: " + e->message)
 ;

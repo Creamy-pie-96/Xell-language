@@ -206,7 +206,7 @@ print(acc->get_balance())   # 150
 
 try :
     acc->withdraw(200.0)
-; catch e :
+catch e :
     print("Error: " + e->message)   # Error: Insufficient funds
 ;
 ```

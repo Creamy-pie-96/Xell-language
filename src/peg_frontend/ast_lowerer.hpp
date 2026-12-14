@@ -341,6 +341,7 @@ namespace xell
                 if (hasSlotTag(opSlot, "kw_and")) return "and";
                 if (hasSlotTag(opSlot, "kw_not")) return "not";
                 if (hasSlotTag(opSlot, "kw_is")) return "is";
+                if (hasSlotTag(opSlot, "kw_belong")) return "belong";
                 if (hasSlotTag(opSlot, "kw_eq")) return "==";
                 if (hasSlotTag(opSlot, "kw_ne")) return "!=";
                 if (hasSlotTag(opSlot, "kw_gt")) return ">";
@@ -1088,7 +1089,14 @@ namespace xell
                 {
                     ExprPtr lhs = lowerExpr(unwrapToAstNode(firstSlot(slots, "slot_lhs")));
                     std::string op = normalizeOpNode(firstSlot(slots, "slot_op"));
-                    ExprPtr rhs = lowerExpr(unwrapToAstNode(firstSlot(slots, "slot_rhs")));
+                    ExprPtr rhs;
+                    if (op == "belong")
+                    {
+                        // RHS is a type name, not an expression: keep it as a bare Identifier
+                        rhs = std::make_unique<Identifier>(trimStr(tokenText(firstSlot(slots, "slot_rhs"))), ln);
+                    }
+                    else
+                        rhs = lowerExpr(unwrapToAstNode(firstSlot(slots, "slot_rhs")));
                     auto e = std::make_unique<BinaryExpr>(std::move(lhs), std::move(op), std::move(rhs), ln);
                     e->span = sp;
                     return e;

@@ -126,10 +126,28 @@ namespace xell::pets
             p.wSleep = 1.2f;
             p.wQuirk = 1.0f;
             p.wTease = 0.35f;
-            p.heightPreference = 0.1f;
-            p.codeLineAffinity = 0.6f;
+            p.muY = 0.50f; p.sigmaY = 0.25f;
+            p.dPref = 85.0f; p.sigmaD = 55.0f;
+            p.wHeight = 0.3f; p.wMind = 1.2f; p.wOpen = 0.4f; p.wInteract = 0.6f;
+            p.tauMemSec = 25.0f; p.temperature = 0.35f; p.moodPhase = 0.0f;
             p.lowEnergyAloofness = 1.0f;
             p.shooAvoidSec = 18.0f;
+            p.crowdAversion = 0.7f; // likes being near your code, just not buried in it
+            p.goalBoredomSec = 40.0f; p.goalRecoverySec = 50.0f;
+            p.awakeDrain = 0.006f; // cats nap a lot
+            p.turnRateDegPerSec = 330.0f;
+            p.hopPx = 26.0f;
+            p.obstacleWait = 0.7f; p.obstacleHop = 0.55f; p.obstacleDetour = 0.25f;
+            p.obstaclePatienceSec = 2.2f;
+            p.petPleasure = 1.0f; // melts
+            p.petToleranceSec = 600.0f;
+            p.purrHz = 9.5f; p.purrAmp = 0.014f; p.breatheAmp = 0.04f; p.petLeanDeg = 8.0f; p.petEyeClose = 1.0f;
+            p.heartIntervalSec = 0.42f;
+            // mood & company: affectionate, naps with friends, a little grumpy when crowded
+            p.valBaseline = 0.12f; p.aroBaseline = -0.10f;
+            p.wNuzzle = 1.3f; p.wPoke = 0.7f; p.wCurlUp = 1.4f; p.wTag = 0.8f; p.wStepAway = 0.9f;
+            p.refuseBias = 0.20f; p.likingBaseline = 0.20f;
+            p.wPlace = 0.8f; // creature of habit
             break;
         case PetSpecies::Fox: // The Hyperactive Rubber Duck
             p.curiosityBase = 1.40f;
@@ -147,10 +165,32 @@ namespace xell::pets
             p.wSleep = 0.7f;
             p.wQuirk = 0.8f;
             p.wTease = 1.2f;
-            p.heightPreference = -0.2f;
-            p.codeLineAffinity = -0.3f;
-            p.openSpaceAffinity = 0.9f;
+            p.muY = 0.82f; p.sigmaY = 0.18f;
+            p.dPref = 240.0f; p.sigmaD = 100.0f;
+            p.wHeight = 0.5f; p.wMind = 0.5f; p.wOpen = 1.0f; p.wInteract = 1.1f;
+            p.tauMemSec = 12.0f; p.temperature = 0.50f; p.moodPhase = 2.1f;
             p.shooAvoidSec = 15.0f;
+            p.goalBoredomSec = 16.0f; p.goalRecoverySec = 25.0f; // restless
+            p.awakeDrain = 0.0035f; p.moveDrain = 0.008f; // runs all day
+            p.turnRateDegPerSec = 420.0f;
+            p.hopPx = 38.0f;
+            p.hopArcPx = 60.0f;
+            p.hopDriftPx = 48.0f;
+            p.personalSpacePx = 24.0f;
+            p.obstacleWait = 0.2f; p.obstacleHop = 0.85f; p.obstacleDetour = 0.45f;
+            p.obstaclePatienceSec = 0.9f;
+            p.petPleasure = 0.75f; // wiggly and happy, but gets restless
+            p.petToleranceSec = 25.0f;
+            p.purrHz = 11.0f; p.purrAmp = 0.010f; p.breatheHz = 1.1f; p.breatheAmp = 0.03f; p.petLeanDeg = 10.0f;
+            p.petEyeClose = 0.7f;
+            p.heartIntervalSec = 0.5f;
+            p.zzzIntervalSec = 2.0f;
+            // mood & company: bubbly, pokes and chases everyone, rarely says no
+            p.valBaseline = 0.18f; p.aroBaseline = 0.15f; p.humThreshold = 0.45f;
+            p.wNuzzle = 0.9f; p.wPoke = 1.5f; p.wCurlUp = 0.7f; p.wTag = 1.6f; p.wStepAway = 0.5f;
+            p.refuseBias = 0.05f; p.likingBaseline = 0.30f; p.likingLoss = 0.10f; // forgives fast
+            p.wPlace = 0.4f;
+            p.moodHopGain = 0.7f;
             break;
         case PetSpecies::Owl: // The Stoic Sentinel
             p.curiosityBase = 0.95f;
@@ -170,10 +210,33 @@ namespace xell::pets
             p.wSleep = 1.0f;
             p.wQuirk = 0.8f;
             p.wTease = 0.0f;
-            p.heightPreference = 1.2f;
-            p.codeLineAffinity = -1.0f;
-            p.openSpaceAffinity = 0.2f;
+            p.muY = 0.18f; p.sigmaY = 0.14f;
+            p.dPref = 380.0f; p.sigmaD = 120.0f;
+            p.wHeight = 1.1f; p.wMind = 0.3f; p.wOpen = 0.8f; p.wInteract = 0.1f;
+            p.tauMemSec = 45.0f; p.temperature = 0.18f; p.moodPhase = 4.2f;
             p.shooAvoidSec = 20.0f;
+            p.wFocus = 1.4f; // the sentinel really wants eyes on the problem
+            p.goalBoredomSec = 60.0f; p.goalRecoverySec = 60.0f; // patient
+            p.awakeDrain = 0.005f; p.moveDrain = 0.010f;
+            p.turnRateDegPerSec = 260.0f;
+            p.hopPx = 54.0f; // a short flight
+            p.hopArcPx = 44.0f;
+            p.hopDropArcPx = 10.0f;
+            p.evadeHopPx = 140.0f;
+            p.personalSpacePx = 40.0f; // keeps its distance
+            p.obstacleWait = 0.6f; p.obstacleHop = 0.4f; p.obstacleDetour = 0.6f;
+            p.obstaclePatienceSec = 1.4f;
+            p.petPleasure = 0.35f; // tolerates it, briefly
+            p.petToleranceSec = 6.0f;
+            p.purrAmp = 0.0f; p.breatheHz = 0.5f; p.breatheAmp = 0.025f; p.petLeanDeg = 4.0f; p.petEyeClose = 0.6f;
+            p.heartIntervalSec = 1.1f;
+            p.zzzIntervalSec = 3.2f;
+            // mood & company: reserved, prefers its own perch, leaves when crowded
+            p.valBaseline = 0.05f; p.aroBaseline = -0.05f; p.huffThreshold = -0.25f;
+            p.wNuzzle = 0.5f; p.wPoke = 0.3f; p.wCurlUp = 0.8f; p.wTag = 0.4f; p.wStepAway = 1.4f;
+            p.refuseBias = 0.35f; p.likingBaseline = 0.10f; p.likingGain = 0.08f;
+            p.wPlace = 1.0f;
+            p.moodHopGain = 0.3f;
             break;
         }
         return p;

@@ -628,7 +628,7 @@ set(m, fs, "value")  # ✅ works – frozen_set is hashable
 ```xell
 try :
     throw "error"
-;
+
 catch e :
     throw   # ❌ RuntimeError – bare throw not supported
 ;
@@ -654,13 +654,13 @@ throw { "message": "Invalid input", "type": "ValueError" }   # throws RuntimeErr
 
 ### 37. `catch` Matches Error Types by Name and Also `"Error"`
 
-**The Gotcha:** `catch e is TypeError` matches errors whose `type` field is `"TypeError"`. It also matches `"Error"` (the base class).
+**The Gotcha:** `catch e belong TypeError` matches errors whose `type` field is `"TypeError"`. It also matches `"Error"` (the base class).
 
 ```xell
 try :
     throw ValueError("bad input")
-;
-catch e is Error :   # ✅ matches any error
+
+catch e belong Error :   # ✅ matches any error
     print("Any error caught")
 ;
 ```

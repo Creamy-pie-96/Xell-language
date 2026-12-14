@@ -405,7 +405,7 @@ FETCHCONTENT_SOURCE_DIR_TINYGLTF:PATH=
 FETCHCONTENT_SOURCE_DIR_TREESITTER:PATH=
 
 //Enables UPDATE_DISCONNECTED behavior for all content population
-FETCHCONTENT_UPDATES_DISCONNECTED:BOOL=ON
+FETCHCONTENT_UPDATES_DISCONNECTED:BOOL=OFF
 
 //Enables UPDATE_DISCONNECTED behavior just for population of cmark-gfm
 FETCHCONTENT_UPDATES_DISCONNECTED_CMARK-GFM:BOOL=OFF
@@ -1601,15 +1601,6 @@ pkgcfg_lib_PKG_FONTCONFIG_fontconfig:FILEPATH=/usr/lib/x86_64-linux-gnu/libfontc
 //Path to a library.
 pkgcfg_lib_PKG_FONTCONFIG_freetype:FILEPATH=/usr/lib/x86_64-linux-gnu/libfreetype.so
 
-//Path to a library.
-pkgcfg_lib_SDL2_SDL2:FILEPATH=/usr/lib/x86_64-linux-gnu/libSDL2.so
-
-//Path to a library.
-pkgcfg_lib_SDL2_TTF_SDL2:FILEPATH=/usr/lib/x86_64-linux-gnu/libSDL2.so
-
-//Path to a library.
-pkgcfg_lib_SDL2_TTF_SDL2_ttf:FILEPATH=/usr/lib/x86_64-linux-gnu/libSDL2_ttf.so
-
 //Value Computed by CMake
 tinygltf_BINARY_DIR:STATIC=/home/DATA/CODE/code/Xell/xell-terminal/build/_deps/tinygltf-build
 
@@ -2785,76 +2776,6 @@ PKG_FONTCONFIG_fontconfig_INCLUDEDIR:INTERNAL=
 PKG_FONTCONFIG_fontconfig_LIBDIR:INTERNAL=
 PKG_FONTCONFIG_fontconfig_PREFIX:INTERNAL=
 PKG_FONTCONFIG_fontconfig_VERSION:INTERNAL=
-SDL2_CFLAGS:INTERNAL=-I/usr/include;-I/usr/include/SDL2;-D_REENTRANT
-SDL2_CFLAGS_I:INTERNAL=
-SDL2_CFLAGS_OTHER:INTERNAL=-D_REENTRANT
-SDL2_FOUND:INTERNAL=1
-SDL2_INCLUDEDIR:INTERNAL=/usr/include
-SDL2_INCLUDE_DIRS:INTERNAL=/usr/include;/usr/include/SDL2
-SDL2_LDFLAGS:INTERNAL=-L/usr/lib/x86_64-linux-gnu;-lSDL2
-SDL2_LDFLAGS_OTHER:INTERNAL=
-SDL2_LIBDIR:INTERNAL=/usr/lib/x86_64-linux-gnu
-SDL2_LIBRARIES:INTERNAL=SDL2
-SDL2_LIBRARY_DIRS:INTERNAL=/usr/lib/x86_64-linux-gnu
-SDL2_LIBS:INTERNAL=
-SDL2_LIBS_L:INTERNAL=
-SDL2_LIBS_OTHER:INTERNAL=
-SDL2_LIBS_PATHS:INTERNAL=
-SDL2_MODULE_NAME:INTERNAL=sdl2
-SDL2_PREFIX:INTERNAL=/usr
-SDL2_STATIC_CFLAGS:INTERNAL=-I/usr/include;-I/usr/include/SDL2;-D_REENTRANT
-SDL2_STATIC_CFLAGS_I:INTERNAL=
-SDL2_STATIC_CFLAGS_OTHER:INTERNAL=-D_REENTRANT
-SDL2_STATIC_INCLUDE_DIRS:INTERNAL=/usr/include;/usr/include/SDL2
-SDL2_STATIC_LDFLAGS:INTERNAL=-L/usr/lib/x86_64-linux-gnu;-lSDL2;-lm;-lasound;-lm;-ldl;-lpthread;-lpulse;-pthread;-lsamplerate;-lX11;-lXext;-lXcursor;-lXi;-lXfixes;-lXrandr;-lXss;-ldrm;-lgbm;-lwayland-egl;-lwayland-client;-lwayland-cursor;-lxkbcommon;-ldecor-0;-lpthread
-SDL2_STATIC_LDFLAGS_OTHER:INTERNAL=-pthread
-SDL2_STATIC_LIBDIR:INTERNAL=
-SDL2_STATIC_LIBRARIES:INTERNAL=SDL2;m;asound;m;dl;pthread;pulse;samplerate;X11;Xext;Xcursor;Xi;Xfixes;Xrandr;Xss;drm;gbm;wayland-egl;wayland-client;wayland-cursor;xkbcommon;decor-0;pthread
-SDL2_STATIC_LIBRARY_DIRS:INTERNAL=/usr/lib/x86_64-linux-gnu
-SDL2_STATIC_LIBS:INTERNAL=
-SDL2_STATIC_LIBS_L:INTERNAL=
-SDL2_STATIC_LIBS_OTHER:INTERNAL=
-SDL2_STATIC_LIBS_PATHS:INTERNAL=
-SDL2_TTF_CFLAGS:INTERNAL=-I/usr/include/SDL2;-I/usr/include;-D_REENTRANT;-I/usr/include/harfbuzz;-I/usr/include/freetype2;-I/usr/include/libpng16;-I/usr/include/glib-2.0;-I/usr/lib/x86_64-linux-gnu/glib-2.0/include
-SDL2_TTF_CFLAGS_I:INTERNAL=
-SDL2_TTF_CFLAGS_OTHER:INTERNAL=-D_REENTRANT
-SDL2_TTF_FOUND:INTERNAL=1
-SDL2_TTF_INCLUDEDIR:INTERNAL=/usr/include
-SDL2_TTF_INCLUDE_DIRS:INTERNAL=/usr/include/SDL2;/usr/include;/usr/include/harfbuzz;/usr/include/freetype2;/usr/include/libpng16;/usr/include/glib-2.0;/usr/lib/x86_64-linux-gnu/glib-2.0/include
-SDL2_TTF_LDFLAGS:INTERNAL=-L/usr/lib/x86_64-linux-gnu;-lSDL2_ttf;-lSDL2
-SDL2_TTF_LDFLAGS_OTHER:INTERNAL=
-SDL2_TTF_LIBDIR:INTERNAL=/usr/lib/x86_64-linux-gnu
-SDL2_TTF_LIBRARIES:INTERNAL=SDL2_ttf;SDL2
-SDL2_TTF_LIBRARY_DIRS:INTERNAL=/usr/lib/x86_64-linux-gnu
-SDL2_TTF_LIBS:INTERNAL=
-SDL2_TTF_LIBS_L:INTERNAL=
-SDL2_TTF_LIBS_OTHER:INTERNAL=
-SDL2_TTF_LIBS_PATHS:INTERNAL=
-SDL2_TTF_MODULE_NAME:INTERNAL=SDL2_ttf
-SDL2_TTF_PREFIX:INTERNAL=/usr
-SDL2_TTF_SDL2_ttf_INCLUDEDIR:INTERNAL=
-SDL2_TTF_SDL2_ttf_LIBDIR:INTERNAL=
-SDL2_TTF_SDL2_ttf_PREFIX:INTERNAL=
-SDL2_TTF_SDL2_ttf_VERSION:INTERNAL=
-SDL2_TTF_STATIC_CFLAGS:INTERNAL=-I/usr/include/SDL2;-I/usr/include;-D_REENTRANT;-I/usr/include/harfbuzz;-I/usr/include/freetype2;-I/usr/include/libpng16;-I/usr/include/glib-2.0;-I/usr/lib/x86_64-linux-gnu/glib-2.0/include
-SDL2_TTF_STATIC_CFLAGS_I:INTERNAL=
-SDL2_TTF_STATIC_CFLAGS_OTHER:INTERNAL=-D_REENTRANT
-SDL2_TTF_STATIC_INCLUDE_DIRS:INTERNAL=/usr/include/SDL2;/usr/include;/usr/include/harfbuzz;/usr/include/freetype2;/usr/include/libpng16;/usr/include/glib-2.0;/usr/lib/x86_64-linux-gnu/glib-2.0/include
-SDL2_TTF_STATIC_LDFLAGS:INTERNAL=-L/usr/lib/x86_64-linux-gnu;-lSDL2_ttf;-lSDL2;-lm;-lasound;-lm;-ldl;-lpthread;-lpulse;-pthread;-lsamplerate;-lX11;-lXext;-lXcursor;-lXi;-lXfixes;-lXrandr;-lXss;-ldrm;-lgbm;-lwayland-egl;-lwayland-client;-lwayland-cursor;-lxkbcommon;-ldecor-0;-lpthread;-L/usr/lib/x86_64-linux-gnu;-lharfbuzz;-pthread;-lm;-L/usr/lib/x86_64-linux-gnu;-lbz2;-L/usr/lib/x86_64-linux-gnu;-L/usr/lib/x86_64-linux-gnu;-lz;-lm;-lz;-lm;-L/usr/lib/x86_64-linux-gnu;-L/usr/lib/x86_64-linux-gnu;-lz;-L/usr/lib/x86_64-linux-gnu;-lbrotlicommon;-lglib-2.0;-lm;-pthread;-L/usr/lib/x86_64-linux-gnu;-lpcre2-8;-lgraphite2;-lfreetype;-lbz2;-L/usr/lib/x86_64-linux-gnu;-L/usr/lib/x86_64-linux-gnu;-lz;-lpng16;-lm;-lz;-lm;-L/usr/lib/x86_64-linux-gnu;-L/usr/lib/x86_64-linux-gnu;-lz;-lbrotlidec;-L/usr/lib/x86_64-linux-gnu;-lbrotlicommon
-SDL2_TTF_STATIC_LDFLAGS_OTHER:INTERNAL=-pthread;-pthread;-pthread
-SDL2_TTF_STATIC_LIBDIR:INTERNAL=
-SDL2_TTF_STATIC_LIBRARIES:INTERNAL=SDL2_ttf;SDL2;m;asound;m;dl;pthread;pulse;samplerate;X11;Xext;Xcursor;Xi;Xfixes;Xrandr;Xss;drm;gbm;wayland-egl;wayland-client;wayland-cursor;xkbcommon;decor-0;pthread;harfbuzz;m;bz2;z;m;z;m;z;brotlicommon;glib-2.0;m;pcre2-8;graphite2;freetype;bz2;z;png16;m;z;m;z;brotlidec;brotlicommon
-SDL2_TTF_STATIC_LIBRARY_DIRS:INTERNAL=/usr/lib/x86_64-linux-gnu;/usr/lib/x86_64-linux-gnu;/usr/lib/x86_64-linux-gnu;/usr/lib/x86_64-linux-gnu;/usr/lib/x86_64-linux-gnu;/usr/lib/x86_64-linux-gnu;/usr/lib/x86_64-linux-gnu;/usr/lib/x86_64-linux-gnu;/usr/lib/x86_64-linux-gnu;/usr/lib/x86_64-linux-gnu;/usr/lib/x86_64-linux-gnu;/usr/lib/x86_64-linux-gnu;/usr/lib/x86_64-linux-gnu;/usr/lib/x86_64-linux-gnu
-SDL2_TTF_STATIC_LIBS:INTERNAL=
-SDL2_TTF_STATIC_LIBS_L:INTERNAL=
-SDL2_TTF_STATIC_LIBS_OTHER:INTERNAL=
-SDL2_TTF_STATIC_LIBS_PATHS:INTERNAL=
-SDL2_TTF_VERSION:INTERNAL=2.22.0
-SDL2_VERSION:INTERNAL=2.30.0
-SDL2_sdl2_INCLUDEDIR:INTERNAL=
-SDL2_sdl2_LIBDIR:INTERNAL=
-SDL2_sdl2_PREFIX:INTERNAL=
-SDL2_sdl2_VERSION:INTERNAL=
 //ADVANCED property for variable: SDL_CHECK_REQUIRED_INCLUDES
 SDL_CHECK_REQUIRED_INCLUDES-ADVANCED:INTERNAL=1
 //ADVANCED property for variable: SDL_CHECK_REQUIRED_LINK_OPTIONS
@@ -3164,8 +3085,6 @@ __pkg_config_arguments_PC_PULSEAUDIO:INTERNAL=IMPORTED_TARGET;libpulse>=0.9.15
 __pkg_config_arguments_PC_SNDIO:INTERNAL=IMPORTED_TARGET;sndio
 __pkg_config_arguments_PC_WAYLAND:INTERNAL=IMPORTED_TARGET;wayland-client>=1.18;wayland-egl;wayland-cursor;egl;xkbcommon>=0.5.0
 __pkg_config_arguments_PKG_FONTCONFIG:INTERNAL=QUIET;fontconfig
-__pkg_config_arguments_SDL2:INTERNAL=IMPORTED_TARGET;sdl2
-__pkg_config_arguments_SDL2_TTF:INTERNAL=IMPORTED_TARGET;SDL2_ttf
 __pkg_config_checked_DBUS:INTERNAL=1
 __pkg_config_checked_IBUS:INTERNAL=1
 __pkg_config_checked_LIBURING:INTERNAL=1
@@ -3180,8 +3099,6 @@ __pkg_config_checked_PC_PULSEAUDIO:INTERNAL=1
 __pkg_config_checked_PC_SNDIO:INTERNAL=1
 __pkg_config_checked_PC_WAYLAND:INTERNAL=1
 __pkg_config_checked_PKG_FONTCONFIG:INTERNAL=1
-__pkg_config_checked_SDL2:INTERNAL=1
-__pkg_config_checked_SDL2_TTF:INTERNAL=1
 //ADVANCED property for variable: pkgcfg_lib_DBUS_dbus-1
 pkgcfg_lib_DBUS_dbus-1-ADVANCED:INTERNAL=1
 //ADVANCED property for variable: pkgcfg_lib_IBUS_gio-2.0
@@ -3222,11 +3139,5 @@ pkgcfg_lib_PC_WAYLAND_xkbcommon-ADVANCED:INTERNAL=1
 pkgcfg_lib_PKG_FONTCONFIG_fontconfig-ADVANCED:INTERNAL=1
 //ADVANCED property for variable: pkgcfg_lib_PKG_FONTCONFIG_freetype
 pkgcfg_lib_PKG_FONTCONFIG_freetype-ADVANCED:INTERNAL=1
-//ADVANCED property for variable: pkgcfg_lib_SDL2_SDL2
-pkgcfg_lib_SDL2_SDL2-ADVANCED:INTERNAL=1
-//ADVANCED property for variable: pkgcfg_lib_SDL2_TTF_SDL2
-pkgcfg_lib_SDL2_TTF_SDL2-ADVANCED:INTERNAL=1
-//ADVANCED property for variable: pkgcfg_lib_SDL2_TTF_SDL2_ttf
-pkgcfg_lib_SDL2_TTF_SDL2_ttf-ADVANCED:INTERNAL=1
 prefix_result:INTERNAL=/usr/lib/x86_64-linux-gnu
 

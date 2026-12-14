@@ -60,7 +60,7 @@ This page lists every reserved keyword in Xell, organised by category. Keywords 
 | `catch` | Catches an error | `catch e : print(e->message) ;` |
 | `finally` | Always executes after `try`/`catch` | `finally : close(file) ;` |
 | `throw` | Throws an error | `throw "Something went wrong"` |
-| `is` (in `catch`) | Filters error types | `catch e is TypeError : ... ;` |
+| `is` (in `catch`) | Filters error types | `catch e belong TypeError : ... ;` |
 
 ---
 

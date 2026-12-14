@@ -24,7 +24,7 @@ The script will:
 - Build Xell from source
 - Install the `xell` binary to `~/.local/bin`
 - Install the color customizer and standard library to `~/.local/share/xell`
-- Build and install the `xell-terminal` GUI (if SDL2 is available)
+- Build and install the `xell-terminal` GUI (if SDL3 is available)
 - Build and install the VS Code extension (if Node.js is available)
 
 ### Install Options

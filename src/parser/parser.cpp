@@ -343,12 +343,15 @@ namespace xell
     // Block: parse statements until ';'
     // ============================================================
 
-    std::vector<StmtPtr> Parser::parseBlock(bool stopAtElifElse, bool stopAtGive)
+    std::vector<StmtPtr> Parser::parseBlock(bool stopAtElifElse, bool stopAtGive, bool stopAtCatchFinally)
     {
         std::vector<StmtPtr> stmts;
         skipNewlines();
         while (!check(TokenType::SEMICOLON) && !isAtEnd())
         {
+            if (stopAtCatchFinally &&
+                (check(TokenType::CATCH) || check(TokenType::FINALLY)))
+                break;
             // If we're inside an if/elif block, also stop when we see elif/else
             if (stopAtElifElse &&
                 (check(TokenType::ELIF) || check(TokenType::ELSE)))
@@ -812,14 +815,6 @@ namespace xell
         consume(TokenType::COLON, "Expected ':' after if condition");
         auto body = parseBlock(true); // stop at elif/else too
 
-        // Consume optional ';' between branches
-        bool hadSemicolon = false;
-        if (check(TokenType::SEMICOLON))
-        {
-            advance();
-            hadSemicolon = true;
-        }
-
         // Parse elif clauses
         std::vector<ElifClause> elifs;
         skipNewlines();
@@ -830,17 +825,6 @@ namespace xell
             ExprPtr elifCond = parseExpression();
             consume(TokenType::COLON, "Expected ':' after elif condition");
             auto elifBody = parseBlock(true); // stop at elif/else too
-
-            // Consume optional ';' between branches
-            if (check(TokenType::SEMICOLON))
-            {
-                advance();
-                hadSemicolon = true;
-            }
-            else
-            {
-                hadSemicolon = false;
-            }
 
             ElifClause clause;
             clause.condition = std::move(elifCond);
@@ -857,18 +841,9 @@ namespace xell
             advance(); // consume ELSE
             consume(TokenType::COLON, "Expected ':' after else");
             elseBody = parseBlock(false); // normal block, no elif/else after this
-
-            // The ';' after the else block is always required
-            consume(TokenType::SEMICOLON, "Expected ';' to close if/elif/else block");
         }
-        else
-        {
-            // No else clause — if we didn't consume a ';' yet, need one now
-            if (!hadSemicolon)
-            {
-                consume(TokenType::SEMICOLON, "Expected ';' to close if block");
-            }
-        }
+        // One ';' closes the whole if/elif/else statement
+        consume(TokenType::SEMICOLON, "Expected ';' to close if statement");
 
         return std::make_unique<IfStmt>(
             std::move(condition), std::move(body),
@@ -1244,14 +1219,13 @@ namespace xell
         advance(); // consume TRY
 
         consume(TokenType::COLON, "Expected ':' after 'try'");
-        auto tryBody = parseBlock();
-        consume(TokenType::SEMICOLON, "Expected ';' to close try block");
+        auto tryBody = parseBlock(false, false, true);
         skipNewlines();
 
         // Parse one or more catch clauses:
         //   catch varname :                          (catch-all)
-        //   catch varname is TypeError :             (single type)
-        //   catch varname is TypeError or ValueError : (multi-type)
+        //   catch varname belong TypeError :             (single type)
+        //   catch varname belong TypeError or ValueError : (multi-type)
         std::vector<CatchClause> catchClauses;
         while (check(TokenType::CATCH))
         {
@@ -1260,11 +1234,11 @@ namespace xell
             clause.varName = consume(TokenType::IDENTIFIER, "Expected variable name after 'catch'").value;
 
             // Optional type filter: is TypeName [or TypeName]*
-            if (check(TokenType::IS))
+            if (check(TokenType::BELONG))
             {
-                advance(); // consume IS
+                advance(); // consume BELONG
                 clause.errorTypes.push_back(
-                    consume(TokenType::IDENTIFIER, "Expected error type name after 'is'").value);
+                    consume(TokenType::IDENTIFIER, "Expected error type name after 'belong'").value);
                 while (check(TokenType::OR))
                 {
                     advance(); // consume OR
@@ -1274,8 +1248,7 @@ namespace xell
             }
 
             consume(TokenType::COLON, "Expected ':' after catch clause");
-            clause.body = parseBlock();
-            consume(TokenType::SEMICOLON, "Expected ';' to close catch block");
+            clause.body = parseBlock(false, false, true);
             skipNewlines();
             catchClauses.push_back(std::move(clause));
         }
@@ -1287,8 +1260,9 @@ namespace xell
             advance(); // consume FINALLY
             consume(TokenType::COLON, "Expected ':' after 'finally'");
             finallyBody = parseBlock();
-            consume(TokenType::SEMICOLON, "Expected ';' to close finally block");
         }
+        // One ';' closes the whole try/catch/finally statement
+        consume(TokenType::SEMICOLON, "Expected ';' to close try statement");
 
         return std::make_unique<TryCatchStmt>(
             std::move(tryBody), std::move(catchClauses),
@@ -2724,7 +2698,8 @@ namespace xell
         };
 
         while (check(TokenType::EQUAL_EQUAL) || check(TokenType::BANG_EQUAL) ||
-               (!stopAtInCaseIs_ && check(TokenType::IS)) || check(TokenType::EQ) || check(TokenType::NE) ||
+               (!stopAtInCaseIs_ && check(TokenType::IS)) || (!stopAtInCaseIs_ && check(TokenType::BELONG)) ||
+               check(TokenType::EQ) || check(TokenType::NE) ||
                check(TokenType::IN) || isNotIn())
         {
             int ln = current().line;
@@ -2732,6 +2707,19 @@ namespace xell
             advance();
 
             std::string op;
+            if (opType == TokenType::BELONG)
+            {
+                // x belong TypeName -> bool (type check only)
+                std::string typeName;
+                if (check(TokenType::IDENTIFIER) || isBuiltinTypeName(current().value))
+                    typeName = current().value;
+                else
+                    throw ParseError("Expected type name after 'belong'", ln);
+                advance();
+                left = std::make_unique<BinaryExpr>(std::move(left), "belong",
+                                                    std::make_unique<Identifier>(typeName, ln), ln);
+                continue;
+            }
             if (opType == TokenType::IS)
             {
                 // Check for "is not" compound operator
@@ -2742,7 +2730,7 @@ namespace xell
                 }
                 else
                 {
-                    op = "is"; // instance-of check: obj is ClassName
+                    op = "is"; // value equality only (use 'belong' for types)
                 }
             }
             else if (opType == TokenType::IN)

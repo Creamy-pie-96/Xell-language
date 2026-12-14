@@ -1294,7 +1294,7 @@ void testShellBlockTimeout()
         try :
             shell->capture(timeout: 1) { sleep 1000 & sleep 1000 }
             print("FAILED")
-        ;
+        
         catch e :
             print(e->type)
         ;
@@ -1325,7 +1325,7 @@ void testShellBlockOutputLimit()
         try :
             shell->capture(max_output: 1000) { yes }
             print("FAILED")
-        ;
+        
         catch e :
             print(e->type)
             print(str(size(e->stdout) > 0))

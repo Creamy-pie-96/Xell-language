@@ -492,6 +492,8 @@ namespace xterm
                     char lastCh = trimmed.back();
                     if (lastCh == '{' || lastCh == '(' || lastCh == '[' || lastCh == ':')
                         addIndent = true;
+                    else if (trimmed == ";")
+                        dedentAfterTerminator = true;
                     else if (hasEnc && encStart.row < static_cast<uint32_t>(cursor_.row) &&
                              (trimmed == "}" || trimmed == ")" || trimmed == "]"))
                         dedentAfterTerminator = true;

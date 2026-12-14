@@ -72,7 +72,7 @@ namespace xell
         StmtPtr parseLetStmt();
         StmtPtr parseLoopStmt();
         StmtPtr parseDoWhileStmt();
-        std::vector<StmtPtr> parseBlock(bool stopAtElifElse = false, bool stopAtGive = false);
+        std::vector<StmtPtr> parseBlock(bool stopAtElifElse = false, bool stopAtGive = false, bool stopAtCatchFinally = false);
 
         // Expressions (precedence climbing)
         ExprPtr parseExpression();

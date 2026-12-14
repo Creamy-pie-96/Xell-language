@@ -496,6 +496,30 @@ extentions/PetsSystem/runtime/pet_brain.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_brain.cpp.s
 .PHONY : extentions/PetsSystem/runtime/pet_brain.cpp.s
 
+extentions/PetsSystem/runtime/pet_config.o: extentions/PetsSystem/runtime/pet_config.cpp.o
+.PHONY : extentions/PetsSystem/runtime/pet_config.o
+
+# target to build an object file
+extentions/PetsSystem/runtime/pet_config.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_config.cpp.o
+.PHONY : extentions/PetsSystem/runtime/pet_config.cpp.o
+
+extentions/PetsSystem/runtime/pet_config.i: extentions/PetsSystem/runtime/pet_config.cpp.i
+.PHONY : extentions/PetsSystem/runtime/pet_config.i
+
+# target to preprocess a source file
+extentions/PetsSystem/runtime/pet_config.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_config.cpp.i
+.PHONY : extentions/PetsSystem/runtime/pet_config.cpp.i
+
+extentions/PetsSystem/runtime/pet_config.s: extentions/PetsSystem/runtime/pet_config.cpp.s
+.PHONY : extentions/PetsSystem/runtime/pet_config.s
+
+# target to generate assembly for a file
+extentions/PetsSystem/runtime/pet_config.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_config.cpp.s
+.PHONY : extentions/PetsSystem/runtime/pet_config.cpp.s
+
 extentions/PetsSystem/runtime/pet_controller.o: extentions/PetsSystem/runtime/pet_controller.cpp.o
 .PHONY : extentions/PetsSystem/runtime/pet_controller.o
 
@@ -567,6 +591,30 @@ extentions/PetsSystem/runtime/pet_cursor_zones.s: extentions/PetsSystem/runtime/
 extentions/PetsSystem/runtime/pet_cursor_zones.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_cursor_zones.cpp.s
 .PHONY : extentions/PetsSystem/runtime/pet_cursor_zones.cpp.s
+
+extentions/PetsSystem/runtime/pet_emotes.o: extentions/PetsSystem/runtime/pet_emotes.cpp.o
+.PHONY : extentions/PetsSystem/runtime/pet_emotes.o
+
+# target to build an object file
+extentions/PetsSystem/runtime/pet_emotes.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_emotes.cpp.o
+.PHONY : extentions/PetsSystem/runtime/pet_emotes.cpp.o
+
+extentions/PetsSystem/runtime/pet_emotes.i: extentions/PetsSystem/runtime/pet_emotes.cpp.i
+.PHONY : extentions/PetsSystem/runtime/pet_emotes.i
+
+# target to preprocess a source file
+extentions/PetsSystem/runtime/pet_emotes.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_emotes.cpp.i
+.PHONY : extentions/PetsSystem/runtime/pet_emotes.cpp.i
+
+extentions/PetsSystem/runtime/pet_emotes.s: extentions/PetsSystem/runtime/pet_emotes.cpp.s
+.PHONY : extentions/PetsSystem/runtime/pet_emotes.s
+
+# target to generate assembly for a file
+extentions/PetsSystem/runtime/pet_emotes.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/xell-terminal.dir/build.make CMakeFiles/xell-terminal.dir/extentions/PetsSystem/runtime/pet_emotes.cpp.s
+.PHONY : extentions/PetsSystem/runtime/pet_emotes.cpp.s
 
 extentions/PetsSystem/runtime/pet_environment.o: extentions/PetsSystem/runtime/pet_environment.cpp.o
 .PHONY : extentions/PetsSystem/runtime/pet_environment.o
@@ -1599,6 +1647,9 @@ help:
 	@echo "... extentions/PetsSystem/runtime/pet_brain.o"
 	@echo "... extentions/PetsSystem/runtime/pet_brain.i"
 	@echo "... extentions/PetsSystem/runtime/pet_brain.s"
+	@echo "... extentions/PetsSystem/runtime/pet_config.o"
+	@echo "... extentions/PetsSystem/runtime/pet_config.i"
+	@echo "... extentions/PetsSystem/runtime/pet_config.s"
 	@echo "... extentions/PetsSystem/runtime/pet_controller.o"
 	@echo "... extentions/PetsSystem/runtime/pet_controller.i"
 	@echo "... extentions/PetsSystem/runtime/pet_controller.s"
@@ -1608,6 +1659,9 @@ help:
 	@echo "... extentions/PetsSystem/runtime/pet_cursor_zones.o"
 	@echo "... extentions/PetsSystem/runtime/pet_cursor_zones.i"
 	@echo "... extentions/PetsSystem/runtime/pet_cursor_zones.s"
+	@echo "... extentions/PetsSystem/runtime/pet_emotes.o"
+	@echo "... extentions/PetsSystem/runtime/pet_emotes.i"
+	@echo "... extentions/PetsSystem/runtime/pet_emotes.s"
 	@echo "... extentions/PetsSystem/runtime/pet_environment.o"
 	@echo "... extentions/PetsSystem/runtime/pet_environment.i"
 	@echo "... extentions/PetsSystem/runtime/pet_environment.s"

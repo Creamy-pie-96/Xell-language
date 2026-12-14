@@ -635,7 +635,7 @@ void testSafeLoopWithThrow()
             loop:
                 throw "stop"
             ;
-        ; catch e:
+        catch e:
             print("caught")
         ;
     )XEL");

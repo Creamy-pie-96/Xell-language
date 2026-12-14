@@ -11,7 +11,7 @@ A plain `shell` block inherits standard I/O (stdin, stdout, stderr) and raises a
 
 ```xell
 shell {
-    echo "Starting build process..."
+    echo "Starting build process..." 
     make -j4
 }
 ```

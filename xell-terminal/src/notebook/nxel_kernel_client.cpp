@@ -266,6 +266,13 @@ namespace xterm
         return true;
     }
 
+    bool NxelKernelClient::sendInputReply(const std::string &text)
+    {
+        std::string msg = "{\"action\":\"input_reply\",\"text\":\"" +
+                          NxelDocument::jsonEscape(text) + "\"}";
+        return writeLine(msg);
+    }
+
     bool NxelKernelClient::reset()
     {
         if (state_.load() == KernelState::Dead || state_.load() == KernelState::Error)
@@ -324,12 +331,15 @@ namespace xterm
                                                       resp.stdoutText,
                                                       resp.stderrText,
                                                       resp.resultText,
-                                                      resp.executionCount))
+                                                      resp.executionCount,
+                                                      &resp.promptText))
                 {
                     if (resp.status == "ok" || resp.status == "error" || resp.status == "reset_ok")
                         state_.store(KernelState::Idle);
                     else if (resp.status == "shutdown_ok")
                         state_.store(KernelState::Dead);
+                    else if (resp.status == "input_request")
+                        state_.store(KernelState::Running);
 
                     std::lock_guard<std::mutex> lk(queueMutex_);
                     responses_.push_back(std::move(resp));

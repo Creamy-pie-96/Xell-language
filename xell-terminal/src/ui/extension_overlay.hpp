@@ -40,13 +40,15 @@ namespace xterm
             DiagnosticRaised,
             BreakpointHit,
             DebugContinued,
-            LayoutChanged
+            LayoutChanged,
+            OutputBurst // streaming terminal/build output; value = intensity 0..1
         };
 
         Type type = Type::LayoutChanged;
         float x = 0.0f;
         float y = 0.0f;
         bool ok = true;
+        float value = 1.0f; // event intensity (OutputBurst)
     };
 
     struct SurfaceImpulse

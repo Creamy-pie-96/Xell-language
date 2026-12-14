@@ -656,8 +656,8 @@ static void testErrorTracing()
         auto [output, entries] = runXellTraced(
             "try:\n"
             "  x = 1 / 0\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  print(e->message)\n"
             ";\n",
             tc);
@@ -884,8 +884,8 @@ static void testIntegratedTracing()
             ";\n"
             "try:\n"
             "  r = risky(10)\n"
-            ";\n"
-            "catch err:\n"
+            "\n"
+        "catch err:\n"
             "  print(\"caught\")\n"
             ";\n",
             tc);

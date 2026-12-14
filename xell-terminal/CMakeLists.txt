@@ -216,6 +216,8 @@ if(XELL_ENABLE_PET)
         extentions/PetsSystem/runtime/pet_social.cpp
         extentions/PetsSystem/runtime/pet_brain.cpp
         extentions/PetsSystem/runtime/pet_controller.cpp
+        extentions/PetsSystem/runtime/pet_emotes.cpp
+        extentions/PetsSystem/runtime/pet_config.cpp
     )
 
     target_include_directories(xell-terminal PRIVATE
@@ -240,6 +242,14 @@ if(XELL_ENABLE_PET)
             COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/assets/pets"
             COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/extentions/PetsSystem/assets/free-low-poly-animals-cc0/GLB" "${CMAKE_CURRENT_BINARY_DIR}/assets/pets"
             COMMENT "Copying 3D pet GLB assets to build directory"
+        )
+    endif()
+    # Default pets.json (seeds ~/.config/xell/pets.json on first run; the code has the same defaults)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/extentions/PetsSystem/config/pets.json")
+        add_custom_command(TARGET xell-terminal POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/assets/pets"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/extentions/PetsSystem/config/pets.json" "${CMAKE_CURRENT_BINARY_DIR}/assets/pets/pets.json"
+            COMMENT "Copying default pets.json to build directory"
         )
     endif()
 endif()

@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
 
 namespace xell::pets
 {
@@ -116,26 +115,6 @@ namespace xell::pets
         return &walkables_[idx];
     }
 
-    const xterm::SurfaceRect *PetEnvironment::pickRandomNeighbor(const PetPhysicsState &state) const
-    {
-        std::vector<const xterm::SurfaceRect *> valid;
-        for (std::uint64_t nid : state.neighborIds)
-        {
-            if (const auto *s = getSurfaceById(nid))
-                valid.push_back(s);
-        }
-        if (valid.empty())
-            return pickRandomWalkableSurface();
-        return valid[std::rand() % valid.size()];
-    }
-
-    const xterm::SurfaceRect *PetEnvironment::pickRandomWalkableSurface() const
-    {
-        if (walkables_.empty())
-            return nullptr;
-        return &walkables_[std::rand() % walkables_.size()];
-    }
-
     bool PetEnvironment::hasSurfaceBelow(float x, float y, float maxDist) const
     {
         for (const auto &s : walkables_)
@@ -159,72 +138,164 @@ namespace xell::pets
         return false;
     }
 
-    void PetEnvironment::launchJumpToward(PetPhysicsState &state, float targetX, float targetY) const
+    float PetEnvironment::clampToBounds(float x, const BodyBox &body) const
     {
-        constexpr float g = 920.0f;
-        float arcHeight = std::max(44.0f, (state.y - targetY) + 52.0f);
-        float vy = -std::sqrt(2.0f * g * arcHeight);
-        float disc = std::max(0.0f, vy * vy + 2.0f * g * (targetY - state.y));
-        float flightTime = (-vy + std::sqrt(disc)) / g;
-        float vx = (targetX - state.x) / std::max(0.22f, flightTime);
-        state.vx = std::clamp(vx, -420.0f, 420.0f);
+        const float lo = boundsLeft() - body.left;
+        const float hi = std::max(lo, boundsRight() - body.right);
+        return std::clamp(x, lo, hi);
+    }
+
+    namespace
+    {
+        constexpr std::uint64_t kFloorId = 0xFFFFFFFF00000001ULL;
+
+        // Vertical spans overlap by more than a sliver.
+        bool spansOverlap(float aTop, float aBottom, float bTop, float bBottom)
+        {
+            return std::min(aBottom, bBottom) - std::max(aTop, bTop) > 2.0f;
+        }
+    } // namespace
+
+    HopRoom PetEnvironment::hopRoom(const PetPhysicsState &state, const BodyBox &body, float hopPx, float minArcPx,
+                                    float sideDistPx) const
+    {
+        HopRoom r;
+        r.inPlace = maxArc(state.y, state.y, 0.0f) >= std::max(minArcPx, std::min(hopPx, minArcPx * 2.0f));
+        for (const auto &s : walkables_)
+        {
+            if (s.id == kFloorId || s.y <= state.y + 4.0f)
+                continue;
+            if (s.x + s.w > state.x + body.left && s.x < state.x + body.right)
+            {
+                r.down = true;
+                break;
+            }
+        }
+        r.left = state.x + body.left - sideDistPx >= boundsLeft();
+        r.right = state.x + body.right + sideDistPx <= boundsRight();
+        return r;
+    }
+
+    bool PetEnvironment::overlapsAgent(float x, float y, const BodyBox &body, float personalSpace, std::uint32_t self,
+                                       std::uint32_t ignore) const
+    {
+        const float pad = personalSpace * 0.5f;
+        for (const auto &a : agents_)
+        {
+            if (a.id == self || (ignore != 0 && a.id == ignore))
+                continue;
+            if (!spansOverlap(y + body.top, y + body.bottom, a.top(), a.bottom()))
+                continue;
+            if (x + body.right + pad > a.left() && x + body.left - pad < a.right())
+                return true;
+        }
+        return false;
+    }
+
+    float PetEnvironment::freeLandingX(const xterm::SurfaceRect &s, float x, const BodyBox &body, float personalSpace,
+                                       std::uint32_t self, std::uint32_t ignore) const
+    {
+        const float lo = std::max(s.x + 8.0f, boundsLeft() - body.left);
+        const float hi = std::min(s.x + s.w - 8.0f, boundsRight() - body.right);
+        if (hi < lo)
+            return x;
+        x = std::clamp(x, lo, hi);
+        constexpr float kStep = 8.0f;
+        for (float off = 0.0f; off <= s.w; off += kStep)
+        {
+            for (float sgn : {1.0f, -1.0f})
+            {
+                const float cx = x + sgn * off;
+                if (cx >= lo && cx <= hi && !overlapsAgent(cx, s.y, body, personalSpace, self, ignore))
+                    return cx;
+                if (off == 0.0f)
+                    break;
+            }
+        }
+        return x; // nowhere free: separation sorts it out after landing
+    }
+
+    float PetEnvironment::maxArc(float fromY, float targetY, float clearancePx) const
+    {
+        // The sprite may only go above the ceiling when the hop's own target is up there
+        // (e.g. the title bar), and then only just high enough to land on it.
+        const float apexLimit = targetY < fromY ? std::min(ceilingY_, targetY - clearancePx) : ceilingY_;
+        return fromY - apexLimit;
+    }
+
+    bool PetEnvironment::launchHop(PetPhysicsState &state, float targetX, float targetY, std::uint64_t landOn,
+                                   const HopSpec &spec) const
+    {
+        const bool inPlace = landOn != 0 && state.onGround && landOn == state.currentSurfaceId;
+        const float rise = state.y - targetY; // > 0: target is higher
+        const float desired = inPlace ? spec.arcPx : (rise > 0.0f ? rise + spec.arcPx : spec.dropArcPx);
+        float arc = std::min(desired, maxArc(state.y, targetY, spec.clearancePx));
+        if (rise > 0.0f && arc < rise + spec.clearancePx)
+            return false; // can't get up there without leaving the UI
+        if (inPlace && arc < spec.minArcPx)
+            return false; // no room for a hop here (e.g. right under the top edge)
+        arc = std::max(0.0f, arc);
+
+        const float vy = -std::sqrt(2.0f * kGravity * arc);
+        const float disc = std::max(0.0f, vy * vy + 2.0f * kGravity * (targetY - state.y));
+        const float flightTime = (-vy + std::sqrt(disc)) / kGravity;
+        if (flightTime < 1.0e-3f)
+            return false;
+
+        state.vx = std::clamp((targetX - state.x) / flightTime, -spec.maxVx, spec.maxVx);
         state.vy = vy;
-        state.facingRight = (state.vx >= 0.0f);
+        if (std::abs(state.vx) > 1.0f)
+            state.facingRight = state.vx > 0.0f;
         state.onGround = false;
         state.currentSurfaceIdx = -1;
         state.currentSurfaceId = 0;
+        state.landing = {landOn, targetY + 12.0f, state.y - arc};
+        return true;
     }
 
-    void PetEnvironment::step(PetPhysicsState &state, float dtSeconds, float moveTargetX, float moveTargetY,
-                              bool wantMove, bool wantRun, bool wantJump, float walkSpeed, float runSpeed)
+    void PetEnvironment::step(PetPhysicsState &state, float dtSeconds, const StepInput &in) const
     {
         const float dt = std::min(dtSeconds, 0.05f);
-        const float speed = wantRun ? runSpeed : walkSpeed;
-        constexpr float kGravity = 920.0f;
-        constexpr float kJumpVel = -420.0f;
+        const float speed = in.run ? in.runSpeed : in.walkSpeed;
 
-        if (wantMove)
+        if (in.move && state.onGround)
         {
-            float dx = moveTargetX - state.x;
-            if (std::abs(dx) > 6.0f)
+            const float dx = in.targetX - state.x;
+            if (std::abs(dx) > 0.5f)
             {
-                state.vx = (dx > 0.0f ? 1.0f : -1.0f) * speed;
-                state.facingRight = (dx > 0.0f);
+                // Never step past the target (that made pets shuffle back and forth around it).
+                state.vx = std::abs(dx) > speed * dt ? (dx > 0.0f ? speed : -speed) : dx / std::max(dt, 1.0e-4f);
+                if (std::abs(dx) > 6.0f) // tiny corrections don't turn the body around
+                    state.facingRight = (dx > 0.0f);
             }
             else
-            {
                 state.vx = 0.0f;
-            }
         }
-        else
+        else if (state.onGround)
         {
+            // Friction only on the ground: a hop keeps the horizontal speed it was planned with.
             state.vx *= 0.8f;
             if (std::abs(state.vx) < 2.0f)
                 state.vx = 0.0f;
         }
 
-        if (state.onGround && (wantJump || (wantMove && moveTargetY < state.y - 36.0f && std::abs(moveTargetX - state.x) < 120.0f)))
-        {
-            state.vy = kJumpVel;
-            state.onGround = false;
-            state.currentSurfaceIdx = -1;
-            state.currentSurfaceId = 0;
-        }
-
-        if (state.onGround && std::abs(state.vx) > 5.0f &&
-            isInsideObstacle(state.x + (state.vx > 0.0f ? 18.0f : -18.0f), state.y))
-        {
-            state.vy = kJumpVel * 0.78f;
-            state.onGround = false;
-            state.currentSurfaceIdx = -1;
-            state.currentSurfaceId = 0;
-        }
-
-        float prevY = state.y;
+        LandingFilter &lf = state.landing;
+        const float prevY = state.y;
         state.x += state.vx * dt;
+        // Exact for constant gravity, so a hop peaks where launchHop planned it at any frame rate.
+        const float vy0 = state.vy;
         state.vy += kGravity * dt;
-        state.y += state.vy * dt;
-        state.x = std::clamp(state.x, 20.0f, viewportW_ - 20.0f);
+        state.y += 0.5f * (vy0 + state.vy) * dt;
+        state.x = clampToBounds(state.x, in.body);
+
+        // Top of the UI: rising never takes the sprite past it (a planned hop onto a surface up
+        // there is allowed exactly as high as it was planned). A pet already up there is left alone.
+        const float limit = lf.onlyId != 0 ? std::min(ceilingY_, lf.apexY) : ceilingY_;
+        if (state.y < limit && prevY >= limit && state.vy < 0.0f)
+        {
+            state.y = limit;
+            state.vy = 0.0f;
+        }
 
         state.onGround = false;
         state.currentSurfaceIdx = -1;
@@ -237,6 +308,8 @@ namespace xell::pets
             for (int i = 0; i < static_cast<int>(walkables_.size()); ++i)
             {
                 const auto &s = walkables_[i];
+                if (lf.onlyId != 0 && s.id != lf.onlyId && s.id != kFloorId)
+                    continue; // planned hop: drop through everything but the target
                 if (state.x >= s.x && state.x <= s.x + s.w)
                 {
                     if (prevY <= s.y + 8.0f && state.y >= s.y - 2.0f && s.y < bestY)
@@ -254,14 +327,86 @@ namespace xell::pets
                 state.onGround = true;
                 state.currentSurfaceIdx = bestIdx;
                 state.currentSurfaceId = walkables_[bestIdx].id;
+                lf = {};
             }
         }
+
+        // Safety valve: fell past the target without landing (or it vanished) -> plain physics
+        // catches the pet. Only while falling: an up-hop starts below its target.
+        if (!state.onGround && lf.onlyId != 0 &&
+            ((state.vy > 0.0f && state.y > lf.releaseY) || !getSurfaceById(lf.onlyId)))
+            lf = {};
 
         if (state.y > viewportH_ - 6.0f)
         {
             state.y = viewportH_ - 6.0f;
             state.vy = 0.0f;
             state.onGround = true;
+            lf = {};
         }
+    }
+
+    ObstacleHit PetEnvironment::obstacleAhead(const PetPhysicsState &state, float dir, const BodyBox &body, float lookahead,
+                                              std::uint32_t self, std::uint32_t ignore) const
+    {
+        ObstacleHit best;
+        best.distance = lookahead;
+        if (std::abs(dir) < 0.5f)
+            return {};
+        const float lead = state.x + (dir > 0.0f ? body.right : body.left);
+        const float myTop = state.y + body.top, myBottom = state.y + body.bottom;
+
+        auto consider = [&](float nearX, float farX, bool agent, std::uint32_t id) {
+            const float d = (nearX - lead) * dir;
+            if (d < -body.halfWidth() || d > best.distance) // behind us, or too far
+                return;
+            best = {true, agent, id, nearX, farX, std::max(0.0f, d)};
+        };
+
+        for (const auto &o : obstacles_)
+        {
+            if (!spansOverlap(myTop, myBottom, o.y, o.y + o.h))
+                continue;
+            if ((o.x + o.w * 0.5f - state.x) * dir <= 0.0f)
+                continue;
+            consider(dir > 0.0f ? o.x : o.x + o.w, dir > 0.0f ? o.x + o.w : o.x, false, 0);
+        }
+        // Other pets: their real boxes, on any surface (a pet on the line above overlaps us too).
+        for (const auto &a : agents_)
+        {
+            if (a.id == self || (ignore != 0 && a.id == ignore) || !a.onGround)
+                continue;
+            if (!spansOverlap(myTop, myBottom, a.top(), a.bottom()) || (a.x - state.x) * dir <= 0.0f)
+                continue;
+            consider(dir > 0.0f ? a.left() : a.right(), dir > 0.0f ? a.right() : a.left(), true, a.id);
+        }
+        return best.hit ? best : ObstacleHit{};
+    }
+
+    float PetEnvironment::separationDir(const PetPhysicsState &state, const BodyBox &body, float personalSpace,
+                                        std::uint32_t self, std::uint32_t ignore) const
+    {
+        const float myTop = state.y + body.top, myBottom = state.y + body.bottom;
+        const float myL = state.x + body.left, myR = state.x + body.right;
+        float pushL = 0.0f, pushR = 0.0f;
+        for (const auto &a : agents_)
+        {
+            if (a.id == self || (ignore != 0 && a.id == ignore) || !a.onGround)
+                continue;
+            if (!spansOverlap(myTop, myBottom, a.top(), a.bottom()))
+                continue;
+            const float gap = std::max(a.left() - myR, myL - a.right()); // < 0: boxes overlap
+            if (gap >= personalSpace * 0.5f)
+                continue;
+            // exactly on top of each other: the lower id steps left, so the pair always splits
+            const float away = a.x != state.x ? (state.x > a.x ? 1.0f : -1.0f) : (self < a.id ? -1.0f : 1.0f);
+            (away > 0.0f ? pushR : pushL) += personalSpace * 0.5f - gap;
+        }
+        // Net push in px; a single neighbour is cleared by exactly the missing gap. Squeezed from
+        // both sides, stepping can't fix it (the others shuffle too): only a clear imbalance moves it.
+        const float net = pushR - pushL;
+        if (pushL > 0.0f && pushR > 0.0f && std::abs(net) < personalSpace * 0.25f)
+            return 0.0f;
+        return net;
     }
 } // namespace xell::pets

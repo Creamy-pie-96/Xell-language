@@ -3,7 +3,10 @@
 #include <glad/glad.h>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
+#include <algorithm>
+#include <cmath>
 #include <cstring>
+#include <vector>
 #include <iostream>
 
 namespace xell::pets
@@ -307,19 +310,33 @@ void main()
         return status == GL_FRAMEBUFFER_COMPLETE;
     }
 
-    void PetRenderer::renderFrame(PetRenderTarget &target,
-                                  const PetModel &model,
-                                  const std::vector<glm::mat4> &jointMatrices,
-                                  const std::vector<glm::mat4> &nodeWorldTransforms,
-                                  float yawDeg)
+    glm::mat4 PetRenderer::cameraViewProj()
     {
-        if (!ready_ || !target.sdlTex)
-            return;
+        const glm::mat4 proj = glm::perspective(glm::radians(32.0f), 1.0f, 0.1f, 20.0f);
+        const glm::mat4 view = glm::lookAt(glm::vec3(0.0f, 0.42f, 2.35f), glm::vec3(0.0f, 0.42f, 0.0f),
+                                           glm::vec3(0.0f, 1.0f, 0.0f));
+        return proj * view;
+    }
 
-        SDL_Window *prevWin = SDL_GL_GetCurrentWindow();
-        SDL_GLContext prevCtx = SDL_GL_GetCurrentContext();
-        SDL_GL_MakeCurrent(glWindow_, glContext_);
+    glm::mat4 PetRenderer::rootModel(float yawDeg)
+    {
+        HuntEngine::Transform rootTransform;
+        rootTransform.SetRotationEuler(glm::vec3(0.0f, yawDeg, 0.0f));
+        return rootTransform.GetLocalMatrix();
+    }
 
+    glm::vec2 PetRenderer::spriteUV(const glm::vec3 &modelPoint, float yawDeg)
+    {
+        const glm::vec4 clip = cameraViewProj() * rootModel(yawDeg) * glm::vec4(modelPoint, 1.0f);
+        if (std::abs(clip.w) < 1.0e-6f)
+            return {0.5f, 0.5f};
+        const glm::vec2 ndc{clip.x / clip.w, clip.y / clip.w};
+        return {(ndc.x + 1.0f) * 0.5f, 1.0f - (ndc.y + 1.0f) * 0.5f}; // sprite rows are top-down
+    }
+
+    void PetRenderer::drawModel(const PetModel &model, const std::vector<glm::mat4> &jointMatrices,
+                                const std::vector<glm::mat4> &nodeWorldTransforms, float yawDeg)
+    {
         glBindFramebuffer(GL_FRAMEBUFFER, fbo_);
         glViewport(0, 0, fboSize_, fboSize_);
         glEnable(GL_DEPTH_TEST);
@@ -330,14 +347,8 @@ void main()
 
         glUseProgram(shaderProgram_);
 
-        glm::mat4 proj = glm::perspective(glm::radians(32.0f), 1.0f, 0.1f, 20.0f);
-        glm::mat4 view = glm::lookAt(glm::vec3(0.0f, 0.42f, 2.35f),
-                                     glm::vec3(0.0f, 0.42f, 0.0f),
-                                     glm::vec3(0.0f, 1.0f, 0.0f));
-
-        HuntEngine::Transform rootTransform;
-        rootTransform.SetRotationEuler(glm::vec3(0.0f, yawDeg, 0.0f));
-        glm::mat4 baseModel = rootTransform.GetLocalMatrix();
+        const glm::mat4 viewProj = cameraViewProj();
+        const glm::mat4 baseModel = rootModel(yawDeg);
 
         const bool hasJoints = !jointMatrices.empty();
         if (hasJoints && locJoints_ >= 0)
@@ -354,7 +365,7 @@ void main()
                 nodeMat = nodeWorldTransforms[inst.nodeIndex];
 
             glm::mat4 modelMat = baseModel * nodeMat;
-            glm::mat4 mvp = proj * view * modelMat;
+            glm::mat4 mvp = viewProj * modelMat;
 
             glUniformMatrix4fv(locMVP_, 1, GL_FALSE, glm::value_ptr(mvp));
             glUniformMatrix4fv(locModel_, 1, GL_FALSE, glm::value_ptr(modelMat));
@@ -386,8 +397,23 @@ void main()
                 glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(prim.indexCount), GL_UNSIGNED_INT, nullptr);
             }
         }
-
         glBindVertexArray(0);
+    }
+
+    void PetRenderer::renderFrame(PetRenderTarget &target,
+                                  const PetModel &model,
+                                  const std::vector<glm::mat4> &jointMatrices,
+                                  const std::vector<glm::mat4> &nodeWorldTransforms,
+                                  float yawDeg)
+    {
+        if (!ready_ || !target.sdlTex)
+            return;
+
+        SDL_Window *prevWin = SDL_GL_GetCurrentWindow();
+        SDL_GLContext prevCtx = SDL_GL_GetCurrentContext();
+        SDL_GL_MakeCurrent(glWindow_, glContext_);
+
+        drawModel(model, jointMatrices, nodeWorldTransforms, yawDeg);
         glPixelStorei(GL_PACK_ALIGNMENT, 1);
 
         glBindBuffer(GL_PIXEL_PACK_BUFFER, target.pbo[target.pboWriteIdx]);
@@ -423,17 +449,59 @@ void main()
             SDL_GL_MakeCurrent(prevWin, prevCtx);
     }
 
+    bool PetRenderer::measureSilhouette(const PetModel &model, const std::vector<glm::mat4> &jointMatrices,
+                                        const std::vector<glm::mat4> &nodeWorldTransforms, float yawDeg,
+                                        glm::vec4 &outBox)
+    {
+        if (!ready_)
+            return false;
+        SDL_Window *prevWin = SDL_GL_GetCurrentWindow();
+        SDL_GLContext prevCtx = SDL_GL_GetCurrentContext();
+        SDL_GL_MakeCurrent(glWindow_, glContext_);
+
+        drawModel(model, jointMatrices, nodeWorldTransforms, yawDeg);
+        std::vector<std::uint8_t> px(static_cast<std::size_t>(fboSize_) * fboSize_ * 4);
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glReadPixels(0, 0, fboSize_, fboSize_, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        if (prevWin && prevCtx)
+            SDL_GL_MakeCurrent(prevWin, prevCtx);
+
+        int x0 = fboSize_, y0 = fboSize_, x1 = -1, y1 = -1;
+        for (int y = 0; y < fboSize_; ++y)
+            for (int x = 0; x < fboSize_; ++x)
+                if (px[(static_cast<std::size_t>(y) * fboSize_ + x) * 4 + 3] > 24)
+                {
+                    const int row = fboSize_ - 1 - y; // GL rows are bottom-up
+                    x0 = std::min(x0, x);
+                    x1 = std::max(x1, x);
+                    y0 = std::min(y0, row);
+                    y1 = std::max(y1, row);
+                }
+        if (x1 < 0)
+            return false;
+        const float n = static_cast<float>(fboSize_);
+        outBox = {x0 / n, y0 / n, (x1 + 1) / n, (y1 + 1) / n};
+        return true;
+    }
+
     void PetRenderer::composite(SDL_Renderer *sdlRenderer, const PetRenderTarget &target,
-                                float footX, float footY, float displaySizePx)
+                                float footX, float footY, float displaySizePx,
+                                float scaleX, float scaleY, float leanDeg)
     {
         if (!ready_ || !target.hasFrame || !target.sdlTex)
             return;
 
-        SDL_FRect dst{
-            footX - displaySizePx * 0.5f,
-            footY - displaySizePx * 0.82f,
-            displaySizePx,
-            displaySizePx};
-        SDL_RenderTexture(sdlRenderer, target.sdlTex, nullptr, &dst);
+        const float w = displaySizePx * scaleX;
+        const float h = displaySizePx * scaleY;
+        SDL_FRect dst{footX - w * 0.5f, footY - h * kFootPivot, w, h};
+        if (std::abs(leanDeg) < 0.01f)
+        {
+            SDL_RenderTexture(sdlRenderer, target.sdlTex, nullptr, &dst);
+            return;
+        }
+        const SDL_FPoint feet{w * 0.5f, h * kFootPivot};
+        SDL_RenderTextureRotated(sdlRenderer, target.sdlTex, nullptr, &dst, leanDeg, &feet, SDL_FLIP_NONE);
     }
 } // namespace xell::pets

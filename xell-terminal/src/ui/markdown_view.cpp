@@ -177,7 +177,9 @@ namespace xterm
                             int lineExtraGap = 4,
                             std::vector<MarkdownLinkHit> *linkHitsOut = nullptr,
                             int hoverX = -1,
-                            int hoverY = -1)
+                            int hoverY = -1,
+                            std::vector<SurfaceRect> *surfacesOut = nullptr,
+                            std::uint64_t *surfaceSeq = nullptr)
         {
             const int baseH = ui.lineHeight(baseRole);
             const int codeH = ui.lineHeight(UIFontRole::MonoSmall);
@@ -219,6 +221,20 @@ namespace xterm
                             curX += w;
                         }
                     }
+                    if (surfacesOut && surfaceSeq && drawY >= area.y && drawY + baseH <= area.y + area.h)
+                    {
+                        int lineW = std::min(curX - x, area.x + area.w - x);
+                        if (lineW >= 24)
+                        {
+                            surfacesOut->push_back({(*surfaceSeq)++, static_cast<float>(x), static_cast<float>(drawY),
+                                                    static_cast<float>(lineW), static_cast<float>(baseH),
+                                                    SurfaceKind::CodeLineWalkable});
+                        }
+                    }
+                }
+                else if (surfaceSeq)
+                {
+                    ++(*surfaceSeq);
                 }
                 y += baseH + lineExtraGap;
             }
@@ -240,6 +256,8 @@ namespace xterm
             int y = 0;
             int codeBlockIndex = 0;
             std::vector<MarkdownLinkHit> *linkHits = nullptr;
+            std::vector<SurfaceRect> *surfacesOut = nullptr;
+            std::uint64_t surfaceSeq = 0x500000ULL;
         };
 
         void renderBlockNode(RenderCtx &ctx, cmark_node *node, int xOffset, int maxW, bool insideQuote);
@@ -273,6 +291,12 @@ namespace xterm
                             ctx.ui.fillRoundedRect(box, 2.5f, ctx.theme.text.accent.withAlpha(70));
                             ctx.ui.drawLineThick(box.x + 2.5f, box.y + 6.0f, box.x + 5.0f, box.y + 8.5f, 1.3f, ctx.theme.text.accent);
                             ctx.ui.drawLineThick(box.x + 5.0f, box.y + 8.5f, box.x + 9.5f, box.y + 3.5f, 1.3f, ctx.theme.text.accent);
+                        }
+                        if (ctx.surfacesOut && box.y >= ctx.area.y && box.y + box.h <= ctx.area.y + ctx.area.h)
+                        {
+                            ctx.surfacesOut->push_back({ctx.surfaceSeq++, static_cast<float>(box.x), static_cast<float>(box.y),
+                                                        static_cast<float>(box.w), static_cast<float>(box.h),
+                                                        SurfaceKind::Obstacle});
                         }
                     }
                     else if (ordered)
@@ -317,6 +341,11 @@ namespace xterm
             {
                 ctx.ui.fillRoundedRect({tableX, topDrawY, tableW, tableH}, 6.0f, ctx.theme.ai.codeBlockBg);
                 ctx.ui.strokeRoundedRect({tableX, topDrawY, tableW, tableH}, 6.0f, ctx.theme.surfaces.borderSubtle, 1.0f);
+                if (ctx.surfacesOut && tableW >= 24 && topDrawY >= ctx.area.y && topDrawY <= ctx.area.y + ctx.area.h)
+                {
+                    ctx.surfacesOut->push_back({ctx.surfaceSeq++, static_cast<float>(tableX), static_cast<float>(topDrawY),
+                                                static_cast<float>(tableW), 2.0f, SurfaceKind::PanelTop});
+                }
             }
 
             int rIdx = 0;
@@ -333,6 +362,11 @@ namespace xterm
                         ctx.ui.fillRect({tableX + 1, ry + 1, tableW - 2, rowH - 1}, ctx.theme.controls.itemHover);
                     if (rIdx > 0)
                         ctx.ui.drawHairlineH(tableX, ry, tableW, ctx.theme.surfaces.borderSubtle);
+                    if (ctx.surfacesOut && rIdx > 0 && tableW >= 24 && ry >= ctx.area.y && ry <= ctx.area.y + ctx.area.h)
+                    {
+                        ctx.surfacesOut->push_back({ctx.surfaceSeq++, static_cast<float>(tableX), static_cast<float>(ry),
+                                                    static_cast<float>(tableW), 2.0f, SurfaceKind::PanelTop});
+                    }
 
                     int cIdx = 0;
                     for (cmark_node *cell = cmark_node_first_child(row); cell && cIdx < cols; cell = cmark_node_next(cell))
@@ -365,7 +399,15 @@ namespace xterm
             {
                 int drawY = ctx.area.y + ctx.y - ctx.scrollY;
                 if (ctx.actuallyDraw && drawY + 6 >= ctx.area.y && drawY <= ctx.area.y + ctx.area.h)
+                {
                     ctx.ui.drawHairlineH(ctx.area.x + xOffset, drawY + 5, maxW, ctx.theme.surfaces.borderSubtle);
+                    if (ctx.surfacesOut && maxW >= 24 && drawY + 5 >= ctx.area.y && drawY + 5 <= ctx.area.y + ctx.area.h)
+                    {
+                        ctx.surfacesOut->push_back({ctx.surfaceSeq++, static_cast<float>(ctx.area.x + xOffset),
+                                                    static_cast<float>(drawY + 5), static_cast<float>(maxW), 2.0f,
+                                                    SurfaceKind::PanelTop});
+                    }
+                }
                 ctx.y += 12;
                 return;
             }
@@ -423,6 +465,31 @@ namespace xterm
                         int ly = card.y + hdrH + pad - 2 + static_cast<int>(li) * lineStep;
                         ctx.ui.drawText(card.x + 10, ly, codeLines[li], UIFontRole::MonoSmall,
                                         ctx.theme.text.primary, std::max(20, card.w - 20));
+                        if (ctx.surfacesOut && !codeLines[li].empty() && ly >= ctx.area.y && ly + codeH <= ctx.area.y + ctx.area.h)
+                        {
+                            int lw = std::min(card.w - 20, ctx.ui.measureText(codeLines[li], UIFontRole::MonoSmall).first);
+                            if (lw >= 24)
+                            {
+                                ctx.surfacesOut->push_back({ctx.surfaceSeq++, static_cast<float>(card.x + 10),
+                                                            static_cast<float>(ly), static_cast<float>(lw),
+                                                            static_cast<float>(codeH), SurfaceKind::CodeLineWalkable});
+                            }
+                        }
+                    }
+                    if (ctx.surfacesOut)
+                    {
+                        if (card.w >= 24 && card.y >= ctx.area.y && card.y <= ctx.area.y + ctx.area.h)
+                        {
+                            ctx.surfacesOut->push_back({ctx.surfaceSeq++, static_cast<float>(card.x),
+                                                        static_cast<float>(card.y), static_cast<float>(card.w),
+                                                        2.0f, SurfaceKind::PanelTop});
+                        }
+                        if (copyBtn.y >= ctx.area.y && copyBtn.y + copyBtn.h <= ctx.area.y + ctx.area.h)
+                        {
+                            ctx.surfacesOut->push_back({ctx.surfaceSeq++, static_cast<float>(copyBtn.x),
+                                                        static_cast<float>(copyBtn.y), static_cast<float>(copyBtn.w),
+                                                        static_cast<float>(copyBtn.h), SurfaceKind::Obstacle});
+                        }
                     }
                     ctx.copyHits.push_back({copyBtn, std::move(code), ctx.codeBlockIndex});
                 }
@@ -440,12 +507,20 @@ namespace xterm
                 Color hCol = (lvl == 2) ? ctx.theme.text.accent : ctx.theme.text.primary;
                 ctx.y += drawWrappedRuns(ctx.ui, ctx.area.x + xOffset, ctx.y, ctx.scrollY, ctx.area,
                                          ctx.actuallyDraw, wrapped, UIFontRole::UISemiBold, hCol, ctx.theme, 4,
-                                         ctx.linkHits, ctx.hoverX, ctx.hoverY);
+                                         ctx.linkHits, ctx.hoverX, ctx.hoverY, ctx.surfacesOut, &ctx.surfaceSeq);
                 if (lvl == 1)
                 {
                     int hrY = ctx.area.y + ctx.y - ctx.scrollY;
                     if (ctx.actuallyDraw && hrY >= ctx.area.y && hrY <= ctx.area.y + ctx.area.h)
+                    {
                         ctx.ui.drawHairlineH(ctx.area.x + xOffset, hrY, maxW, ctx.theme.surfaces.borderSubtle);
+                        if (ctx.surfacesOut && maxW >= 24)
+                        {
+                            ctx.surfacesOut->push_back({ctx.surfaceSeq++, static_cast<float>(ctx.area.x + xOffset),
+                                                        static_cast<float>(hrY), static_cast<float>(maxW),
+                                                        2.0f, SurfaceKind::PanelTop});
+                        }
+                    }
                     ctx.y += 6;
                 }
                 ctx.y += 4;
@@ -460,7 +535,7 @@ namespace xterm
                 Color pCol = insideQuote ? ctx.theme.text.secondary : ctx.bodyCol;
                 ctx.y += drawWrappedRuns(ctx.ui, ctx.area.x + xOffset, ctx.y, ctx.scrollY, ctx.area,
                                          ctx.actuallyDraw, wrapped, UIFontRole::UIRegular, pCol, ctx.theme, 4,
-                                         ctx.linkHits, ctx.hoverX, ctx.hoverY);
+                                         ctx.linkHits, ctx.hoverX, ctx.hoverY, ctx.surfacesOut, &ctx.surfaceSeq);
                 ctx.y += 5;
                 return;
             }
@@ -473,7 +548,20 @@ namespace xterm
                 int barDrawY = ctx.area.y + startY - ctx.scrollY;
                 int barH = std::max(12, ctx.y - startY - 5);
                 if (ctx.actuallyDraw && barDrawY + barH >= ctx.area.y && barDrawY <= ctx.area.y + ctx.area.h)
+                {
                     ctx.ui.fillRect({ctx.area.x + xOffset + 2, barDrawY, 3, barH}, ctx.theme.text.accent.withAlpha(180));
+                    if (ctx.surfacesOut)
+                    {
+                        int visTop = std::max(ctx.area.y, barDrawY);
+                        int visBot = std::min(ctx.area.y + ctx.area.h, barDrawY + barH);
+                        if (visBot > visTop)
+                        {
+                            ctx.surfacesOut->push_back({ctx.surfaceSeq++, static_cast<float>(ctx.area.x + xOffset + 2),
+                                                        static_cast<float>(visTop), 3.0f, static_cast<float>(visBot - visTop),
+                                                        SurfaceKind::Obstacle});
+                        }
+                    }
+                }
                 return;
             }
 
@@ -527,7 +615,9 @@ namespace xterm
                              int hoverY,
                              int copiedBlockIdx,
                              Color baseTextColor,
-                             std::vector<MarkdownLinkHit> *linkHitsOut)
+                             std::vector<MarkdownLinkHit> *linkHitsOut,
+                             std::vector<SurfaceRect> *surfacesOut,
+                             std::uint64_t surfaceIdBase)
     {
         if (area.empty())
             return 0;
@@ -538,7 +628,7 @@ namespace xterm
 
         Color bodyCol = (baseTextColor.a > 0) ? baseTextColor : theme.text.primary;
         cmark_node *doc = parseGfmDocument(md);
-        RenderCtx ctx{ui, area, scrollY, theme, copyHitsOut, hoverX, hoverY, copiedBlockIdx, bodyCol, actuallyDraw, 0, 0, linkHitsOut};
+        RenderCtx ctx{ui, area, scrollY, theme, copyHitsOut, hoverX, hoverY, copiedBlockIdx, bodyCol, actuallyDraw, 0, 0, linkHitsOut, surfacesOut, surfaceIdBase};
 
         if (doc)
         {

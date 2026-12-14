@@ -2,6 +2,8 @@
 
 #include "ui/extension_overlay.hpp"
 #include "pet_brain.hpp"
+#include "pet_config.hpp"
+#include "pet_emotes.hpp"
 #include "pet_cursor.hpp"
 #include "pet_environment.hpp"
 #include "pet_memory.hpp"
@@ -60,6 +62,7 @@ namespace xell::pets
         void despawnPet(entt::entity e);
         entt::entity findPet(PetSpecies species) const;
         glm::vec2 pickSpawnPoint(PetSpecies species);
+        PetBounds measureBounds(PetSpecies species, PetComponent &pet, const PetModel &model);
 
         BrainWorld makeWorld(double now);
         void broadcast(const Stimulus &s);
@@ -71,10 +74,12 @@ namespace xell::pets
         entt::registry registry_;
         std::unordered_map<PetSpecies, PetModel> modelCache_;
         std::array<std::optional<PetMemory>, kSpeciesCount> savedMemory_{};
+        std::unordered_map<PetSpecies, PetBounds> boundsCache_; // measured once per species
 
         PetEnvironment environment_;
         PetNavigator navigator_;
         PetRenderer petRenderer_;
+        EmoteSystem emotes_;
         CursorTracker cursor_;
         SessionMemory session_;
         SocialDirector social_;
@@ -94,5 +99,15 @@ namespace xell::pets
         int viewportH_ = 720;
         float displaySizePx_ = 96.0f;
         float awarenessRadiusPx_ = 140.0f;
+        float headLookInnerPx_ = -1.0f; // < 0: not set by the app
+
+        // pets.json (hot reloaded) and what the pets learned (pets_memory.json)
+        PetConfigStore config_;
+        std::uint64_t appliedConfig_ = 0;
+        float memorySaveTimer_ = 60.0f;
+        void applyConfig();
+        PetPersonality personalityFor(PetSpecies s) const;
+        void loadLearned();
+        void saveLearned();
     };
 } // namespace xell::pets

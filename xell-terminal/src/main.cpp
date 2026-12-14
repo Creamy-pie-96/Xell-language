@@ -38,6 +38,9 @@
 #include <thread>
 #include <mutex>
 #include <atomic>
+#include <algorithm>
+#include <cmath>
+#include <chrono>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
@@ -72,6 +75,16 @@ static const char *FONT_FILENAME = "JetBrainsMonoNerdFont-Regular.ttf";
 
 // Cursor blink interval
 static constexpr int CURSOR_BLINK_MS = 530;
+
+// PTY output accounting for OutputBurst (reader thread writes, main thread consumes).
+static std::atomic<unsigned> g_ptyBytes{0};
+static std::atomic<unsigned> g_ptyLines{0};
+static double g_lastTextEditedSec = -1.0e9; // main thread only
+static double steadyNowSec()
+{
+    using namespace std::chrono;
+    return duration<double>(steady_clock::now().time_since_epoch()).count();
+}
 
 // =============================================================================
 // Utility: check if a file exists and is executable
@@ -637,6 +650,8 @@ int main(int argc, char *argv[])
             while (running.load()) {
                 std::string data = pty.read(100);
                 if (!data.empty()) {
+                    g_ptyBytes.fetch_add(static_cast<unsigned>(data.size()), std::memory_order_relaxed);
+                    g_ptyLines.fetch_add(static_cast<unsigned>(std::count(data.begin(), data.end(), '\n')), std::memory_order_relaxed);
                     {
                         std::lock_guard<std::mutex> lock(buffer_mutex);
                         vt_parser.feed(data);
@@ -688,6 +703,12 @@ int main(int argc, char *argv[])
     // 5-zone pixel IDE shell + modular Settings panel
     xterm::IDEShell ideShell;
     xterm::SettingsPanel settingsPanel;
+    settingsPanel.setPetAvailable(extensionOverlay != nullptr); // Settings > Pet, only with the pet running
+    settingsPanel.onOpenFile = [&](const std::string &path)
+    {
+        if (layout)
+            layout->openFile(path);
+    };
     auto syncShellLayout = [&]()
     {
         int win_w = 0, win_h = 0;
@@ -1596,6 +1617,7 @@ int main(int argc, char *argv[])
                         float cx = static_cast<float>(buffer.cursor_col * cw);
                         float cy = static_cast<float>(topBarH + buffer.cursor_row * ch);
                         extensionOverlay->onEvent({xterm::IdeExtensionEvent::Type::TextEdited, cx, cy, true});
+                        g_lastTextEditedSec = steadyNowSec();
                     }
                 }
                 break;
@@ -2261,6 +2283,37 @@ int main(int argc, char *argv[])
                             }
                             if (emittedOnRow)
                                 lastEmittedRow = r;
+                        }
+                    }
+
+                    // OutputBurst: streaming PTY output, filtered against echo/spinner noise.
+                    {
+                        static double burstWindowStart = 0.0, lastBurstSec = -1.0e9;
+                        const double nowS = steadyNowSec();
+                        const unsigned bytes = g_ptyBytes.load(std::memory_order_relaxed);
+                        const unsigned lines = g_ptyLines.load(std::memory_order_relaxed);
+                        if (bytes == 0)
+                            burstWindowStart = nowS;
+                        else if (nowS - burstWindowStart > 0.5)
+                        {   // slow trickle (spinner / prompt): drop it
+                            g_ptyBytes.store(0, std::memory_order_relaxed);
+                            g_ptyLines.store(0, std::memory_order_relaxed);
+                            burstWindowStart = nowS;
+                        }
+                        else if (nowS - lastBurstSec >= 0.25 && (bytes >= 32 || lines >= 2))
+                        {
+                            g_ptyBytes.store(0, std::memory_order_relaxed);
+                            g_ptyLines.store(0, std::memory_order_relaxed);
+                            burstWindowStart = nowS;
+                            if (nowS - g_lastTextEditedSec >= 0.08) // not just the echo of a keystroke
+                            {
+                                lastBurstSec = nowS;
+                                const float n = static_cast<float>(std::max<unsigned>(lines, bytes / 80u));
+                                const float intensity = std::min(1.0f, std::log2(1.0f + n) / 5.0f);
+                                const float bx = static_cast<float>(originX + activeBuf->cursor_col * cw);
+                                const float by = static_cast<float>(originY + activeBuf->cursor_row * ch);
+                                extensionOverlay->onEvent({xterm::IdeExtensionEvent::Type::OutputBurst, bx, by, true, intensity});
+                            }
                         }
                     }
 

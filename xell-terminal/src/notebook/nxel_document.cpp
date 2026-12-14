@@ -378,7 +378,8 @@ namespace xterm
                                            std::string &stdoutText,
                                            std::string &stderrText,
                                            std::string &resultText,
-                                           int &executionCount)
+                                           int &executionCount,
+                                           std::string *promptTextOut)
     {
         JVal root;
         JParser p(json);
@@ -397,6 +398,11 @@ namespace xterm
             resultText = v->asString();
         if (const JVal *v = root.get("execution_count"))
             executionCount = v->asInt(-1);
+        if (promptTextOut)
+        {
+            if (const JVal *v = root.get("prompt"))
+                *promptTextOut = v->asString();
+        }
         return true;
     }
 

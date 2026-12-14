@@ -148,7 +148,7 @@ set_e()
 try :
     run("cp important.txt backup/")
     run("rm important.txt")
-;
+
 catch e :
     print("Copy failed: " + e->message)
 ;
@@ -254,7 +254,7 @@ set_e()
 try :
     run("./build.sh")
     run("./deploy.sh")
-;
+
 catch e :
     print("Deployment failed: " + e->message)
     exit(1)

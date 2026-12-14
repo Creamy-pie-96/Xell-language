@@ -64,6 +64,7 @@ namespace xterm
                                         std::string &stdoutText,
                                         std::string &stderrText,
                                         std::string &resultText,
-                                        int &executionCount);
+                                        int &executionCount,
+                                        std::string *promptTextOut = nullptr);
     };
 } // namespace xterm

@@ -1467,8 +1467,8 @@ static void testTryCatchFinally()
         auto out = runXell(
             "try:\n"
             "  x = 1 / 0\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  print(e->type)\n"
             ";\n");
         XASSERT_EQ(out.size(), 1u);
@@ -1480,8 +1480,8 @@ static void testTryCatchFinally()
         auto out = runXell(
             "try:\n"
             "  x = 1 / 0\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  print(e->message)\n"
             ";\n");
         XASSERT_EQ(out.size(), 1u);
@@ -1493,11 +1493,11 @@ static void testTryCatchFinally()
             "try:\n"
             "  print(\"try\")\n"
             "  x = 1 / 0\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  print(\"caught\")\n"
-            ";\n"
-            "finally:\n"
+            "\n"
+        "finally:\n"
             "  print(\"finally\")\n"
             ";\n");
         XASSERT_EQ(out.size(), 3u);
@@ -1510,8 +1510,8 @@ static void testTryCatchFinally()
         auto out = runXell(
             "try:\n"
             "  print(\"ok\")\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  print(\"error\")\n"
             ";\n");
         XASSERT_EQ(out.size(), 1u);
@@ -1522,11 +1522,11 @@ static void testTryCatchFinally()
         auto out = runXell(
             "try:\n"
             "  print(\"try\")\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  print(\"catch\")\n"
-            ";\n"
-            "finally:\n"
+            "\n"
+        "finally:\n"
             "  print(\"finally\")\n"
             ";\n");
         XASSERT_EQ(out.size(), 2u);
@@ -1543,8 +1543,8 @@ static void testThrowStatement()
         auto out = runXell(
             "try:\n"
             "  throw \"something went wrong\"\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  print(e->message)\n"
             ";\n");
         XASSERT_EQ(out.size(), 1u);
@@ -1555,8 +1555,8 @@ static void testThrowStatement()
         auto out = runXell(
             "try:\n"
             "  throw \"bad\"\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  print(e->type)\n"
             ";\n");
         XASSERT_EQ(out.size(), 1u);
@@ -1567,8 +1567,8 @@ static void testThrowStatement()
         auto out = runXell(
             "try:\n"
             "  throw {message: \"negative value\", type: \"TypeError\"}\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  print(e->message)\n"
             "  print(e->type)\n"
             ";\n");
@@ -1587,8 +1587,8 @@ static void testThrowStatement()
             ";\n"
             "try:\n"
             "  validate(-5)\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  print(e->message)\n"
             ";\n");
         XASSERT_EQ(out.size(), 1u);
@@ -1600,8 +1600,8 @@ static void testThrowStatement()
             "msg = \"dynamic error\"\n"
             "try:\n"
             "  throw msg\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  print(e->message)\n"
             ";\n");
         XASSERT_EQ(out.size(), 1u);
@@ -1619,13 +1619,13 @@ static void testThrowStatement()
             "try:\n"
             "  try:\n"
             "    throw \"inner error\"\n"
-            "  ;\n"
-            "  catch e:\n"
+            "  \n"
+        "  catch e:\n"
             "    print(\"inner: \" + e->message)\n"
             "    throw \"re-thrown\"\n"
             "  ;\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  print(\"outer: \" + e->message)\n"
             ";\n");
         XASSERT_EQ(out.size(), 2u);
@@ -1637,11 +1637,11 @@ static void testThrowStatement()
         auto out = runXell(
             "try:\n"
             "  throw \"error\"\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  print(\"caught\")\n"
-            ";\n"
-            "finally:\n"
+            "\n"
+        "finally:\n"
             "  print(\"cleanup\")\n"
             ";\n");
         XASSERT_EQ(out.size(), 2u);
@@ -1667,8 +1667,8 @@ static void testStackTraces()
             ";\n"
             "try:\n"
             "  outer()\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  print(len(e->traceback))\n"
             ";\n");
         XASSERT_EQ(out.size(), 1u);
@@ -1682,8 +1682,8 @@ static void testStackTraces()
             ";\n"
             "try:\n"
             "  boom()\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  tb = e->traceback\n"
             "  frame = tb[0]\n"
             "  print(frame->name)\n"
@@ -1696,8 +1696,8 @@ static void testStackTraces()
         auto out = runXell(
             "try:\n"
             "  x = 1 / 0\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  print(len(e->traceback))\n"
             ";\n");
         XASSERT_EQ(out.size(), 1u);
@@ -1717,14 +1717,14 @@ static void testStackTraces()
             ";\n"
             "try:\n"
             "  a()\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  print(len(e->traceback))\n"
             ";\n"
             "try:\n"
             "  b()\n"
-            ";\n"
-            "catch e2:\n"
+            "\n"
+        "catch e2:\n"
             "  print(len(e2->traceback))\n"
             ";\n");
         XASSERT_EQ(out.size(), 2u);
@@ -1739,8 +1739,8 @@ static void testStackTraces()
             ";\n"
             "try:\n"
             "  divbyzero()\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  tb = e->traceback\n"
             "  print(len(tb))\n"
             "  frame = tb[0]\n"
@@ -2823,12 +2823,12 @@ static void testFrozenSets()
 
     runTest("frozen set is immutable (add)", []()
             {
-        auto out = runXell("try:\n  s = ~{1, 2}\n  add(s, 3)\n;\ncatch e:\n  print(e->message)\n;");
+        auto out = runXell("try:\n  s = ~{1, 2}\n  add(s, 3)\n\ncatch e:\n  print(e->message)\n;");
         XASSERT(out[0].find("frozen set") != std::string::npos); });
 
     runTest("frozen set is immutable (remove)", []()
             {
-        auto out = runXell("try:\n  s = ~{1, 2}\n  remove(s, 1)\n;\ncatch e:\n  print(e->message)\n;");
+        auto out = runXell("try:\n  s = ~{1, 2}\n  remove(s, 1)\n\ncatch e:\n  print(e->message)\n;");
         XASSERT(out[0].find("frozen set") != std::string::npos); });
 
     runTest("frozen set equality", []()
@@ -3073,8 +3073,8 @@ static void testErrorInstances()
         auto out = runXell(
             "try:\n"
             "  x = 1 / 0\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  print(type(e))\n"
             ";\n");
         XASSERT_EQ(out.size(), 1u);
@@ -3085,8 +3085,8 @@ static void testErrorInstances()
         auto out = runXell(
             "try:\n"
             "  x = 1 / 0\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  print(e->message)\n"
             ";\n");
         XASSERT_EQ(out.size(), 1u);
@@ -3099,8 +3099,8 @@ static void testErrorInstances()
         auto out = runXell(
             "try:\n"
             "  x = 1 / 0\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  print(e->type)\n"
             ";\n");
         XASSERT_EQ(out.size(), 1u);
@@ -3111,8 +3111,8 @@ static void testErrorInstances()
         auto out = runXell(
             "try:\n"
             "  x = 1 / 0\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  print(e->line)\n"
             ";\n");
         XASSERT_EQ(out.size(), 1u);
@@ -3123,8 +3123,8 @@ static void testErrorInstances()
         auto out = runXell(
             "try:\n"
             "  x = 1 / 0\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  print(type(e->traceback))\n"
             ";\n");
         XASSERT_EQ(out.size(), 1u);
@@ -3135,8 +3135,8 @@ static void testErrorInstances()
         auto out = runXell(
             "try:\n"
             "  x = \"hello\" - 1\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  print(e->type)\n"
             ";\n");
         XASSERT_EQ(out.size(), 1u);
@@ -3148,12 +3148,12 @@ static void testErrorInstances()
             "try:\n"
             "  try:\n"
             "    x = 1 / 0\n"
-            "  ;\n"
-            "  catch e:\n"
+            "  \n"
+        "  catch e:\n"
             "    throw e\n"
             "  ;\n"
-            ";\n"
-            "catch e2:\n"
+            "\n"
+        "catch e2:\n"
             "  print(e2->type)\n"
             ";\n");
         XASSERT_EQ(out.size(), 1u);
@@ -3966,8 +3966,8 @@ static void testTypedCatch()
         auto out = runXell(
             "try:\n"
             "  x = 1 / 0\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  print(e->type)\n"
             ";\n");
         XASSERT_EQ(out[0], std::string("DivisionByZero")); });
@@ -3978,8 +3978,8 @@ static void testTypedCatch()
         auto out = runXell(
             "try:\n"
             "  x = \"hi\" - 1\n"
-            ";\n"
-            "catch e is TypeError:\n"
+            "\n"
+        "catch e belong TypeError:\n"
             "  print(\"got TypeError\")\n"
             ";\n");
         XASSERT_EQ(out[0], std::string("got TypeError")); });
@@ -3989,8 +3989,8 @@ static void testTypedCatch()
             { XASSERT(expectError<DivisionByZeroError>(
                   "try:\n"
                   "  x = 1 / 0\n"
-                  ";\n"
-                  "catch e is TypeError:\n"
+                  "\n"
+        "catch e belong TypeError:\n"
                   "  print(\"wrong\")\n"
                   ";\n")); });
 
@@ -4000,8 +4000,8 @@ static void testTypedCatch()
         auto out = runXell(
             "try:\n"
             "  x = \"hi\" - 1\n"
-            ";\n"
-            "catch e is TypeError or ValueError:\n"
+            "\n"
+        "catch e belong TypeError or ValueError:\n"
             "  print(\"got it: \" + e->type)\n"
             ";\n");
         XASSERT_EQ(out[0], std::string("got it: TypeError")); });
@@ -4012,14 +4012,14 @@ static void testTypedCatch()
         auto out = runXell(
             "try:\n"
             "  x = \"hi\" - 1\n"
-            ";\n"
-            "catch e is DivisionByZero:\n"
+            "\n"
+        "catch e belong DivisionByZero:\n"
             "  print(\"div\")\n"
-            ";\n"
-            "catch e is TypeError:\n"
+            "\n"
+        "catch e belong TypeError:\n"
             "  print(\"type\")\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  print(\"other\")\n"
             ";\n");
         XASSERT_EQ(out[0], std::string("type")); });
@@ -4030,11 +4030,11 @@ static void testTypedCatch()
         auto out = runXell(
             "try:\n"
             "  x = 1 / 0\n"
-            ";\n"
-            "catch e is TypeError:\n"
+            "\n"
+        "catch e belong TypeError:\n"
             "  print(\"type\")\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  print(\"fallback: \" + e->type)\n"
             ";\n");
         XASSERT_EQ(out[0], std::string("fallback: DivisionByZero")); });
@@ -4045,8 +4045,8 @@ static void testTypedCatch()
         auto out = runXell(
             "try:\n"
             "  x = 1 / 0\n"
-            ";\n"
-            "catch e is Error:\n"
+            "\n"
+        "catch e belong Error:\n"
             "  print(\"base: \" + e->type)\n"
             ";\n");
         XASSERT_EQ(out[0], std::string("base: DivisionByZero")); });
@@ -4057,11 +4057,11 @@ static void testTypedCatch()
         auto out = runXell(
             "try:\n"
             "  x = \"a\" * \"b\"\n"
-            ";\n"
-            "catch e is TypeError:\n"
+            "\n"
+        "catch e belong TypeError:\n"
             "  print(\"caught\")\n"
-            ";\n"
-            "finally:\n"
+            "\n"
+        "finally:\n"
             "  print(\"done\")\n"
             ";\n");
         XASSERT_EQ(out.size(), 2u);
@@ -4075,15 +4075,15 @@ static void testTypedCatch()
             "try:\n"
             "  try:\n"
             "    x = 1 / 0\n"
-            "  ;\n"
-            "  catch e is TypeError:\n"
+            "  \n"
+        "  catch e belong TypeError:\n"
             "    print(\"wrong\")\n"
-            "  ;\n"
-            "  finally:\n"
+            "  \n"
+        "  finally:\n"
             "    print(\"inner finally\")\n"
             "  ;\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  print(\"outer: \" + e->type)\n"
             ";\n");
         XASSERT_EQ(out.size(), 2u);
@@ -4096,8 +4096,8 @@ static void testTypedCatch()
         auto out = runXell(
             "try:\n"
             "  x = 1 / 0\n"
-            ";\n"
-            "catch e is DivisionByZero:\n"
+            "\n"
+        "catch e belong DivisionByZero:\n"
             "  print(e->message)\n"
             "  print(e->type)\n"
             "  print(e->line)\n"
@@ -4148,8 +4148,8 @@ print(f is not Foo)
         auto out = runXell(
             "try:\n"
             "  x = 1 / 0\n"
-            ";\n"
-            "catch e:\n"
+            "\n"
+        "catch e:\n"
             "  print(e is not TypeError)\n"
             "  print(e is not DivisionByZero)\n"
             ";\n");

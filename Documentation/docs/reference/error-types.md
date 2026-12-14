@@ -7,7 +7,7 @@
 
 This page lists every error type in Xell, organised by category. All errors inherit from `Error` in Xell (wrapping the C++ `XellError` base class), so `catch (e is Error)` will catch any Xell‑specific error.
 
-Only the error types registered in `Interpreter::registerErrorClasses()` are available as **global classes** (usable with `is` or `belong` in `incase`); other C++ error categories (`UndefinedVariable`, `UndefinedFunction`, and the `ShellProcessError` / `ShellTimeoutError` / `ShellOutputLimitError` subclasses which report `e->type` as `"ProcessError"`) are not registered as global classes, though `catch e is UndefinedVariable :` and `e->type` both match their type string.
+Only the error types registered in `Interpreter::registerErrorClasses()` are available as **global classes** (usable with `is` or `belong` in `incase`); other C++ error categories (`UndefinedVariable`, `UndefinedFunction`, and the `ShellProcessError` / `ShellTimeoutError` / `ShellOutputLimitError` subclasses which report `e->type` as `"ProcessError"`) are not registered as global classes, though `catch e belong UndefinedVariable :` and `e->type` both match their type string.
 
 ---
 
@@ -42,7 +42,7 @@ The base class for all Xell errors. All registered error classes inherit from `E
 ```xell
 try :
     # code that might throw
-; catch e :
+catch e :
     print("Error: " + e->message)
     print("Type: " + e->type)
     print("Line: " + str(e->line))
@@ -421,15 +421,15 @@ throw "Something went wrong"   # throws RuntimeError
 ```xell
 try :
     result = risky_operation()
-; catch e is TypeError :
+catch e belong TypeError :
     print("Type error: " + e->message)
-; catch e is IndexError or KeyError :
+catch e belong IndexError or KeyError :
     print("Index/key error: " + e->message)
-; catch e is DivisionByZero :
+catch e belong DivisionByZero :
     print("Division by zero at line " + str(e->line))
-; catch e :
+catch e :
     print("Other error: " + e->message)
-; finally :
+finally :
     print("Cleanup")
 ;
 ```

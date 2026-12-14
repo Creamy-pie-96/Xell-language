@@ -7,7 +7,7 @@ This section teaches runtime error handling and the built-in debug workflow.
 ```xell
 try:
     x = 10 / 0
-catch e is ZeroDivisionError:
+catch e belong ZeroDivisionError:
     print("cannot divide by zero")
 catch e:
     print("other error: {e}")
@@ -32,7 +32,7 @@ fn require_positive(n):
 ```xell
 try:
     val = int("abc")
-catch e is ValueError:
+catch e belong ValueError:
     print("bad number")
 ;
 ```

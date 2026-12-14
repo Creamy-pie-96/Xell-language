@@ -1,6 +1,7 @@
 #pragma once
 
 #include <SDL3/SDL.h>
+#include <functional>
 #include <string>
 #include <vector>
 #include "../renderer/ui_renderer.hpp"
@@ -8,6 +9,9 @@
 #include "color_picker_popup.hpp"
 #include "keymap_manager.hpp"
 #include "theme_manager.hpp"
+#ifdef XELL_ENABLE_PET
+#include "pet_config.hpp"
+#endif
 
 namespace xterm
 {
@@ -18,8 +22,14 @@ namespace xterm
         enum class Category
         {
             Themes = 0,
-            Keybindings = 1
+            Keybindings = 1,
+            Pet = 2 // only listed when the pet extension is built and running
         };
+
+        // The pet extension is running (shows the Pet category).
+        void setPetAvailable(bool on) { petAvailable_ = on; }
+        // Opens a file in the editor (used by "Open pets.json").
+        std::function<void(const std::string &)> onOpenFile;
 
         bool isOpen() const { return open_; }
         void open();
@@ -83,5 +93,20 @@ namespace xterm
         void commitActiveTextField();
         void applyDraftLive(bool persist);
         void applyOpacityFromMouseX(int mx, bool persist);
+
+        bool petAvailable_ = false;
+#ifdef XELL_ENABLE_PET
+        // Settings > Pet edits pets.json; the pet controller hot-reloads it (one path for
+        // hand edits and the sliders).
+        xell::pets::PetConfig petDraft_{};
+        int petSpecies_ = 0;           // tab: 0 cat, 1 fox, 2 owl
+        int draggingPetField_ = -1;    // index into kPersonalityFields
+        PixelRect petDragRect_{};
+        Uint64 petLastSaveMs_ = 0;
+        void loadPetDraft();
+        void applyPetSliderFromMouseX(int mx, bool save);
+        void savePetField(int fieldIdx);
+        void resetPetSpecies();
+#endif
     };
 } // namespace xterm

@@ -11,7 +11,6 @@ namespace xell::pets::brain
 {
     namespace
     {
-        constexpr float kStickiness = 0.15f;
         using B = Behaviour;
 
         SurfaceId surfaceOf(const PetPhysicsState &p) { return static_cast<SurfaceId>(p.currentSurfaceId); }
@@ -52,9 +51,28 @@ namespace xell::pets::brain
                    s.caretPos.y < phys.y + 20.0f;
         }
 
-        bool reconsidersPeriodically(B b)
+        bool reconsidersPeriodically(const PetComponent &pet)
         {
-            return b == B::Patrol || b == B::Explore || b == B::IdleQuirk || b == B::CursorTease;
+            const B b = pet.behaviour;
+            if (b == B::Explore)
+                return pet.phase == 1; // never mid-trip: only once it has arrived
+            return b == B::Patrol || b == B::IdleQuirk || b == B::CursorTease;
+        }
+
+        // Idle goals get stale the longer they run (per species), so no goal can loop forever.
+        int goalIndex(B b)
+        {
+            switch (b)
+            {
+            case B::Patrol: return 0;
+            case B::Explore: return 1;
+            case B::CozySupervise: return 2;
+            case B::Sleep: return 3;
+            case B::IdleQuirk: return 4;
+            case B::CursorTease: return 5;
+            case B::Social: return 6;
+            default: return -1;
+            }
         }
 
         bool canPerchFrom(const PetComponent &pet)
@@ -115,6 +133,8 @@ namespace xell::pets::brain
 
             // ---------------- Tier 0 ----------------
             case B::HardLanding:
+                M.kick(P.kickHardLanding);
+                rememberPlace(w, pet, phys, P.placeHardLanding);
                 moveStay(pet);
                 setRest(pet, "hit", false, true);
                 pet.timer = 0.9f;
@@ -125,11 +145,47 @@ namespace xell::pets::brain
                 M.avoidCursorTimer = P.shooAvoidSec;
                 M.annoyance = std::min(1.0f, M.annoyance + 0.35f);
                 M.affection = std::max(0.0f, M.affection - 0.03f);
+                M.kick(P.kickShooed);
+                rememberPlace(w, pet, phys, P.placeShooed);
                 float side = pet.gesture.dir.x;
                 if (std::abs(side) < 0.1f)
                     side = phys.x - w.cursor.pos().x; // no flick direction: away from the cursor
                 side = side >= 0.0f ? 1.0f : -1.0f;
-                moveJump(pet, {clampViewX(w, phys.x + side * 110.0f), phys.y - 24.0f});
+                // Only directions the UI leaves room for: away from a wall even if flicked into it,
+                // never down from the bottom panel, never up past the top edge.
+                const HopRoom room = hopRoom(w, pet, phys);
+                if ((side > 0.0f && !room.right) || (side < 0.0f && !room.left))
+                    side = -side;
+                // Spring to the neighbouring surface on that side whose height suits this species;
+                // with none there, a sideways hop on the same surface.
+                const NavSurface *to = nullptr;
+                if (cur)
+                {
+                    float best = 1.0e9f;
+                    const NeighborDir dirs[2] = {side > 0.0f ? NeighborDir::UpRight : NeighborDir::UpLeft,
+                                                 side > 0.0f ? NeighborDir::DownRight : NeighborDir::DownLeft};
+                    for (NeighborDir d : dirs)
+                    {
+                        const int ni = w.nav.neighborIndex(*cur, d);
+                        if (ni < 0)
+                            continue;
+                        const NavSurface &n = w.nav.surfaces()[static_cast<std::size_t>(ni)];
+                        if (!w.nav.reachable(*cur, n, jumpAbility(P)) || (n.y > cur->y && !room.down))
+                            continue;
+                        const float band = std::abs(n.y / w.nav.viewportH() - P.muY);
+                        if (band < best)
+                        {
+                            best = band;
+                            to = &n;
+                        }
+                    }
+                }
+                if (to)
+                    moveHopTo(pet, to->id, phys.x + side * P.evadeHopPx);
+                else if (room.inPlace && (side > 0.0f ? room.right : room.left))
+                    moveHop(pet, clampViewX(w, phys.x + side * P.evadeHopPx), P.hopPx);
+                else
+                    moveWalk(pet, phys.x + side * P.evadeHopPx, true); // no room to spring: scurry off
                 setRest(pet, "idle", true);
                 pet.timer = 6.0f;
                 break;
@@ -137,7 +193,10 @@ namespace xell::pets::brain
 
             case B::Perched:
                 pet.attachedToCursor = false;
-                moveJump(pet, w.cursor.pos() + glm::vec2(0.0f, -4.0f)); // tiny hop: cursor is already at the paw
+                if (hopRoom(w, pet, phys).inPlace)
+                    moveHop(pet, w.cursor.pos().x, P.hopPx * 0.5f); // tiny hop: cursor is already at the paw
+                else
+                    moveStay(pet); // under the top edge: it just grabs on (attaches when close)
                 setRest(pet, "sit", true);
                 pet.timer = 0.45f;
                 break;
@@ -145,7 +204,8 @@ namespace xell::pets::brain
             // ---------------- Tier 1 ----------------
             case B::Petted:
                 moveStay(pet);
-                setRest(pet, randf(pet, 0.0f, 1.0f) < 0.5f ? "sit" : "idle_alt", true);
+                // Contented pets settle into a sit; stoic ones just stand and allow it.
+                setRest(pet, randf(pet, 0.0f, 1.0f) < petPleasure(pet) ? "sit" : "idle", true);
                 pet.timer = 1.2f;
                 pet.purrTimer = 0.2f;
                 break;
@@ -234,9 +294,14 @@ namespace xell::pets::brain
             case B::InspectDiagnostic:
             {
                 const glm::vec2 d = w.session.diagnostic.pos;
-                const NavSurface *s = nullptr;
-                if (pet.species == PetSpecies::Owl)
-                    s = w.nav.ledgeAbove(d, 30.0f, 400.0f); // stare down from above
+                // Somewhere near it, at the height this species likes (the owl ends up watching
+                // from above, the fox right next to it). Above or below: the field decides.
+                PickQuery q = makePick(w, pet, phys);
+                q.hasFocus = true;
+                q.focus = d;
+                q.focusSigma = w.displaySizePx * 1.5f;
+                float px = d.x;
+                const NavSurface *s = w.nav.pickPreferredAt(q, pet.rng, px);
                 if (!s)
                     s = w.nav.surfaceUnder(d);
                 if (!s)
@@ -246,7 +311,7 @@ namespace xell::pets::brain
                     break;
                 }
                 const bool run = pet.species == PetSpecies::Fox || glm::length(d - here) > 220.0f;
-                moveGoTo(pet, s->id, d.x, run, P.canGlide);
+                moveGoTo(pet, s->id, PetNavigator::clampX(*s, d.x, 16.0f), run, P.canGlide);
                 setRest(pet, "idle", true);
                 pet.timer = 7.0f;
                 break;
@@ -256,22 +321,42 @@ namespace xell::pets::brain
                 moveStay(pet);
                 setRest(pet, "eat", false, true);
                 M.treatCraving = 0.0f;
+                M.kick(P.kickTreat);
+                rememberPlace(w, pet, phys, P.placeTreat);
                 ripple(w, phys, 2.5f, 64.0f);
                 pet.timer = 1.6f;
                 break;
 
             case B::LayoutStartle:
-                moveJump(pet, {phys.x, phys.y - 30.0f});
+                hopInPlace(w, pet, phys, P.hopPx);
                 setRest(pet, "idle", true);
                 pet.timer = 0.6f;
                 break;
 
             // ---------------- Tier 2 ----------------
             case B::Social:
+            {
                 moveStay(pet);
                 setRest(pet, "idle", true);
                 pet.timer = 1.0e9f; // the social director ends it
+                // Either we chose this (pickGoal) or we said yes to someone (inbox).
+                bool ok = false;
+                if (pet.joinFrom != entt::null)
+                    ok = w.social.join(w, self, pet.joinFrom, pet.joinKind);
+                else
+                    ok = w.social.begin(w, self, pet.pendingSocial);
+#ifdef XELL_PETS_TRACE
+                std::fprintf(stderr, "[%8.2f]   social %s %s with %u -> %s\n", w.now,
+                             pet.joinFrom != entt::null ? "joins" : "starts",
+                             socialKindName(pet.joinFrom != entt::null ? pet.joinKind : pet.pendingSocial.kind),
+                             agentIdOf(pet.joinFrom != entt::null ? pet.joinFrom : pet.pendingSocial.partner), ok ? "ok" : "no");
+#endif
+                pet.joinFrom = entt::null;
+                pet.joinKind = SocialKind::None;
+                pet.pendingSocial = {};
+                (void)ok; // without a session tickParticipant ends it on the next tick
                 break;
+            }
 
             // ---------------- Tier 3 ----------------
             case B::Patrol:
@@ -292,15 +377,15 @@ namespace xell::pets::brain
 
             case B::Explore:
             {
-                PickQuery q = makePick(pet, phys);
+                PickQuery q = makePick(w, pet, phys);
                 q.excludeCurrent = true;
-                const NavSurface *s = w.nav.pickPreferred(q, pet.rng);
+                float x = 0.0f;
+                const NavSurface *s = w.nav.pickPreferredAt(q, pet.rng, x);
                 if (!s)
                 {
                     fallbackToPatrol(w, self, pet, phys);
                     return;
                 }
-                const float x = s->x + randf(pet, 0.2f, 0.8f) * s->w;
                 moveGoTo(pet, s->id, x, glm::length(s->center() - here) > 300.0f, P.canGlide);
                 setRest(pet, "idle", true);
                 pet.timer = 8.0f;
@@ -322,11 +407,21 @@ namespace xell::pets::brain
                             s = line;
                     }
                     if (!s)
-                        if (const NavSurface *l = w.nav.ledgeAbove(w.session.caretPos, w.displaySizePx + 8.0f, 260.0f))
+                    {
+                        // Near the caret but out of the text, above or below, in this species' band.
+                        PickQuery q = makePick(w, pet, phys);
+                        q.hasFocus = true;
+                        q.focus = w.session.caretPos;
+                        q.focusSigma = std::max(w.displaySizePx, P.dPref);
+                        q.avoid = w.session.caretPos;
+                        q.avoidRadius = w.displaySizePx;
+                        if (const NavSurface *line = w.nav.codeLineAt(w.session.caretPos))
                         {
-                            s = l;
-                            x = PetNavigator::clampX(*l, w.session.caretPos.x + 120.0f, 16.0f);
+                            q.hasExclude = true;
+                            q.exclude = line->id;
                         }
+                        s = w.nav.pickPreferredAt(q, pet.rng, x);
+                    }
                 }
                 else if (w.cursor.hasPosition() || w.session.caretKnown)
                 {
@@ -357,9 +452,11 @@ namespace xell::pets::brain
                     pet.timer = randf(pet, 8.0f, 14.0f);
                     break;
                 }
-                const NavSurface *bed = M.hasFavorite ? w.nav.find(M.favoriteSurface) : nullptr;
-                if (!bed)
-                    bed = w.nav.pickPreferred(makePick(pet, phys), pet.rng);
+                // The bed: the usual field, with remembered places counting extra (where it slept
+                // well and was petted pulls; where it was shooed pushes).
+                PickQuery bq = makePick(w, pet, phys);
+                bq.placeWeight *= P.placeSleepBoost;
+                const NavSurface *bed = w.nav.pickPreferred(bq, pet.rng);
                 if (bed && cur && bed->id == cur->id)
                     bed = nullptr; // already home
                 if (bed)
@@ -423,7 +520,7 @@ namespace xell::pets::brain
 
             case B::ClearCaretLine:
             {
-                PickQuery q = makePick(pet, phys);
+                PickQuery q = makePick(w, pet, phys);
                 q.avoid = w.session.caretPos;
                 q.avoidRadius = 200.0f;
                 q.excludeCurrent = true;
@@ -469,6 +566,9 @@ namespace xell::pets::brain
             case B::ClearCaretLine:
                 pet.caretCheckCooldown = 3.0f;
                 break;
+            case B::Sleep:
+                pet.memory.curledWith = entt::null;
+                break;
             default:
                 break;
             }
@@ -498,7 +598,7 @@ namespace xell::pets::brain
                     {
                         pet.phase = 1;
                         pet.phaseTime = 0.0f;
-                        PickQuery q = makePick(pet, phys);
+                        PickQuery q = makePick(w, pet, phys);
                         q.avoid = w.cursor.pos();
                         q.avoidRadius = 260.0f;
                         q.excludeCurrent = true;
@@ -547,12 +647,20 @@ namespace xell::pets::brain
                 if (pet.gesture.gesture == CursorGesture::Petting)
                     pet.timer = 1.2f;
                 pet.purrTimer -= dt;
-                if (pet.purrTimer <= 0.0f)
+                if (pet.purrTimer <= 0.0f && P.purrAmp > 0.0f)
                 {
-                    ripple(w, phys, 1.4f, 58.0f); // soft rhythmic purr
+                    ripple(w, phys, 1.4f * petPleasure(pet), 58.0f); // soft rhythmic purr through the UI
                     pet.purrTimer = 0.45f;
                 }
-                lookAt(pet, w.cursor.pos(), 0.6f);
+                // Eyes half shut: it barely looks at the hand.
+                lookAt(pet, w.cursor.pos(), 0.6f * (1.0f - 0.6f * pet.purrBlend));
+                if (pet.elapsed > P.petToleranceSec)
+                {
+                    // Had enough: wander off and leave the cursor alone for a bit.
+                    M.avoidCursorTimer = std::max(M.avoidCursorTimer, P.shooAvoidSec * 0.3f);
+                    pet.nextHint = B::Explore;
+                    return true;
+                }
                 return pet.timer <= 0.0f;
 
             case B::BuildWatch:
@@ -599,7 +707,7 @@ namespace xell::pets::brain
                 case PetSpecies::Cat: // smug sit + small hop
                     if (pet.phase == 0 && pet.elapsed > 0.25f && phys.onGround)
                     {
-                        moveJump(pet, {phys.x, phys.y - 26.0f});
+                        hopInPlace(w, pet, phys, P.hopPx);
                         pet.phase = 1;
                     }
                     else if (pet.phase == 1 && lr.arrived)
@@ -628,7 +736,7 @@ namespace xell::pets::brain
                     case 3:
                         if (lr.arrived || lr.failed)
                         {
-                            moveJump(pet, {phys.x, phys.y - 40.0f});
+                            hopInPlace(w, pet, phys, P.hopPx);
                             pet.phase += 1;
                         }
                         break;
@@ -655,7 +763,7 @@ namespace xell::pets::brain
                 case PetSpecies::Owl: // dignified hoot + short flight
                     if (pet.phase == 0 && pet.elapsed > 0.9f && phys.onGround)
                     {
-                        moveJump(pet, {phys.x, phys.y - 60.0f}, true);
+                        hopInPlace(w, pet, phys, P.hopPx, true);
                         setRest(pet, "sit", true);
                         pet.phase = 1;
                     }
@@ -674,7 +782,7 @@ namespace xell::pets::brain
                 if (pet.counter < 3 && w.now >= pet.partyStart + kJumpAt[pet.counter] && phys.onGround)
                 {
                     ripple(w, phys, 9.0f, 120.0f);
-                    moveJump(pet, {phys.x, phys.y - 34.0f});
+                    hopInPlace(w, pet, phys, P.hopPx);
                     pet.counter += 1;
                 }
                 if (pet.counter >= 3 && pet.phase == 0 && phys.onGround && w.now > pet.partyStart + 2.1)
@@ -688,7 +796,7 @@ namespace xell::pets::brain
             case B::BuildFail:
                 if (pet.species == PetSpecies::Fox && pet.phase == 0 && pet.elapsed > 0.7f && phys.onGround)
                 {
-                    moveJump(pet, {phys.x, phys.y - 22.0f});
+                    hopInPlace(w, pet, phys, P.hopPx * 0.6f); // half-hearted
                     pet.phase = 1;
                 }
                 if (pet.species == PetSpecies::Owl) // slow, stoic head turn toward you
@@ -740,7 +848,7 @@ namespace xell::pets::brain
                             ripple(w, phys, 4.0f, 72.0f);
                             break;
                         case PetSpecies::Fox: // hop + bark to point it out
-                            moveJump(pet, {phys.x, phys.y - 22.0f});
+                            hopInPlace(w, pet, phys, P.hopPx * 0.6f);
                             setRest(pet, "call", false, true);
                             break;
                         case PetSpecies::Owl: // stare down at it
@@ -846,7 +954,7 @@ namespace xell::pets::brain
         }
 
         // --------------------------------------------------------- arbitration
-        B pickGoal(BrainWorld &w, PetComponent &pet)
+        B pickGoal(BrainWorld &w, entt::entity self, PetComponent &pet)
         {
             const PetPersonality &P = pet.personality;
             const PetMemory &M = pet.memory;
@@ -876,21 +984,54 @@ namespace xell::pets::brain
                 {B::CursorTease, (tired || M.avoidCursorTimer > 0.0f)
                                      ? 0.0f
                                      : P.wTease * M.teaseLevel * M.energy * (1.0f - M.focusRespect) * 2.0f},
+                // Another pet: the best interaction both moods allow (scored, not started).
+                {B::Social, 0.0f},
+            };
+            const SocialProposal social = w.social.propose(w, self);
+
+            // Mood tilts every option the same way: score += V * valence + A * arousal.
+            auto moodTerm = [&](B b) {
+                const float v = M.valence, a = M.arousal;
+                switch (b)
+                {
+                case B::Patrol: return P.moodPatrolV * v + P.moodPatrolA * a;
+                case B::Explore: return P.moodExploreV * v + P.moodExploreA * a;
+                case B::CozySupervise: return P.moodCozyV * v + P.moodCozyA * a;
+                case B::Sleep: return P.moodSleepV * v + P.moodSleepA * a;
+                case B::IdleQuirk: return P.moodQuirkV * v + P.moodQuirkA * a;
+                case B::CursorTease: return P.moodTeaseV * v + P.moodTeaseA * a;
+                case B::Social: return P.moodSocialV * v + P.moodSocialA * a;
+                default: return 0.0f;
+                }
             };
 
             B best = B::IdleQuirk;
             float bestScore = -1.0e9f;
             for (const C &c : cands)
             {
-                float s = c.s + randf(pet, -0.08f, 0.08f);
+                float base = c.s;
+                if (c.b == B::Social)
+                {
+                    if (social.kind == SocialKind::None)
+                        continue;
+                    base = social.utility * socialTuning(w).utilityScale;
+                }
+                else if (base <= 0.0f)
+                    continue; // gated off (tired, avoiding the cursor, ...): mood can't revive it
+                const int gi = goalIndex(c.b);
+                // Sleep is homeostatic (energy decides); everything else wears off with repetition.
+                const float fresh = (c.b == B::Sleep || gi < 0) ? 1.0f : 1.0f - M.goalSatiation[static_cast<std::size_t>(gi)];
+                float s = base * fresh + moodTerm(c.b) + randf(pet, -0.08f, 0.08f);
                 if (c.b == pet.behaviour)
-                    s += kStickiness; // hysteresis
+                    s += P.goalStickiness; // hysteresis
                 if (s > bestScore)
                 {
                     bestScore = s;
                     best = c.b;
                 }
             }
+            if (best == B::Social)
+                pet.pendingSocial = social;
             return best;
         }
 
@@ -918,7 +1059,78 @@ namespace xell::pets::brain
                 transition(w, self, pet, phys, resume);
                 return;
             }
-            transition(w, self, pet, phys, pickGoal(w, pet));
+            transition(w, self, pet, phys, pickGoal(w, self, pet));
+        }
+
+        // ------------------------------------------------------------- partners
+        // Another pet asks: the answer is this pet's own utility for doing that with that pet.
+        void answerInvite(BrainWorld &w, entt::entity self, PetComponent &pet, PetPhysicsState &phys, const Stimulus &s)
+        {
+            if (!w.registry.valid(s.from))
+                return;
+            // Busy (reacting to you, already playing, asleep, mid-air): a plain no, no hard feelings.
+            if (isSleeping(pet) || !phys.onGround || w.social.busyWithOther(self, s.from) || !accepts(pet, B::Social))
+            {
+#ifdef XELL_PETS_TRACE
+                std::fprintf(stderr, "[%8.2f]   invite %s from %u: busy (%s)\n", w.now, socialKindName(s.social),
+                             agentIdOf(s.from), behaviourName(pet.behaviour));
+#endif
+                w.social.declined(w, self, s.from, true);
+                return;
+            }
+            const PetPersonality &P = pet.personality;
+            const float u = w.social.utility(w, s.social, self, s.from, false);
+            const float yes = sigmoid(socialTuning(w).acceptSharpness * (u - P.refuseBias));
+#ifdef XELL_PETS_TRACE
+            std::fprintf(stderr, "[%8.2f]   invite %s from %u: u=%.2f p(yes)=%.2f\n", w.now, socialKindName(s.social),
+                         agentIdOf(s.from), u, yes);
+#endif
+            if (randf(pet, 0.0f, 1.0f) < yes)
+            {
+                pet.joinFrom = s.from;
+                pet.joinKind = s.social;
+                transition(w, self, pet, phys, B::Social);
+                return;
+            }
+            burst(pet, EmoteKind::Puff, s.from);
+            pet.memory.glanceAt(s.from, 1.0f);
+            w.social.declined(w, self, s.from, false);
+        }
+
+        // Poked (maybe awake from a nap): play back, or huff and carry on. Its own call.
+        void answerPoke(BrainWorld &w, entt::entity self, PetComponent &pet, PetPhysicsState &phys, const Stimulus &s)
+        {
+            if (!w.registry.valid(s.from))
+                return;
+            const PetPersonality &P = pet.personality;
+            PetMemory &M = pet.memory;
+            const PetSpecies poker = w.registry.get<PetComponent>(s.from).species;
+            const bool asleep = isSleeping(pet);
+            // Being woken costs in proportion to how much it still needed the sleep.
+            const float grogginess = asleep ? (1.0f - M.energy) : 0.0f;
+            const float u = w.social.utility(w, SocialKind::Tag, self, s.from, false) - grogginess;
+            const float yes = sigmoid(socialTuning(w).acceptSharpness * (u - P.refuseBias));
+            const bool free = phys.onGround && !w.social.busyWithOther(self, s.from) && accepts(pet, B::Social);
+#ifdef XELL_PETS_TRACE
+            std::fprintf(stderr, "[%8.2f]   poked by %u (asleep=%d): u=%.2f p(play)=%.2f\n", w.now, agentIdOf(s.from),
+                         asleep, u, yes);
+#endif
+            if (free && randf(pet, 0.0f, 1.0f) < yes)
+            {
+                if (asleep)
+                    M.kick(0.3f * P.kickPokedAwake);
+                pet.joinFrom = s.from;
+                pet.joinKind = SocialKind::Poke;
+                transition(w, self, pet, phys, B::Social);
+                return;
+            }
+            M.kick(asleep ? P.kickPokedAwake : 0.5f * P.kickPokedAwake);
+            M.adjustLiking(poker, -P.likingLoss * (asleep ? 1.0f : 0.5f));
+            M.annoyance = std::min(1.0f, M.annoyance + (asleep ? 0.25f : 0.1f));
+            burst(pet, EmoteKind::Puff, s.from);
+            if (!asleep)
+                M.glanceAt(s.from, 1.2f);
+            w.social.declined(w, self, s.from, false); // stays asleep / keeps doing its thing
         }
 
         // ------------------------------------------------------------- stimuli
@@ -944,6 +1156,7 @@ namespace xell::pets::brain
                 tryTransition(w, self, pet, phys, B::BuildWatch);
                 break;
             case StimulusType::BuildPassed:
+                M.kick(pet.personality.kickBuildPassed);
                 tryTransition(w, self, pet, phys, B::BuildCelebrate);
                 break;
             case StimulusType::BuildParty:
@@ -951,6 +1164,7 @@ namespace xell::pets::brain
                 tryTransition(w, self, pet, phys, B::BuildParty);
                 break;
             case StimulusType::BuildFailed:
+                M.kick(pet.personality.kickBuildFailed);
                 tryTransition(w, self, pet, phys, B::BuildFail);
                 break;
             case StimulusType::BuildComfort:
@@ -968,6 +1182,12 @@ namespace xell::pets::brain
             case StimulusType::SurfaceShifted:
                 if (phys.onGround && pet.behaviour != B::LayoutStartle && !pet.attachedToCursor)
                     tryTransition(w, self, pet, phys, B::LayoutStartle);
+                break;
+            case StimulusType::SocialInvite:
+                answerInvite(w, self, pet, phys, s);
+                break;
+            case StimulusType::Poked:
+                answerPoke(w, self, pet, phys, s);
                 break;
             }
         }
@@ -1052,9 +1272,83 @@ namespace xell::pets::brain
                 pet.lastLookTarget = target;
 
             if (pet.lookSmoothed < 0.02f)
-                pet.animator.clearAllBoneOverrides();
+                pet.animator.clearHeadOverride();
             else
                 pet.animator.aimHeadAt(head, pet.lastLookTarget, phys.yawDeg, pet.lookSmoothed);
+        }
+        // Petting pleasure, shown with the whole body: slow breathing squash, a fine purr
+        // vibration, leaning into the hand, eyes closing. Every amplitude is personality.
+        void updateBody(BrainWorld &w, PetComponent &pet, const PetPhysicsState &phys, float dt)
+        {
+            constexpr float kTwoPi = 6.28318530718f;
+            const PetPersonality &P = pet.personality;
+            const bool petted = pet.behaviour == B::Petted;
+            const float pleasure = petPleasure(pet);
+            const float target = petted ? pleasure : 0.0f;
+            pet.purrBlend += (target - pet.purrBlend) * std::min(1.0f, dt * (petted ? 2.5f : 4.0f));
+            if (pet.purrBlend < 0.001f)
+                pet.purrBlend = 0.0f;
+
+            pet.purrPhase = std::fmod(pet.purrPhase + dt * kTwoPi * P.purrHz, kTwoPi);
+            pet.breathePhase = std::fmod(pet.breathePhase + dt * kTwoPi * P.breatheHz, kTwoPi);
+            const float b = pet.purrBlend;
+            const float breathe = std::sin(pet.breathePhase) * P.breatheAmp * b;
+            const float purr = std::sin(pet.purrPhase) * P.purrAmp * b;
+            pet.body.scaleY = 1.0f + breathe - purr * 0.5f;
+            pet.body.scaleX = 1.0f - breathe * 0.5f + purr;
+
+            float lean = 0.0f;
+            if (petted && w.cursor.hasPosition())
+                lean = std::clamp((w.cursor.pos().x - phys.x) / (w.displaySizePx * 0.5f), -1.0f, 1.0f) * P.petLeanDeg *
+                       (pleasure > 0.0f ? std::min(1.0f, b / pleasure) : 0.0f);
+            pet.leanSmoothed += (lean - pet.leanSmoothed) * std::min(1.0f, dt * 5.0f);
+            pet.body.leanDeg = pet.leanSmoothed;
+
+            // Eyelids borrowed from the sleep clip, so it works for every model.
+            const float eyes = pleasure > 0.0f ? std::min(1.0f, b / pleasure) * P.petEyeClose : 0.0f;
+            pet.animator.setNodePoseFromClip("lids", "sleep", eyes);
+        }
+
+        // What it shows. One decision per tick, from the state it is actually in, so an emote
+        // can never outlive its reason (EmoteSystem fades the rest out when this changes).
+        void updateExpression(BrainWorld &w, entt::entity self, PetComponent &pet, const PetPhysicsState &phys)
+        {
+            const PetPersonality &P = pet.personality;
+            PetMemory &M = pet.memory;
+            Expression e{};
+            if (pet.behaviour == B::Petted && pet.purrBlend > 0.25f * petPleasure(pet) && petPleasure(pet) > 0.0f)
+                e.kind = EmoteKind::Hearts;
+            else if (isSleeping(pet))
+            {
+                e.kind = EmoteKind::Zzz;
+                const entt::entity mate = M.curledWith;
+                if (mate != entt::null && w.registry.valid(mate))
+                {
+                    const auto &mp = w.registry.get<PetComponent>(mate);
+                    const auto &mph = w.registry.get<PetPhysicsState>(mate);
+                    if (isSleeping(mp) && std::abs(mph.x - phys.x) < w.displaySizePx * 1.2f && std::abs(mph.y - phys.y) < 4.0f)
+                        e.target = mate; // one shared chain between them
+                }
+            }
+            else if (pet.behaviour == B::Social)
+                e = w.social.expressionFor(self);
+            pet.expression = e;
+
+            // Moods spill over now and then while idling: a happy hum, a grumpy huff.
+            const bool idle = tierOf(pet.behaviour) == Tier::Goal && !isSleeping(pet) && phys.onGround &&
+                              !pet.lastLoco.walking;
+            if (!idle)
+                return;
+            if (M.valence > P.humThreshold && M.humTimer <= 0.0f)
+            {
+                burst(pet, EmoteKind::Note);
+                M.humTimer = P.humIntervalSec * randf(pet, 0.7f, 1.3f);
+            }
+            else if (M.valence < P.huffThreshold && M.huffTimer <= 0.0f)
+            {
+                burst(pet, EmoteKind::Puff);
+                M.huffTimer = P.huffIntervalSec * randf(pet, 0.7f, 1.3f);
+            }
         }
     } // namespace
 
@@ -1082,15 +1376,101 @@ namespace xell::pets::brain
         return 1.0f;
     }
 
-    PickQuery makePick(const PetComponent &pet, const PetPhysicsState &phys)
+    PickQuery makePick(const BrainWorld &w, const PetComponent &pet, const PetPhysicsState &phys)
     {
         PickQuery q;
+        // Snapshot the utility-field inputs: pre-decayed pulses + boredom trail (fixed arrays, no heap).
+        const SessionMemory &S = w.session;
+        FieldInputs &F = q.field;
+        F.timeSec = static_cast<float>(w.now);
+        F.hasMind = S.mindKnown;
+        F.mind = S.mindPos;
+        F.activity = S.activityEnergy;
+        for (const EventPulse &pl : S.pulses)
+        {
+            if (!pl.alive || F.pulseCount >= kMaxPulses)
+                continue;
+            F.pulses[static_cast<std::size_t>(F.pulseCount++)] = {pl.pos, pl.amp * std::exp(-pl.age / pl.tau), pl.sigma};
+        }
+        const float tau = std::max(1.0f, pet.personality.tauMemSec);
+        for (const RestSpot &r : pet.memory.rest)
+        {
+            if (!r.valid || F.restCount >= kMaxRestSpots)
+                continue;
+            const float age = static_cast<float>(std::max(0.0, w.now - r.lastTime));
+            const float dwell = std::min(1.0f, (r.dwell + 1.5f) / 20.0f);
+            F.rests[static_cast<std::size_t>(F.restCount++)] = {r.pos, dwell * std::exp(-age / tau)};
+        }
         q.personality = &pet.personality;
         q.from = posOf(phys);
         q.hasCurrent = phys.onGround;
         q.current = surfaceOf(phys);
         q.jump = jumpAbility(pet.personality);
+        q.agents = &w.env.agents();
+        q.self = pet.agentId;
+        q.body = bodyBox(pet, phys);
+        q.personalSpace = pet.personality.personalSpacePx;
+        q.places = &pet.memory.places;
+        q.placeWeight = pet.personality.wPlace;
+        q.liking = &pet.memory.liking;
+        q.likingWeight = pet.personality.wLiking;
         return q;
+    }
+
+    const SocialTuning &socialTuning(const BrainWorld &w)
+    {
+        static const SocialTuning kDefaults{};
+        return w.socialTuning ? *w.socialTuning : kDefaults;
+    }
+
+    float petPleasure(const PetComponent &pet)
+    {
+        const PetPersonality &P = pet.personality;
+        return std::clamp(P.petPleasure * (1.0f + P.moodPetGain * pet.memory.valence), 0.0f, 1.0f);
+    }
+
+    void burst(PetComponent &pet, EmoteKind kind, entt::entity target)
+    {
+        pet.burstKind = kind;
+        pet.burstTarget = target;
+        ++pet.burstSeq;
+    }
+
+    glm::vec2 placeUV(const BrainWorld &w, const PetPhysicsState &phys)
+    {
+        return {std::clamp(phys.x / std::max(1.0f, w.nav.viewportW()), 0.0f, 1.0f),
+                std::clamp(phys.y / std::max(1.0f, w.nav.viewportH()), 0.0f, 1.0f)};
+    }
+
+    void rememberPlace(const BrainWorld &w, PetComponent &pet, const PetPhysicsState &phys, float amount)
+    {
+        pet.memory.places.deposit(placeUV(w, phys), amount, pet.personality.placeSigma);
+    }
+
+    BodyBox bodyBox(const PetComponent &pet, const PetPhysicsState &phys)
+    {
+        return pet.bounds.oriented(phys.yawDeg);
+    }
+
+    HopRoom hopRoom(const BrainWorld &w, const PetComponent &pet, const PetPhysicsState &phys)
+    {
+        const PetPersonality &P = pet.personality;
+        return w.env.hopRoom(phys, bodyBox(pet, phys), P.hopPx, P.hopMinArcPx, P.evadeHopPx);
+    }
+
+    void hopInPlace(const BrainWorld &w, PetComponent &pet, const PetPhysicsState &phys, float height, bool glide)
+    {
+        if (!phys.onGround || !hopRoom(w, pet, phys).inPlace)
+        {
+            // No room to jump (e.g. under the top edge): cheer out loud instead. A zero-height hop
+            // is declined by locomotion, which reports it 'arrived', so the behaviour's phases advance.
+            playOverlay(pet, "call", 0.9f);
+            moveHop(pet, phys.x, 0.0f, glide);
+            return;
+        }
+        // A lively pet cheers higher (the UI top still caps it).
+        const float lively = std::max(0.0f, pet.memory.arousal);
+        moveHop(pet, phys.x, height * (1.0f + pet.personality.moodHopGain * lively), glide);
     }
 
     void setRest(PetComponent &pet, const char *clip, bool loop, bool restart)
@@ -1152,12 +1532,25 @@ namespace xell::pets::brain
         pet.move.serial = serial;
     }
 
-    void moveJump(PetComponent &pet, glm::vec2 p, bool glide)
+    void moveHop(PetComponent &pet, float landX, float height, bool glide)
     {
         const auto serial = pet.move.serial + 1;
         pet.move = MoveIntent{};
-        pet.move.mode = MoveMode::Jump;
-        pet.move.point = p;
+        pet.move.mode = MoveMode::Hop;
+        pet.move.point = {landX, 0.0f};
+        pet.move.hopHeight = height;
+        pet.move.glide = glide;
+        pet.move.serial = serial;
+    }
+
+    void moveHopTo(PetComponent &pet, SurfaceId surface, float x, bool glide)
+    {
+        const auto serial = pet.move.serial + 1;
+        pet.move = MoveIntent{};
+        pet.move.mode = MoveMode::Hop;
+        pet.move.hopToSurface = true;
+        pet.move.surface = surface;
+        pet.move.point = {x, 0.0f};
         pet.move.glide = glide;
         pet.move.serial = serial;
     }
@@ -1230,7 +1623,13 @@ namespace xell::pets::brain
 
         pet.gesture = {};
         if (!pet.attachedToCursor && w.cursor.active())
-            pet.gesture = detectGesture(w.cursor, {body, w.displaySizePx * 0.42f, P.baseAwarenessPx}, w.now);
+        {
+            GestureTuning gt;
+            gt.petWindow = static_cast<double>(std::max(0.1f, P.petWindowSec));
+            gt.petMinFlips = std::max(0, P.petMinStrokes - 1); // strokes = direction changes + 1
+            gt.petInsideFraction = P.petInsideFraction;
+            pet.gesture = detectGesture(w.cursor, {body, w.displaySizePx * 0.42f, P.baseAwarenessPx}, w.now, gt);
+        }
         const bool petting = pet.gesture.gesture == CursorGesture::Petting;
         const bool teased = pet.gesture.gesture == CursorGesture::Tease;
 
@@ -1243,9 +1642,30 @@ namespace xell::pets::brain
         di.teaseIntensity = pet.gesture.intensity;
         di.idleSinceInput = w.session.idleSinceInput;
         di.inFlow = w.session.inFlow;
+        di.placeValue = M.places.valueAt(placeUV(w, phys));
+        di.userActivity = w.session.activityEnergy;
+        for (const AgentBox &a : w.env.agents())
+            if (a.id != pet.agentId && glm::length(glm::vec2(a.x - phys.x, a.y - phys.y)) < P.socialRangePx * 0.5f)
+                di.companyNear = true;
         updateDrives(M, P, di, dt);
-        if (di.sleeping && phys.onGround)
-            M.noteSleepOn(surfaceOf(phys), dt);
+        {
+            const int cur = goalIndex(pet.behaviour);
+            for (int g = 0; g < static_cast<int>(M.goalSatiation.size()); ++g)
+            {
+                float &sat = M.goalSatiation[static_cast<std::size_t>(g)];
+                sat += g == cur ? dt / std::max(1.0f, P.goalBoredomSec) : -dt / std::max(1.0f, P.goalRecoverySec);
+                sat = std::clamp(sat, 0.0f, 1.0f);
+            }
+        }
+        // What it will remember about this spot.
+        if (phys.onGround)
+        {
+            if (di.sleeping)
+                rememberPlace(w, pet, phys, P.placeSlept * dt);
+            if (pet.behaviour == B::Petted)
+                rememberPlace(w, pet, phys, P.placePetted * dt);
+        }
+        M.noteRest({phys.x, phys.y}, phys.onGround && !pet.lastLoco.walking && std::abs(phys.vx) < 5.0f, w.now, dt);
 
         // ---------------- Layer 3: arbitration ----------------
         // Tier 0: reflexes
@@ -1256,7 +1676,8 @@ namespace xell::pets::brain
             transition(w, self, pet, phys, B::Perched);
 
         // Tier 1: user gestures + IDE events
-        if (petting && pet.behaviour != B::Petted && pet.behaviour != B::ShooedEvade)
+        // (avoidCursorTimer: just shooed, or it has had enough petting for now)
+        if (petting && pet.behaviour != B::Petted && pet.behaviour != B::ShooedEvade && M.avoidCursorTimer <= 0.0f)
             tryTransition(w, self, pet, phys, B::Petted);
         if (!pet.inbox.empty())
         {
@@ -1277,9 +1698,9 @@ namespace xell::pets::brain
         if (pet.behaviour == B::None)
             chooseNext(w, self, pet, phys);
         else if (tierOf(pet.behaviour) == Tier::Goal && pet.reconsiderTimer <= 0.0f &&
-                 reconsidersPeriodically(pet.behaviour))
+                 reconsidersPeriodically(pet))
         {
-            const B b = pickGoal(w, pet);
+            const B b = pickGoal(w, self, pet);
             if (b != pet.behaviour)
                 transition(w, self, pet, phys, b);
             else
@@ -1295,6 +1716,12 @@ namespace xell::pets::brain
         if (!pet.attachedToCursor)
         {
             LocomotionEnv le{w.env, w.nav, w.impulses, impulseScale(w)};
+            le.memory = &M;
+            le.rng = &pet.rng;
+            le.self = pet.agentId ? pet.agentId : agentIdOf(self);
+            le.ignore = agentIdOf(w.social.partnerOf(self)); // the social partner may come close
+            le.body = bodyBox(pet, phys);
+            le.allowSeparation = !isSleeping(pet) && pet.behaviour != B::Social && pet.behaviour != B::Petted;
             lr = stepLocomotion(pet.loco, pet.move, phys, P, jumpAbility(P), le, dt);
         }
         pet.lastLoco = lr;
@@ -1308,9 +1735,13 @@ namespace xell::pets::brain
         // ---------------- yaw: 0 = face user, +-68 when moving ----------------
         const bool moving = lr.walking || (!phys.onGround && std::abs(phys.vx) > 30.0f);
         const float targetYaw = moving ? (phys.facingRight ? 68.0f : -68.0f) : (pet.yawOverride ? pet.yawTarget : 0.0f);
-        phys.yawDeg += (targetYaw - phys.yawDeg) * std::min(1.0f, dt * 8.0f);
+        const float turn = (targetYaw - phys.yawDeg) * std::min(1.0f, dt * 8.0f);
+        const float maxTurn = P.turnRateDegPerSec * dt; // never whips around faster than this
+        phys.yawDeg += std::clamp(turn, -maxTurn, maxTurn);
 
         syncAnimation(pet, phys, lr, dt);
         updateHead(w, pet, phys, dt);
+        updateBody(w, pet, phys, dt);
+        updateExpression(w, self, pet, phys);
     }
 } // namespace xell::pets::brain

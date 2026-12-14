@@ -932,6 +932,11 @@ namespace xterm
                     const auto &nbSurfaces = pane.widget->activeNotebook()->petSurfaces();
                     out.insert(out.end(), nbSurfaces.begin(), nbSurfaces.end());
                 }
+                else if (pane.widget && pane.widget->isMarkdownPreview())
+                {
+                    const auto &mdSurfaces = pane.widget->markdownPetSurfaces();
+                    out.insert(out.end(), mdSurfaces.begin(), mdSurfaces.end());
+                }
             }
 
             if (showBottomPanel_ && bottomRect_.w > 0 && bottomRect_.h > 0)

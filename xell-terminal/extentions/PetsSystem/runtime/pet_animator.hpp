@@ -31,6 +31,11 @@ namespace xell::pets
         void setBoneRotationOffset(const std::string &boneName, const glm::quat &rot, float weight = 1.0f);
         void clearBoneOverride(int nodeIdx);
         void clearAllBoneOverrides();
+        void clearHeadOverride();
+
+        /// Blend one node's full pose (t/r/s) from another clip on top of whatever is playing,
+        /// e.g. the eyelids from "sleep" while purring. weight <= 0 removes it.
+        void setNodePoseFromClip(const std::string &nodeName, const std::string &clipName, float weight);
 
         /// Convenience helper: smoothly aim the Head bone toward a 2D screen target.
         void aimHeadAt(const glm::vec2 &petPos, const glm::vec2 &targetPos, float bodyYawDeg, float weight = 1.0f);
@@ -38,6 +43,8 @@ namespace xell::pets
         const std::vector<glm::mat4> &jointMatrices() const { return jointMatrices_; }
         const std::vector<glm::mat4> &nodeWorldTransforms() const { return nodeWorld_; }
         const std::string &currentClipName() const;
+        /// Head bone origin in model space (after the last update). false if the model has no head.
+        bool headModelPosition(glm::vec3 &out) const;
         bool isFinished() const;
 
     private:
@@ -67,6 +74,13 @@ namespace xell::pets
         std::vector<glm::mat4> nodeWorld_;
         std::vector<glm::mat4> jointMatrices_;
         std::unordered_map<int, BoneOverride> boneOverrides_;
+        struct ClipPoseBlend
+        {
+            int clipIdx = -1;
+            float weight = 0.0f;
+        };
+        std::unordered_map<int, ClipPoseBlend> clipPoseBlends_; // node -> clip
+        std::vector<NodePose> poseC_;
         glm::quat smoothedHeadRot_{1.0f, 0.0f, 0.0f, 0.0f};
     };
 } // namespace xell::pets
