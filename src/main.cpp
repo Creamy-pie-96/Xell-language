@@ -41,6 +41,7 @@
 #include "hash/hash_algorithm.hpp"
 #include "common/dialect_convert.hpp"
 #include "builtins/register_all.hpp"
+#include "os/os.hpp"
 
 // ---- Helpers ----------------------------------------------------------------
 
@@ -795,9 +796,25 @@ static int launchTerminal(bool ideMode = false, const std::string &targetPath = 
 {
     // Search for the xell-terminal binary in known locations
     std::vector<std::string> searchPaths;
+#ifdef _WIN32
+    const std::string exeName = "xell-terminal.exe";
+#else
+    const std::string exeName = "xell-terminal";
+#endif
 
-    // Relative to the running xell binary (common in installed setups)
-    // When installed, both xell and xell-terminal are in the same dir
+    // Next to the running xell binary (installed setups keep them together),
+    // and the dev tree layout relative to it (build/xell -> xell-terminal/build).
+    {
+        std::filesystem::path self = xell::os::executable_path();
+        if (!self.empty())
+        {
+            auto dir = self.parent_path();
+            searchPaths.push_back((dir / exeName).string());
+            searchPaths.push_back((dir.parent_path() / "xell-terminal" / "build" / exeName).string());
+            searchPaths.push_back((dir.parent_path() / "xell-terminal" / "build" / "Release" / exeName).string());
+        }
+    }
+
     const char *xellHome = std::getenv("XELL_HOME");
     if (xellHome)
     {
@@ -843,15 +860,15 @@ static int launchTerminal(bool ideMode = false, const std::string &targetPath = 
     std::cout << (ideMode ? "🖥️  Launching Xell IDE...\n" : "🖥️  Launching Xell Terminal...\n");
     std::cout << "   Binary: " << terminalPath << "\n";
 
-    std::string cmd = "\"" + terminalPath + "\"";
+    // Started directly (no shell), so paths need no quoting on any OS.
+    std::vector<std::string> argv = {terminalPath};
     if (ideMode)
     {
-        cmd += " --ide";
+        argv.push_back("--ide");
         if (!targetPath.empty())
-            cmd += " \"" + targetPath + "\"";
+            argv.push_back(targetPath);
     }
-
-    return std::system(cmd.c_str());
+    return xell::os::run_argv(argv);
 }
 
 // ---- JSON Kernel mode (for notebook integration) ---------------------------

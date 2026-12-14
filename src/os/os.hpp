@@ -130,5 +130,8 @@ namespace xell
         /// Get the current process ID.
         int get_pid();
 
+        // Absolute path of the running executable ("" if unknown).
+        std::string executable_path();
+
     } // namespace os
 } // namespace xell

@@ -132,11 +132,26 @@ namespace xell
             return static_cast<int>(GetCurrentProcessId());
         }
 
+        std::string executable_path()
+        {
+            wchar_t buf[32768];
+            DWORD n = GetModuleFileNameW(nullptr, buf, 32768);
+            if (n == 0 || n >= 32768)
+                return {};
+            int len = WideCharToMultiByte(CP_UTF8, 0, buf, (int)n, nullptr, 0, nullptr, nullptr);
+            std::string out(len, '\0');
+            WideCharToMultiByte(CP_UTF8, 0, buf, (int)n, &out[0], len, nullptr, nullptr);
+            return out;
+        }
+
     } // namespace os
 } // namespace xell
 
 #else
 // ======================== UNIX IMPLEMENTATION ===============================
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 #include <unistd.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -312,6 +327,24 @@ namespace xell
         int get_pid()
         {
             return static_cast<int>(getpid());
+        }
+
+        std::string executable_path()
+        {
+#if defined(__APPLE__)
+            char buf[4096];
+            uint32_t size = sizeof(buf);
+            if (_NSGetExecutablePath(buf, &size) != 0)
+                return {};
+            char *real = ::realpath(buf, nullptr);
+            std::string out = real ? real : buf;
+            free(real);
+            return out;
+#else
+            char buf[4096];
+            ssize_t n = ::readlink("/proc/self/exe", buf, sizeof(buf) - 1);
+            return n > 0 ? std::string(buf, static_cast<size_t>(n)) : std::string();
+#endif
         }
 
     } // namespace os
