@@ -35,14 +35,7 @@
 #include <csignal>
 #include <filesystem>
 
-// POSIX
-#include <unistd.h>
-#include <sys/types.h>
-#include <sys/wait.h>
-#include <sys/socket.h>
-#include <sys/un.h>
-#include <poll.h>
-#include <fcntl.h>
+#include "support/test_ipc.hpp" // child process + debugger IPC client, every OS
 
 // ---- Minimal test framework ------------------------------------------------
 
@@ -156,37 +149,13 @@ public:
 
     bool connect(const std::string &socketPath, int timeoutMs = 5000)
     {
-        fd_ = ::socket(AF_UNIX, SOCK_STREAM, 0);
-        if (fd_ < 0)
-            return false;
-
-        struct sockaddr_un addr{};
-        addr.sun_family = AF_UNIX;
-        std::strncpy(addr.sun_path, socketPath.c_str(), sizeof(addr.sun_path) - 1);
-
-        int elapsed = 0;
-        while (elapsed < timeoutMs)
-        {
-            if (::connect(fd_, (struct sockaddr *)&addr, sizeof(addr)) == 0)
-            {
-                connected_ = true;
-                return true;
-            }
-            usleep(50000); // 50ms
-            elapsed += 50;
-        }
-        ::close(fd_);
-        fd_ = -1;
-        return false;
+        connected_ = conn_.connect(socketPath, timeoutMs);
+        return connected_;
     }
 
     void disconnect()
     {
-        if (fd_ >= 0)
-        {
-            ::close(fd_);
-            fd_ = -1;
-        }
+        conn_.close();
         connected_ = false;
     }
 
@@ -196,17 +165,10 @@ public:
     {
         if (!connected_)
             return false;
-        std::string msg = json + "\n";
-        size_t total = 0;
-        while (total < msg.size())
+        if (!conn_.writeAll(json + "\n"))
         {
-            ssize_t n = ::write(fd_, msg.data() + total, msg.size() - total);
-            if (n <= 0)
-            {
-                connected_ = false;
-                return false;
-            }
-            total += n;
+            connected_ = false;
+            return false;
         }
         return true;
     }
@@ -233,21 +195,9 @@ public:
     {
         if (!connected_)
             return "";
-
-        // Check buffer first
-        auto nlPos = buffer_.find('\n');
-        if (nlPos != std::string::npos)
-        {
-            std::string line = buffer_.substr(0, nlPos);
-            buffer_.erase(0, nlPos + 1);
+        std::string line;
+        if (takeLine(line))
             return line;
-        }
-
-        // Poll with timeout
-        struct pollfd pfd{};
-        pfd.fd = fd_;
-        pfd.events = POLLIN;
-
         auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
         while (std::chrono::steady_clock::now() < deadline)
         {
@@ -256,34 +206,18 @@ public:
                                 .count();
             if (remaining <= 0)
                 break;
-
-            int ret = ::poll(&pfd, 1, std::min(remaining, 100));
-            if (ret > 0 && (pfd.revents & POLLIN))
+            char buf[4096];
+            int n = conn_.read(buf, sizeof(buf), std::min(remaining, 100));
+            if (n < 0)
             {
-                char buf[4096];
-                ssize_t n = ::read(fd_, buf, sizeof(buf));
-                if (n <= 0)
-                {
-                    connected_ = false;
-                    // Check buffer
-                    nlPos = buffer_.find('\n');
-                    if (nlPos != std::string::npos)
-                    {
-                        std::string line = buffer_.substr(0, nlPos);
-                        buffer_.erase(0, nlPos + 1);
-                        return line;
-                    }
-                    return "";
-                }
-                buffer_.append(buf, n);
-
-                nlPos = buffer_.find('\n');
-                if (nlPos != std::string::npos)
-                {
-                    std::string line = buffer_.substr(0, nlPos);
-                    buffer_.erase(0, nlPos + 1);
+                connected_ = false;
+                return takeLine(line) ? line : "";
+            }
+            if (n > 0)
+            {
+                buffer_.append(buf, (size_t)n);
+                if (takeLine(line))
                     return line;
-                }
             }
         }
         return "";
@@ -294,43 +228,30 @@ public:
     {
         if (!connected_)
             return "";
-
-        auto nlPos = buffer_.find('\n');
-        if (nlPos != std::string::npos)
-        {
-            std::string line = buffer_.substr(0, nlPos);
-            buffer_.erase(0, nlPos + 1);
+        std::string line;
+        if (takeLine(line))
             return line;
-        }
-
-        struct pollfd pfd{};
-        pfd.fd = fd_;
-        pfd.events = POLLIN;
-        while (::poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLIN))
-        {
-            char buf[4096];
-            ssize_t n = ::read(fd_, buf, sizeof(buf));
-            if (n <= 0)
-            {
-                if (n == 0)
-                    connected_ = false;
-                break;
-            }
-            buffer_.append(buf, n);
-        }
-
-        nlPos = buffer_.find('\n');
-        if (nlPos != std::string::npos)
-        {
-            std::string line = buffer_.substr(0, nlPos);
-            buffer_.erase(0, nlPos + 1);
-            return line;
-        }
-        return "";
+        char buf[4096];
+        int n;
+        while ((n = conn_.read(buf, sizeof(buf), 0)) > 0)
+            buffer_.append(buf, (size_t)n);
+        if (n < 0)
+            connected_ = false;
+        return takeLine(line) ? line : "";
     }
 
 private:
-    int fd_ = -1;
+    bool takeLine(std::string &line)
+    {
+        auto nl = buffer_.find('\n');
+        if (nl == std::string::npos)
+            return false;
+        line = buffer_.substr(0, nl);
+        buffer_.erase(0, nl + 1);
+        return true;
+    }
+
+    xtest::TestConn conn_;
     bool connected_ = false;
     std::string buffer_;
 };
@@ -456,31 +377,21 @@ static int jsonArraySize(const std::string &json)
 
 struct DebugSession
 {
-    pid_t childPid = 0;
+    xtest::TestChild child; // xell --debug
     std::string socketPath;
     TestDebugClient client;
-    int stderrPipeFd = -1;
 
     ~DebugSession() { cleanup(); }
 
     void cleanup()
     {
         client.disconnect();
-        if (childPid > 0)
-        {
-            kill(-childPid, SIGTERM);
-            kill(childPid, SIGTERM);
-            usleep(50000);
-            kill(-childPid, SIGKILL);
-            kill(childPid, SIGKILL);
-            waitpid(childPid, nullptr, WNOHANG);
-            childPid = 0;
-        }
+        child.kill();
+#ifndef _WIN32
         if (!socketPath.empty())
-        {
-            unlink(socketPath.c_str());
-            socketPath.clear();
-        }
+            std::remove(socketPath.c_str()); // Unix socket file (named pipes vanish on their own)
+#endif
+        socketPath.clear();
     }
 };
 
@@ -517,75 +428,38 @@ static bool launchDebugSession(DebugSession &session, const std::string &fixture
         return false;
     }
 
-    int stderrPipe[2];
-    if (pipe(stderrPipe) != 0)
+    if (!session.child.launch({xellBin, "--debug", filePath}))
         return false;
 
-    pid_t pid = fork();
-    if (pid < 0)
-    {
-        close(stderrPipe[0]);
-        close(stderrPipe[1]);
-        return false;
-    }
-
-    if (pid == 0)
-    {
-        // Child
-        setsid();
-        close(stderrPipe[0]);
-        dup2(stderrPipe[1], STDERR_FILENO);
-        close(stderrPipe[1]);
-        int devnull = open("/dev/null", O_WRONLY);
-        if (devnull >= 0)
-        {
-            dup2(devnull, STDOUT_FILENO);
-            close(devnull);
-        }
-        execlp(xellBin.c_str(), xellBin.c_str(), "--debug", filePath.c_str(), nullptr);
-        _exit(127);
-    }
-
-    // Parent
-    close(stderrPipe[1]);
-    session.childPid = pid;
-
-    // Read socket path from stderr
-    int flags = fcntl(stderrPipe[0], F_GETFL, 0);
-    fcntl(stderrPipe[0], F_SETFL, flags | O_NONBLOCK);
-
+    // Read the socket path from stderr: XELL_DEBUG_SOCKET:<path>
     std::string stderrBuf;
     char buf[512];
-    int elapsed = 0;
-    const int intervalUs = 20000;
-    const int timeoutUs = 5000000; // 5 seconds
-
-    while (elapsed < timeoutUs)
+    const std::string prefix = "XELL_DEBUG_SOCKET:";
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (std::chrono::steady_clock::now() < deadline)
     {
-        ssize_t n = read(stderrPipe[0], buf, sizeof(buf) - 1);
-        if (n > 0)
+        int n = session.child.readErr(buf, sizeof(buf));
+        if (n < 0)
+            break;
+        if (n == 0)
         {
-            buf[n] = '\0';
-            stderrBuf.append(buf, n);
-            const std::string prefix = "XELL_DEBUG_SOCKET:";
-            auto pos = stderrBuf.find(prefix);
-            if (pos != std::string::npos)
-            {
-                auto lineEnd = stderrBuf.find('\n', pos);
-                if (lineEnd != std::string::npos)
-                    session.socketPath = stderrBuf.substr(pos + prefix.size(), lineEnd - pos - prefix.size());
-                else
-                    session.socketPath = stderrBuf.substr(pos + prefix.size());
-                while (!session.socketPath.empty() &&
-                       (session.socketPath.back() == '\n' || session.socketPath.back() == '\r' || session.socketPath.back() == ' '))
-                    session.socketPath.pop_back();
-                break;
-            }
+            xtest::sleepMs(20);
+            continue;
         }
-        usleep(intervalUs);
-        elapsed += intervalUs;
+        stderrBuf.append(buf, (size_t)n);
+        auto pos = stderrBuf.find(prefix);
+        if (pos == std::string::npos)
+            continue;
+        auto lineEnd = stderrBuf.find('\n', pos);
+        if (lineEnd == std::string::npos)
+            continue;
+        session.socketPath = stderrBuf.substr(pos + prefix.size(), lineEnd - pos - prefix.size());
+        while (!session.socketPath.empty() &&
+               (session.socketPath.back() == '\r' || session.socketPath.back() == ' '))
+            session.socketPath.pop_back();
+        break;
     }
-    close(stderrPipe[0]);
+    session.child.closeErr();
 
     if (session.socketPath.empty())
     {
@@ -626,13 +500,10 @@ static DebugState expectFinished(DebugSession &session, int timeoutMs = 10000)
     if (msg.empty())
     {
         // Connection might have closed — check if child exited
-        if (session.childPid > 0)
+        if (session.child.running())
         {
-            int status = 0;
-            pid_t result = waitpid(session.childPid, &status, WNOHANG);
-            if (result > 0)
+            if (session.child.reapIfExited())
             {
-                session.childPid = 0;
                 // Process exited, this counts as finished
                 DebugState s;
                 s.state = "finished";
@@ -1073,16 +944,13 @@ static void testStop()
 
         // The session should end — either finished or connection drops
         // Give it a moment
-        usleep(500000); // 500ms
+        xtest::sleepMs(500);
 
         // Child should have exited
-        int status = 0;
-        pid_t result = waitpid(session.childPid, &status, WNOHANG);
-        if (result > 0)
-            session.childPid = 0; // Already reaped
+        bool exited = session.child.reapIfExited();
 
         // Either way, session should be done
-        XASSERT(result > 0 || !session.client.isConnected());
+        XASSERT(exited || !session.client.isConnected());
         session.cleanup(); });
 }
 

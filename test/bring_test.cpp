@@ -9,6 +9,7 @@
 // Strategy: write temporary .xel fixture files to /tmp, then bring from them.
 // =============================================================================
 
+#include <filesystem>
 #include "../src/interpreter/interpreter.hpp"
 #include "../src/lexer/lexer.hpp"
 #include "../src/parser/parser.hpp"
@@ -115,7 +116,16 @@ static bool expectError(const std::string &source, const std::string &sourceFile
 
 // ---- Fixture paths ---------------------------------------------------------
 
-static const std::string TMPDIR = "/tmp/xell_bring_test";
+
+// System temp folder with forward slashes (safe inside Xell string literals).
+static std::string tempDirForXell()
+{
+    std::string t = std::filesystem::temp_directory_path().generic_string();
+    while (t.size() > 1 && t.back() == '/')
+        t.pop_back();
+    return t;
+}
+static const std::string TMPDIR = tempDirForXell() + "/xell_bring_test";
 static const std::string MAIN_FILE = TMPDIR + "/main.xel";
 static const std::string HELPERS_FILE = TMPDIR + "/helpers.xel";
 static const std::string MATH_FILE = TMPDIR + "/math_utils.xel";

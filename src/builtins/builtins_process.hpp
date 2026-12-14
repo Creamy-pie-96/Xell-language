@@ -834,10 +834,6 @@ namespace xell
             if (!args[0].isString())
                 throw TypeError("time_cmd() expects a string command", line);
             auto start = std::chrono::steady_clock::now();
-#ifdef _WIN32
-            int ret = system(args[0].asString().c_str());
-            int exitCode = ret;
-#else
             int exitCode = 1;
             ProcessOptions popts;
             popts.captureStdout = false;
@@ -851,7 +847,6 @@ namespace xell
             catch (...)
             {
             }
-#endif
             auto end = std::chrono::steady_clock::now();
             auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
             XMap m;
@@ -894,9 +889,6 @@ namespace xell
             {
                 if (i > 0)
                     std::this_thread::sleep_for(std::chrono::seconds(intervalSecs));
-#ifdef _WIN32
-                results.push_back(XObject::makeString(captureCmd(args[0].asString())));
-#else
                 ProcessOptions popts;
                 popts.captureStdout = true;
                 popts.captureStderr = false;
@@ -913,7 +905,6 @@ namespace xell
                 {
                     results.push_back(XObject::makeString(""));
                 }
-#endif
             }
             return XObject::makeList(std::move(results));
         };

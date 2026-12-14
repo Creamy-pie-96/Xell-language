@@ -6340,24 +6340,11 @@ namespace xell
     {
         // Execute the shell command and collect stdout
         std::string cmd = node->command;
-#if defined(_WIN32) || defined(_WIN64)
-        FILE *pipe = _popen(cmd.c_str(), "r");
-#else
-        FILE *pipe = popen(cmd.c_str(), "r");
-#endif
-        if (!pipe)
+        // Same POSIX shell on every OS (see shellCapture).
+        int exitCode = 0;
+        std::string output = shellCapture(cmd, &exitCode);
+        if (exitCode == -1 && output.empty())
             throw RuntimeError("Shell command failed to execute: " + cmd, node->line);
-
-        std::string output;
-        char buf[4096];
-        while (fgets(buf, sizeof(buf), pipe))
-            output += buf;
-
-#if defined(_WIN32) || defined(_WIN64)
-        int exitCode = _pclose(pipe);
-#else
-        int exitCode = pclose(pipe);
-#endif
         (void)exitCode;
 
         // Split output into lines

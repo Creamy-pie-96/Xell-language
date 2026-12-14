@@ -1471,12 +1471,18 @@ static void testStage1AuditFixes()
 #endif
         if (std::filesystem::exists(xellBin))
         {
-            int status = std::system(("echo 'exit(42)' | " + xellBin + " > /dev/null 2>&1").c_str());
-            XASSERT(WIFEXITED(status) && WEXITSTATUS(status) == 42);
+            // Both run through run_capture (the POSIX shell on every OS).
+            // xell's path is single-quoted for the shell; its forward
+            // slashes (CMake) keep it valid on Windows too.
+            const std::string qbin = "'" + xellBin + "'";
+            auto rout = runXell(
+                "r = run_capture(\"echo 'exit(42)' | " + qbin + " > /dev/null 2>&1\")\n"
+                "print(r[\"exit_code\"])");
+            XASSERT_EQ(rout[0], std::string("42"));
 
             auto sout = runXell(
-                "r = run_capture(\"printf 'try:\\n    exit(42)\\n;\\nfinally:\\n    print(\\\"FINALLY_OK\\\")\\n;\\n' > /tmp/xell_exit_test.xel && " +
-                xellBin + " /tmp/xell_exit_test.xel; rc=$?; rm -f /tmp/xell_exit_test.xel; exit $rc\")\n"
+                "r = run_capture(\"f=/tmp/xell_exit_test_$$.xel; printf 'try:\\n    exit(42)\\n;\\nfinally:\\n    print(\\\"FINALLY_OK\\\")\\n;\\n' > $f && " +
+                qbin + " $f; rc=$?; rm -f $f; exit $rc\")\n"
                 "print(r[\"exit_code\"], trim(r[\"stdout\"]))");
             XASSERT_EQ(sout[0], std::string("42 FINALLY_OK"));
         } });

@@ -257,7 +257,7 @@ static void testTier1AlwaysAvailable()
 
     runTest("os functions available without bring", []()
             {
-        auto out = runXell(R"(print(exists("/tmp")))");
+        auto out = runXell("print(exists(\"" + std::filesystem::temp_directory_path().generic_string() + "\"))");
         XASSERT_EQ(out[0], "true"); });
 
     runTest("map/filter/reduce available without bring", []()
@@ -1808,7 +1808,7 @@ static void testModuleCaching()
 static void testDialectReader()
 {
     std::cout << "\n── Dialect reader tests ──\n";
-    std::string testXesy = "/tmp/test_dialect_" + std::to_string(getpid()) + ".xesy";
+    std::string testXesy = (std::filesystem::temp_directory_path() / ("test_dialect_" + std::to_string(getpid()) + ".xesy")).generic_string();
     {
         std::ofstream f(testXesy);
         f << "[Meta]\n"

@@ -1158,7 +1158,7 @@ int main()
     std::cout << "  Xell PEG Pipeline Tests (Phases 1–4)\n";
     std::cout << "═══════════════════════════════════════════\n";
 
-    std::string tmpDir = "/tmp/xell_peg_pipeline_test";
+    std::string tmpDir = (fs::temp_directory_path() / "xell_peg_pipeline_test").generic_string();
     fs::remove_all(tmpDir);
     fs::create_directories(tmpDir);
 

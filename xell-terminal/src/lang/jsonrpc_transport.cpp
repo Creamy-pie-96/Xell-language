@@ -3,10 +3,12 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <filesystem>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include "shell/shell_runner.hpp" // xell::winproc: quoting, PATH/PATHEXT lookup
 #else
 #include <cerrno>
 #include <csignal>
@@ -56,16 +58,34 @@ namespace xterm
             SetHandleInformation(errR, HANDLE_FLAG_INHERIT, 0);
         }
 
+        // Resolve through PATH + PATHEXT (npm-installed servers are .cmd
+        // files, which CreateProcess cannot start by bare name) and quote
+        // each argument by the MSVC rules.
+        using namespace xell::winproc;
+        std::string pathVar = std::getenv("PATH") ? std::getenv("PATH") : "";
+        std::string exe = resolveProgram(argv[0], pathVar);
+        if (exe.empty())
+            exe = argv[0];
         std::string cmdLine;
-        for (size_t i = 0; i < argv.size(); ++i)
+        std::string ext = lower(std::filesystem::path(exe).extension().string());
+        if (ext == ".cmd" || ext == ".bat")
         {
-            if (i > 0) cmdLine += ' ';
-            cmdLine += '"';
-            cmdLine += argv[i];
-            cmdLine += '"';
+            std::string inner = quoteArg(exe);
+            for (size_t i = 1; i < argv.size(); ++i)
+                inner += " " + quoteArg(argv[i]);
+            const char *comspec = std::getenv("COMSPEC");
+            exe = comspec && *comspec ? comspec : "cmd.exe";
+            cmdLine = quoteArg(exe) + " /d /s /c \"" + inner + "\"";
         }
+        else
+        {
+            cmdLine = quoteArg(exe);
+            for (size_t i = 1; i < argv.size(); ++i)
+                cmdLine += " " + quoteArg(argv[i]);
+        }
+        std::wstring wcmd = widen(cmdLine), wexe = widen(exe), wcwd = widen(cwd);
 
-        STARTUPINFOA si{};
+        STARTUPINFOW si{};
         si.cb = sizeof(si);
         si.dwFlags = STARTF_USESTDHANDLES;
         si.hStdInput = inR;
@@ -73,9 +93,9 @@ namespace xterm
         si.hStdError = captureStderr ? errW : GetStdHandle(STD_ERROR_HANDLE);
 
         PROCESS_INFORMATION pi{};
-        BOOL ok = CreateProcessA(nullptr, cmdLine.data(), nullptr, nullptr, TRUE,
+        BOOL ok = CreateProcessW(wexe.c_str(), &wcmd[0], nullptr, nullptr, TRUE,
                                  CREATE_NO_WINDOW, nullptr,
-                                 cwd.empty() ? nullptr : cwd.c_str(), &si, &pi);
+                                 wcwd.empty() ? nullptr : wcwd.c_str(), &si, &pi);
 
         CloseHandle(inR);
         CloseHandle(outW);

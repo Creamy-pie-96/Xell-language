@@ -7,6 +7,7 @@
 #include <cstring>
 #include <cerrno>
 #include <cstdlib>
+#include <cstdio>
 #include "../lib/errors/error.hpp"
 
 #ifdef _WIN32
@@ -624,3 +625,51 @@ namespace xell
 #ifdef _WIN32
 #include "shell_runner_win.hpp"
 #endif
+
+namespace xell
+{
+    // Run a command string with the POSIX shell (sh -c) and return its
+    // stdout; stderr and stdin stay the caller's. Like popen(cmd, "r") on
+    // POSIX, and the same shell on Windows (no cmd.exe), so a command string
+    // means the same thing on every OS. exitCode: -1 if it could not start.
+    inline std::string shellCapture(const std::string &cmd, int *exitCode = nullptr)
+    {
+#ifdef _WIN32
+        ProcessOptions o;
+        o.stdinMode = "inherit";
+        o.captureStdout = true;
+        o.captureStderr = false;
+        o.hasMaxOutputLimit = false;
+        try
+        {
+            auto r = ShellRunner::run({"/bin/sh", "-c", cmd}, o);
+            if (exitCode)
+                *exitCode = r.exitCode;
+            return r.stdoutStr;
+        }
+        catch (...)
+        {
+            if (exitCode)
+                *exitCode = -1;
+            return {};
+        }
+#else
+        std::string out;
+        FILE *fp = ::popen(cmd.c_str(), "r");
+        if (!fp)
+        {
+            if (exitCode)
+                *exitCode = -1;
+            return out;
+        }
+        char buf[4096];
+        size_t n;
+        while ((n = fread(buf, 1, sizeof(buf), fp)) > 0)
+            out.append(buf, n);
+        int st = ::pclose(fp);
+        if (exitCode)
+            *exitCode = st == -1 ? -1 : (WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st));
+        return out;
+#endif
+    }
+} // namespace xell

@@ -10,6 +10,7 @@
 //   Grouping — (expr1 && expr2) || expr3
 // =============================================================================
 
+#include <filesystem>
 #include "../src/interpreter/interpreter.hpp"
 #include "../src/lexer/lexer.hpp"
 #include "../src/parser/parser.hpp"
@@ -1350,12 +1351,22 @@ void testShellBlockStdinClosedDefault()
 
 void testShellBlockCwd()
 {
-    auto out = runXell(R"(
-        res = shell->capture(cwd: "/tmp") { pwd -P }
-        print(res->stdout)
-    )");
+    // The temp folder: /tmp, /var/folders/.../T (macOS), C:/.../Temp (Windows).
+    std::filesystem::path tmp = std::filesystem::temp_directory_path().lexically_normal();
+    if (tmp.filename().empty())
+        tmp = tmp.parent_path();
+    auto out = runXell("res = shell->capture(cwd: \"" + tmp.generic_string() + "\") { pwd -P }\n"
+                       "print(res->stdout)\n");
     XASSERT_EQ(out.size(), 1u);
-    XASSERT(out[0].find("/tmp") != std::string::npos);
+    // pwd -P may spell the folder differently (/private/..., /c/...):
+    // compare the last component, case-insensitively.
+    auto lower = [](std::string s)
+    { for (auto &c : s) c = (char)std::tolower((unsigned char)c); return s; };
+    std::string got = out[0];
+    while (!got.empty() && (got.back() == '\n' || got.back() == '\r' || got.back() == '/'))
+        got.pop_back();
+    std::string last = got.substr(got.find_last_of('/') + 1);
+    XASSERT_EQ(lower(last), lower(tmp.filename().string()));
 }
 
 void testShellBlockEnv()
