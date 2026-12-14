@@ -19,9 +19,12 @@ namespace xterm
         nsWin.opaque = NO;
         nsWin.backgroundColor = [NSColor clearColor];
 
-        static constexpr NSInteger kBackdropTag = 0x58454C4C; // 'XELL'
+        static NSString *const kBackdropId = @"xell.backdrop"; // NSView.tag is read-only
         NSView *content = nsWin.contentView;
-        NSVisualEffectView *existing = [content viewWithTag:kBackdropTag];
+        NSVisualEffectView *existing = nil;
+        for (NSView *v in content.subviews)
+            if ([v.identifier isEqualToString:kBackdropId] && [v isKindOfClass:[NSVisualEffectView class]])
+                existing = (NSVisualEffectView *)v;
 
         if (!blurEnabled)
         {
@@ -33,7 +36,7 @@ namespace xterm
         if (!existing)
         {
             NSVisualEffectView *fx = [[NSVisualEffectView alloc] initWithFrame:content.bounds];
-            fx.tag = kBackdropTag;
+            fx.identifier = kBackdropId;
             fx.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
             fx.blendingMode = NSVisualEffectBlendingModeBehindWindow;
             fx.material = NSVisualEffectMaterialHUDWindow;

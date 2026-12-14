@@ -150,6 +150,13 @@ namespace xterm::term
                 STARTUPINFOEXW si{};
                 si.StartupInfo.cb = sizeof(STARTUPINFOEXW);
                 si.lpAttributeList = attrs;
+                // Without this the child inherits *our* std handles when they
+                // are redirected (CI, launched from a script) and writes
+                // there instead of to the pseudo console.
+                si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+                si.StartupInfo.hStdInput = nullptr;
+                si.StartupInfo.hStdOutput = nullptr;
+                si.StartupInfo.hStdError = nullptr;
 
                 std::wstring cmd = quoteArg(widen(o.program));
                 for (const auto &a : o.args)
