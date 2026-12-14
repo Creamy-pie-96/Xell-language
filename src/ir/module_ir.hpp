@@ -15,6 +15,7 @@
 
 #include "../common/source_span.hpp"
 #include "../hash/hash_algorithm.hpp"
+#include "../os/os.hpp"
 #include "../parser/ast.hpp"
 #include <cstdint>
 #include <cstdlib>
@@ -90,10 +91,30 @@ namespace xell
 #endif
             }
 
+            /// Identity of the running xell build (path, size, mtime of the
+            /// executable): a rebuilt or reinstalled compiler never reuses IR
+            /// cached by an older one, without anyone bumping a version.
+            static const std::string &buildFingerprint()
+            {
+                static const std::string fp = []
+                {
+                    namespace fs = std::filesystem;
+                    std::string exe = os::executable_path();
+                    std::error_code ec;
+                    if (exe.empty() || !fs::exists(exe, ec))
+                        return std::string("unknown-build");
+                    auto size = fs::file_size(exe, ec);
+                    auto mtime = fs::last_write_time(exe, ec).time_since_epoch().count();
+                    return exe + "|" + std::to_string(size) + "|" + std::to_string(mtime);
+                }();
+                return fp;
+            }
+
             static std::string computeContentHash(const std::string &source,
                                                     const std::string &grammarHash)
             {
-                std::string material = source + "|" + grammarHash + "|" + XELL_IR_COMPILER_VERSION;
+                std::string material = source + "|" + grammarHash + "|" + XELL_IR_COMPILER_VERSION + "|" +
+                                       buildFingerprint();
                 return hash::sha256_string(material);
             }
 

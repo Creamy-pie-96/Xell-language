@@ -83,7 +83,8 @@ namespace xell
             }
             else if (routeToPeg)
             {
-                grammarHash = "default-peg";
+                // The grammar text itself, so editing it invalidates cached IR.
+                grammarHash = "default-peg:" + hash::sha256_string(peg_frontend::defaultGrammarBody());
             }
 
             uint32_t fileId = 0;
