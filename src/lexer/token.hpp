@@ -7,6 +7,12 @@
 namespace xell
 {
 
+// <windows.h> defines IN (and OUT/OPTIONAL) as empty annotation macros,
+// which would erase TokenType::IN when it is included first.
+#ifdef IN
+#undef IN
+#endif
+
     enum class TokenType
     {
         // Literals
