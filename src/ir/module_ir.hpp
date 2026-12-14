@@ -104,7 +104,8 @@ namespace xell
                     if (exe.empty() || !fs::exists(exe, ec))
                         return std::string("unknown-build");
                     auto size = fs::file_size(exe, ec);
-                    auto mtime = fs::last_write_time(exe, ec).time_since_epoch().count();
+                    // (libc++ counts in __int128: narrow it for to_string)
+                    auto mtime = static_cast<long long>(fs::last_write_time(exe, ec).time_since_epoch().count());
                     return exe + "|" + std::to_string(size) + "|" + std::to_string(mtime);
                 }();
                 return fp;
