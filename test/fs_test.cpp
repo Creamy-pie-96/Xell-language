@@ -752,8 +752,11 @@ static void testFSAuditFixes()
 
     runTest("Stage 1 fs/os fixes: read_bytes on /proc/loadavg and mktemp path traversal", []()
             {
+#ifdef __linux__
+        // procfs files report size 0 but have content (Linux only).
         auto out = runXell("b = read_bytes(\"/proc/loadavg\")\nprint(len(b) > 0)");
         XASSERT_EQ(out[0], std::string("true"));
+#endif
         XASSERT(expectError<ValueError>("mktemp(\"../bad\")")); });
 }
 

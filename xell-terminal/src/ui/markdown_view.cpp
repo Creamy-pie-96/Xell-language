@@ -4,8 +4,13 @@
 #include <cmark-gfm.h>
 #include <cmark-gfm-extension_api.h>
 #include <cmark-gfm-core-extensions.h>
+// table.h / strikethrough.h declare C globals (CMARK_NODE_TABLE, ...)
+// without extern "C"; MSVC would look for C++-mangled names.
+extern "C"
+{
 #include <table.h>
 #include <strikethrough.h>
+}
 
 #include <algorithm>
 #include <cstring>
