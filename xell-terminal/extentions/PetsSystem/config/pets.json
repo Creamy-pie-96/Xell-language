@@ -142,7 +142,19 @@
         "breatheHz": 0.75,
         "breatheAmp": 0.04,
         "petLeanDeg": 8,
-        "petEyeClose": 1
+        "petEyeClose": 1,
+        "petEyeFlutterHz": 0,
+        "petEyeFlutter": 0,
+        "petHeadTiltDeg": 10,
+        "petNuzzleDeg": 8,
+        "petEarBackDeg": 14,
+        "petEarSplayDeg": 10,
+        "petTailWagHz": 0.9,
+        "petTailWagDeg": 70,
+        "petWingDeg": 0,
+        "petWingFlutterHz": 0,
+        "petPuff": 0.01,
+        "petTailLiftDeg": 60
       },
       "Emotes": {
         "emoteScale": 1,
@@ -319,7 +331,19 @@
         "breatheHz": 1.1,
         "breatheAmp": 0.03,
         "petLeanDeg": 10,
-        "petEyeClose": 0.7
+        "petEyeClose": 0.8,
+        "petEyeFlutterHz": 2.2,
+        "petEyeFlutter": 0.55,
+        "petHeadTiltDeg": 14,
+        "petNuzzleDeg": 10,
+        "petEarBackDeg": 26,
+        "petEarSplayDeg": 14,
+        "petTailWagHz": 3.4,
+        "petTailWagDeg": 34,
+        "petWingDeg": 0,
+        "petWingFlutterHz": 0,
+        "petPuff": 0.025,
+        "petTailLiftDeg": 30
       },
       "Emotes": {
         "emoteScale": 1,
@@ -496,7 +520,19 @@
         "breatheHz": 0.5,
         "breatheAmp": 0.025,
         "petLeanDeg": 4,
-        "petEyeClose": 0.6
+        "petEyeClose": 0.6,
+        "petEyeFlutterHz": 0.45,
+        "petEyeFlutter": 0.85,
+        "petHeadTiltDeg": 16,
+        "petNuzzleDeg": 12,
+        "petEarBackDeg": 0,
+        "petEarSplayDeg": 0,
+        "petTailWagHz": 0.6,
+        "petTailWagDeg": 6,
+        "petWingDeg": 16,
+        "petWingFlutterHz": 5.5,
+        "petPuff": 0.07,
+        "petTailLiftDeg": 0
       },
       "Emotes": {
         "emoteScale": 1,

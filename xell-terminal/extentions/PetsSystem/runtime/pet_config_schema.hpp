@@ -128,6 +128,18 @@
     F(breatheAmp,          "Petting",     "Breathing depth",           0.0, 0.1, 0) \
     F(petLeanDeg,          "Petting",     "Leans into the hand (deg)", 0.0, 30.0, 0) \
     F(petEyeClose,         "Petting",     "Closes eyes",               0.0, 1.0, 0) \
+    F(petEyeFlutterHz,     "Petting",     "Eyelid flutter (Hz)",       0.0, 8.0, 0) \
+    F(petEyeFlutter,       "Petting",     "Eyelid flutter depth",      0.0, 1.0, 0) \
+    F(petHeadTiltDeg,      "Petting",     "Head tilt (deg)",           0.0, 40.0, 0) \
+    F(petNuzzleDeg,        "Petting",     "Nuzzle into hand (deg)",    0.0, 40.0, 0) \
+    F(petEarBackDeg,       "Petting",     "Ears back (deg)",           0.0, 60.0, 0) \
+    F(petEarSplayDeg,      "Petting",     "Ears out (deg)",            0.0, 60.0, 0) \
+    F(petTailWagHz,        "Petting",     "Tail wag (Hz)",             0.0, 8.0, 0) \
+    F(petTailWagDeg,       "Petting",     "Tail wag width (deg)",      0.0, 90.0, 0) \
+    F(petTailLiftDeg,      "Petting",     "Tail lift (deg)",           0.0, 90.0, 0) \
+    F(petWingDeg,          "Petting",     "Wings loosen (deg)",        0.0, 50.0, 0) \
+    F(petWingFlutterHz,    "Petting",     "Wing ruffle (Hz)",          0.0, 12.0, 0) \
+    F(petPuff,             "Petting",     "Fluff up",                  0.0, 0.3, 0) \
     F(emoteScale,          "Emotes",      "Emote size",                0.2, 3.0, 1) \
     F(heartIntervalSec,    "Emotes",      "Heart interval (s)",        0.05, 5.0, 0) \
     F(zzzIntervalSec,      "Emotes",      "Zzz interval (s)",          0.5, 10.0, 0) \

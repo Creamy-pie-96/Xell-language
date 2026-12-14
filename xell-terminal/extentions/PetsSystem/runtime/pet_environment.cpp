@@ -45,23 +45,45 @@ namespace xell::pets
 
     void PetEnvironment::syncWithMovedSurfaces(PetPhysicsState &state) const
     {
+        constexpr std::uint64_t kFloor = 0xFFFFFFFF00000001ULL;
         if (state.onGround && state.currentSurfaceId != 0)
         {
-            auto prevIt = prevById_.find(state.currentSurfaceId);
+            // A surface is only valid for the layout it was reported in: text scrolls away, lines are
+            // deleted or re-wrapped, panels collapse. Re-resolve the footing every layout instead of
+            // trusting the id the pet landed on.
             auto curIt = idToWalkableIdx_.find(state.currentSurfaceId);
-            if (prevIt != prevById_.end() && curIt != idToWalkableIdx_.end())
+            bool footingLost = curIt == idToWalkableIdx_.end();
+            if (!footingLost)
             {
-                const auto &oldS = prevIt->second;
                 const auto &newS = walkables_[curIt->second];
-                float dx = newS.x - oldS.x;
-                if (std::abs(dx) < 400.0f && std::abs(newS.y - oldS.y) < 400.0f)
+                auto prevIt = prevById_.find(state.currentSurfaceId);
+                if (prevIt != prevById_.end())
                 {
-                    state.x = std::clamp(state.x + dx, newS.x + 8.0f, std::max(newS.x + 8.0f, newS.x + newS.w - 8.0f));
+                    const auto &oldS = prevIt->second;
+                    const float dx = newS.x - oldS.x;
+                    // Jumped far (a different line reusing the id): not the surface the pet stood on.
+                    footingLost = std::abs(dx) >= 400.0f || std::abs(newS.y - oldS.y) >= 400.0f;
+                    if (!footingLost)
+                        state.x += dx;
+                }
+                if (!footingLost)
+                {
+                    state.x = std::clamp(state.x, newS.x + 8.0f, std::max(newS.x + 8.0f, newS.x + newS.w - 8.0f));
                     state.y = newS.y;
                     state.vy = 0.0f;
                     state.onGround = true;
                     state.currentSurfaceIdx = static_cast<int>(curIt->second);
                 }
+            }
+            if (footingLost && state.currentSurfaceId != kFloor)
+            {
+                // Nothing under the pet any more: let physics drop it onto whatever is below.
+                state.onGround = false;
+                state.currentSurfaceId = 0;
+                state.currentSurfaceIdx = -1;
+                state.vx = 0.0f;
+                state.vy = 0.0f;
+                state.landing = {};
             }
         }
         updateNeighbors(state);

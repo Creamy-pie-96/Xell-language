@@ -653,7 +653,11 @@ namespace xell::pets::brain
                     pet.purrTimer = 0.45f;
                 }
                 // Eyes half shut: it barely looks at the hand.
-                lookAt(pet, w.cursor.pos(), 0.6f * (1.0f - 0.6f * pet.purrBlend));
+                {
+                    const float pl = petPleasure(pet);
+                    const float ramp = pl > 0.0f ? std::min(1.0f, pet.purrBlend / pl) : 0.0f;
+                    lookAt(pet, w.cursor.pos(), 0.6f * (1.0f - 0.6f * ramp));
+                }
                 if (pet.elapsed > P.petToleranceSec)
                 {
                     // Had enough: wander off and leave the cursor alone for a bit.
@@ -1294,19 +1298,53 @@ namespace xell::pets::brain
             const float b = pet.purrBlend;
             const float breathe = std::sin(pet.breathePhase) * P.breatheAmp * b;
             const float purr = std::sin(pet.purrPhase) * P.purrAmp * b;
-            pet.body.scaleY = 1.0f + breathe - purr * 0.5f;
-            pet.body.scaleX = 1.0f - breathe * 0.5f + purr;
+            // How far the petting has built up, 0..1, whatever the species' pleasure scale: the body
+            // language is shaped by its own personality amplitudes, so a stoic pet still shows it.
+            const float ramp = pleasure > 0.0f ? std::min(1.0f, b / pleasure) : 0.0f;
+            const float puff = P.petPuff * ramp;
+            pet.body.scaleY = 1.0f + breathe - purr * 0.5f + puff;
+            pet.body.scaleX = 1.0f - breathe * 0.5f + purr + puff;
 
             float lean = 0.0f;
+            float side = 0.0f; // which side the hand is on, -1..1
             if (petted && w.cursor.hasPosition())
-                lean = std::clamp((w.cursor.pos().x - phys.x) / (w.displaySizePx * 0.5f), -1.0f, 1.0f) * P.petLeanDeg *
-                       (pleasure > 0.0f ? std::min(1.0f, b / pleasure) : 0.0f);
+            {
+                side = std::clamp((w.cursor.pos().x - phys.x) / (w.displaySizePx * 0.5f), -1.0f, 1.0f);
+                lean = side * P.petLeanDeg * ramp;
+            }
             pet.leanSmoothed += (lean - pet.leanSmoothed) * std::min(1.0f, dt * 5.0f);
             pet.body.leanDeg = pet.leanSmoothed;
+            pet.tiltSmoothed += (side - pet.tiltSmoothed) * std::min(1.0f, dt * 5.0f);
 
-            // Eyelids borrowed from the sleep clip, so it works for every model.
-            const float eyes = pleasure > 0.0f ? std::min(1.0f, b / pleasure) * P.petEyeClose : 0.0f;
+            // Eyelids borrowed from the sleep clip, so it works for every model. They drift open and
+            // shut a little (a happy flutter, or a slow blink) on top of being held shut.
+            pet.flutterPhase = std::fmod(pet.flutterPhase + dt * kTwoPi * P.petEyeFlutterHz, kTwoPi);
+            const float flutter = 1.0f - P.petEyeFlutter * 0.5f * (1.0f + std::sin(pet.flutterPhase));
+            const float eyes = ramp * P.petEyeClose * std::clamp(flutter, 0.0f, 1.0f);
             pet.animator.setNodePoseFromClip("lids", "sleep", eyes);
+
+            // Skeleton body language (model-space rotations; weights ease with the ramp).
+            pet.wagPhase = std::fmod(pet.wagPhase + dt * kTwoPi * P.petTailWagHz, kTwoPi);
+            pet.wingPhase = std::fmod(pet.wingPhase + dt * kTwoPi * P.petWingFlutterHz, kTwoPi);
+            PetAnimator &an = pet.animator;
+            const float sideSign = pet.tiltSmoothed;
+            // head: cocked toward the hand, pushing down into it with the slow breathing
+            const float nuzzle = P.petNuzzleDeg * (0.65f + 0.35f * std::sin(pet.breathePhase));
+            an.setBoneModelRotation("head", {nuzzle, 0.0f, -sideSign * P.petHeadTiltDeg}, ramp);
+            // ears (bones are named Ear_L / Ear_R; +X is the animal's left): back, and out to the sides
+            an.setBoneModelRotation("ear_l", {-P.petEarBackDeg, 0.0f, -P.petEarSplayDeg}, ramp);
+            an.setBoneModelRotation("ear_r", {-P.petEarBackDeg, 0.0f, P.petEarSplayDeg}, ramp);
+            // tail: side-to-side wag, each segment trailing the one before
+            const float wag = std::sin(pet.wagPhase) * P.petTailWagDeg;
+            const float wag2 = std::sin(pet.wagPhase - 0.9f) * P.petTailWagDeg * 1.3f;
+            // lifted above the back so it shows from the front, swishing up and down as it wags
+            const float lift = P.petTailLiftDeg * (0.75f + 0.25f * std::sin(pet.wagPhase * 0.5f));
+            an.setBoneModelRotation("tail_1", {lift, wag, 0.0f}, ramp);
+            an.setBoneModelRotation("tail_2", {lift * 0.5f, wag2, 0.0f}, ramp);
+            // wings: loosen away from the body and ruffle
+            const float ruffle = std::sin(pet.wingPhase) * P.petWingDeg * 0.33f;
+            an.setBoneModelRotation("wing_l", {0.0f, 0.0f, -(P.petWingDeg + ruffle)}, ramp);
+            an.setBoneModelRotation("wing_r", {0.0f, 0.0f, P.petWingDeg + ruffle}, ramp);
         }
 
         // What it shows. One decision per tick, from the state it is actually in, so an emote

@@ -142,6 +142,9 @@ namespace xell::pets
             p.petPleasure = 1.0f; // melts
             p.petToleranceSec = 600.0f;
             p.purrHz = 9.5f; p.purrAmp = 0.014f; p.breatheAmp = 0.04f; p.petLeanDeg = 8.0f; p.petEyeClose = 1.0f;
+            // slow, melting: eyes shut, head nuzzling in, ears relaxed, a lazy tail swish
+            p.petHeadTiltDeg = 10.0f; p.petNuzzleDeg = 8.0f; p.petEarBackDeg = 14.0f; p.petEarSplayDeg = 10.0f;
+            p.petTailWagHz = 0.9f; p.petTailWagDeg = 70.0f; p.petTailLiftDeg = 60.0f; p.petPuff = 0.01f;
             p.heartIntervalSec = 0.42f;
             // mood & company: affectionate, naps with friends, a little grumpy when crowded
             p.valBaseline = 0.12f; p.aroBaseline = -0.10f;
@@ -182,7 +185,11 @@ namespace xell::pets
             p.petPleasure = 0.75f; // wiggly and happy, but gets restless
             p.petToleranceSec = 25.0f;
             p.purrHz = 11.0f; p.purrAmp = 0.010f; p.breatheHz = 1.1f; p.breatheAmp = 0.03f; p.petLeanDeg = 10.0f;
-            p.petEyeClose = 0.7f;
+            p.petEyeClose = 0.8f;
+            // bubbly: eyes flutter happily, ears flat, a fast wide tail wag, head bobbing into the hand
+            p.petEyeFlutterHz = 2.2f; p.petEyeFlutter = 0.55f;
+            p.petHeadTiltDeg = 14.0f; p.petNuzzleDeg = 10.0f; p.petEarBackDeg = 26.0f; p.petEarSplayDeg = 14.0f;
+            p.petTailWagHz = 3.4f; p.petTailWagDeg = 34.0f; p.petTailLiftDeg = 30.0f; p.petPuff = 0.025f;
             p.heartIntervalSec = 0.5f;
             p.zzzIntervalSec = 2.0f;
             // mood & company: bubbly, pokes and chases everyone, rarely says no
@@ -229,6 +236,11 @@ namespace xell::pets
             p.petPleasure = 0.35f; // tolerates it, briefly
             p.petToleranceSec = 6.0f;
             p.purrAmp = 0.0f; p.breatheHz = 0.5f; p.breatheAmp = 0.025f; p.petLeanDeg = 4.0f; p.petEyeClose = 0.6f;
+            // reserved but not unmoved: a slow blink, head cocked, feathers fluffed, wings loosened
+            p.petEyeFlutterHz = 0.45f; p.petEyeFlutter = 0.85f;
+            p.petHeadTiltDeg = 16.0f; p.petNuzzleDeg = 12.0f;
+            p.petTailWagHz = 0.6f; p.petTailWagDeg = 6.0f;
+            p.petWingDeg = 16.0f; p.petWingFlutterHz = 5.5f; p.petPuff = 0.07f;
             p.heartIntervalSec = 1.1f;
             p.zzzIntervalSec = 3.2f;
             // mood & company: reserved, prefers its own perch, leaves when crowded

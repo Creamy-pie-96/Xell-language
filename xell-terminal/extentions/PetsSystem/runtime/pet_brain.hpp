@@ -121,6 +121,10 @@ namespace xell::pets
         float purrBlend = 0.0f; // 0..1: how much the petting pleasure shows right now
         float purrPhase = 0.0f;
         float breathePhase = 0.0f;
+        float wagPhase = 0.0f;
+        float flutterPhase = 0.0f;
+        float wingPhase = 0.0f;
+        float tiltSmoothed = 0.0f; // -1..1: which side of the pet the hand is on
         float leanSmoothed = 0.0f;
         BodyPose body{};
 

@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 project(XellTerminal LANGUAGES C CXX)
+include(${CMAKE_CURRENT_LIST_DIR}/../cmake/FastLinker.cmake)
 # Objective-C++ (macOS window backdrop) must be enabled here, before any
 # subproject (SDL) is added, or CMake leaves it half-configured.
 if(APPLE)

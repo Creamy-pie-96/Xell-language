@@ -172,6 +172,19 @@ namespace xell::pets
         float breatheAmp = 0.035f;
         float petLeanDeg = 7.0f;        // leans into the hand
         float petEyeClose = 0.9f;       // how far the lids close (0..1)
+        // body language while petted (full strength once the pleasure has built up; 0 = off)
+        float petEyeFlutterHz = 0.0f;   // lids drift open and shut at this rate
+        float petEyeFlutter = 0.0f;     // ...this deep (0..1 of the closed amount)
+        float petHeadTiltDeg = 0.0f;    // head rolls toward the hand
+        float petNuzzleDeg = 0.0f;      // head pushes down into the hand
+        float petEarBackDeg = 0.0f;     // ears fold back
+        float petEarSplayDeg = 0.0f;    // ears slide out to the sides
+        float petTailWagHz = 0.0f;
+        float petTailWagDeg = 0.0f;
+        float petTailLiftDeg = 0.0f;    // tail rises above the back (shows from the front) and swishes up/down
+        float petWingDeg = 0.0f;        // wings loosen away from the body
+        float petWingFlutterHz = 0.0f;  // ...and ruffle at this rate (a third of petWingDeg)
+        float petPuff = 0.0f;           // feathers / fur fluff up: body grows by this fraction
 
         // --- emotes ---
         float emoteScale = 1.0f;

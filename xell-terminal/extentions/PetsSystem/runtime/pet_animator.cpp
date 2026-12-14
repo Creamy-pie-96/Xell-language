@@ -128,6 +128,7 @@ namespace xell::pets
 
         boneOverrides_.clear();
         clipPoseBlends_.clear();
+        modelRotations_.clear();
         headNodeIdx_ = findBoneNodeIndex("head");
         if (headNodeIdx_ < 0)
             headNodeIdx_ = findBoneNodeIndex("neck");
@@ -192,6 +193,25 @@ namespace xell::pets
             return false;
         out = glm::vec3(nodeWorld_[static_cast<std::size_t>(headNodeIdx_)][3]);
         return true;
+    }
+
+    void PetAnimator::setBoneModelRotation(const std::string &boneName, const glm::vec3 &eulerDeg, float weight)
+    {
+        const int node = findBoneNodeIndex(boneName);
+        if (node < 0)
+            return;
+        if (weight <= 0.001f)
+        {
+            modelRotations_.erase(node);
+            return;
+        }
+        const glm::quat full = glm::quat(glm::radians(eulerDeg));
+        modelRotations_[node] = glm::slerp(glm::quat(1.0f, 0.0f, 0.0f, 0.0f), full, std::min(1.0f, weight));
+    }
+
+    void PetAnimator::clearBoneModelRotations()
+    {
+        modelRotations_.clear();
     }
 
     void PetAnimator::clearHeadOverride()
@@ -400,7 +420,25 @@ namespace xell::pets
         for (int nodeIdx : model_->nodeEvaluationOrder)
         {
             const PetNode &node = model_->nodes[nodeIdx];
-            const NodePose &p = poseA_[nodeIdx];
+            NodePose p = poseA_[nodeIdx];
+            if (!modelRotations_.empty())
+            {
+                auto it = modelRotations_.find(nodeIdx);
+                if (it != modelRotations_.end())
+                {
+                    // R_local' = Rp^-1 * R_model * Rp * R_local: the offset is a rotation of the bone's
+                    // world pose about a model axis, whatever the bone's own orientation.
+                    glm::quat rp(1.0f, 0.0f, 0.0f, 0.0f);
+                    if (node.parentIndex >= 0)
+                    {
+                        const glm::mat4 &pw = nodeWorld_[node.parentIndex];
+                        const glm::mat3 rot(glm::normalize(glm::vec3(pw[0])), glm::normalize(glm::vec3(pw[1])),
+                                            glm::normalize(glm::vec3(pw[2]))); // strip the scale
+                        rp = glm::normalize(glm::quat_cast(rot));
+                    }
+                    p.r = glm::normalize(glm::inverse(rp) * it->second * rp * p.r);
+                }
+            }
             glm::mat4 local = glm::translate(glm::mat4(1.0f), p.t) *
                               glm::mat4_cast(p.r) *
                               glm::scale(glm::mat4(1.0f), p.s);

@@ -33,6 +33,13 @@ namespace xell::pets
         void clearAllBoneOverrides();
         void clearHeadOverride();
 
+        /// Procedural rotation of one bone in *model space* (Y up, +Z forward, +X the animal's left),
+        /// applied after the clip and the head-look, so it never fights them and needs no knowledge of the
+        /// bone's own axes. eulerDeg = (pitch about X, yaw about Y, roll about Z). weight <= 0 removes it.
+        void setBoneModelRotation(const std::string &boneName, const glm::vec3 &eulerDeg, float weight = 1.0f);
+        void clearBoneModelRotations();
+        bool hasBone(const std::string &boneName) const { return findBoneNodeIndex(boneName) >= 0; }
+
         /// Blend one node's full pose (t/r/s) from another clip on top of whatever is playing,
         /// e.g. the eyelids from "sleep" while purring. weight <= 0 removes it.
         void setNodePoseFromClip(const std::string &nodeName, const std::string &clipName, float weight);
@@ -74,6 +81,7 @@ namespace xell::pets
         std::vector<glm::mat4> nodeWorld_;
         std::vector<glm::mat4> jointMatrices_;
         std::unordered_map<int, BoneOverride> boneOverrides_;
+        std::unordered_map<int, glm::quat> modelRotations_; // node -> model-space rotation (weight baked in)
         struct ClipPoseBlend
         {
             int clipIdx = -1;
