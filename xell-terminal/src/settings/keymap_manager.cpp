@@ -138,6 +138,8 @@ namespace xterm
         add(KeyAction::ToggleMarkdownPreview, "view.markdownPreview", "Toggle Markdown Preview", "View & App", {SDLK_V, true, true, false});
         add(KeyAction::OpenSettings, "app.settings", "Open Settings", "View & App", {SDLK_COMMA, true, false, false});
         add(KeyAction::SwitchToTerminal, "app.terminal", "Switch to Terminal Mode", "View & App", {SDLK_T, true, false, false}, {SDLK_GRAVE, true, true, false});
+        // Terminal window -> IDE. A Ctrl+Shift chord so it never steals a key a program needs.
+        add(KeyAction::SwitchToIDE, "app.ide", "Switch to IDE Mode (from terminal)", "View & App", {SDLK_GRAVE, true, true, false});
         add(KeyAction::ZoomIn, "app.zoomIn", "Zoom In", "View & App", {SDLK_EQUALS, true, false, false});
         add(KeyAction::ZoomOut, "app.zoomOut", "Zoom Out", "View & App", {SDLK_MINUS, true, false, false});
         add(KeyAction::ZoomReset, "app.zoomReset", "Reset Zoom", "View & App", {SDLK_0, true, false, false});

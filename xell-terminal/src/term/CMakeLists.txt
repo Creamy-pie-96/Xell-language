@@ -34,6 +34,6 @@ target_include_directories(xell-term-core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
 find_package(Threads REQUIRED)
 target_link_libraries(xell-term-core PUBLIC Threads::Threads)
-if(UNIX AND NOT APPLE)
+if(UNIX)
     target_link_libraries(xell-term-core PUBLIC util) # forkpty
 endif()

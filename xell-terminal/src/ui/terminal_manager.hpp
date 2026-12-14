@@ -12,7 +12,10 @@
 #include "../renderer/ui_renderer.hpp"
 #include "../theme/theme.hpp"
 #include "panel.hpp"
-#include "embedded_terminal.hpp"
+#include "terminal_view.hpp"
+#include "terminal_wake.hpp"
+#include "terminal_theme.hpp"
+#include "../settings/terminal_settings.hpp"
 
 namespace xterm
 {
@@ -46,13 +49,13 @@ namespace xterm
         PixelRect pxRect{};
     };
 
-    struct TerminalSession
+    struct TermTab
     {
         int id = 0;
         int groupId = 0;
-        std::string baseName = "xell";
+        std::string baseName = "terminal";
         std::string customName;
-        std::unique_ptr<EmbeddedTerminal> term;
+        std::unique_ptr<TerminalView> term;
     };
 
     struct TerminalGroup
@@ -85,7 +88,7 @@ namespace xterm
         int activeSessionId() const { return activeSessionId_; }
         int activeGroupId() const { return activeGroupId_; }
 
-        TerminalSession *findSession(int id)
+        TermTab *findSession(int id)
         {
             for (auto &s : sessions_)
                 if (s.id == id)
@@ -93,7 +96,7 @@ namespace xterm
             return nullptr;
         }
 
-        const TerminalSession *findSession(int id) const
+        const TermTab *findSession(int id) const
         {
             for (const auto &s : sessions_)
                 if (s.id == id)
@@ -101,30 +104,29 @@ namespace xterm
             return nullptr;
         }
 
-        EmbeddedTerminal *terminalById(int id) const
+        TerminalView *terminalById(int id) const
         {
             const auto *s = findSession(id);
             return s ? s->term.get() : nullptr;
         }
 
-        EmbeddedTerminal *activeTerminal() const
+        TerminalView *activeTerminal() const
         {
             return terminalById(activeSessionId_);
         }
 
-        int createSession(int rows = 10, int cols = 60, bool startPty = true)
+        /// New tab in its own group. `cwd` empty = the workspace directory;
+        /// `profileId` empty = the user's default profile (Settings).
+        int createSession(int rows = 10, int cols = 60, bool startPty = true,
+                          const std::string &cwd = "", const std::string &profileId = "")
         {
             int sid = nextSessionId_++;
             int gid = nextGroupId_++;
-            TerminalSession s;
+            TermTab s;
             s.id = sid;
             s.groupId = gid;
-            s.term = std::make_unique<EmbeddedTerminal>(std::max(2, rows), std::max(4, cols));
-            if (startPty)
-                s.term->start();
+            s.term = makeTerminal(std::max(2, rows), std::max(4, cols), startPty, cwd, profileId);
             s.baseName = s.term->foregroundProcessName();
-            if (s.baseName.empty())
-                s.baseName = "xell";
 
             auto leaf = std::make_unique<TermSplitNode>();
             leaf->isLeaf = true;
@@ -145,7 +147,7 @@ namespace xterm
         {
             if (dir == TermSplitNode::SplitDir::None)
                 return -1;
-            TerminalSession *target = findSession(targetId);
+            TermTab *target = findSession(targetId);
             if (!target)
                 return createSession(10, 60, startPty);
 
@@ -162,15 +164,11 @@ namespace xterm
                 rows = std::max(2, rows / 2);
 
             int sid = nextSessionId_++;
-            TerminalSession s;
+            TermTab s;
             s.id = sid;
             s.groupId = targetGroupId;
-            s.term = std::make_unique<EmbeddedTerminal>(rows, cols);
-            if (startPty)
-                s.term->start();
+            s.term = makeTerminal(rows, cols, startPty, "", target->term ? target->term->session().profile().id : "");
             s.baseName = s.term->foregroundProcessName();
-            if (s.baseName.empty())
-                s.baseName = "xell";
             sessions_.push_back(std::move(s));
 
             splitLeafNode(grp->root, targetId, sid, dir, placeBefore);
@@ -181,7 +179,7 @@ namespace xterm
 
         bool focusSession(int sessionId)
         {
-            const TerminalSession *s = findSession(sessionId);
+            const TermTab *s = findSession(sessionId);
             if (!s)
                 return false;
             activeSessionId_ = s->id;
@@ -193,8 +191,8 @@ namespace xterm
         {
             if (dragSessionId == targetSessionId || zone == TermDropZone::None)
                 return false;
-            TerminalSession *dragS = findSession(dragSessionId);
-            TerminalSession *targetS = findSession(targetSessionId);
+            TermTab *dragS = findSession(dragSessionId);
+            TermTab *targetS = findSession(targetSessionId);
             if (!dragS || !targetS)
                 return false;
 
@@ -247,7 +245,7 @@ namespace xterm
 
         bool undockSession(int sessionId)
         {
-            TerminalSession *s = findSession(sessionId);
+            TermTab *s = findSession(sessionId);
             if (!s)
                 return false;
             TerminalGroup *oldGrp = findGroup(s->groupId);
@@ -276,20 +274,20 @@ namespace xterm
 
         void renameSession(int sessionId, const std::string &name)
         {
-            if (TerminalSession *s = findSession(sessionId))
+            if (TermTab *s = findSession(sessionId))
                 s->customName = name;
         }
 
         std::string sessionName(int sessionId) const
         {
-            const TerminalSession *s = findSession(sessionId);
+            const TermTab *s = findSession(sessionId);
             if (!s)
                 return "xell";
             if (!s->customName.empty())
                 return s->customName;
             if (s->term && s->term->isRunning())
                 return s->term->foregroundProcessName();
-            return s->baseName.empty() ? std::string("xell") : s->baseName;
+            return s->baseName.empty() ? std::string("terminal") : s->baseName;
         }
 
         TermSplitNode *hitTestDivider(int localPxX, int localPxY, TermSplitNode::SplitDir &outDir)
@@ -323,7 +321,7 @@ namespace xterm
         bool killSession(int sessionId)
         {
             auto it = std::find_if(sessions_.begin(), sessions_.end(),
-                                   [sessionId](const TerminalSession &s) { return s.id == sessionId; });
+                                   [sessionId](const TermTab &s) { return s.id == sessionId; });
             if (it == sessions_.end())
                 return false;
 
@@ -378,13 +376,32 @@ namespace xterm
             activeGroupId_ = -1;
         }
 
-        void cdIdleTerminals(const std::string &dir)
+        /// Directory new terminals start in (the IDE's project root). Running
+        /// terminals are left alone: the terminal never types commands into
+        /// a program on its own.
+        void setDefaultCwd(const std::string &dir) { defaultCwd_ = dir; }
+        const std::string &defaultCwd() const { return defaultCwd_; }
+
+        void applyTheme(const UITheme &theme)
         {
+            TerminalViewColors c = terminalColorsFromTheme(theme);
+            for (auto &s : sessions_)
+                if (s.term)
+                    s.term->setColors(c);
+        }
+
+        /// Drain engine events (titles, exit, clipboard) of every tab.
+        bool processEvents()
+        {
+            bool changed = false;
             for (auto &s : sessions_)
             {
-                if (s.term)
-                    s.term->sendCdIfIdle(dir);
+                if (s.term && s.term->processEvents())
+                    changed = true;
+                if (s.term && s.term->needsRedraw())
+                    changed = true;
             }
+            return changed;
         }
 
         void layout(const Rect &viewportCells, const PixelRect &viewportPx, int cellW = 0, int cellH = 0)
@@ -509,7 +526,25 @@ namespace xterm
         }
 
     private:
-        std::vector<TerminalSession> sessions_;
+        std::unique_ptr<TerminalView> makeTerminal(int rows, int cols, bool startPty,
+                                                   const std::string &cwd, const std::string &profileId) const
+        {
+            auto t = std::make_unique<TerminalView>(rows, cols);
+            t->setWakeCallback([] { pushTerminalWake(); });
+            if (const auto *theme = &ThemeRegistry::instance().active())
+                t->setColors(terminalColorsFromTheme(*theme));
+            if (startPty)
+            {
+                auto &ts = TerminalSettings::instance();
+                term::Profile p = profileId.empty() ? ts.defaultProfile() : ts.profileById(profileId);
+                p.spawn.cwd = cwd.empty() ? defaultCwd_ : cwd;
+                t->start(p);
+            }
+            return t;
+        }
+
+        std::string defaultCwd_;
+        std::vector<TermTab> sessions_;
         std::vector<TerminalGroup> groups_;
         int activeSessionId_ = -1;
         int activeGroupId_ = -1;

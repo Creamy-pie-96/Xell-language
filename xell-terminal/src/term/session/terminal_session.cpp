@@ -176,6 +176,8 @@ namespace xterm::term
             std::string data = pty_->read(50);
             if (!data.empty())
             {
+                bytesIn_.fetch_add(data.size(), std::memory_order_relaxed);
+                linesIn_.fetch_add(static_cast<uint64_t>(std::count(data.begin(), data.end(), '\n')), std::memory_order_relaxed);
                 std::string replies;
                 bool hold = false;
                 {
@@ -489,6 +491,18 @@ namespace xterm::term
     {
         std::lock_guard<std::mutex> lk(mutex_);
         return viewTopAbs() >= bottomTopAbs();
+    }
+
+    int TerminalSession::viewOffset() const
+    {
+        std::lock_guard<std::mutex> lk(mutex_);
+        return static_cast<int>(bottomTopAbs() - viewTopAbs());
+    }
+
+    int TerminalSession::historySize() const
+    {
+        std::lock_guard<std::mutex> lk(mutex_);
+        return term_.modes().altScreen ? 0 : term_.history().size();
     }
 
     // ======================================================================

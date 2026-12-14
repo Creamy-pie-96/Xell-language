@@ -4,7 +4,7 @@
 // editor_input.hpp — Keyboard handler for the Xell Editor View
 // =============================================================================
 // Translates SDL keyboard events into EditorView commands.
-// Works alongside the terminal's InputHandler — when the editor mode is
+// Works alongside the terminal's key translation (ui/terminal_input) — when the editor mode is
 // active, key events are routed here instead of to the PTY.
 // =============================================================================
 

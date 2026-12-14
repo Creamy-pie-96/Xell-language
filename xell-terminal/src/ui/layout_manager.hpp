@@ -389,6 +389,10 @@ namespace xterm
         {
             bool changed = false;
 
+            // Terminal tabs: titles, exit banners, clipboard, new output.
+            if (replPanel_.pumpTerminalEvents())
+                changed = true;
+
             // Poll async lint worker first so hasErrors_ and diagnostics are fresh.
             if (pollLintWorker())
                 changed = true;

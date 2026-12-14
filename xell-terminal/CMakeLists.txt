@@ -92,8 +92,9 @@ set(XELL_CORE_SOURCES
 set(TERMINAL_SOURCES
     src/main.cpp
     src/terminal/screen_buffer.cpp
-    src/terminal/vt_parser.cpp
-    src/terminal/input_handler.cpp
+    src/ui/terminal_view.cpp
+    src/ui/terminal_input.cpp
+    src/settings/terminal_settings.cpp
     src/renderer/renderer.cpp
     src/renderer/ui_renderer.cpp
     src/renderer/window_chrome.cpp
@@ -123,11 +124,13 @@ set(TERMINAL_SOURCES
     ${XELL_CORE_SOURCES}
 )
 
-# Platform-specific PTY implementation
-if(WIN32)
-    list(APPEND TERMINAL_SOURCES src/pty/pty_win.cpp)
-else()
-    list(APPEND TERMINAL_SOURCES src/pty/pty_unix.cpp)
+# ---- Terminal engine (shared by the terminal window and the IDE panel) -------
+add_subdirectory(src/term)
+
+option(XELL_BUILD_TERM_TESTS "Build the headless terminal engine tests" ON)
+if(XELL_BUILD_TERM_TESTS)
+    enable_testing()
+    add_subdirectory(tests/term)
 endif()
 
 if(APPLE)
@@ -152,7 +155,7 @@ target_include_directories(xell-terminal PRIVATE
 
 # ---- Link libraries ----------------------------------------------------------
 
-target_link_libraries(xell-terminal PRIVATE SDL3::SDL3 SDL3_ttf::SDL3_ttf libcmark-gfm-extensions_static libcmark-gfm_static tree-sitter ${CMAKE_DL_LIBS})
+target_link_libraries(xell-terminal PRIVATE xell-term-core SDL3::SDL3 SDL3_ttf::SDL3_ttf libcmark-gfm-extensions_static libcmark-gfm_static tree-sitter ${CMAKE_DL_LIBS})
 
 # ---- Optional 3D Pet Companion Extension (strictly isolated) -----------------
 option(XELL_ENABLE_PET "Build native 3D pet companion extension" ON)

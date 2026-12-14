@@ -80,6 +80,10 @@ namespace xterm::term
         /// Called (from the reader thread) whenever there is something new to
         /// draw or new events to drain. Typically pushes a UI wake-up event.
         void setWakeCallback(std::function<void()> cb);
+        /// Totals of program output received (bytes and '\n' count), for
+        /// activity indicators. Monotonic; safe from any thread.
+        uint64_t bytesReceived() const { return bytesIn_.load(std::memory_order_relaxed); }
+        uint64_t newlinesReceived() const { return linesIn_.load(std::memory_order_relaxed); }
 
         // ---------------------------------------------------------- size
         void resize(int rows, int cols);
@@ -116,6 +120,10 @@ namespace xterm::term
         /// 0.0 = top of history, 1.0 = live bottom (scrollbar dragging).
         void scrollToRatio(double ratio);
         bool atBottom() const;
+        /// Lines the view is above the live bottom (0 = following output).
+        int viewOffset() const;
+        /// Lines of scrollback history (0 while the alternate screen is shown).
+        int historySize() const;
 
         // ------------------------------------------------------ selection
         /// Coordinates are viewport cells (row 0 = top visible row).
@@ -212,6 +220,8 @@ namespace xterm::term
         std::atomic<uint64_t> version_{1};
         std::mutex wakeMutex_;
         std::function<void()> wake_;
+        std::atomic<uint64_t> bytesIn_{0};
+        std::atomic<uint64_t> linesIn_{0};
     };
 
 } // namespace xterm::term

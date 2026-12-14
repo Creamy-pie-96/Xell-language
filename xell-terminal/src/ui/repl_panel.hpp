@@ -38,7 +38,7 @@
 #include "../theme/theme_loader.hpp"
 #include "../renderer/ui_renderer.hpp"
 #include "panel.hpp"
-#include "embedded_terminal.hpp"
+#include "terminal_view.hpp"
 #include "terminal_manager.hpp"
 
 #ifdef _WIN32
@@ -1017,6 +1017,7 @@ namespace xterm
             errorColor_ = t.status.error;
             infoColor_ = t.status.info;
             borderColor_ = t.surfaces.borderSubtle;
+            termMgr_.applyTheme(t);
         }
 
         bool usesPixelContent() const { return activeTab_ != BottomTab::TERMINAL; }
@@ -1032,10 +1033,15 @@ namespace xterm
             onRequestConfirmKill_ = std::move(cb);
         }
 
+        /// The project root changed: new terminals start there. Running
+        /// terminals are not touched (no commands are typed into them).
         void cdIdleTerminals(const std::string &dir)
         {
-            termMgr_.cdIdleTerminals(dir);
+            termMgr_.setDefaultCwd(dir);
         }
+
+        /// Drain terminal engine events; true if something needs a redraw.
+        bool pumpTerminalEvents() { return termMgr_.processEvents(); }
 
         void resetTerminalsForDirectory(const std::string &dir)
         {
@@ -1056,7 +1062,7 @@ namespace xterm
             if (cmd.empty())
                 return;
             setActiveTab(BottomTab::TERMINAL);
-            EmbeddedTerminal *t = activeTerm();
+            TerminalView *t = activeTerm();
             if (!t)
             {
                 int rows = std::max(2, rect_.h - 1);
@@ -1066,10 +1072,12 @@ namespace xterm
             }
             if (!t)
                 return;
+            // An explicit user action (Run): typed exactly as if the user
+            // typed it, ending with Enter (CR, like a real key press).
             if (!cwd.empty())
-                t->write("cd \"" + cwd + "\" && " + cmd + "\n");
+                t->write("cd \"" + cwd + "\" && " + cmd + "\r");
             else
-                t->write(cmd + "\n");
+                t->write(cmd + "\r");
         }
 
         void forceKillTerminal(int sessionId)
@@ -1081,7 +1089,7 @@ namespace xterm
 
         void requestKillTerminal(int sessionId)
         {
-            EmbeddedTerminal *t = termMgr_.terminalById(sessionId);
+            TerminalView *t = termMgr_.terminalById(sessionId);
             if (!t)
                 return;
             if (t->hasForegroundChild() && onRequestConfirmKill_)
@@ -1100,7 +1108,7 @@ namespace xterm
 
         void renderPixelTerminalScrollbar(UIRenderer &ui, const PixelRect &contentRect, const UITheme &theme) const
         {
-            EmbeddedTerminal *t = activeTerm();
+            TerminalView *t = activeTerm();
             if (!t || contentRect.empty())
             {
                 termScrollRect_ = {};
@@ -1286,6 +1294,7 @@ namespace xterm
 
         bool handlePixelTerminalClick(int localX, int localY, int clicks = 1)
         {
+            pendingTermClicks_ = clicks;
             // 1. Check sidebar right-edge resize handle
             if (lastTermSidebarW_ > 0 && std::abs(localX - lastTermSidebarW_) <= 4)
             {
@@ -1530,7 +1539,7 @@ namespace xterm
 
         bool handlePixelTerminalScrollbarClick(int localX, int localY)
         {
-            EmbeddedTerminal *t = activeTerm();
+            TerminalView *t = activeTerm();
             if (!t || termScrollRect_.empty() || !termScrollRect_.contains(localX, localY))
                 return false;
             draggingTermScrollbar_ = true;
@@ -1539,7 +1548,7 @@ namespace xterm
 
         bool handlePixelTerminalScrollbarDrag(int /*localX*/, int localY)
         {
-            EmbeddedTerminal *t = activeTerm();
+            TerminalView *t = activeTerm();
             if (!draggingTermScrollbar_ || !t || termScrollRect_.empty())
                 return false;
             int sb = t->scrollbackSize();
@@ -2287,8 +2296,9 @@ namespace xterm
         {
             draggingPixelScrollbar_ = false;
             draggingTermScrollbar_ = false;
-            if (auto *t = activeTerm())
-                t->finishSelection();
+            if (auto *t = activeTerm(); t && termMouseDown_)
+                t->mouseUp(lastTermRow_, lastTermCol_, SDL_BUTTON_LEFT, SDL_GetModState());
+            termMouseDown_ = false;
         }
         bool isDraggingPixelScrollbar() const { return draggingPixelScrollbar_ || draggingTermScrollbar_; }
 
@@ -2301,7 +2311,9 @@ namespace xterm
                     Rect ar = termMgr_.activeCellRect();
                     int rOff = ar.h > 0 ? ar.y : 1;
                     int cOff = ar.w > 0 ? ar.x : 0;
-                    t->updateSelection(localRow - rOff, localCol - cOff);
+                    lastTermRow_ = localRow - rOff;
+                    lastTermCol_ = localCol - cOff;
+                    t->mouseMove(lastTermRow_, lastTermCol_, true, SDL_GetModState());
                 }
             }
         }
@@ -2992,9 +3004,13 @@ namespace xterm
         {
             setActiveTab(BottomTab::TERMINAL);
             userKilledAllTerminals_ = false;
-            ensureTerminalStarted();
-            if (auto *t = activeTerm(); t && t->isRunning() && !dir.empty())
-                t->sendCdIfIdle(dir);
+            if (dir.empty())
+            {
+                ensureTerminalStarted();
+                return;
+            }
+            // A new tab that starts in `dir` — works for any shell.
+            termMgr_.createSession(std::max(2, rect_.h - 1), std::max(4, rect_.w), true, dir);
         }
 
         // ── Jump-to-line callback (wired by LayoutManager) ─────────
@@ -3104,7 +3120,10 @@ namespace xterm
                     Rect ar = termMgr_.activeCellRect();
                     int rOff = ar.h > 0 ? ar.y : 1;
                     int cOff = ar.w > 0 ? ar.x : 0;
-                    t->startSelection(row - rOff, col - cOff);
+                    lastTermRow_ = row - rOff;
+                    lastTermCol_ = col - cOff;
+                    t->mouseDown(lastTermRow_, lastTermCol_, SDL_BUTTON_LEFT, pendingTermClicks_, SDL_GetModState());
+                    termMouseDown_ = true;
                 }
                 return true;
             }
@@ -3270,14 +3289,10 @@ namespace xterm
         {
             if (activeTab_ == BottomTab::TERMINAL)
             {
-                // Forward scroll to active embedded terminal scrollback
-                if (auto *t = activeTerm(); t && t->isRunning())
-                {
-                    if (delta > 0)
-                        t->scrollUp(delta * 3);
-                    else
-                        t->scrollDown(-delta * 3);
-                }
+                // Same wheel policy as the standalone terminal: history,
+                // or the program itself (mouse reporting / alt screen).
+                if (auto *t = activeTerm())
+                    t->wheel(static_cast<float>(delta), std::max(0, lastTermRow_), std::max(0, lastTermCol_), SDL_GetModState());
                 return true;
             }
             // All other tabs use smooth vertical scroll
@@ -4031,6 +4046,10 @@ namespace xterm
         mutable int hoverTermResizeCursor_ = 0;
 
         int renamingTermSessionId_ = -1;
+        int pendingTermClicks_ = 1;   // click count of the press being routed
+        int lastTermRow_ = 0;         // last mouse cell over the terminal
+        int lastTermCol_ = 0;
+        bool termMouseDown_ = false;
         std::string termRenameText_;
         int termRenameCursor_ = 0;
 
@@ -4048,7 +4067,7 @@ namespace xterm
 
         mutable bool userKilledAllTerminals_ = false;
 
-        EmbeddedTerminal *activeTerm() const { return termMgr_.activeTerminal(); }
+        TerminalView *activeTerm() const { return termMgr_.activeTerminal(); }
 
         void ensureTerminalStarted() const
         {
@@ -5545,7 +5564,7 @@ namespace xterm
 
         void renderTerminalScrollbar(std::vector<std::vector<Cell>> &cells, int w, int h) const
         {
-            EmbeddedTerminal *t = activeTerm();
+            TerminalView *t = activeTerm();
             if (!t)
                 return;
 

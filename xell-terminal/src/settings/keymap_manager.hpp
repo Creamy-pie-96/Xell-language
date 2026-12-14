@@ -69,6 +69,7 @@ namespace xterm
         ToggleMarkdownPreview,
         OpenSettings,
         SwitchToTerminal,
+        SwitchToIDE,
         ZoomIn,
         ZoomOut,
         ZoomReset,
