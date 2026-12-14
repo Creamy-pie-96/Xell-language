@@ -174,6 +174,36 @@ static void testGrammarValidator(const std::string &tmpDir)
     TEST_PASS("Phase 2: GrammarValidator (ast_name, required slots, keywords)");
 }
 
+static void testPegShellBlocks()
+{
+    Interpreter interp;
+    CompileOptions opts;
+    opts.filePath = "<peg_shell>";
+    opts.usePeg = true;
+    opts.useCache = false;
+    opts.sourceMap = &interp.sourceMap();
+
+    // shell(name), ->capture with options (incl. the `shell:` keyword name),
+    // nested braces in the body, options that mention "capture".
+    const std::string code = R"XEL(
+r = shell->capture(sh) { echo {a{b{c}}} }
+print(r["stdout"])
+r = shell->capture(shell: "sh", stderr: "merge") { echo o; echo e 1>&2 }
+print(r["stdout"])
+code = shell(sh, stderr: "null") { exit 0 }
+print(code)
+)XEL";
+    auto prog = FrontendCompiler::parse(code, opts);
+    interp.run(prog);
+    const auto &out = interp.output();
+    TEST_ASSERT(out.size() == 3, "PEG shell blocks: 3 output lines");
+    TEST_ASSERT(out.size() == 3 && out[0].find("{a{b{c}}}") != std::string::npos, "PEG shell body keeps nested braces");
+    TEST_ASSERT(out.size() == 3 && out[1].find("o") != std::string::npos && out[1].find("e") != std::string::npos,
+                "PEG shell->capture options apply (stderr merge)");
+    TEST_ASSERT(out.size() == 3 && out[2] == "0", "PEG plain shell(sh, opts) returns exit code");
+    TEST_PASS("PEG shell blocks: shell(name), options, nested braces");
+}
+
 static void testPegPrecedenceAndDefaultParity()
 {
     Interpreter interp;
@@ -1188,6 +1218,7 @@ int main()
     testSectionedXesyAndInheritance(tmpDir);
     testGrammarValidator(tmpDir);
     testPegPrecedenceAndDefaultParity();
+    testPegShellBlocks();
     testOrderIndependentSlotsAndKeywordBoundary(tmpDir);
     testIndentLayout(tmpDir);
     testModuleIRDiskCache(tmpDir);

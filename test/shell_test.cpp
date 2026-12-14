@@ -1033,7 +1033,8 @@ void testParserShellBlockPositionalOptionRejection()
     bool threw = false;
     try
     {
-        parseXell("shell->capture(10) { echo 1 }");
+        // The first positional argument is the shell name; later ones must be named.
+        parseXell("shell->capture(bash, 10) { echo 1 }");
     }
     catch (const ParseError &e)
     {
@@ -1359,6 +1360,122 @@ void testShellBlockStdinClosedDefault()
     XASSERT_EQ(out.size(), 2u);
     XASSERT_EQ(out[0], "0");
     XASSERT_EQ(out[1], "");
+}
+
+
+// ---- One engine: run / run_capture / $ / shell{} -----------------------------
+// These name `sh` explicitly, so they behave the same on every OS (Windows:
+// Git for Windows' sh).
+
+void testShellNamedPositional()
+{
+    auto out = runXell(R"(
+        r = shell->capture(sh) { echo "named shell" }
+        print(r->stdout)
+    )");
+    XASSERT_EQ(out.size(), 1u);
+    XASSERT(out[0].find("named shell") != std::string::npos);
+}
+
+void testShellOptionAsKeywordName()
+{
+    auto out = runXell(R"(
+        r = shell->capture(shell: "sh", stderr: "merge") { echo out; echo err 1>&2 }
+        print(r->stdout)
+        print(r->stderr == "")
+    )");
+    XASSERT_EQ(out.size(), 2u);
+    XASSERT(out[0].find("out") != std::string::npos && out[0].find("err") != std::string::npos);
+    XASSERT_EQ(out[1], "true");
+}
+
+void testShellInterpolationCannotInject()
+{
+    auto out = runXell(R"(
+        evil = "x\"; echo INJECTED; \"y"
+        r = shell->capture(sh) { printf '%s' @{evil} }
+        print(r->stdout)
+    )");
+    XASSERT_EQ(out.size(), 1u);
+    XASSERT_EQ(out[0], "x\"; echo INJECTED; \"y");
+}
+
+void testShellInputAndNullStderr()
+{
+    auto out = runXell(R"(
+        r = shell->capture(sh, input: "abc\n", stderr: "null") { tr a-z A-Z; echo hidden 1>&2 }
+        print(r->stdout)
+        print(r->stderr == "")
+    )");
+    XASSERT_EQ(out.size(), 2u);
+    XASSERT(out[0].find("ABC") != std::string::npos);
+    XASSERT_EQ(out[1], "true");
+}
+
+void testShellBinaryOutput()
+{
+    auto out = runXell(R"(
+        r = shell->capture(sh, binary: true) { printf '\377\001' }
+        print(type(r->stdout), len(r->stdout))
+    )");
+    XASSERT_EQ(out.size(), 1u);
+    XASSERT_EQ(out[0], "bytes 2");
+}
+
+void testRunCaptureListNoShell()
+{
+    auto out = runXell(R"(
+        r = run_capture(["sh", "-c", "printf '%s|' \"$@\"", "sh", "a b", "c;d"])
+        print(r["stdout"])
+    )");
+    XASSERT_EQ(out.size(), 1u);
+    XASSERT_EQ(out[0], "a b|c;d|");
+}
+
+void testRunCaptureOptions()
+{
+    auto out = runXell(R"(
+        r = run_capture("cat", shell: "sh", input: "fed")
+        print(r["stdout"])
+        r = run_capture("echo x; exit 3", shell: "sh")
+        print(r["exit_code"])
+    )");
+    XASSERT_EQ(out.size(), 2u);
+    XASSERT_EQ(out[0], "fed");
+    XASSERT_EQ(out[1], "3");
+}
+
+void testRunCheckTimeoutAndBadKeyword()
+{
+    XASSERT(expectError<ShellProcessError>(R"(run_capture("exit 4", shell: "sh", check: true))"));
+    XASSERT(expectError<ShellTimeoutError>(R"(run("sleep 5", shell: "sh", timeout: 0.3))"));
+    XASSERT(expectError<TypeError>(R"(run_capture("echo x", timout: 1))"));
+    XASSERT(expectError<TypeError>(R"(len("abc", shell: "sh"))"));
+    XASSERT(expectError<ValueError>(R"(run(["echo", "x"], shell: "sh"))"));
+}
+
+void testShellNameErrors()
+{
+#ifdef _WIN32
+    auto out = runXell(R"(
+        r = shell->capture(cmd) { echo from cmd }
+        print(r->stdout)
+    )");
+    XASSERT(out[0].find("from cmd") != std::string::npos);
+#else
+    XASSERT(expectError<ProcessError>(R"(shell(cmd) { echo hi })"));
+#endif
+    XASSERT(expectError<ProcessError>(R"(shell(no_such_shell_xyz) { echo hi })"));
+}
+
+void testDollarUsesEngine()
+{
+    auto out = runXell(R"(
+        x = $ echo one
+        print(x)
+    )");
+    XASSERT_EQ(out.size(), 1u);
+    XASSERT(out[0].find("one") != std::string::npos);
 }
 
 void testShellBlockCwd()
@@ -1791,6 +1908,18 @@ int main()
 
     // Phase 7: Cleanups
     runTest("external command PATH fallback removed (throws UndefinedVariable)", testNoImplicitPathExecution);
+
+    // One process engine for run / run_capture / $ / shell{}
+    runTest("shell(sh) positional shell name", testShellNamedPositional);
+    runTest("shell: option name (keyword) + stderr merge", testShellOptionAsKeywordName);
+    runTest("interpolation cannot inject shell code", testShellInterpolationCannotInject);
+    runTest("input: + stderr: null", testShellInputAndNullStderr);
+    runTest("binary: returns bytes", testShellBinaryOutput);
+    runTest("run_capture(list) runs without a shell", testRunCaptureListNoShell);
+    runTest("run_capture input:/exit code", testRunCaptureOptions);
+    runTest("check:, timeout:, unknown keyword errors", testRunCheckTimeoutAndBadKeyword);
+    runTest("shell name errors / cmd on Windows", testShellNameErrors);
+    runTest("$ command uses the engine", testDollarUsesEngine);
 
     std::cout << "\n============================================\n";
     std::cout << "  Total: " << (g_passed + g_failed)
