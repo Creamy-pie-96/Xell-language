@@ -23,7 +23,8 @@ namespace xterm
         {
             Themes = 0,
             Keybindings = 1,
-            Pet = 2 // only listed when the pet extension is built and running
+            Pet = 2, // only listed when the pet extension is built and running
+            Terminal = 3
         };
 
         // The pet extension is running (shows the Pet category).
@@ -93,6 +94,17 @@ namespace xterm
         void commitActiveTextField();
         void applyDraftLive(bool persist);
         void applyOpacityFromMouseX(int mx, bool persist);
+
+        // Settings > Terminal (terminal.json). Profiles are detected when the
+        // category is opened, not every frame (it scans PATH).
+        struct TermProfileRow
+        {
+            std::string id;
+            std::string name;
+            std::string program;
+        };
+        std::vector<TermProfileRow> termProfiles_;
+        void refreshTerminalProfiles();
 
         bool petAvailable_ = false;
 #ifdef XELL_ENABLE_PET

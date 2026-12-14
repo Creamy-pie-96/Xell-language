@@ -1,4 +1,6 @@
 #include "settings_panel.hpp"
+#include "terminal_settings.hpp"
+#include "settings_paths.hpp"
 #include "../ui/ui_button.hpp"
 
 #include <algorithm>
@@ -37,7 +39,11 @@ namespace xterm
             kPetAwarenessInput = 21,  // text input for pet awareness radius (px)
             kPetSpeciesTab = 22,      // index = species (0 cat, 1 fox, 2 owl)
             kPetSlider = 23,          // index = kPersonalityFields index
-            kPetButton = 24           // index = 0 open pets.json, 1 reset species, 2 reload
+            kPetButton = 24,          // index = 0 open pets.json, 1 reset species, 2 reload
+            kTermProfile = 25,        // index = termProfiles_ index
+            kTermToggle = 26,         // index = 0 preserve scrollback, 1 OSC 52, 2 copy on select
+            kTermScrollback = 27,     // sub = -1 / +1
+            kTermButton = 28          // index = 0 open terminal.json
         };
 
         std::string toLowerStr(std::string s)
@@ -77,6 +83,18 @@ namespace xterm
                 applyDraftLive(commit);
             }
         };
+    }
+
+    void SettingsPanel::refreshTerminalProfiles()
+    {
+        termProfiles_.clear();
+        for (const auto &p : TerminalSettings::instance().availableProfiles())
+        {
+            std::string prog = p.spawn.program;
+            for (const auto &a : p.spawn.args)
+                prog += " " + a;
+            termProfiles_.push_back({p.id, p.name, prog});
+        }
     }
 
     void SettingsPanel::close()
@@ -642,7 +660,38 @@ namespace xterm
                 case kCategory:
                     category_ = static_cast<Category>(it->index);
                     scrollY_ = 0;
+                    if (category_ == Category::Terminal)
+                        refreshTerminalProfiles();
                     return true;
+                case kTermProfile:
+                case kTermToggle:
+                case kTermScrollback:
+                {
+                    auto &ts = TerminalSettings::instance();
+                    TerminalSettingsData d = ts.data();
+                    if (it->kind == kTermProfile && it->index >= 0 && it->index < static_cast<int>(termProfiles_.size()))
+                        d.defaultProfile = termProfiles_[static_cast<size_t>(it->index)].id;
+                    else if (it->kind == kTermToggle && it->index == 0)
+                        d.preserveScrollbackOnClear = !d.preserveScrollbackOnClear;
+                    else if (it->kind == kTermToggle && it->index == 1)
+                        d.allowClipboardWrite = !d.allowClipboardWrite;
+                    else if (it->kind == kTermToggle && it->index == 2)
+                        d.copyOnSelect = !d.copyOnSelect;
+                    else if (it->kind == kTermScrollback)
+                        d.scrollbackLines += it->sub * (d.scrollbackLines >= 20000 ? 10000 : 1000);
+                    ts.set(d);
+                    statusBanner_ = ts.save() ? "Saved — applies to new terminals" : "Could not save terminal.json";
+                    return true;
+                }
+                case kTermButton:
+                {
+                    auto &ts = TerminalSettings::instance();
+                    ts.save(); // make sure the file exists before opening it
+                    if (onOpenFile)
+                        onOpenFile((std::filesystem::path(settings_paths::getUserConfigDir()) / "terminal.json").string());
+                    close();
+                    return true;
+                }
                 case kSelectTheme:
                 {
                     const auto &themes = ThemeManager::instance().themes();
@@ -931,13 +980,17 @@ namespace xterm
 
         if (!petAvailable_ && category_ == Category::Pet)
             category_ = Category::Themes;
-        const char *kCats[3] = {"Themes & Visuals", "Keybindings", "Pet"};
-        const int catCount = petAvailable_ ? 3 : 2;
-        for (int i = 0; i < catCount; ++i)
+        struct CatItem { Category cat; const char *label; };
+        std::vector<CatItem> cats = {{Category::Themes, "Themes & Visuals"},
+                                     {Category::Keybindings, "Keybindings"},
+                                     {Category::Terminal, "Terminal"}};
+        if (petAvailable_)
+            cats.push_back({Category::Pet, "Pet"});
+        for (int i = 0; i < static_cast<int>(cats.size()); ++i)
         {
             PixelRect cr{rail.x + 10, rail.y + 14 + i * 38, rail.w - 20, 32};
-            pushTarget(cr, kCategory, i);
-            bool active = (static_cast<int>(category_) == i);
+            pushTarget(cr, kCategory, static_cast<int>(cats[static_cast<size_t>(i)].cat));
+            bool active = (category_ == cats[static_cast<size_t>(i)].cat);
             if (active)
             {
                 ui.fillRoundedRect(cr, 6.0f, theme.controls.itemSelected);
@@ -947,7 +1000,7 @@ namespace xterm
             {
                 ui.fillRoundedRect(cr, 6.0f, theme.controls.itemHover);
             }
-            ui.drawText(cr.x + 12, cr.y + (cr.h - regH) / 2, kCats[i], UIFontRole::UIRegular,
+            ui.drawText(cr.x + 12, cr.y + (cr.h - regH) / 2, cats[static_cast<size_t>(i)].label, UIFontRole::UIRegular,
                         active ? theme.text.primary : theme.text.secondary, cr.w - 20);
         }
 
@@ -1453,6 +1506,93 @@ namespace xterm
             }
             y += 8;
 #endif
+        }
+        else if (category_ == Category::Terminal)
+        {
+            const auto &td = TerminalSettings::instance().data();
+            auto rowBg = [&](PixelRect r) { ui.fillRoundedRect(r, 6.0f, theme.controls.inputBg.withAlpha(130)); };
+
+            ui.drawText(padX, y, "PROGRAM FOR NEW TERMINALS", UIFontRole::UISmall, theme.text.muted);
+            y += smallH + 6;
+            ui.drawText(padX, y, "The terminal runs this program as-is and never reads your input; "
+                                 "completion, history and prompts come from the program itself.",
+                        UIFontRole::UISmall, theme.text.muted, contentW);
+            y += smallH + 10;
+            if (termProfiles_.empty())
+                refreshTerminalProfiles();
+            for (size_t i = 0; i < termProfiles_.size(); ++i)
+            {
+                const auto &pr = termProfiles_[i];
+                PixelRect r{padX, y, contentW, 34};
+                bool sel = (pr.id == td.defaultProfile);
+                if (sel)
+                {
+                    ui.fillRoundedRect(r, 6.0f, theme.controls.itemSelected);
+                    ui.strokeRoundedRect(r, 6.0f, theme.text.accent.withAlpha(110), 1.0f);
+                }
+                else
+                {
+                    rowBg(r);
+                    if (isHovered(r))
+                        ui.fillRoundedRect(r, 6.0f, theme.controls.itemHover);
+                }
+                pushTarget(r, kTermProfile, static_cast<int>(i));
+                float dotX = static_cast<float>(r.x + 16), dotY = static_cast<float>(r.y + r.h / 2);
+                ui.fillCircle(dotX, dotY, 5.0f, sel ? theme.text.accent : theme.surfaces.borderStrong);
+                if (!sel)
+                    ui.fillCircle(dotX, dotY, 3.5f, theme.controls.inputBg);
+                int nameW = std::min(contentW / 2, ui.measureText(pr.name, UIFontRole::UIRegular).first);
+                ui.drawText(r.x + 30, r.y + (r.h - regH) / 2, pr.name, UIFontRole::UIRegular, theme.text.primary, contentW / 2);
+                ui.drawText(r.x + 42 + nameW, r.y + (r.h - smallH) / 2, pr.program, UIFontRole::UISmall,
+                            theme.text.muted, std::max(40, r.w - nameW - 56));
+                y += 38;
+            }
+            {
+                PixelRect openB{padX, y + 2, 160, 28};
+                pushTarget(openB, kTermButton, 0);
+                drawBtn(openB, "Open terminal.json");
+                ui.drawText(openB.x + openB.w + 12, openB.y + (openB.h - smallH) / 2,
+                            "Custom program: set \"customProgram\" / \"customArgs\" there.",
+                            UIFontRole::UISmall, theme.text.muted, contentW - openB.w - 12);
+                y += 42;
+            }
+
+            ui.drawText(padX, y, "BEHAVIOR", UIFontRole::UISmall, theme.text.muted);
+            y += smallH + 6;
+            struct TermToggle { const char *label; bool on; };
+            TermToggle toggles[3] = {
+                {"Keep scrollback when a program clears it (ESC[3J)", td.preserveScrollbackOnClear},
+                {"Let programs copy to the clipboard (OSC 52)", td.allowClipboardWrite},
+                {"Copy selected text automatically", td.copyOnSelect}};
+            for (int ti = 0; ti < 3; ++ti)
+            {
+                PixelRect r{padX, y, contentW, 30};
+                rowBg(r);
+                ui.drawText(r.x + 12, r.y + (r.h - smallH) / 2, toggles[ti].label, UIFontRole::UISmall, theme.text.primary, r.w - 90);
+                PixelRect pill{r.x + r.w - 64, r.y + 3, 56, 24};
+                pushTarget(pill, kTermToggle, ti);
+                drawBtn(pill, toggles[ti].on ? "On" : "Off", toggles[ti].on);
+                y += 33;
+            }
+            {
+                PixelRect r{padX, y, contentW, 30};
+                rowBg(r);
+                ui.drawText(r.x + 12, r.y + (r.h - smallH) / 2, "Scrollback lines", UIFontRole::UISmall, theme.text.primary);
+                PixelRect plusBtn{r.x + r.w - 32, r.y + 3, 24, 24};
+                PixelRect valBox{plusBtn.x - 74, r.y + 3, 70, 24};
+                PixelRect minusBtn{valBox.x - 28, r.y + 3, 24, 24};
+                pushTarget(minusBtn, kTermScrollback, 0, -1);
+                pushTarget(plusBtn, kTermScrollback, 0, +1);
+                drawBtn(minusBtn, "-", false);
+                std::string v = std::to_string(td.scrollbackLines);
+                int vw = ui.measureText(v, UIFontRole::UISmall).first;
+                ui.drawText(valBox.x + (valBox.w - vw) / 2, valBox.y + (valBox.h - smallH) / 2, v, UIFontRole::UISmall, theme.text.accent);
+                drawBtn(plusBtn, "+", false);
+                y += 33;
+            }
+            y += 6;
+            ui.drawText(padX, y, "Changes apply to terminals opened after saving.", UIFontRole::UISmall, theme.text.muted, contentW);
+            y += smallH + 8;
         }
         else // Keybindings
         {
