@@ -18,6 +18,15 @@ if(WIN32)
 endif()
 
 # ---- Core library (everything except main.cpp) ----
+# The interpreter recurses once per Xell call, up to RecursionError at depth
+# 1000. Windows gives a thread 1 MB of stack (Linux and macOS: 8 MB), which
+# crashes first; reserve the same 8 MB there.
+if(MSVC)
+    add_link_options(/STACK:8388608)
+elseif(MINGW)
+    add_link_options(-Wl,--stack,8388608)
+endif()
+
 add_library(xell_lib
     src/lexer/lexer.cpp
     src/parser/parser.cpp

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Finder starts apps in "/"; open in the home folder instead.
+cd "$HOME" || exit 1
+exec "@EXEC@" @ARG@ "$@"

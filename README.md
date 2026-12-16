@@ -588,6 +588,18 @@ Run tests:
 
 ---
 
+## Xell Terminal and Xell IDE
+
+`./install.sh` builds both and adds **Xell Terminal** and **Xell IDE** to your applications: menu entries on Linux, `.app` bundles on macOS. On Windows, build `xell-terminal` with CMake and run `cmake --install`, which adds both to the Start Menu:
+
+```bash
+cmake -S xell-terminal -B build-app -DCMAKE_BUILD_TYPE=Release
+cmake --build build-app --config Release
+cmake --install build-app --config Release --prefix <folder>
+```
+
+---
+
 ## Project Structure
 
 ```

@@ -39,6 +39,7 @@
 #undef ModuleIR
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -161,6 +162,11 @@ static void collect(const fs::path &root, std::vector<fs::path> &out)
 
 int main(int argc, char **argv)
 {
+#ifdef _WIN32
+    // Some probes run shell blocks written in POSIX sh; the default shell on
+    // Windows is cmd.exe (same as os_test and shell_test).
+    _putenv_s("XELL_SHELL", "sh");
+#endif
     bool regen = false, runtime = true;
     const fs::path root = XELL_SOURCE_DIR;
     for (int i = 1; i < argc; ++i)

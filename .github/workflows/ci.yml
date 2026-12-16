@@ -39,17 +39,19 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - name: Configure
         run: cmake -S . -B build-ci -DCMAKE_BUILD_TYPE=Release
       - name: Build
-        run: cmake --build build-ci --config Release --parallel
-      # parser_test, interpreter_test, class_test and audit_class_variable_test
-      # are known failures (tracked separately) and are skipped here.
+        # Each test that includes the PEG parser needs about 2 GB to compile:
+        # unlimited `make -j` runs the runner out of memory.
+        run: cmake --build build-ci --config Release --parallel 3
+      # audit_class_variable_test has known failures (tracked separately) and is
+      # skipped here.
       - name: Test
-        run: ctest --test-dir build-ci -C Release --output-on-failure -E "^(parser_test|interpreter_test|class_test|audit_class_variable_test)$"
+        run: ctest --test-dir build-ci -C Release --output-on-failure -E "^audit_class_variable_test(_legacy)?$"
 
   xell-terminal:
     name: Xell Terminal app (${{ matrix.os }})
@@ -78,3 +80,6 @@ jobs:
         run: cmake --build build-app --config Release --parallel
       - name: Engine + platform tests (inside the app build)
         run: ctest --test-dir build-app -C Release --output-on-failure -R "xell-(term|platform)-tests"
+      - name: Install (binaries and app launchers)
+        shell: bash
+        run: cmake --install build-app --config Release --prefix "$PWD/stage"

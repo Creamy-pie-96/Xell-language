@@ -251,6 +251,11 @@ int main(int argc, char *argv[])
     if (start_in_ide)
         std::cout << "[Xell IDE] Launching directly in IDE mode" << std::endl;
 
+    // Matches StartupWMClass in the .desktop files, so the dock/taskbar
+    // groups the window under the right launcher and icon.
+    SDL_SetAppMetadata(start_in_ide ? "Xell IDE" : "Xell Terminal", nullptr,
+                       start_in_ide ? "xell-ide" : "xell-terminal");
+
     // --- Initialize renderer (SDL2) ---
     xterm::Renderer renderer;
     std::string font_path = resolve_font_path();

@@ -368,9 +368,34 @@ add_custom_command(TARGET xell-terminal POST_BUILD
     COMMENT "Copying IDE themes and icons to build directory"
 )
 
+# ---- Clickable launchers ------------------------------------------------------
+
+set(XELL_PACKAGING_DIR "${CMAKE_CURRENT_SOURCE_DIR}/packaging")
+set(XELL_ICON_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../Icons")
+
+if(WIN32)
+    # Icon inside the exe (Explorer, Alt-Tab), plus windowed launchers.
+    target_sources(xell-terminal PRIVATE packaging/xell-terminal.rc)
+    add_executable(xell-terminal-gui WIN32 packaging/win_launcher.cpp packaging/xell-terminal.rc)
+    add_executable(xell-ide WIN32 packaging/win_launcher.cpp packaging/xell-ide.rc)
+    target_compile_definitions(xell-ide PRIVATE "XELL_LAUNCH_ARGS=L\"--ide\"")
+    add_dependencies(xell-terminal-gui xell-terminal)
+    add_dependencies(xell-ide xell-terminal)
+    install(TARGETS xell-terminal-gui xell-ide DESTINATION bin)
+endif()
+
 # ---- Install -----------------------------------------------------------------
 
 install(TARGETS xell-terminal DESTINATION bin)
+install(CODE "
+    execute_process(COMMAND \"${CMAKE_COMMAND}\"
+        \"-DBIN_DIR=\${CMAKE_INSTALL_PREFIX}/bin\"
+        \"-DDATA_DIR=\${CMAKE_INSTALL_PREFIX}/share\"
+        \"-DAPPS_DIR=\${CMAKE_INSTALL_PREFIX}/Applications\"
+        \"-DICON_DIR=${XELL_ICON_DIR}\"
+        -P \"${XELL_PACKAGING_DIR}/launchers.cmake\"
+        COMMAND_ERROR_IS_FATAL ANY)
+")
 install(DIRECTORY assets/fonts/ DESTINATION share/xell-terminal/fonts
     FILES_MATCHING PATTERN "*.ttf")
 install(DIRECTORY assets/themes/ DESTINATION share/xell-terminal/themes

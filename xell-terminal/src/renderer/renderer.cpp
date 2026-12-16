@@ -6,6 +6,7 @@
 // the font every frame.
 // =============================================================================
 
+#include <string_view>
 #include "renderer.hpp"
 #include "../ui/file_icons.hpp"
 #include "backdrop_blur.hpp"
@@ -62,7 +63,8 @@ namespace xterm
             SDL_Quit();
             return false;
         }
-        FileIconRenderer::setWindowIcon(window_);
+        const char *appId = SDL_GetAppMetadataProperty(SDL_PROP_APP_METADATA_IDENTIFIER_STRING);
+        FileIconRenderer::setWindowIcon(window_, appId && std::string_view(appId) == "xell-ide");
 
         // Create renderer (hardware-accelerated with vsync)
         renderer_ = SDL_CreateRenderer(window_, nullptr);

@@ -139,6 +139,15 @@ if [ "$CLEAN" = true ]; then
     # Installed data (both system and local)
     $SUDO rm -rf "/usr/local/share/xell" 2>/dev/null || true
     rm -rf "$HOME/.local/share/xell" 2>/dev/null || true
+    # App launchers
+    for app in xell-terminal xell-ide; do
+        for data in "$HOME/.local/share" "/usr/local/share"; do
+            $SUDO rm -f "$data/applications/$app.desktop" "$data/icons/hicolor/256x256/apps/$app.png" 2>/dev/null || true
+        done
+    done
+    for apps in "$HOME/Applications" "/Applications"; do
+        $SUDO rm -rf "$apps/Xell Terminal.app" "$apps/Xell IDE.app" 2>/dev/null || true
+    done
     # Terminal build
     [ -d "$SCRIPT_DIR/xell-terminal/build" ] && rm -rf "$SCRIPT_DIR/xell-terminal/build"
     ok "Cleaned: build dirs, binaries, data, symlinks"
@@ -421,6 +430,29 @@ if [ -d "$TERMINAL_SRC" ]; then
                 fi
             fi
             ok "Terminal installed: $BIN_DIR/xell-terminal"
+
+            # Clickable "Xell Terminal" and "Xell IDE" entries (desktop menu / Applications).
+            if [ "$INSTALL_MODE" = "system" ]; then
+                # Staged for the same reason as above: root may not read the source tree.
+                TMP_LAUNCH=$(mktemp -d /tmp/xell_launch.XXXXXX)
+                cp -r "$TERMINAL_SRC/packaging" "$TMP_LAUNCH/packaging"
+                cp -r "$SCRIPT_DIR/Icons" "$TMP_LAUNCH/icons"
+                LAUNCH_SRC="$TMP_LAUNCH/packaging"; LAUNCH_ICONS="$TMP_LAUNCH/icons"
+                DATA_DIR="/usr/local/share"; APPS_DIR="/Applications"
+            else
+                LAUNCH_SRC="$TERMINAL_SRC/packaging"; LAUNCH_ICONS="$SCRIPT_DIR/Icons"
+                DATA_DIR="$HOME/.local/share"; APPS_DIR="$HOME/Applications"
+            fi
+            if $SUDO cmake -DBIN_DIR="$BIN_DIR" -DDATA_DIR="$DATA_DIR" -DAPPS_DIR="$APPS_DIR" \
+                    -DICON_DIR="$LAUNCH_ICONS" -P "$LAUNCH_SRC/launchers.cmake" >/dev/null; then
+                ok "App launchers installed: Xell Terminal, Xell IDE"
+                if [ "$(uname)" = "Linux" ]; then
+                    echo "    Not in your menu yet? Log out and back in (Cinnamon: Ctrl+Alt+Esc)."
+                fi
+            else
+                warn "Could not install the app launchers"
+            fi
+            [ "$INSTALL_MODE" = "system" ] && rm -rf "$TMP_LAUNCH"
             ok "Fonts installed: $TERM_SHARE_DIR/fonts/"
         else
             warn "xell-terminal build failed"
