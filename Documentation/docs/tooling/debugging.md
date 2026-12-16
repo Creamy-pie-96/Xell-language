@@ -103,14 +103,14 @@ for i in range(1000):
 ;
 ```
 
-### `@debug fn`
+### `@debug` on a function
 
 Enables tracing for a specific function (useful for focusing on a single function without flooding the trace).
 
 ```xell
-@debug fn factorial
+@debug
 fn factorial(n):
-    if n <= 1: give 1
+    if n <= 1: give 1 ;
     give n * factorial(n - 1)
 ;
 ```
@@ -126,7 +126,7 @@ Control exactly what gets traced.
 Enables tracking of specific variables, functions, classes, or event categories.
 
 ```xell
-@track var(result) loop for
+@track var(result) loop
 @track fn(process) class(Data)
 ```
 
@@ -151,12 +151,14 @@ Enables tracking of specific variables, functions, classes, or event categories.
 | `perf` | Performance events |
 | `recursion` | Recursive calls |
 
+> The words `for` and `while` are keywords, and the default parser does not currently accept them as `@track` categories. Use `loop`.
+
 ### `@notrack var(temp)`
 
 Excludes from tracking (blacklist).
 
 ```xell
-@notrack var(temp) loop while
+@notrack var(temp) loop
 ```
 
 ---

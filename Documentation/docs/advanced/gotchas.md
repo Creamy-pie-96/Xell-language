@@ -68,29 +68,25 @@ while x > 0:
 
 ## Pattern Matching (`incase`)
 
-### 4. `belong` Uses Exact Name Matching, Not Inheritance
+### 4. `is` Is Not a Type Check
 
-**The Gotcha:** In `incase`, `belong TypeName` checks **exact type name** matching. It does **not** consider inheritance.
+**The Gotcha:** `is` compares values, like `==`. `d is Animal` is `false` even for an `Animal`.
 
 ```xell
 class Animal : ;
 class Dog inherits Animal : ;
 
 d = Dog()
+print(d is Animal)       # false
+print(d belong Animal)   # true (subclasses match)
 
 incase d :
-    belong Animal : print("animal") ;   # ❌ does NOT match
-    belong Dog : print("dog") ;         # ✅ matches
+    belong Animal : print("animal") ;   # ✅ matches
+    else : print("other") ;
 ;
 ```
 
-**Why:** `belong` uses the `matchesType()` function, which does a string comparison of the type name. It does not follow the inheritance chain.
-
-**Fix:** Use the `is` operator for polymorphic checks:
-
-```xell
-if d is Animal : print("animal") ;   # ✅ works
-```
+**Fix:** Use `belong` for type checks.
 
 ---
 

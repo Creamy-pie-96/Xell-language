@@ -47,7 +47,8 @@ i = 0
 do:
     print(i)
     i = i + 1
-while i < 2;
+;
+while i < 2
 ```
 
 ## break and continue
@@ -77,7 +78,7 @@ print(result)
 @safe_loop
 loop:
     # guarded loop body
-    break;
+    break
 ;
 ```
 

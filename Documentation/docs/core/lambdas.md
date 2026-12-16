@@ -35,6 +35,14 @@ square = x => x * x
 add = (a, b) => a + b
 ```
 
+**Default values:** parameters in parentheses can have defaults.
+
+```xell
+greet = (name = "world") => "hi {name}"
+greet()          # "hi world"
+greet("Ari")     # "hi Ari"
+```
+
 **Zero parameters:**
 
 ```xell
@@ -76,11 +84,14 @@ print(triple(10))   # 30
 
 The lambda retains access to `factor` even after the outer scope ends.
 
-**Mutable capture:**
+**Mutable capture:** an assignment is a statement, so it needs a block body.
 
 ```xell
 count = 0
-increment = () => count += 1
+increment = () => :
+    count += 1
+    give count
+;
 print(increment())   # 1
 print(increment())   # 2
 ```

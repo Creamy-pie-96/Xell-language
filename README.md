@@ -13,7 +13,7 @@ Write once, run on **Linux**, **macOS**, and **Windows**.
 ```xell
 # hello.xel
 name = "world"
-print "Hello, {name}!"
+print("Hello, {name}!")
 ```
 
 Build and run:
@@ -51,19 +51,20 @@ count = count + 1
 | Type     | Example                 |
 | -------- | ----------------------- |
 | `string` | `"hello"`               |
-| `number` | `42`, `3.14`            |
+| `int`    | `42`                    |
+| `float`  | `3.14`                  |
 | `bool`   | `true`, `false`         |
 | `list`   | `[1, 2, 3]`             |
-| `map`    | `{ host: "localhost" }` |
+| `map`    | `{ "host": "localhost" }` |
 | `none`   | `none`                  |
 
-All numbers are 64-bit floating point internally. No int/float distinction.
+Integers and floats are distinct types (`typeof(7)` is `"int"`, `typeof(7.0)` is `"float"`); `1 == 1.0` is `true`.
 
 ---
 
 ## Strings
 
-Double quotes only. Supports interpolation with `{expression}` and escape sequences:
+Single or double quotes. Supports interpolation with `{expression}` and escape sequences:
 
 ```xell
 name = "Alice"
@@ -100,14 +101,14 @@ inner = nested[0][1]   # 2
 
 ## Maps
 
-Key-value pairs. Keys are identifiers (no quotes needed):
+Key-value pairs. String keys are quoted, as in Python. An unquoted key is an expression: `{name: 1}` uses the **value** of the variable `name` as the key.
 
 ```xell
 config = {
-    host:  "localhost",
-    port:  3000,
-    debug: true,
-    tags:  ["web", "api"]
+    "host":  "localhost",
+    "port":  3000,
+    "debug": true,
+    "tags":  ["web", "api"]
 }
 
 empty_map = {}
@@ -138,22 +139,32 @@ t = config->tags[0]   # "web"
 
 ### Comparison
 
-Both symbolic and keyword forms are supported — they are identical:
-
-| Symbol | Keyword      | Meaning          |
-| ------ | ------------ | ---------------- |
-| `==`   | `is` or `eq` | Equal            |
-| `!=`   | `ne`         | Not equal        |
-| `>`    | `gt`         | Greater than     |
-| `<`    | `lt`         | Less than        |
-| `>=`   | `ge`         | Greater or equal |
-| `<=`   | `le`         | Less or equal    |
+| Symbol   | Meaning                          |
+| -------- | -------------------------------- |
+| `==`     | Equal (`is` is the same)         |
+| `!=`     | Not equal (`is not` is the same) |
+| `>`      | Greater than                     |
+| `<`      | Less than                        |
+| `>=`     | Greater or equal                 |
+| `<=`     | Less or equal                    |
+| `in`     | Contained in (`not in` negates)  |
+| `belong` | Instance of a type (`not belong` negates) |
 
 ```xell
-if x == 10 :  ;
-if x is 10 :  ;      # same thing
-if count gt 5 :  ;
-if score ge 90 :  ;
+x = 10
+if x == 10 : print("ten") ;
+if x is 10 : print("same thing") ;
+if x >= 5 and x <= 20 : print("in range") ;
+```
+
+`is` compares values. To test an object's type, use `belong`:
+
+```xell
+class Animal : ;
+class Dog inherits Animal : ;
+
+d = Dog()
+print(d belong Animal)    # true
 ```
 
 ### Logical
@@ -165,16 +176,20 @@ if score ge 90 :  ;
 | `or`    |        | Either true |
 
 ```xell
+ready = false
+debug = true
+host  = "localhost"
+
 if not ready :
-    print "waiting..."
+    print("waiting...")
 ;
 
 if !ready :           # same as above
-    print "waiting..."
+    print("waiting...")
 ;
 
 if debug and host is "localhost" :
-    print "local debug mode"
+    print("local debug mode")
 ;
 ```
 
@@ -185,8 +200,8 @@ if debug and host is "localhost" :
 | 1     | `not`, `!`, unary `-`, prefix `++`/`--`      |
 | 2     | `*`, `/`                                     |
 | 3     | `+`, `-`                                     |
-| 4     | `>`, `<`, `>=`, `<=`, `gt`, `lt`, `ge`, `le` |
-| 5     | `==`, `!=`, `is`, `eq`, `ne`                 |
+| 4     | `>`, `<`, `>=`, `<=`                         |
+| 5     | `==`, `!=`, `is`, `in`, `belong`             |
 | 6     | `and`                                        |
 | 7     | `or`                                         |
 
@@ -196,12 +211,16 @@ Override with parentheses: `result = (x + y) * 2`
 
 ## Statement Termination
 
-Statements end with a **newline** (implicit) or a **dot** `.` (explicit). The dot is always optional:
+A newline ends a statement. To put two statements on one line, separate them with a dot:
 
 ```xell
-mkdir "src"            # newline ends it
-mkdir "tests" .        # dot ends it — same thing
+x = 1
+y = x . print(y)       # two statements on one line
 ```
+
+`x = 1 y = 2` is a parse error. Leave a space before the dot after a number (`x = 1 . y = 2`), because `1.` reads as an unfinished decimal. A block closer (`;`) also ends a statement.
+
+A call's `(` must be on the same line as the function name. A `(` at the start of a line begins a new statement. Inside `( )`, `[ ]` and `{ }`, expressions may span several lines.
 
 ---
 
@@ -224,8 +243,10 @@ x = 10   # inline comment
 `:` opens a scope. `;` closes it. Used with `if`, `elif`, `else`, `for`, `while`, and `fn`:
 
 ```xell
+ready = true
+
 if ready :
-    print "go!"
+    print("go!")
 ;
 ```
 
@@ -235,18 +256,19 @@ if ready :
 
 ### If / Elif / Else
 
+One `;` closes the whole chain: there is no `;` before `elif` or `else`.
+
 ```xell
-if score ge 90 :
-    print "A grade"
-;
-elif score ge 75 :
-    print "B grade"
-;
-elif score ge 60 :
-    print "C grade"
-;
+score = 80
+
+if score >= 90 :
+    print("A grade")
+elif score >= 75 :
+    print("B grade")
+elif score >= 60 :
+    print("C grade")
 else :
-    print "Failing"
+    print("Failing")
 ;
 ```
 
@@ -258,7 +280,7 @@ Iterates over a list:
 ports = [3000, 8080, 9000]
 
 for port in ports :
-    print "Starting on {port}"
+    print("Starting on {port}")
 ;
 ```
 
@@ -267,8 +289,8 @@ for port in ports :
 ```xell
 count = 0
 
-while count lt 5 :
-    print "count is {count}"
+while count < 5 :
+    print("count is {count}")
     count = count + 1
 ;
 ```
@@ -276,9 +298,12 @@ while count lt 5 :
 Loops can be nested:
 
 ```xell
+ready = true
+files = ["a.txt", "b.txt"]
+
 if ready :
     for file in files :
-        print "processing {file}"
+        print("processing {file}")
     ;
 ;
 ```
@@ -291,7 +316,7 @@ if ready :
 
 ```xell
 fn greet(name, greeting) :
-    print "{greeting}, {name}!"
+    print("{greeting}, {name}!")
 ;
 
 fn add(a, b) :
@@ -315,24 +340,23 @@ result = square(5)    # 25
 
 ```xell
 fn do_work() :
-    mkdir "output"
+    mkdir("output")
     give
 ;
 ```
 
-### Call with or without parentheses
+### Calling functions
+
+Calls always need parentheses. There is no shell-like `print "done"` form:
 
 ```xell
-# Both are equivalent:
+fn greet(name, greeting) :
+    print("{greeting}, {name}!")
+;
+
 greet("Alice", "Hello")
-print "done"
-
-# Paren-less style (shell-like):
-greet "Alice" "Hello"
-print "done"
+print("done")
 ```
-
-Paren-less calls work when the function name is a bare identifier followed by arguments on the same line.
 
 ---
 
@@ -340,61 +364,60 @@ Paren-less calls work when the function name is a bare identifier followed by ar
 
 ### Output
 
-| Command            | Description     |
-| ------------------ | --------------- |
-| `print(value)`     | Print to stdout |
-| `print_err(value)` | Print to stderr |
+| Command        | Description     |
+| -------------- | --------------- |
+| `print(value)` | Print to stdout |
 
 ### Filesystem
 
-| Command                     | Description                    |
-| --------------------------- | ------------------------------ |
-| `mkdir(path)`               | Create directory (recursive)   |
-| `copy(src, dest)`           | Copy file or directory         |
-| `move(src, dest)`           | Move file or directory         |
-| `delete(path)`              | Delete file or directory       |
-| `exists(path)`              | Returns `true` / `false`       |
-| `list_files(path)`          | Returns list of file paths     |
-| `read_file(path)`           | Returns file content as string |
-| `write_file(path, content)` | Write string to file           |
+| Command                | Description                    |
+| ---------------------- | ------------------------------ |
+| `mkdir(path)`          | Create directory (recursive)   |
+| `cp(src, dest)`        | Copy file or directory         |
+| `mv(src, dest)`        | Move file or directory         |
+| `rm(path)`             | Delete file or directory       |
+| `exists(path)`         | Returns `true` / `false`       |
+| `ls(path)`             | Returns a list of entries      |
+| `read(path)`           | Returns file content as string |
+| `write(path, content)` | Write string to file           |
 
 ### Environment Variables
 
-| Command                | Description      |
-| ---------------------- | ---------------- |
-| `env_get(name)`        | Get env variable |
-| `env_set(name, value)` | Set env variable |
+| Command                | Description                                  |
+| ---------------------- | -------------------------------------------- |
+| `env_get(name)`        | Get env variable (`""` if it is not set)     |
+| `env_set(name, value)` | Set env variable                             |
 
 ### Process Execution
 
-| Command                | Description                           |
-| ---------------------- | ------------------------------------- |
-| `run(command)`         | Run external command (inherit output) |
-| `run_capture(command)` | Run and return stdout as string       |
+| Command                | Description                                                   |
+| ---------------------- | ------------------------------------------------------------- |
+| `run(command)`         | Run external command (inherit output)                         |
+| `run_capture(command)` | Returns a map with `stdout`, `stderr`, `exit_code`, `signal`  |
 
 ### Type Utilities
 
-| Command            | Description              |
-| ------------------ | ------------------------ |
-| `type_of(value)`   | Returns type as string   |
-| `to_string(value)` | Convert to string        |
-| `to_number(value)` | Convert to number        |
-| `length(value)`    | Length of string or list |
+| Command         | Description                  |
+| --------------- | ---------------------------- |
+| `typeof(value)` | Returns type as string       |
+| `str(value)`    | Convert to string            |
+| `num(value)`    | Convert to number            |
+| `len(value)`    | Length of string or list     |
 
 ### Examples
 
 ```xell
-mkdir "output/logs"
-copy "template.xel" "new_script.xel"
+mkdir("output/logs")
+cp("template.xel", "new_script.xel")
 
-run "git add ."
-run "git commit -m 'initial'"
-run "git push"
+run("git add .")
+run("git commit -m 'initial'")
+run("git push")
 
 log = run_capture("git log --oneline")
-print log
+print(log->stdout)
 
-env_set "NODE_ENV" "production"
+env_set("NODE_ENV", "production")
 home = env_get("HOME")
 ```
 
@@ -431,12 +454,12 @@ bring setup, deploy from "./helpers.xel" as s, d
 ```xell
 # helpers.xel
 fn setup_dirs(project) :
-    mkdir "{project}/src"
-    mkdir "{project}/tests"
+    mkdir("{project}/src")
+    mkdir("{project}/tests")
 ;
 
 fn deploy(project, env) :
-    run "npm run build"
+    run("npm run build")
     give "{project} deployed to {env}"
 ;
 ```
@@ -447,32 +470,24 @@ bring setup_dirs, deploy from "./helpers.xel" as setup, push
 
 setup("my-app")
 result = push("my-app", "production")
-print result
+print(result)
 ```
 
 ---
 
 ## Scope Rules
 
-Xell uses **dynamic scoping**. Functions can see variables from their caller's scope:
+Functions can read variables from the scope they are **defined** in, not from the caller's local scope:
 
 ```xell
 app_name = "xell"
 
 fn print_name() :
-    print app_name       # visible from caller scope
+    print(app_name)      # visible from the defining scope
 ;
 
 print_name()             # prints "xell"
 ```
-
-Lookup order:
-
-1. Current block scope
-2. Enclosing block scopes
-3. Caller's scope (for functions)
-4. Global scope
-5. Error: `UndefinedVariable`
 
 ---
 
@@ -510,43 +525,42 @@ bring setup_dirs from "./helpers.xel"
 project = "my-app"
 env = env_get("DEPLOY_ENV")
 
-if env is none :
+if env == "" :
     env = "staging"
-    print "No DEPLOY_ENV set, defaulting to {env}"
+    print("No DEPLOY_ENV set, defaulting to {env}")
 ;
 
 # Set up directory structure
 setup_dirs(project)
 
 # Build
-print "Building {project} for {env}..."
-run "npm run build"
+print("Building {project} for {env}...")
+run("npm run build")
 
 # Deploy
 config = {
-    host:    "deploy.example.com",
-    port:    22,
-    project: project,
-    env:     env
+    "host":    "deploy.example.com",
+    "port":    22,
+    "project": project,
+    "env":     env
 }
 
-if env is "production" :
-    print "Deploying to PRODUCTION on {config->host}:{config->port}"
-;
+if env == "production" :
+    print("Deploying to PRODUCTION on {config->host}:{config->port}")
 else :
-    print "Deploying to {env} on {config->host}"
+    print("Deploying to {env} on {config->host}")
 ;
 
 # Process files
-files = list_files("./dist")
+files = ls("./dist")
 count = 0
 
 for file in files :
-    print "  uploading {file}"
+    print("  uploading {file}")
     count = count + 1
 ;
 
-print "Done! Uploaded {count} files to {env}."
+print("Done! Uploaded {count} files to {env}.")
 ```
 
 ---
@@ -589,10 +603,11 @@ Xell/
 │   ├── parser/
 │   │   ├── ast.hpp         # AST node definitions
 │   │   ├── parser.hpp      # Parser class declaration
-│   │   └── parser.cpp      # Recursive descent parser
-│   ├── interpreter/        # (future) Tree-walking interpreter
-│   ├── builtins/           # (future) Built-in command implementations
-│   └── os/                 # (future) Platform-specific utilities
+│   │   └── parser.cpp      # Recursive descent parser (--legacy)
+│   ├── peg_frontend/       # Default PEG parser and AST lowerer
+│   ├── interpreter/        # Tree-walking interpreter
+│   ├── builtins/           # Built-in command implementations
+│   └── os/                 # Platform-specific utilities
 ├── test/
 │   └── parser_test.cpp     # Lexer & parser tests
 ├── stdlib/

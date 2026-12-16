@@ -49,7 +49,7 @@ class AppState:
 ### `@eager` on `bring` / `from`
 
 ```xell
-@eager bring "db.xel"
+@eager bring * from "db.xel"
 ```
 
 ### `@safe_loop` on `loop`
@@ -57,7 +57,7 @@ class AppState:
 ```xell
 @safe_loop
 loop:
-    break;
+    break
 ;
 ```
 
@@ -145,13 +145,13 @@ fn critical(x):
 ;
 ```
 
-## 6) `@convert` dialect decorator
+## 6) `@grammar` dialect directive
 
-`@convert` is used with dialect conversion workflows.
+`@grammar` selects a custom dialect for a source file.
 
 ```xell
-@convert "my_dialect.xesy"
-print("dialect-converted source")
+@grammar "my_dialect.xesy"
+print("parsed with the dialect's grammar")
 ```
 
 See the dialect guide for details.

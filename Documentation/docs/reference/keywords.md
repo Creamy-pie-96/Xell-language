@@ -23,7 +23,7 @@ This page lists every reserved keyword in Xell, organised by category. Keywords 
 | `break` | Exits a loop | `break` or `break 42` (expression mode) |
 | `continue` | Skips to the next iteration | `continue` |
 | `in` | Membership / iteration source | `for i in range(10)` |
-| `is` | Instance‑of check or identity | `obj is ClassName` |
+| `is` | Equality, same as `==` | `x is none` |
 | `not` | Logical negation | `not x > 0` |
 | `and` | Logical AND | `x > 0 and x < 10` |
 | `or` | Logical OR | `x < 0 or x > 10` |
@@ -136,17 +136,14 @@ This page lists every reserved keyword in Xell, organised by category. Keywords 
 
 ---
 
-## Type Comparison Keywords
+## Type and Equality Keywords
 
 | Keyword | Description | Example |
 |---------|-------------|---------|
-| `is` | Instance‑of check (subtype‑aware) | `obj is Animal` |
-| `eq` | Alias for `==` (comparison) | `x eq y` |
-| `ne` | Alias for `!=` (comparison) | `x ne y` |
-| `gt` | Alias for `>` (comparison) | `x gt y` |
-| `lt` | Alias for `<` (comparison) | `x lt y` |
-| `ge` | Alias for `>=` (comparison) | `x ge y` |
-| `le` | Alias for `<=` (comparison) | `x le y` |
+| `is` | Equality, same as `==` (not a type check) | `x is 10` |
+| `belong` | Type check, including subclasses | `obj belong Animal` |
+
+Comparisons use the symbols `==`, `!=`, `>`, `<`, `>=`, `<=`. The words `eq`, `ne`, `gt`, `lt`, `ge`, `le` are not operators; they are ordinary identifiers.
 
 ---
 
@@ -158,13 +155,13 @@ This page lists every reserved keyword in Xell, organised by category. Keywords 
 
 ---
 
-## Comparison Keywords
+## Compound Keyword Operators
 
-| Keyword | Description | Example |
-|---------|-------------|---------|
-| `is` | Instance‑of / identity check | `obj is ClassName` |
+| Keywords | Description | Example |
+|----------|-------------|---------|
 | `not in` | Negated membership | `x not in list` |
-| `is not` | Negated instance check | `obj is not Animal` |
+| `is not` | Same as `!=` | `x is not none` |
+| `not belong` | Negated type check | `obj not belong Animal` |
 
 ---
 

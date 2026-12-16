@@ -106,11 +106,11 @@ For multiple branches, use the expression‑mode `if`:
 ```xell
 result = if x > 0 : "positive"
              elif x == 0 : "zero"
-             else : "negative" ;
+             else : "negative"
 ```
 
 - Must have an `else` branch (to always produce a value).
-- Branches are separated by the normal `:` … `;` block syntax.
+- Each branch is a single expression after `:`. Unlike the `if` statement, there is no closing `;`.
 - The entire construct is a single expression.
 
 ---

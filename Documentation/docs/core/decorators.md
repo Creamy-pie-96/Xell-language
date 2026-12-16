@@ -49,14 +49,25 @@ fn factorial(n):
 ;
 ```
 
-Multiple decorators stack (they are applied **bottom‑up**, i.e., the last decorator is the innermost):
+Multiple user-defined decorators stack (they are applied **bottom‑up**, i.e., the last decorator is the innermost):
 
 ```xell
-@log
-@debug
-fn compute(x): give x * 2 ;
-# `debug` is applied first, then `log` wraps the result
+fn double_result(f) :
+    give (x) => f(x) * 2
+;
+
+fn add_one(f) :
+    give (x) => f(x) + 1
+;
+
+@double_result
+@add_one
+fn compute(x): give x ;
+
+print(compute(1))    # 4: add_one first, then double_result
 ```
+
+The built-in debug directives (`@debug`, `@log`, `@profile`, …) are statements with their own syntax and do not stack this way.
 
 Decorators can be applied to:
 - Functions (`fn` and `async fn`)
@@ -202,8 +213,9 @@ Unknown categories are silently ignored – be careful with typos.
 Measures the execution time of a function.
 
 ```xell
-@profile fn heavy_computation()
-# When called, prints: [PROFILE] heavy_computation: 1.23ms
+fn heavy_computation(): give 42 ;
+
+@profile fn heavy_computation     # runs it and prints: [PROFILE] heavy_computation: …
 ```
 
 Can also be used standalone:
@@ -257,12 +269,12 @@ loop :
 ;
 
 @safe_loop(1000)
-while cond :
-    # ...
+loop :
+    if condition : break ;
 ;
 ```
 
-If the loop body does not contain a `break` (at the same nesting level), the interpreter will raise an error. This prevents infinite loops.
+`@safe_loop` applies to `loop` only, not `for` or `while`. If the loop body does not contain a `break` (at the same nesting level), the interpreter will raise an error. This prevents infinite loops.
 
 ### `@eager` – Eager Module Loading
 

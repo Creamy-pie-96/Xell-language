@@ -14,7 +14,7 @@ This guide teaches Xell in small, focused sections so you can learn one topic at
 - [Builtins and Standard Modules](builtins/builtins.md)
 - [Modules and Imports](modules/modules.md)
 - [Error Handling and Debugging](error_handling/error_handling.md)
-- [Dialects and @convert](dialects/dialects.md)
+- [Dialects and @grammar](dialects/dialects.md)
 
 ## Suggested Learning Path
 

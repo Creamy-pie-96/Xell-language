@@ -180,7 +180,7 @@ class Dog inherits Animal :
     fn speak(self): print("Woof!") ;
 ;
 
-d = Dog({ name: "Rex" })
+d = Dog(name: "Rex")
 d->speak()   # Woof!
 ```
 

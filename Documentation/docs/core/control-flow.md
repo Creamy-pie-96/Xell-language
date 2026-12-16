@@ -55,7 +55,7 @@ if x > 0 :
 For returning a value, see the [Expressions](expressions.md) section. The `if` expression uses the same keywords but with a different syntax:
 
 ```xell
-sign = if x > 0 : "positive" elif x == 0 : "zero" else : "negative" ;
+sign = if x > 0 : "positive" elif x == 0 : "zero" else : "negative"
 ```
 
 ---
@@ -70,10 +70,11 @@ for i in [1, 2, 3] :
 ;
 ```
 
-**Multiple targets:** destructuring
+**Unpacking each element:** `for [a, b] in …` is not supported; unpack inside the loop:
 
 ```xell
-for [a, b] in [[1, 2], [3, 4]] :
+for pair in [[1, 2], [3, 4]] :
+    a, b = pair
     print(a + b)
 ;
 ```
@@ -241,7 +242,7 @@ if "hello" :    # true (non‑empty string)
 
 ```xell
 m = { "a": 1, "b": 2 }
-for [key, val] in m :
+for key, val in m :
     print(key, val)
 ;
 ```

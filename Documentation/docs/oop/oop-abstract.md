@@ -20,8 +20,7 @@ Think of abstract classes as **blueprints for a family of classes** – they pro
 | `fn method(self): ... ;` | Concrete method (has body) | `fn describe(self): print("shape") ;` |
 | `class Child inherits Parent` | Subclass must implement all abstract methods | `class Circle inherits Shape : fn area(self): ... ;` |
 | Abstract method validation | Ensures all abstract methods are implemented | Automatic at class definition time |
-| `obj is AbstractClass` | Checks if `obj` is an instance of a subclass | `c is Shape` → `true` |
-| `belong AbstractClass` in `incase` | **Exact** name match (not abstract-aware) | `belong Shape` → `false` for a `Circle` |
+| `obj belong AbstractClass` | Checks if `obj` is an instance of a subclass (operator or `incase` clause) | `c belong Shape` → `true` |
 
 ---
 
@@ -253,33 +252,23 @@ c->describe()   # [LOG] Circle with radius 5
 
 ---
 
-## Abstract Classes and `is`
+## Abstract Classes and `belong`
 
-The `is` operator works with abstract classes – an instance of a concrete subclass is considered an instance of the abstract class.
-
-```xell
-abstract Shape : ;
-class Circle inherits Shape : ;
-
-c = Circle()
-print(c is Shape)   # true
-print(c is Circle)  # true
-```
-
-### `belong` in `incase` Does NOT Work with Abstract Classes
+An instance of a concrete subclass is considered an instance of the abstract class.
 
 ```xell
 abstract Shape : ;
 class Circle inherits Shape : ;
 
 c = Circle()
+print(c belong Shape)    # true
+print(c belong Circle)   # true
+
 incase c :
-    belong Shape : print("shape") ;   # ❌ does NOT match
-    belong Circle : print("circle") ; # ✅ matches
+    belong Shape : print("shape") ;   # ✅ matches
+    else : print("other") ;
 ;
 ```
-
-**Why:** `belong` uses exact name matching, not inheritance. Use `is` for polymorphic checks.
 
 ---
 
@@ -514,23 +503,15 @@ class Bad inherits Calculator :
 ;
 ```
 
-### 4. Using `belong` for Abstract Type Checks
+### 4. Using `is` for Abstract Type Checks
 
 ```xell
 abstract Shape : ;
 class Circle inherits Shape : ;
 
 c = Circle()
-incase c :
-    belong Shape : print("shape") ;   # ❌ does NOT match
-    else : print("other") ;
-;
-```
-
-**Use `is` instead:**
-
-```xell
-if c is Shape : print("shape") ;   # ✅ works
+print(c is Shape)       # false – `is` compares values
+print(c belong Shape)   # true
 ```
 
 ### 5. Declaring an Abstract Method in a Concrete Class

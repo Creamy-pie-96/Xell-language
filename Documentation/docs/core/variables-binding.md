@@ -147,7 +147,7 @@ print(y)    # 20
 **Renaming:**
 
 ```xell
-{ x: xPos, y: yPos } = point
+{ "x": xPos, "y": yPos } = point
 print(xPos)   # 10
 ```
 

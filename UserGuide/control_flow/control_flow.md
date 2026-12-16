@@ -97,7 +97,7 @@ if not (x == 0):
 
 ```xell
 x = 7
-if x gt 5 and x le 10:
+if x > 5 and x <= 10:
     print("between 6 and 10")
 ;
 ```

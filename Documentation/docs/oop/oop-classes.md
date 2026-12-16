@@ -70,6 +70,14 @@ class Person :
 
 ---
 
+A class body with nothing in it can be written with a lone `none`, a no-op member that is also allowed in `struct`, `interface` and `mixin` bodies:
+
+```xell
+class Marker : none ;
+```
+
+---
+
 ## Constructors: `__init__`
 
 The `__init__` method is the constructor. It's called when you instantiate a class.

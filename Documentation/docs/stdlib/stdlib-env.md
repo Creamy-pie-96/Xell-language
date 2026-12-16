@@ -115,7 +115,7 @@ Returns a map containing all environment variables (keys and values). This is eq
 
 ```xell
 all = env_list()
-for [key, val] in entries(all):
+for key, val in all:
     print(key + " = " + val)
 ;
 ```

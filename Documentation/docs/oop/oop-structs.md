@@ -99,6 +99,35 @@ print(r->area())   # 4
 
 ---
 
+## Static Fields and Methods
+
+`static` fields and methods belong to the struct itself. Access them through the struct name with `->`:
+
+```xell
+struct Point :
+    x = 0
+    y = 0
+    static count = 0
+
+    static fn origin() :
+        give Point()
+    ;
+
+    fn register(self) :
+        Point->count += 1
+    ;
+;
+
+p = Point()
+p->register()
+print(Point->count)        # 1
+print(Point->origin()->x)  # 0
+```
+
+A lone `none` is allowed as a no-op member, for example in an empty struct: `struct Marker : none ;`.
+
+---
+
 ## Constructing Instances
 
 ### Positional Construction

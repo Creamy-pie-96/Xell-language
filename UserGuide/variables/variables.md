@@ -78,16 +78,18 @@ items = [1, 2, 3]              # list
 point = (10, 20)               # tuple
 tags = {"a", "b"}             # set
 frozen = ~{1, 2, 3}            # frozen_set (immutable set)
-user = {name: "Ari", id: 1}   # map
+user = {"name": "Ari", "id": 1}   # map
 ```
 
 Note: frozen-set literal syntax is `~{...}`.
+
+String keys in maps are quoted. An unquoted key is an expression: `{name: 1}` uses the value of the variable `name`.
 
 ## Destructuring
 
 ```xell
 [a, b, ...rest] = [10, 20, 30, 40]
-{k: id, n: label} = {k: 7, n: "node"}
+{"k": id, "n": label} = {"k": 7, "n": "node"}
 ```
 
 ## Type inspection
@@ -118,7 +120,8 @@ print(typeof(user))
 
 ```xell
 value = "42"
-as_int = ~int(value)
+as_int = int(value)
+as_list = ~List((1, 2))     # tuple -> list
 ```
 
 `~` is also used for frozen-set literals (`~{...}`).

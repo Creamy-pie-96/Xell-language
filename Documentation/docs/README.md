@@ -97,7 +97,7 @@ New to Xell? Start here:
 | [REPL](tooling/repl.md) | Interactive REPL usage | Multi‑line input, history, shell commands, debug decorators |
 | [CLI](tooling/cli.md) | Command‑line interface | `xell <file>`, `-e`, `--check`, `--convert`, `--make_module`, `--terminal`, `--kernel` |
 | [Linting](tooling/linting.md) | Static analysis | `--check`, `--lint`, `--check-string`, `--check-symbols`, diagnostics |
-| [Dialect Conversion](tooling/dialect-conversion.md) | Dialect system | `@convert`, `.xesy` mapping, `--convert`, `--revert`, `--gen_xesy` |
+| [Dialect Conversion](tooling/dialect-conversion.md) | Dialect system | `@grammar`, `.xesy` mapping, `--convert`, `--revert`, `--gen_xesy` |
 | [Module Indexing](tooling/module-indexing.md) | Module indexing | `--make_module [--update]`, `.xell_meta`, `__xelcache__` |
 | [Debugging](tooling/debugging.md) | Debug & trace | `--trace-vars`, `--debug`, `@breakpoint`, `@watch`, `@profile`, `@log`, `@track` |
 | [Notebook Kernel](tooling/kernel.md) | Notebook kernel mode | `--kernel`, JSON protocol, cell execution |

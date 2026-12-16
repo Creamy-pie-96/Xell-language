@@ -200,6 +200,8 @@ Mutable, ordered collection of key‑value pairs. Keys can be any **hashable** v
 
 **Syntax:** `{ "key": "value", 42: "answer", (1,2): "tuple key" }`
 
+> **String keys must be quoted.** An unquoted key is an expression, as in Python: `{name: 1}` uses the value of the variable `name` as the key, and fails if `name` is undefined. Map destructuring follows the same rule: `{"name": n} = user`.
+
 **Operations:** indexing (`map["key"]`), assignment (`map["key"] = new_value`), `has` (key membership), `remove`, `keys`, `values`, `entries`.
 
 **Truthiness:** empty map `{}` is `false`, non‑empty is `true`.

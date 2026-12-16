@@ -15,8 +15,8 @@ Inheritance is a fundamental pillar of object‑oriented programming in Xell. Cl
 |----------------|--------------|-----------------|
 | `class Child inherits Parent1, Parent2` | Declares inheritance from one or more parents | `class Dog inherits Animal, Pet` |
 | `parent->method(args)` | Calls the parent's version of a method | `parent->__init__(name)` |
-| `obj is ClassName` | Checks if `obj` is an instance of `ClassName` (including subclasses) | `d is Animal` → `true` |
-| `belong ClassName` in `incase` | **Exact** type name match (not subtype‑aware) | `belong Animal` → `false` for a `Dog` instance |
+| `obj belong ClassName` | Checks if `obj` is an instance of `ClassName` (including subclasses) | `d belong Animal` → `true` |
+| `belong ClassName` in `incase` | The same check as a pattern clause | `belong Animal` matches a `Dog` instance |
 | `fn method(self) ;` | Abstract method (no body) in parent | `fn area(self) ;` |
 | Abstract method implementation | Subclass must implement all abstract methods | `fn area(self): give self->width * self->height ;` |
 
@@ -274,9 +274,9 @@ c->method()   # implemented
 
 ---
 
-## `is` – Instance‑of Check
+## `belong` – Instance‑of Check
 
-The `is` operator checks if an object is an instance of a class **or any of its subclasses**.
+The `belong` operator checks if an object is an instance of a class **or any of its subclasses**.
 
 ```xell
 class Animal : ;
@@ -284,36 +284,22 @@ class Dog inherits Animal : ;
 class Cat inherits Animal : ;
 
 d = Dog()
-print(d is Animal)   # true
-print(d is Dog)      # true
-print(d is Cat)      # false
+print(d belong Animal)   # true
+print(d belong Dog)      # true
+print(d belong Cat)      # false
+print(d not belong Cat)  # true
 ```
 
-This is a **subtype‑aware** check.
-
-### `is not` – Negated Instance‑of Check
-
-```xell
-print(d is not Cat)   # true
-```
-
-### `is` vs `belong` in `incase`
-
-**Critical distinction:**
-
-- `is` (operator): **subtype‑aware** – matches instances of the class or any subclass.
-- `belong` (in `incase`): **exact name match** – does **not** consider inheritance.
+The same check works as an `incase` clause:
 
 ```xell
 incase d :
-    belong Animal : print("Animal") ;   # ❌ does NOT match a Dog instance
-    belong Dog : print("Dog") ;         # ✅ matches
+    belong Animal : print("Animal") ;   # matches a Dog instance
+    else : print("other") ;
 ;
-
-if d is Animal : print("Animal") ;      # ✅ matches (subtype‑aware)
 ```
 
-**Use `is` for polymorphic type checks; use `belong` for exact type matching.**
+> `is` is **not** a type check: it compares values like `==`, so `d is Animal` is `false`.
 
 ---
 
@@ -442,9 +428,9 @@ shapes = [
 for shape in shapes:
     print("Area: " + str(shape->area()))
     print("Perimeter: " + str(shape->perimeter()))
-    if shape is Square :
+    if shape belong Square :
         print("  -> Square special behavior")
-    elif shape is Rectangle :
+    elif shape belong Rectangle :
         print("  -> Rectangle special behavior")
     else :
         print("  -> Other shape")
@@ -518,26 +504,18 @@ b = Bottom()
 b->hello()   # Left (first parent wins)
 ```
 
-### 3. Abstract Methods and `belong`
+### 3. Using `is` for a Type Check
 
 ```xell
-abstract Animal :
-    fn speak(self) ;
-;
-
-class Dog inherits Animal :
-    fn speak(self): print("Woof") ;
-;
+class Animal : ;
+class Dog inherits Animal : ;
 
 d = Dog()
-incase d :
-    belong Animal : print("Animal") ;   # ❌ does NOT match (belong is exact match)
-    belong Dog : print("Dog") ;         # ✅ matches
-;
-d is Animal       # ✅ true  – is checks inheritance
+print(d is Animal)       # false – `is` compares values
+print(d belong Animal)   # true
 ```
 
-This is a common source of confusion. Use `is` for polymorphic type checks (`belong` is only valid inside `incase` and performs exact type-name matching).
+Use `belong` for type checks, either as an operator or as an `incase` clause.
 
 ### 4. `parent` Is for Methods, Not Instance Fields
 

@@ -287,17 +287,17 @@ class App with Logger :
 
 ---
 
-## Mixins and `is`
+## Mixins and `belong`
 
-The `is` operator checks class inheritance (`inherits`), **not** `with` mixins.
+The `belong` operator checks class inheritance (`inherits`), **not** `with` mixins.
 
 ```xell
 mixin Loggable : ;
 class User with Loggable : ;
 
 u = User()
-print(u is User)       # true
-print(u is Loggable)   # false (is checks class inheritance, not mixins)
+print(u belong User)       # true
+print(u belong Loggable)   # false (mixins are not parent types)
 ```
 
 ---
@@ -524,7 +524,7 @@ mixin Bad :
 
 **Why it fails:** The parser explicitly checks for `__init__` in mixin bodies and rejects it.
 
-### 3. Expecting `is` or `belong` to Match Mixins
+### 3. Expecting `belong` to Match Mixins
 
 ```xell
 mixin Logger :
@@ -536,10 +536,10 @@ class User with Logger :
 ;
 
 u = User()
-print(u is Logger)   # false
+print(u belong Logger)   # false
 ```
 
-`is` only checks `inherits` parent classes, and `belong` only checks the exact class name.
+`belong` only checks the class and its `inherits` parents.
 
 ### 4. Using `with` Without a Class
 

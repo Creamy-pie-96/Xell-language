@@ -36,10 +36,10 @@ Supported forms from parser:
 ```xell
 @safe_loop
 loop:
-    # protected loop behavior
+    break    # the body must be able to exit
 ;
 
-@eager bring "my_module.xel"
+@eager bring * from "my_module.xel"
 ```
 
 - `@safe_loop` applies to `loop` statements.
@@ -72,8 +72,8 @@ Newly important/underdocumented areas:
 Example using verified modules:
 
 ```xell
-bring "threading"
-thread = thread_spawn(fn(): give 42 ;)
+bring * of threading
+thread = thread_spawn(() => 42)
 result = thread_join(thread)
 print(result)
 ```

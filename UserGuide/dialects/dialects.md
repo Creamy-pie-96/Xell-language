@@ -1,48 +1,37 @@
-# Dialects and `@convert`
+# Dialects (`.xesy`)
 
-This section explains how Xell supports custom syntax dialects through conversion.
+This section explains how Xell supports custom syntax dialects. See [Dialect conversion](../../Documentation/docs/tooling/dialect-conversion.md) for the full reference.
 
-## What `@convert` does
+## Creating a dialect
 
-`@convert` applies a dialect conversion step so alternate syntax can be translated into canonical Xell.
-
-```xell
-@convert "math.xesy"
-print("dialect syntax can be converted before parse")
+```bash
+xell --gen_xesy my.xesy
 ```
 
-## Typical workflow
+The file can rename keywords (`[KeyWords]`), respell operators (`[Operators]`), change the block layout (`[Meta] layout`) and override grammar rules (`[PEG]`).
 
-1. Write a dialect mapping file (`.xesy`).
-2. Add `@convert "your_dialect.xesy"` in the source.
-3. Run normally; source is converted before main parsing.
+## Using a dialect: `@grammar`
 
-```xell
-@convert "dsl.xesy"
-# dialect-friendly source follows
-```
-
-## Relationship to modules
-
-`@convert` can be used alongside module imports.
+A source file selects its dialect with an `@grammar` line. For example, with `fn = "def"` in `my.xesy`:
 
 ```xell
-@convert "team_style.xesy"
-bring "utils.xel"
-print("converted + imported")
+@grammar "my.xesy"
+
+def double(x): give x * 2 ;
+print(double(4))
 ```
+
+## Converting between dialects
+
+```bash
+xell --revert script.xel my.xesy    # canonical Xell -> dialect (adds @grammar)
+xell --convert script.xel           # dialect -> canonical Xell (drops @grammar)
+```
+
+Both commands rewrite the file in place.
 
 ## Best practices
 
 - Keep one dialect per project or directory when possible.
 - Version-control `.xesy` files with source.
-- Prefer clear conversion rules over ambiguous replacements.
-
-```xell
-# good: explicit conversion mapping in dialect file
-# avoid: overlapping keyword replacements
-```
-
-## Important note
-
-Decorator syntax supports `@convert` in ecosystem tooling and workflows, and docs/plans in this repository treat it as the main dialect entrypoint.
+- Prefer clear renames over ambiguous replacements.

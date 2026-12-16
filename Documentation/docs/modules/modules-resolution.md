@@ -402,7 +402,7 @@ bring Math   # If .xell_meta is missing, slow‑path scan will run
 
 ```xell
 # After adding a new module:
-touch new.xel
+touch("new.xel")        # needs: bring * of fs
 bring NewModule   # ❌ still missing if .xell_meta is stale
 ```
 

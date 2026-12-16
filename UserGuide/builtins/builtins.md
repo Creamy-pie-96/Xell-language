@@ -18,7 +18,7 @@ Examples: `abs`, `sqrt`, `pow`, `round`, `random`, `gcd`, `lcm`, `sin`, `cos`.
 ```xell
 print(abs(-4))
 print(sqrt(81))
-print(random_int(10))
+print(random_int(1, 10))
 ```
 
 ### `type` (type and conversion)
@@ -65,7 +65,7 @@ print(avg(vals))
 Examples: `get`, `entries`, `merge`, `delete_key`, `from_entries`.
 
 ```xell
-cfg = {host: "localhost"}
+cfg = {"host": "localhost"}
 print(get(cfg, "host", "none"))
 ```
 
@@ -134,8 +134,8 @@ print(x, s)
 
 ```xell
 vals = [1, 2, 3, 4]
-print(filter(x => x % 2 == 0, vals))
-print(reduce((a, b) => a + b, vals, 0))
+print(filter(vals, x => x % 2 == 0))
+print(reduce(vals, (a, b) => a + b, 0))
 ```
 
 ## Bring-required modules (Tier 2)
@@ -143,7 +143,7 @@ print(reduce((a, b) => a + b, vals, 0))
 ### `datetime`
 
 ```xell
-bring "datetime"
+bring * of datetime
 print(timestamp())
 print(format_date(now(), "%Y-%m-%d"))
 ```
@@ -151,28 +151,28 @@ print(format_date(now(), "%Y-%m-%d"))
 ### `regex`
 
 ```xell
-bring "regex"
+bring * of regex
 print(regex_match("hello123", "[a-z]+[0-9]+"))
 ```
 
 ### `fs`
 
 ```xell
-bring "fs"
+bring * of fs
 print(find(".", "*.xel"))
 ```
 
 ### `textproc`
 
 ```xell
-bring "textproc"
+bring * of textproc
 print(head("README.md", 5))
 ```
 
 ### `process`
 
 ```xell
-bring "process"
+bring * of process
 print(ps())
 print(hostname())
 ```
@@ -180,7 +180,7 @@ print(hostname())
 ### `sysmon`
 
 ```xell
-bring "sysmon"
+bring * of sysmon
 print(cpu_count())
 print(mem_total())
 ```
@@ -188,30 +188,30 @@ print(mem_total())
 ### `net`
 
 ```xell
-bring "net"
+bring * of net
 print(http_get("https://example.com"))
 ```
 
 ### `archive`
 
 ```xell
-bring "archive"
-zip_archive("out.zip", ["a.txt", "b.txt"])
+bring * of archive
+zip_archive("my_folder", "out.zip")
 ```
 
 ### `json`
 
 ```xell
-bring "json"
-obj = json_parse("{\"x\":1}")
+bring * of json
+obj = json_parse(r'{"x":1}')
 print(json_stringify(obj))
 ```
 
 ### `threading`
 
 ```xell
-bring "threading"
-t = thread_spawn(fn(): give 123 ;)
+bring * of threading
+t = thread_spawn(() => 123)
 print(thread_join(t))
 ```
 

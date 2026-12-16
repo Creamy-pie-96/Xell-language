@@ -223,14 +223,7 @@ Call a function by its name followed by arguments in parentheses:
 result = add(10, 20)
 ```
 
-**Paren‑less call shorthand:**  
-If a function takes a single primary expression as its argument, you can omit parentheses:
-
-```xell
-print "Hello"    # same as print("Hello")
-```
-
-This works with any function when the argument is a primary expression (literal, identifier, etc.) but is most commonly used with built‑ins.
+Parentheses are always required. `print "Hello"` is a `ParseError`; write `print("Hello")`.
 
 **Method calls:** `obj->method(args)` – see [Classes](../oop/oop-classes.md).
 

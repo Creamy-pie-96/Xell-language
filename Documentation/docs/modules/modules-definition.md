@@ -663,14 +663,13 @@ module Counter :
     export fn get_count(): give count ;
 ;
 
-# Both importers share the SAME module instance
-bring increment, get_count of Counter
-increment()
-print(get_count())   # 1
+# Both aliases refer to the SAME module instance
+bring Counter as A
+bring Counter as B
 
-bring Counter as C
-C->increment()
-print(C->get_count())   # 2 (same counter!)
+A->increment()
+print(A->get_count())   # 1
+print(B->get_count())   # 1 (same counter!)
 ```
 
 **Why:** Modules are cached globally – all importers share the same module object.

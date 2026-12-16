@@ -19,8 +19,7 @@ Think of interfaces as **blueprints for behavior** – they tell you what method
 | `fn method(params) ;` | Method signature (no body) in an interface | `fn area(self) ;` |
 | `implements Interface1, Interface2` | Class implements one or more interfaces | `class Circle implements Drawable` |
 | Interface validation | Ensures all interface methods are implemented | Automatic at class definition time |
-| `obj is ClassName` | Checks if `obj` is an instance of `ClassName` (or subclass) | `c is Circle` → `true` |
-| `belong ClassName` in `incase` | **Exact** type name match | `belong Drawable` → `false` for a `Circle` |
+| `obj belong ClassName` | Checks if `obj` is an instance of `ClassName` or a subclass (not interfaces) | `c belong Circle` → `true`, `c belong Drawable` → `false` |
 | Multiple interfaces | A class can implement many interfaces | `class Shape implements Drawable, Serializable` |
 
 ---
@@ -256,17 +255,17 @@ The class implements `Loggable` by inheriting the `log` method from the `Console
 
 ---
 
-## Interfaces and `is`
+## Interfaces and `belong`
 
-The `is` operator checks class inheritance (`parents`), **not** `implements` interfaces. So `c is Drawable` returns `false` even when `Circle` implements `Drawable`.
+The `belong` operator checks class inheritance (`inherits`), **not** `implements` interfaces. So `c belong Drawable` is `false` even when `Circle` implements `Drawable`.
 
 ```xell
 interface Drawable : ;
 class Circle implements Drawable : ;
 
 c = Circle()
-print(c is Circle)     # true
-print(c is Drawable)   # false (is checks class inheritance, not interfaces)
+print(c belong Circle)     # true
+print(c belong Drawable)   # false (interfaces are not parent types)
 ```
 
 ### Polymorphic Dispatch
@@ -438,7 +437,7 @@ for shape in shapes:
     shape->draw()
     shape->resize(2)
     print("New area: " + str(shape->get_area()))
-    if shape is Rectangle :
+    if shape belong Rectangle :
         shape->on_click(55, 55)
     ;
 ;
@@ -502,7 +501,7 @@ incase c :
 ;
 ```
 
-**Why:** `belong` uses exact type name matching, and `is` only checks class inheritance (`inherits`), not `implements`. Use `c is Circle` to check the concrete class.
+**Why:** `belong` only checks class inheritance (`inherits`), not `implements`. Use `c belong Circle` to check the concrete class.
 
 ### 5. Implementing Multiple Interfaces
 

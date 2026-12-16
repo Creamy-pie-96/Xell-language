@@ -156,7 +156,7 @@ After analyzing the entire codebase, here is the complete inventory of every lan
 |---|---------|-------|
 | 41 | **REPL** | Interactive shell, multi-line input, history |
 | 42 | **Linting** | `--check`, `--lint`, static analysis, unused variable detection, symbol collection |
-| 43 | **Dialect Conversion** | `@convert "map.xesy"`, `--convert`, `--revert`, `--gen_xesy` | Canonical ↔ custom keyword mapping |
+| 43 | **Dialect Conversion** | `@grammar "map.xesy"`, `--convert`, `--revert`, `--gen_xesy` | Canonical ↔ custom keyword mapping |
 | 44 | **Module Indexing** | `--make_module [--update]`, `.xell_meta`, `__xelcache__/` | Fast module resolution |
 | 45 | **Debugging** | `--trace-vars` (variable lifecycle JSON), `--debug` (IPC step-through) | `@breakpoint`, `@watch`, `@checkpoint`, `@profile`, `@log` |
 | 46 | **Notebook Kernel** | `--kernel` | JSON-over-stdout kernel protocol |
@@ -253,7 +253,7 @@ After analyzing the entire codebase, here is the complete inventory of every lan
 | `repl.md` | Interactive REPL | `xell` (no args), multi-line input (`\` at end of line), history | None |
 | `cli.md` | Command-line interface | `xell <file>`, `-e "<code>"`, `--check`, `--lint`, `--check-string`, `--check-symbols`, `--trace-vars`, `--debug`, `--make_module`, `--convert`, `--revert`, `--gen_xesy`, `--terminal`, `--kernel`, `--version`, `--help`, `--source-dir` | None |
 | `linting.md` | Static analysis | `--check`, `--lint`, `--check-string`, `--check-symbols` (symbol map JSON), static analyzer, unused variable detection, `"error"`/`"warning"`/`"hint"` severity levels | `cli.md` |
-| `dialect-conversion.md` | Dialect system | `@convert "map.xesy"`, `--convert`, `--revert`, `--gen_xesy`, `.xesy` file format, canonical ↔ custom keyword mapping | `cli.md` |
+| `dialect-conversion.md` | Dialect system | `@grammar "map.xesy"`, `--convert`, `--revert`, `--gen_xesy`, `.xesy` file format, canonical ↔ custom keyword mapping | `cli.md` |
 | `module-indexing.md` | Module indexing tool | `--make_module [--update]`, `.xell_meta` generation, `__xelcache__/`, source hashing, bytecode cache placeholder | `modules-resolution.md`, `cli.md` |
 | `debugging.md` | Debug & trace system | `--trace-vars` (variable lifecycle JSON), `--debug` (IPC step-through), `@breakpoint`, `@watch`, `@checkpoint`, `@profile`, `@log`, `@track`, `@notrack`, `@debug on/off/sample N`, `XELL_DEBUG_SOCKET` | `decorators.md`, `cli.md` |
 | `kernel.md` | Notebook kernel mode | `--kernel`, JSON protocol (`execute`, `reset`, `shutdown`), cell execution, `stdout`/`stderr` capture, `execution_count` | `cli.md` |

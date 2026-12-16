@@ -1095,7 +1095,7 @@ gzip_compress("large_file.txt")   # creates large_file.txt.gz
 ```xell
 bring * of json
 
-obj = json_parse('{"name": "Alice", "age": 30}')
+obj = json_parse(r'{"name": "Alice", "age": 30}')
 print(obj["name"])   # Alice
 json = json_pretty(obj, 2)
 write("data.json", json)

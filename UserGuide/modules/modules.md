@@ -5,27 +5,33 @@ This section explains how to split code into modules and import it safely.
 ## Basic `bring`
 
 ```xell
-bring "math_utils.xel"
+bring * from "math_utils.xel"
 ```
 
 ## Selective import
 
 ```xell
-from "math_utils.xel" import add, sub
+bring add, sub from "math_utils.xel"
 print(add(2, 3))
 ```
 
 ## Alias import
 
 ```xell
-from "math_utils.xel" import add as plus
+bring add from "math_utils.xel" as plus
 print(plus(1, 2))
 ```
 
-## Wildcard import
+## Module alias
 
 ```xell
-from "math_utils.xel" import * as M
+module math_utils:
+    export fn add(a, b):
+        give a + b
+    ;
+;
+
+bring math_utils as M
 print(M->add(5, 6))
 ```
 
@@ -63,7 +69,7 @@ You can also require paths/chains depending on your module shape.
 
 ```xell
 module app:
-    requires math -> algebra, geometry
+    requires algebra, geometry of math
 ;
 ```
 
@@ -72,8 +78,8 @@ module app:
 By default imports may be lazy. Use `@eager` to force immediate load.
 
 ```xell
-@eager bring "config.xel"
-@eager bring "db.xel"
+@eager bring * from "config.xel"
+@eager bring * from "db.xel"
 ```
 
 ## Module metadata
@@ -89,7 +95,7 @@ Module objects expose metadata such as:
 - `__args__`
 
 ```xell
-bring "my_mod.xel"
+bring my_mod from "my_mod.xel"
 print(my_mod->__name__)
 print(my_mod->__exports__)
 ```
@@ -103,6 +109,6 @@ export fn sq(x):
 ;
 
 # file: main.xel
-from "lib/math.xel" import sq
+bring sq from "lib/math.xel"
 print(sq(9))
 ```

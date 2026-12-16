@@ -216,11 +216,11 @@ shell { git status }
 shell { python3 --version }
 ```
 
-To capture output from a `shell` block, use `shell -> capture`:
+To capture output from a `shell` block, use `shell->capture` (no space around `->`). The result is a map with `stdout`, `stderr` and `exit_code`:
 
 ```xell
-output = shell -> capture { git log --oneline -n 5 }
-print(output)
+output = shell->capture { git log --oneline -n 5 }
+print(output->stdout)
 ```
 
 ---

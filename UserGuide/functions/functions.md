@@ -117,11 +117,12 @@ fn double(x):
 print(double(5))
 ```
 
-## Pipe operator with callables
+## Chaining higher-order functions
+
+`|>` is the [shell pipe](../../Documentation/docs/core/shell.md) for command strings; it does not pass values into function calls. Chain calls through variables or nest them.
 
 ```xell
-result = [1, 2, 3, 4]
-    |> filter(x => x % 2 == 0)
-    |> map(x => x * 10)
+evens = filter([1, 2, 3, 4], x => x % 2 == 0)
+result = map(evens, x => x * 10)
 print(result)
 ```

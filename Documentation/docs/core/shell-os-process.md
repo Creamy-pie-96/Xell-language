@@ -501,8 +501,8 @@ shell {
 
 ### 5. Expecting `os::run` / `os::run_capture` to have a timeout
 
-```xell
-# C++ API level:
+```cpp
+// C++ API level:
 auto res = os::run_capture("sleep 999");    // hangs forever — no timeout
 ```
 

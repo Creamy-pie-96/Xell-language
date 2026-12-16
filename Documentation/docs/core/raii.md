@@ -86,6 +86,8 @@ Resources are released in reverse order: `dest` then `source`. This ensures that
 If you only need the resource for its side effects (e.g., a lock that manages concurrency) and don't need the value returned by `__enter__`, use `_` as the binding name:
 
 ```xell
+bring * of threading
+
 let Mutex() be _ :
     # critical section
 ;
@@ -156,6 +158,8 @@ let File("example.txt", "r") be file :
 ### 2. Mutex locks (threading)
 
 ```xell
+bring * of threading
+
 m = Mutex()
 # in a thread:
 let m be _ :

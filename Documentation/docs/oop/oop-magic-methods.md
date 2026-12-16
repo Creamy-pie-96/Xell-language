@@ -431,7 +431,7 @@ class Vector :
     y = 0.0
 
     fn __eq__(self, other):
-        if other is not Vector :
+        if other not belong Vector :
             give false
         ;
         give self->x == other->x and self->y == other->y
@@ -568,14 +568,14 @@ class Vector :
     ;
 
     fn __add__(self, other):
-        if other is not Vector :
+        if other not belong Vector :
             throw TypeError("Vector + requires Vector")
         ;
         give Vector(self->x + other->x, self->y + other->y)
     ;
 
     fn __sub__(self, other):
-        if other is not Vector :
+        if other not belong Vector :
             throw TypeError("Vector - requires Vector")
         ;
         give Vector(self->x - other->x, self->y - other->y)
@@ -589,7 +589,7 @@ class Vector :
     ;
 
     fn __eq__(self, other):
-        if other is not Vector :
+        if other not belong Vector :
             give false
         ;
         give self->x == other->x and self->y == other->y

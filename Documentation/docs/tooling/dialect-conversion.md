@@ -22,13 +22,13 @@ A **dialect** in Xell is a `.xesy` file that tells the compiler how to parse Xel
 | `[PEG]`              | Add or override a PEG rule             | `IfStmt <- ...`                                  |
 | `{ ast_name: Node }` | Tag a PEG rule as a canonical AST node | `{ ast_name: IfStmt }`                           |
 | `slot_*` rule        | Named semantic slot the lowerer reads  | `SlotCond <- Expression { ast_name: slot_cond }` |
-| `gen xesy`           | Scaffold a new dialect file            | `xell gen xesy`                                  |
+| `--gen_xesy`         | Scaffold a new dialect file            | `xell --gen_xesy my.xesy`                        |
 
 ---
 
 ## Defining a Dialect
 
-Run `xell gen xesy` in a project to scaffold a dialect. The tool writes a `.xesy` file containing the three sections with sensible defaults, ready for editing:
+Run `xell --gen_xesy [output.xesy]` to scaffold a dialect. The tool writes a `.xesy` file containing the three sections with sensible defaults, ready for editing:
 
 ```ini
 [Meta]
@@ -51,7 +51,11 @@ version = "1"
 - The file is plain INI-like text; `#` starts a comment.
 - Only `[Meta]` is required. `[KeyWords]` and `[PEG]` may be empty.
 - Sections may appear in any order; the compiler collects them before validating.
-- Point the compiler at a dialect with the `--dialect <file>` option (or the equivalent build setting).
+- A source file selects its dialect with an `@grammar` line, which `xell --revert` adds for you. There is no command-line option for it:
+
+```xell
+@grammar "my.xesy"
+```
 
 ---
 
@@ -163,7 +167,7 @@ otherwise :
 
 Rules and behaviour:
 
-- **Keys must be known canonical keywords.** The valid set is exactly the keys of the internal `keywordRuleNames()` table (`fn`, `give`, `if`, `elif`, `else`, `for`, `while`, `in`, `break`, `continue`, `try`, `catch`, `finally`, `throw`, `incase`, `let`, `be`, `loop`, `do`, `bring`, `from`, `as`, `module`, `export`, `requires`, `enum`, `struct`, `class`, `inherits`, `immutable`, `private`, `protected`, `public`, `static`, `interface`, `implements`, `abstract`, `mixin`, `with`, `yield`, `async`, `await`, `true`, `false`, `none`, `and`, `or`, `not`, `is`, `belong`, `bind`, `eq`, `ne`, `gt`, `lt`, `ge`, `le`, `shell`, `of`). An unknown key is a **fatal validation error** that names the offending line.
+- **Keys must be known canonical keywords.** The valid set is exactly the keys of the internal `keywordRuleNames()` table (`fn`, `give`, `if`, `elif`, `else`, `for`, `while`, `in`, `break`, `continue`, `try`, `catch`, `finally`, `throw`, `incase`, `let`, `be`, `loop`, `do`, `bring`, `from`, `as`, `module`, `export`, `requires`, `enum`, `struct`, `class`, `inherits`, `immutable`, `private`, `protected`, `public`, `static`, `interface`, `implements`, `abstract`, `mixin`, `with`, `yield`, `async`, `await`, `true`, `false`, `none`, `and`, `or`, `not`, `is`, `belong`, `bind`, `shell`, `of`, `get`, `set`). An unknown key is a **fatal validation error** that names the offending line.
 - **Word boundaries are automatic.** Every custom keyword rule is emitted with `!IdentCont` after the literal, so `iffy` never parses as `if` + `fy`. You don't need to add boundary checks.
 - **Values may contain spaces**, but if the value ends with an identifier character the boundary check is added (`!IdentCont`); otherwise it is omitted, so a value ending in an operator (`=>`, `::`) works correctly.
 - The value `""` (the commented-out default in the scaffold) means "leave the canonical keyword unchanged" — the empty string is ignored.

@@ -222,10 +222,14 @@ catch e :
 
 ## Error Handling in Expression‑Mode
 
-`try`/`catch`/`finally` are **statements**, not expressions. They cannot be used as part of an expression. For expression‑mode error handling, use `throw` inside an expression (e.g., in a ternary) and catch it at a higher level.
+`try`/`catch`/`finally` and `throw` are **statements**, not expressions. To fail on one branch of a choice, use an `if` statement:
 
 ```xell
-result = if x > 0 : compute(x) else : throw "negative not allowed" ;
+if x > 0 :
+    result = compute(x)
+else :
+    throw "negative not allowed"
+;
 ```
 
 ---

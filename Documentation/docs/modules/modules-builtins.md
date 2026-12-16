@@ -206,7 +206,7 @@ bring * of threading
 shared = 0
 handles = []
 for i in range(10):
-    push(handles, thread_spawn(() => shared += 1))
+    push(handles, thread_spawn(() => : shared += 1 ;))
 ;
 for h in handles: thread_join(h) ;
 print(shared)   # 0 – each thread got its own deep copy

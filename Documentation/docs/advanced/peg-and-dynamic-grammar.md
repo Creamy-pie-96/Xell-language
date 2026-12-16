@@ -4,7 +4,7 @@
 
 ---
 
-Xell supports a **PEG (Parsing Expression Grammar) frontend** alongside its hand-written Lexer + Parser, enabling **custom syntax dialects** via `.xesy` files and the `@grammar` directive.
+Xell parses source with a **PEG (Parsing Expression Grammar) frontend** by default, which also enables **custom syntax dialects** via `.xesy` files and the `@grammar` directive. The older hand-written Lexer + Parser is kept behind the `--legacy` flag.
 
 ---
 

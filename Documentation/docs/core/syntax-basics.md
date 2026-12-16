@@ -39,7 +39,7 @@ Multi‑line comments can be placed anywhere whitespace is allowed.
 ### Block Termination and Newlines
 
 Unlike Python, **newlines are not significant** for block structure — Xell uses explicit `:` and `;` delimiters to start and end blocks.  
-Statements are separated by newlines (including inside blocks, REPL, and stdin). Semicolons (`;`) terminate blocks (`:` … `;`), not individual statements.
+A newline ends a statement (including inside blocks, REPL, and stdin). Semicolons (`;`) terminate blocks (`:` … `;`), not individual statements.
 
 ```xell
 x = 10
@@ -48,6 +48,32 @@ if x > 0 : print("positive") ;  # semicolon closes the if block
 ```
 
 A semicolon is required to close every block body (`:` … `;`).
+
+#### Several statements on one line
+
+Two statements on the same line must be separated by a dot (`.`), unless a block closer already separates them:
+
+```xell
+x = 10
+y = x . print(y)        # two statements
+```
+
+- `x = 1 y = 2` is a `ParseError`.
+- After a number, leave a space before the dot (`x = 1 . y = 2`): `1.` reads as an unfinished decimal and is a `LexerError`.
+- The dot is optional at the end of a line.
+
+#### Newlines inside expressions
+
+At statement level a newline ends the expression. Inside `( )`, `[ ]` and `{ }` an expression may continue across lines. A call's `(` must be on the same line as the callee, so a `(` at the start of a line begins a new statement:
+
+```xell
+total = (1
+    + 2)          # one expression
+
+greet = print
+greet
+("hi")            # two statements, not a call
+```
 
 #### Block syntax
 
@@ -120,7 +146,7 @@ Xell has several literal forms:
 - **Tuple**: `(1, 2, 3)` or `(1,)` for single element.
 - **Set**: `{1, 2, 3}` (mutable)
 - **Frozen set**: `~{1, 2, 3}` (immutable; `~{}` for empty)
-- **Map**: `{ "key": "value", "answer": 42 
+- **Map**: `{ "key": "value", "answer": 42 }`
 
 ---
 
@@ -132,9 +158,9 @@ Operators can be adjacent to identifiers and literals without spaces: `x+1` is p
 
 ---
 
-### Paren-less Calls
+### Calls Need Parentheses
 
-In statement position, Xell supports paren-less function/command calls (e.g., `print "hello"`).
+Every function call uses parentheses: `print("hello")`. There is no paren-less form, so `print "hello"` is a `ParseError`.
 
 ---
 

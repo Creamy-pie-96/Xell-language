@@ -72,7 +72,7 @@ class Square implements Shape:
 ```xell
 mixin JsonPrintable:
     fn to_json(self):
-        give "{name: \"{self->name}\"}"
+        give "name={self->name}"
     ;
 ;
 
@@ -88,15 +88,19 @@ print(u->to_json())
 
 ```xell
 class Config:
+    private:
+    secret = "token"
+
+    public:
     static env = "dev"
-    private secret = "token"
 
     fn reveal(self):
         give self->secret
     ;
 ;
 
-print(Config::env)
+print(Config->env)
+print(Config()->reveal())
 ```
 
 ## Properties
@@ -105,8 +109,8 @@ print(Config::env)
 class Temperature:
     c = 0
 
-    get f: self->c * 9/5 + 32;
-    set f(v): self->c = (v - 32) * 5/9;
+    get f(self): give self->c * 9 / 5 + 32 ;
+    set f(self, v): self->c = (v - 32) * 5 / 9 ;
 ;
 
 t = Temperature()
@@ -150,7 +154,7 @@ class Resource:
     ;
 ;
 
-let r be Resource():
+let Resource() be r:
     print("inside")
 ;
 ```

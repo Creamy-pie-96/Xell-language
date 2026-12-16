@@ -52,11 +52,11 @@ z = (2 + 3i) + (1 - 2i)   # 3 + 1i
 [1, 2] + [3, 4]        # [1, 2, 3, 4]
 ```
 
-**Repetition:**
+**Repetition:** `*` works on numbers only. Use `repeat` or a comprehension:
 
 ```xell
-"abc" * 3   # "abcabcabc"
-[0] * 5     # [0, 0, 0, 0, 0]
+repeat("abc", 3)          # "abcabcabc"
+[0 for i in range(5)]     # [0, 0, 0, 0, 0]
 ```
 
 ---
@@ -71,8 +71,10 @@ z = (2 + 3i) + (1 - 2i)   # 3 + 1i
 | `<` | Less than | `x < y` |
 | `>=` | Greater than or equal | `x >= y` |
 | `<=` | Less than or equal | `x <= y` |
-| `is` | Instance check / identity (for objects) | `obj is ClassName` |
-| `is not` | Negated instance check | `obj is not ClassName` |
+| `is` | Same as `==` | `x is none` |
+| `is not` | Same as `!=` | `x is not none` |
+| `belong` | Type check (includes subclasses) | `obj belong ClassName` |
+| `not belong` | Negated type check | `obj not belong ClassName` |
 | `in` | Membership | `x in container` |
 | `not in` | Negated membership | `x not in container` |
 
@@ -103,17 +105,24 @@ x > 0 and x < 10   # true (explicit `and`)
 
 Chained comparisons are evaluated left‑to‑right with short‑circuit semantics.
 
-**`is` – instance check:**
+**`is` compares values:**
+
+`is` and `is not` mean `==` and `!=`. They do **not** check types.
+
+**`belong` – type check:**
 
 ```xell
-class Animal : ; class Dog inherits Animal : ;
+class Animal : ;
+class Dog inherits Animal : ;
 
 d = Dog()
-d is Dog      # true
-d is Animal   # true (subclass matches parent)
+d belong Dog        # true
+d belong Animal     # true (subclass matches parent)
+d is Dog            # false (compares the instance with the class value)
+3 belong int        # true
 ```
 
-For non‑instance operands, `is` falls back to `==`.
+`belong` follows `inherits` (including abstract parents). It does not match `implements` interfaces or `with` mixins.
 
 **`in` – membership:**
 
