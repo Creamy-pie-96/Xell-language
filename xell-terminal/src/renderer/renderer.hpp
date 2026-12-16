@@ -74,6 +74,8 @@ namespace xterm
             has_viewport_ = true;
         }
         void clear_viewport() { has_viewport_ = false; }
+        /// Skip drawing the cell-grid canvas (cursor/selection too) while an overlay covers the workspace.
+        void set_canvas_hidden(bool hidden) { canvas_hidden_ = hidden; }
         PixelRect get_viewport() const { return viewport_rect_; }
         void set_backdrop_color(Color c) { backdrop_color_ = c; }
         void set_bar_cursor(bool enabled, Color accent)
@@ -129,6 +131,7 @@ namespace xterm
         float dpi_scale_ = 1.0f;
         PixelRect viewport_rect_{};
         bool has_viewport_ = false;
+        bool canvas_hidden_ = false;
         Color backdrop_color_ = Color::fromHex(0x070B12FF);
         const BackdropBlur *backdrop_blur_ = nullptr;
         const JellyField *jelly_field_ = nullptr;

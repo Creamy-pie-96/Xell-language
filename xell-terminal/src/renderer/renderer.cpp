@@ -463,7 +463,11 @@ namespace xterm
         // Copy up-to-date canvas texture to active viewport
         SDL_SetTextureBlendMode(canvas_texture_, hasBlurBackdrop ? SDL_BLENDMODE_BLEND : SDL_BLENDMODE_NONE);
         SDL_SetTextureAlphaMod(canvas_texture_, backdrop_color_.a);
-        if (jelly_field_ && jelly_field_->hasActiveSprings() && canvas_w_ > 0 && canvas_h_ > 0)
+        if (canvas_hidden_)
+        {
+            // A full-workspace overlay (Settings) owns this area: don't let the editor grid show through it.
+        }
+        else if (jelly_field_ && jelly_field_->hasActiveSprings() && canvas_w_ > 0 && canvas_h_ > 0)
         {
             const float x0 = static_cast<float>(origin_x);
             const float y0 = static_cast<float>(origin_y);
@@ -544,14 +548,14 @@ namespace xterm
         SDL_SetTextureBlendMode(canvas_texture_, SDL_BLENDMODE_BLEND);
 
         // Draw cursor overlay on window backbuffer
-        if (cursor_visible && buffer.cursor_visible && scroll_offset == 0)
+        if (!canvas_hidden_ && cursor_visible && buffer.cursor_visible && scroll_offset == 0)
         {
             draw_cursor(buffer.cursor_row, buffer.cursor_col,
                         buffer.cell_at(buffer.cursor_row, buffer.cursor_col), origin_x, origin_y);
         }
 
         // Draw selection overlay on window backbuffer
-        if (selection && selection->has_selection)
+        if (!canvas_hidden_ && selection && selection->has_selection)
         {
             SelectionPoint lo, hi;
             selection->get_ordered(lo, hi);

@@ -346,7 +346,7 @@ namespace xterm
     // Primitives
     // =========================================================================
 
-    void UIRenderer::renderDeformedRect(PixelRect r, Color c)
+    void UIRenderer::renderDeformedRect(PixelRect r, Color c, SDL_Texture *tex, SDL_FRect uv)
     {
         SDL_FColor sc = toSDLFColor(c);
         float x0 = static_cast<float>(r.x);
@@ -390,7 +390,13 @@ namespace xterm
         for (int iy = 0; iy < ny; ++iy)
         {
             for (int ix = 0; ix < nx; ++ix)
-                verts.push_back(SDL_Vertex{samplePinned(xs[ix], ys[iy]), sc, {0.0f, 0.0f}});
+            {
+                // UV follows the undeformed position, so a textured mesh is warped with the panel.
+                const float tu = (r.w > 0) ? (xs[ix] - x0) / static_cast<float>(r.w) : 0.0f;
+                const float tv = (r.h > 0) ? (ys[iy] - y0) / static_cast<float>(r.h) : 0.0f;
+                verts.push_back(SDL_Vertex{samplePinned(xs[ix], ys[iy]), sc,
+                                           {uv.x + tu * uv.w, uv.y + tv * uv.h}});
+            }
         }
         std::vector<int> indices;
         indices.reserve(static_cast<size_t>((nx - 1) * (ny - 1) * 6));
@@ -410,7 +416,7 @@ namespace xterm
                 indices.push_back(v01);
             }
         }
-        SDL_RenderGeometry(renderer_, nullptr, verts.data(), static_cast<int>(verts.size()),
+        SDL_RenderGeometry(renderer_, tex, verts.data(), static_cast<int>(verts.size()),
                            indices.data(), static_cast<int>(indices.size()));
     }
 
@@ -421,8 +427,22 @@ namespace xterm
         const bool doJelly = (jellyField_ && jellyField_->hasActiveSprings());
         if (backdropBlur_ && backdropBlur_->isActive() && window_ && frameWinW_ > 0 && frameWinH_ > 0)
         {
+            // While jelly springs move, panels are deformed quads sharing a global vertex grid over the
+            // full-window backdrop already drawn by Renderer::render. An undeformed per-panel backdrop
+            // rect here would not follow the deformation and would tear/leak at the edges.
             if (!doJelly)
+            {
                 backdropBlur_->renderBackdropRect(window_, frameWinW_, frameWinH_, r.x, r.y, r.w, r.h);
+            }
+            else
+            {
+                // Overlays (Settings) sit on top of already-drawn panels. Lay the opaque frosted base
+                // on the same deformed mesh as the tint, so nothing underneath leaks or stacks colour.
+                SDL_Texture *bt = nullptr;
+                SDL_FRect uv{};
+                if (backdropBlur_->backdropSource(window_, frameWinW_, frameWinH_, r.x, r.y, r.w, r.h, bt, uv))
+                    renderDeformedRect(r, Color{255, 255, 255, 255}, bt, uv);
+            }
             SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
         }
         else

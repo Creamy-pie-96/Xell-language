@@ -725,6 +725,9 @@ int main(int argc, char *argv[])
             needs_redraw = true;
         }
 
+        if (backdropBlur.pollWallpaperChange())
+            needs_redraw = true; // desktop wallpaper changed: hot-reload the frosted backdrop
+
         SDL_Event event;
         if (SDL_WaitEventTimeout(&event, wait_timeout_ms))
         {
@@ -1460,12 +1463,14 @@ int main(int argc, char *argv[])
                     ide_buffer.cursor_row = ideOutput.cursorRow;
                     ide_buffer.cursor_col = ideOutput.cursorCol;
                 }
+                renderer.set_canvas_hidden(settingsPanel.isOpen());
                 renderer.render(ide_buffer, showCursor, 0, nullptr);
             }
             else
             {
                 // Terminal mode: snapshot of the engine into the canvas.
                 bool showCursor = termView && termView->renderToCanvas(buffer);
+                renderer.set_canvas_hidden(false);
                 renderer.render(buffer, cursor_visible && showCursor, 0, nullptr);
             }
 

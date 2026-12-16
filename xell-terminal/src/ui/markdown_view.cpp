@@ -246,6 +246,72 @@ namespace xterm
             return y - startY;
         }
 
+        // Wrap text into lines that fit width w: break at spaces, hard-break
+        // words longer than w (UTF-8 aware). Honors embedded '\n'.
+        std::vector<std::string> wrapPlain(UIRenderer &ui, const std::string &text, UIFontRole role, int w)
+        {
+            std::vector<std::string> out;
+            w = std::max(8, w);
+            auto fits = [&](const std::string &s)
+            { return ui.measureText(s, role).first <= w; };
+            size_t start = 0;
+            while (start <= text.size())
+            {
+                size_t nl = text.find('\n', start);
+                std::string para = text.substr(start, nl == std::string::npos ? std::string::npos : nl - start);
+                std::string cur;
+                auto flush = [&]()
+                { out.push_back(cur); cur.clear(); };
+                size_t i = 0;
+                while (i < para.size())
+                {
+                    size_t j = i;
+                    bool sp = (para[i] == ' ' || para[i] == '\t');
+                    while (j < para.size() && ((para[j] == ' ' || para[j] == '\t') == sp))
+                        ++j;
+                    std::string tok = para.substr(i, j - i);
+                    i = j;
+                    if (fits(cur + tok))
+                    {
+                        cur += tok;
+                        continue;
+                    }
+                    if (sp)
+                    {
+                        if (!cur.empty())
+                            flush();
+                        continue;
+                    }
+                    if (!cur.empty())
+                        flush();
+                    if (fits(tok))
+                    {
+                        cur = tok;
+                        continue;
+                    }
+                    // hard-break an over-long word by codepoint
+                    size_t k = 0;
+                    while (k < tok.size())
+                    {
+                        size_t n = 1;
+                        while (k + n < tok.size() && (static_cast<unsigned char>(tok[k + n]) & 0xC0) == 0x80)
+                            ++n;
+                        if (!cur.empty() && !fits(cur + tok.substr(k, n)))
+                            flush();
+                        cur += tok.substr(k, n);
+                        k += n;
+                    }
+                }
+                out.push_back(cur);
+                if (nl == std::string::npos)
+                    break;
+                start = nl + 1;
+            }
+            if (out.empty())
+                out.emplace_back();
+            return out;
+        }
+
         struct RenderCtx
         {
             UIRenderer &ui;
@@ -324,23 +390,118 @@ namespace xterm
 
         void renderTableNode(RenderCtx &ctx, cmark_node *tableNode, int xOffset, int maxW)
         {
-            uint16_t cols = cmark_gfm_extensions_get_table_columns(tableNode);
+            const int cols = cmark_gfm_extensions_get_table_columns(tableNode);
             if (cols == 0)
                 return;
 
             const int smallH = ctx.ui.lineHeight(UIFontRole::UISmall);
-            const int rowH = smallH + 10;
-            const int cellPad = 8;
+            const int lineStep = smallH + 2;
+            const int cellPadX = 8;
+            const int cellPadY = 5;
             const int tableX = ctx.area.x + xOffset;
-            const int colW = std::max(36, maxW / static_cast<int>(cols));
-            const int tableW = colW * static_cast<int>(cols);
 
-            int rowCount = 0;
-            for (cmark_node *r = cmark_node_first_child(tableNode); r; r = cmark_node_next(r))
-                if (cmark_node_get_type(r) == CMARK_NODE_TABLE_ROW)
-                    ++rowCount;
+            // Gather cell text per row.
+            struct Row
+            {
+                bool hdr;
+                std::vector<std::string> cells;
+            };
+            std::vector<Row> rows;
+            for (cmark_node *row = cmark_node_first_child(tableNode); row; row = cmark_node_next(row))
+            {
+                if (cmark_node_get_type(row) != CMARK_NODE_TABLE_ROW)
+                    continue;
+                Row r;
+                r.hdr = (cmark_gfm_extensions_get_table_row_is_header(row) != 0);
+                for (cmark_node *cell = cmark_node_first_child(row); cell && static_cast<int>(r.cells.size()) < cols;
+                     cell = cmark_node_next(cell))
+                {
+                    std::vector<InlineRun> runs;
+                    collectInlineRuns(cell, r.hdr, false, false, "", runs);
+                    std::string flat;
+                    for (const auto &rn : runs)
+                        flat += rn.text;
+                    r.cells.push_back(std::move(flat));
+                }
+                r.cells.resize(cols);
+                rows.push_back(std::move(r));
+            }
 
-            const int tableH = rowCount * rowH;
+            // Column widths: content-based, shrunk to fit maxW (cells then wrap).
+            std::vector<int> natural(cols, 36);
+            for (const auto &r : rows)
+                for (int c = 0; c < cols; ++c)
+                {
+                    int w = 0;
+                    size_t st = 0;
+                    const std::string &t = r.cells[c];
+                    while (st <= t.size())
+                    {
+                        size_t nl = t.find('\n', st);
+                        w = std::max(w, ctx.ui.measureText(t.substr(st, nl == std::string::npos ? std::string::npos : nl - st),
+                                                           r.hdr ? UIFontRole::UISemiBold : UIFontRole::UISmall).first);
+                        if (nl == std::string::npos)
+                            break;
+                        st = nl + 1;
+                    }
+                    natural[c] = std::max(natural[c], w + cellPadX * 2);
+                }
+            std::vector<int> colW = natural;
+            int total = 0;
+            for (int w : colW)
+                total += w;
+            if (total > maxW)
+            {
+                // Water-fill: columns narrower than the fair share keep their size.
+                const int minW = 36;
+                std::vector<bool> fixed(cols, false);
+                int remaining = std::max(maxW, minW * cols);
+                int free = cols;
+                bool changed = true;
+                while (changed && free > 0)
+                {
+                    changed = false;
+                    int share = remaining / free;
+                    for (int c = 0; c < cols; ++c)
+                        if (!fixed[c] && natural[c] <= share)
+                        {
+                            fixed[c] = true;
+                            colW[c] = natural[c];
+                            remaining -= natural[c];
+                            --free;
+                            changed = true;
+                        }
+                }
+                if (free > 0)
+                {
+                    int share = std::max(minW, remaining / free);
+                    for (int c = 0; c < cols; ++c)
+                        if (!fixed[c])
+                            colW[c] = share;
+                }
+            }
+            int tableW = 0;
+            for (int w : colW)
+                tableW += w;
+
+            // Wrap every cell, derive row heights.
+            std::vector<std::vector<std::vector<std::string>>> wrapped(rows.size());
+            std::vector<int> rowH(rows.size());
+            int tableH = 0;
+            for (size_t ri = 0; ri < rows.size(); ++ri)
+            {
+                int maxLines = 1;
+                for (int c = 0; c < cols; ++c)
+                {
+                    wrapped[ri].push_back(wrapPlain(ctx.ui, rows[ri].cells[c],
+                                                    rows[ri].hdr ? UIFontRole::UISemiBold : UIFontRole::UISmall,
+                                                    colW[c] - cellPadX * 2));
+                    maxLines = std::max(maxLines, static_cast<int>(wrapped[ri][c].size()));
+                }
+                rowH[ri] = maxLines * lineStep + cellPadY * 2 - 2;
+                tableH += rowH[ri];
+            }
+
             const int topDrawY = ctx.area.y + ctx.y - ctx.scrollY;
             if (ctx.actuallyDraw && topDrawY + tableH >= ctx.area.y && topDrawY <= ctx.area.y + ctx.area.h)
             {
@@ -353,45 +514,43 @@ namespace xterm
                 }
             }
 
-            int rIdx = 0;
-            for (cmark_node *row = cmark_node_first_child(tableNode); row; row = cmark_node_next(row))
+            int yOff = 0;
+            for (size_t ri = 0; ri < rows.size(); ++ri)
             {
-                if (cmark_node_get_type(row) != CMARK_NODE_TABLE_ROW)
-                    continue;
-                bool isHdr = (cmark_gfm_extensions_get_table_row_is_header(row) != 0);
-                int ry = ctx.area.y + ctx.y + rIdx * rowH - ctx.scrollY;
+                const bool isHdr = rows[ri].hdr;
+                const int rh = rowH[ri];
+                int ry = ctx.area.y + ctx.y + yOff - ctx.scrollY;
 
-                if (ctx.actuallyDraw && ry + rowH >= ctx.area.y && ry <= ctx.area.y + ctx.area.h)
+                if (ctx.actuallyDraw && ry + rh >= ctx.area.y && ry <= ctx.area.y + ctx.area.h)
                 {
                     if (isHdr)
-                        ctx.ui.fillRect({tableX + 1, ry + 1, tableW - 2, rowH - 1}, ctx.theme.controls.itemHover);
-                    if (rIdx > 0)
+                        ctx.ui.fillRect({tableX + 1, ry + 1, tableW - 2, rh - 1}, ctx.theme.controls.itemHover);
+                    if (ri > 0)
                         ctx.ui.drawHairlineH(tableX, ry, tableW, ctx.theme.surfaces.borderSubtle);
-                    if (ctx.surfacesOut && rIdx > 0 && tableW >= 24 && ry >= ctx.area.y && ry <= ctx.area.y + ctx.area.h)
+                    if (ctx.surfacesOut && ri > 0 && tableW >= 24 && ry >= ctx.area.y && ry <= ctx.area.y + ctx.area.h)
                     {
                         ctx.surfacesOut->push_back({ctx.surfaceSeq++, static_cast<float>(tableX), static_cast<float>(ry),
                                                     static_cast<float>(tableW), 2.0f, SurfaceKind::PanelTop});
                     }
 
-                    int cIdx = 0;
-                    for (cmark_node *cell = cmark_node_first_child(row); cell && cIdx < cols; cell = cmark_node_next(cell))
+                    int cx = tableX;
+                    for (int c = 0; c < cols; ++c)
                     {
-                        if (cIdx > 0)
-                            ctx.ui.drawHairlineV(tableX + cIdx * colW, ry, rowH, ctx.theme.surfaces.borderSubtle);
-
-                        std::vector<InlineRun> runs;
-                        collectInlineRuns(cell, isHdr, false, false, "", runs);
-                        std::string flat;
-                        for (const auto &rn : runs)
-                            flat += rn.text;
-                        ctx.ui.drawText(tableX + cIdx * colW + cellPad, ry + (rowH - smallH) / 2, flat,
-                                        isHdr ? UIFontRole::UISemiBold : UIFontRole::UISmall,
-                                        isHdr ? ctx.theme.text.primary : ctx.bodyCol,
-                                        std::max(12, colW - cellPad * 2));
-                        ++cIdx;
+                        if (c > 0)
+                            ctx.ui.drawHairlineV(cx, ry, rh, ctx.theme.surfaces.borderSubtle);
+                        int ly = ry + cellPadY - 1;
+                        for (const auto &line : wrapped[ri][c])
+                        {
+                            ctx.ui.drawText(cx + cellPadX, ly, line,
+                                            isHdr ? UIFontRole::UISemiBold : UIFontRole::UISmall,
+                                            isHdr ? ctx.theme.text.primary : ctx.bodyCol,
+                                            colW[c] - cellPadX);
+                            ly += lineStep;
+                        }
+                        cx += colW[c];
                     }
                 }
-                ++rIdx;
+                yOff += rh;
             }
             ctx.y += tableH + 8;
         }
@@ -433,6 +592,16 @@ namespace xterm
                     codeLines.push_back(ln);
                 if (codeLines.empty())
                     codeLines.push_back("");
+                {
+                    std::vector<std::string> vis;
+                    for (const auto &cl : codeLines)
+                    {
+                        auto parts = wrapPlain(ctx.ui, cl, UIFontRole::MonoSmall, std::max(20, maxW - 20));
+                        for (auto &pt : parts)
+                            vis.push_back(std::move(pt));
+                    }
+                    codeLines = std::move(vis);
+                }
 
                 const int smallH = ctx.ui.lineHeight(UIFontRole::UISmall);
                 const int codeH = ctx.ui.lineHeight(UIFontRole::MonoSmall);
@@ -469,7 +638,7 @@ namespace xterm
                     {
                         int ly = card.y + hdrH + pad - 2 + static_cast<int>(li) * lineStep;
                         ctx.ui.drawText(card.x + 10, ly, codeLines[li], UIFontRole::MonoSmall,
-                                        ctx.theme.text.primary, std::max(20, card.w - 20));
+                                        ctx.theme.text.primary, card.w);
                         if (ctx.surfacesOut && !codeLines[li].empty() && ly >= ctx.area.y && ly + codeH <= ctx.area.y + ctx.area.h)
                         {
                             int lw = std::min(card.w - 20, ctx.ui.measureText(codeLines[li], UIFontRole::MonoSmall).first);

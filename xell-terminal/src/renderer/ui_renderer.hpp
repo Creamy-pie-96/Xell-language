@@ -164,7 +164,7 @@ namespace xterm
         bool initPlayIconTexture();
         bool initFrostedNoiseTexture();
         bool loadFonts();
-        void renderDeformedRect(PixelRect r, Color c);
+        void renderDeformedRect(PixelRect r, Color c, SDL_Texture *tex = nullptr, SDL_FRect uv = SDL_FRect{0, 0, 1, 1});
         void drawTexturedQuad(SDL_Texture *tex, float x, float y, float w, float h, Color tint);
         void closeFonts();
         void clearSlotAtlas(FontSlot &slot);
