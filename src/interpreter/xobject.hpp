@@ -773,6 +773,20 @@ namespace xell
             return false;
         }
 
+        // Type check behind `belong`: the class itself, or anything it gets
+        // through `inherits`, `with` or `implements`, transitively.
+        // Not for access control: a mixin must not grant `protected` access.
+        bool belongsTo(const std::string &typeName) const
+        {
+            if (name == typeName)
+                return true;
+            for (const auto *group : {&parents, &mixins, &interfaces})
+                for (const auto &def : *group)
+                    if (def->belongsTo(typeName))
+                        return true;
+            return false;
+        }
+
         // Look up a static field by name (own then parents)
         const XStructFieldInfo *findStaticField(const std::string &fieldName) const
         {

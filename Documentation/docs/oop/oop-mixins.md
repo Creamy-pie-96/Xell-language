@@ -289,15 +289,16 @@ class App with Logger :
 
 ## Mixins and `belong`
 
-The `belong` operator checks class inheritance (`inherits`), **not** `with` mixins.
+The `belong` operator matches `with` mixins as well as `inherits` parents, including mixins that a parent class brought in.
 
 ```xell
 mixin Loggable : ;
 class User with Loggable : ;
+class Admin inherits User : ;
 
-u = User()
-print(u belong User)       # true
-print(u belong Loggable)   # false (mixins are not parent types)
+print(User() belong User)        # true
+print(User() belong Loggable)    # true
+print(Admin() belong Loggable)   # true (through User)
 ```
 
 ---
@@ -524,24 +525,7 @@ mixin Bad :
 
 **Why it fails:** The parser explicitly checks for `__init__` in mixin bodies and rejects it.
 
-### 3. Expecting `belong` to Match Mixins
-
-```xell
-mixin Logger :
-    fn log(self): print("log") ;
-;
-
-class User with Logger :
-    # No own log() method
-;
-
-u = User()
-print(u belong Logger)   # false
-```
-
-`belong` only checks the class and its `inherits` parents.
-
-### 4. Using `with` Without a Class
+### 3. Using `with` Without a Class
 
 ```xell
 with Loggable   # ❌ syntax error – `with` must follow a class definition
@@ -549,7 +533,7 @@ with Loggable   # ❌ syntax error – `with` must follow a class definition
 
 **Why it fails:** `with` is only valid in the context of a class definition (`class Name inherits Parents with Mixins`).
 
-### 5. Creating a Mixin That Depends on a Field the Class Doesn't Have
+### 4. Creating a Mixin That Depends on a Field the Class Doesn't Have
 
 ```xell
 mixin Bad :
@@ -568,7 +552,7 @@ u->process()   # ❌ runtime error – missing_field not found
 
 **Why it fails:** Mixins cannot enforce that a class has a particular field. Document the required fields for your mixin.
 
-### 6. Relying on Mixin Order for Complex Overrides
+### 5. Relying on Mixin Order for Complex Overrides
 
 ```xell
 mixin A :
@@ -588,7 +572,7 @@ print(C()->compute())   # 10 (first mixin wins)
 
 If you change the order to `with B, A`, the result changes to `20`. This can be surprising. For complex overrides, define the method explicitly in the class.
 
-### 7. Using `parent` in a Mixin
+### 6. Using `parent` in a Mixin
 
 ```xell
 mixin Logger :
@@ -600,7 +584,7 @@ mixin Logger :
 
 **Why it fails:** Mixins cannot inherit from other mixins or classes, so `parent` is not defined inside mixin methods.
 
-### 8. Expecting Mixin Fields to Be Isolated
+### 7. Expecting Mixin Fields to Be Isolated
 
 ```xell
 mixin Counter :
@@ -617,7 +601,7 @@ print(B()->count)   # 0 (isolated – each class has its own copy)
 
 **This actually works correctly.** The pitfall would be expecting them to share state. They do not – each class gets its own independent copy of the mixin's fields.
 
-### 9. Using Mixins for State That Needs Construction Logic
+### 8. Using Mixins for State That Needs Construction Logic
 
 ```xell
 mixin Cache :

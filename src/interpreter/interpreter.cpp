@@ -4657,7 +4657,7 @@ namespace xell
             return obj.isFrozenSet();
         // Check for custom class/struct instances
         if (obj.isInstance())
-            return obj.asInstance().structDef->isOrInherits(typeName); // subtype-aware
+            return obj.asInstance().structDef->belongsTo(typeName); // parents, mixins, interfaces
         return false; // unknown type name
     }
 

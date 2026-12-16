@@ -62,9 +62,9 @@ incase value :
 
 **Supported type names:**
 - Built‑ins: `int`, `float`, `complex`, `bool`, `string`, `list`, `tuple`, `set`, `frozen_set`, `map`, `func`, `bytes`, `none`, `num` (int or float)
-- Custom classes/structs: the named type or any subclass of it (case‑sensitive)
+- Custom classes/structs: any instance that is, inherits, mixes in or implements the named type (case‑sensitive)
 
-> **Note:** `belong` follows class inheritance (`belong Animal` matches a `Dog`), but does not match `implements` interfaces or `with` mixins. It also works as an operator outside `incase`: `d belong Animal`.
+> **Note:** `belong` follows class inheritance (`belong Animal` matches a `Dog`) and also matches `implements` interfaces and `with` mixins, including those of parent classes. It also works as an operator outside `incase`: `d belong Animal`.
 >
 > Built-in type names supported by `belong`: `int`, `float`, `complex`, `bool`, `none`, `string`/`str`, `bytes`, `list`, `tuple`, `set`, `frozen_set`/`iset`, `map`, `func`, `num`/`number`.
 

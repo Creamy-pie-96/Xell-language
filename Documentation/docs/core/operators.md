@@ -122,7 +122,7 @@ d is Dog            # false (compares the instance with the class value)
 3 belong int        # true
 ```
 
-`belong` follows `inherits` (including abstract parents). It does not match `implements` interfaces or `with` mixins.
+`belong` is true for the object's own class and for everything it gets through `inherits` (including abstract parents), `with` mixins and `implements` interfaces, however far up the chain. To require the exact class, compare `type(obj) == "Dog"`.
 
 **`in` – membership:**
 

@@ -418,6 +418,76 @@ c->foo()
 }
 
 // ============================================================================
+// `belong` with interfaces and mixins
+// ============================================================================
+
+static void testBelongPolymorphic()
+{
+    std::cout << "\n===== belong: interfaces and mixins =====\n";
+
+    const std::string defs = R"XEL(
+interface LivingThing :
+    fn alive(self) ;
+;
+interface Unused : ;
+mixin Breathing :
+    fn breathe(self) : give "in" ;
+;
+class Animal with Breathing implements LivingThing :
+    fn alive(self) : give true ;
+;
+class Dog inherits Animal : ;
+rex = Dog()
+)XEL";
+
+    // The legacy parser has no `belong` operator, only the incase/catch clause.
+    if (xell_test::usePegFrontend())
+    runTest("direct and inherited interfaces and mixins", [&]()
+            {
+        auto out = runXell(defs + R"XEL(
+a = Animal()
+print(a belong LivingThing, a belong Breathing)
+print(rex belong LivingThing, rex belong Breathing, rex belong Animal)
+print(rex belong Unused, rex not belong LivingThing, rex not belong Unused)
+)XEL");
+        XASSERT_EQ(out.size(), 3u);
+        XASSERT_EQ(out[0], "true true");
+        XASSERT_EQ(out[1], "true true true");
+        XASSERT_EQ(out[2], "false false true"); });
+
+    runTest("incase belong", [&]()
+            {
+        auto out = runXell(defs + R"XEL(
+incase rex :
+    belong LivingThing : print("living") ;
+    else : print("other") ;
+;
+kind = incase rex :
+    belong Breathing : "breathes"
+    else : "no"
+;
+print(kind)
+)XEL");
+        XASSERT_EQ(out.size(), 2u);
+        XASSERT_EQ(out[0], "living");
+        XASSERT_EQ(out[1], "breathes"); });
+
+    runTest("mixin does not grant protected access", []()
+            { XASSERT(expectError<AccessError>(R"XEL(
+mixin M : ;
+class Owner with M :
+    protected:
+    secret = 1
+;
+class Other with M :
+    public:
+    fn peek(self, o) : give o->secret ;
+;
+print(Other()->peek(Owner()))
+)XEL")); });
+}
+
+// ============================================================================
 // Main
 // ============================================================================
 
@@ -430,6 +500,7 @@ int main()
     testMultipleInterfaces();
     testInterfacesWithInheritance();
     testEdgeCases();
+    testBelongPolymorphic();
 
     std::cout << "\n========================================\n";
     std::cout << "Total: " << (g_passed + g_failed)

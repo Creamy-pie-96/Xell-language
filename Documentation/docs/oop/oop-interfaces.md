@@ -19,7 +19,7 @@ Think of interfaces as **blueprints for behavior** – they tell you what method
 | `fn method(params) ;` | Method signature (no body) in an interface | `fn area(self) ;` |
 | `implements Interface1, Interface2` | Class implements one or more interfaces | `class Circle implements Drawable` |
 | Interface validation | Ensures all interface methods are implemented | Automatic at class definition time |
-| `obj belong ClassName` | Checks if `obj` is an instance of `ClassName` or a subclass (not interfaces) | `c belong Circle` → `true`, `c belong Drawable` → `false` |
+| `obj belong ClassName` | Checks if `obj` is an instance of `ClassName`, inherits it, or implements it | `c belong Circle` → `true`, `c belong Drawable` → `true` |
 | Multiple interfaces | A class can implement many interfaces | `class Shape implements Drawable, Serializable` |
 
 ---
@@ -257,7 +257,7 @@ The class implements `Loggable` by inheriting the `log` method from the `Console
 
 ## Interfaces and `belong`
 
-The `belong` operator checks class inheritance (`inherits`), **not** `implements` interfaces. So `c belong Drawable` is `false` even when `Circle` implements `Drawable`.
+The `belong` operator matches `implements` interfaces as well as `inherits` parents, including interfaces that a parent class implements. This lets a function ask for a contract without caring about the concrete class.
 
 ```xell
 interface Drawable : ;
@@ -265,7 +265,7 @@ class Circle implements Drawable : ;
 
 c = Circle()
 print(c belong Circle)     # true
-print(c belong Drawable)   # false (interfaces are not parent types)
+print(c belong Drawable)   # true
 ```
 
 ### Polymorphic Dispatch
@@ -488,22 +488,7 @@ d = Drawable()   # ❌ TypeError – cannot instantiate interface
 
 **Why:** Interfaces are not constructible – they only define contracts. Use a class that implements the interface.
 
-### 4. `belong` and `is` Do NOT Match Interfaces
-
-```xell
-interface Drawable : ;
-class Circle implements Drawable : ;
-
-c = Circle()
-incase c :
-    belong Drawable : print("drawable") ;   # ❌ does NOT match
-    belong Circle : print("circle") ;       # ✅ matches
-;
-```
-
-**Why:** `belong` only checks class inheritance (`inherits`), not `implements`. Use `c belong Circle` to check the concrete class.
-
-### 5. Implementing Multiple Interfaces
+### 4. Implementing Multiple Interfaces
 
 A class can implement multiple interfaces at once:
 
@@ -526,7 +511,7 @@ i->method_a()   # A
 i->method_b()   # B
 ```
 
-### 6. Interface Validation Happens at Class Definition Time
+### 5. Interface Validation Happens at Class Definition Time
 
 ```xell
 interface Logger :
@@ -542,7 +527,7 @@ class App implements Logger :
 
 This is a compile‑time (parser‑time) check, not a runtime check.
 
-### 7. Mixin Methods Count Toward Interface Implementation
+### 6. Mixin Methods Count Toward Interface Implementation
 
 ```xell
 interface Loggable :
@@ -561,7 +546,7 @@ a = App()
 a->log("test")   # test
 ```
 
-### 8. Parent Methods Count Toward Interface Implementation
+### 7. Parent Methods Count Toward Interface Implementation
 
 ```xell
 interface Drawable :
@@ -614,22 +599,7 @@ class Partial implements Full :
 ;
 ```
 
-### 3. Using `belong` for Interface Checks
-
-```xell
-interface Drawable : ;
-class Circle implements Drawable : ;
-
-c = Circle()
-incase c :
-    belong Drawable : print("drawable") ;   # ❌ does NOT match
-    else : print("other") ;
-;
-```
-
-**Why it fails:** `belong` matches the exact class name, not implemented interfaces.
-
-### 4. Implementing an Interface in a Struct
+### 3. Implementing an Interface in a Struct
 
 ```xell
 interface Drawable : ;
@@ -642,14 +612,14 @@ struct Point implements Drawable :   # ❌ error – structs cannot implement in
 
 **Why it fails:** Interfaces are an OOP feature for classes. Structs cannot implement interfaces.
 
-### 5. Trying to Instantiate an Interface
+### 4. Trying to Instantiate an Interface
 
 ```xell
 interface Drawable : ;
 d = Drawable()   # ❌ TypeError
 ```
 
-### 6. Adding Implementation Code in an Interface
+### 5. Adding Implementation Code in an Interface
 
 ```xell
 interface Drawable :
@@ -661,7 +631,7 @@ interface Drawable :
 
 **Why it fails:** The parser expects `;` after the method signature, not a body.
 
-### 7. Assuming Interface Methods Are Automatically Added to the Class
+### 6. Assuming Interface Methods Are Automatically Added to the Class
 
 ```xell
 interface Drawable : ;
@@ -672,7 +642,7 @@ class Circle implements Drawable :
 
 **Why it fails:** Interfaces only declare requirements – they don't add methods to the class. You must implement every method explicitly.
 
-### 8. Implementing an Interface Without a Full `__init__`
+### 7. Implementing an Interface Without a Full `__init__`
 
 Interfaces don't require constructors, but if your class uses `__init__` logic, ensure it's complete:
 

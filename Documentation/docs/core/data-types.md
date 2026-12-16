@@ -219,7 +219,7 @@ print(type("hello"))   # "string"
 print(type([]))        # "list"
 ```
 
-For type‑aware logic, use `belong` in pattern matching or `is` with custom classes.
+For type‑aware logic, use `belong`, either as an operator (`obj belong Animal`) or in `incase`.
 
 ---
 
