@@ -786,7 +786,7 @@ namespace xell
             }
 
             GCHeap::instance().beginBackgroundThread();
-            task->worker = std::thread([this, task, fnCopyObj, fnArgs, line, activeTier2Modules]() mutable
+            task->worker = InterpThread([this, task, fnCopyObj, fnArgs, line, activeTier2Modules]() mutable
             {
                 struct BgGuard { ~BgGuard() { GCHeap::instance().endBackgroundThread(); } } bgGuard;
                 try
@@ -7759,7 +7759,7 @@ namespace xell
             }
         }
 
-        gen.state->worker = std::thread([stateRaw, body, owningProg, activeTier2Modules]()
+        gen.state->worker = InterpThread([stateRaw, body, owningProg, activeTier2Modules]()
                                         {
             // Wait for first next() call
             {

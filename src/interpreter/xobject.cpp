@@ -144,7 +144,7 @@ namespace xell
         cancelled = true;
         if (worker.joinable())
         {
-            if (worker.get_id() != std::this_thread::get_id())
+            if (!worker.isCurrent())
             {
                 // If generator is abandoned, we need to let it finish
                 {

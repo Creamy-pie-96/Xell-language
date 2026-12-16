@@ -224,7 +224,7 @@ namespace xell
 
         struct ThreadTask
         {
-            std::thread worker;
+            InterpThread worker;
             std::mutex mtx;
             std::condition_variable cv;
             bool done = false;

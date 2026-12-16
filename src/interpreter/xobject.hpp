@@ -43,6 +43,7 @@
 #include <cmath>
 #include <functional>
 #include <thread>
+#include "interp_thread.hpp"
 #include <mutex>
 #include <condition_variable>
 #include <unordered_set>
@@ -243,7 +244,7 @@ namespace xell
         std::shared_ptr<Environment> env; // generator's execution environment (GC-tracked)
         std::vector<std::string> pendingOutput;
         std::exception_ptr error; // captures exceptions from generator body
-        std::thread worker;
+        InterpThread worker;
         bool started = false;
         std::atomic<bool> cancelled{false};
 
