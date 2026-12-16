@@ -18,13 +18,16 @@ if(WIN32)
 endif()
 
 # ---- Core library (everything except main.cpp) ----
-# The interpreter recurses once per Xell call, up to RecursionError at depth
-# 1000. Windows gives a thread 1 MB of stack (Linux and macOS: 8 MB), which
-# crashes first; reserve the same 8 MB there.
+# The interpreter recurses several C++ frames per Xell call, up to
+# RecursionError at depth 1000. With MSVC's or Apple clang's frame sizes that
+# overflows the default stack (1 MB on Windows, 8 MB on macOS) and crashes
+# first. Reserve 64 MB; pages are only committed when used.
 if(MSVC)
-    add_link_options(/STACK:8388608)
+    add_link_options(/STACK:67108864)
 elseif(MINGW)
-    add_link_options(-Wl,--stack,8388608)
+    add_link_options(-Wl,--stack,67108864)
+elseif(APPLE)
+    add_link_options(-Wl,-stack_size,0x4000000)
 endif()
 
 add_library(xell_lib

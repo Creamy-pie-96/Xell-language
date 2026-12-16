@@ -187,10 +187,18 @@ namespace xell
                     p.enable_packrat_parsing();
                     p.enable_ast<peg::Ast>(false, false);
                     p.set_error_reporter([](const peg::ErrorReport &) {});
-                    std::shared_ptr<peg::Ast> ast;
-                    if (!p.parse_n(text.data(), text.size(), ast, "<interpolation>"))
+                    // Ast tokens are views into the parsed text, and callers
+                    // pass temporaries: the tree returned owns a copy.
+                    struct Parsed
+                    {
+                        std::string text;
+                        std::shared_ptr<peg::Ast> ast;
+                    };
+                    auto parsed = std::make_shared<Parsed>();
+                    parsed->text = text;
+                    if (!p.parse_n(parsed->text.data(), parsed->text.size(), parsed->ast, "<interpolation>"))
                         return nullptr;
-                    return ast;
+                    return std::shared_ptr<peg::Ast>(parsed, parsed->ast.get());
                 };
             }
 

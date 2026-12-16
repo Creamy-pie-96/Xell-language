@@ -13,6 +13,7 @@
 #include "../src/parser/parser.hpp"
 #include "../src/xobject/gc.hpp"
 #include "support/frontend.hpp"
+#include <cstdio>
 #include <iostream>
 #include <sstream>
 #include <functional>
@@ -5179,6 +5180,7 @@ static void testShellCommandDollarSyntax()
 
 int main()
 {
+    std::setvbuf(stdout, nullptr, _IONBF, 0); // a crash must not swallow the test names
     testBasicExpressions();
     testVariables();
     testConditionals();
