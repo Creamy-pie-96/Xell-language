@@ -1,0 +1,10 @@
+class M :
+    private:
+        a = 1
+    public:
+        b = 2
+        fn get_a(self) : give self->a ;
+;
+m = M()
+print(m->b)
+print(m->get_a())

@@ -1,0 +1,10 @@
+i = 0
+@safe_loop
+loop:
+  i++
+  if i > 2: break ;
+;
+print(i)
+@safe_loop(max_iterations=5)
+loop: break ;
+print("done")

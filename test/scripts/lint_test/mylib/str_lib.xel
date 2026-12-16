@@ -15,7 +15,7 @@ module str_lib:
     ;
 
     export fn format_name(first, last, title=""):
-        if title eq "":
+        if title == "":
             give first + " " + last
         ;
         give title + " " + first + " " + last

@@ -8,6 +8,7 @@
 #include "../src/interpreter/interpreter.hpp"
 #include "../src/lexer/lexer.hpp"
 #include "../src/parser/parser.hpp"
+#include "support/frontend.hpp"
 #include <iostream>
 #include <sstream>
 #include <functional>
@@ -64,10 +65,7 @@ static void runTest(const std::string &name, std::function<void()> fn)
 
 static std::vector<std::string> runXell(const std::string &source)
 {
-    Lexer lexer(source);
-    auto tokens = lexer.tokenize();
-    Parser parser(tokens);
-    auto program = parser.parse();
+    auto program = xell_test::parseSource(source);
     Interpreter interp;
     interp.loadModule("net");
     interp.loadModule("archive");

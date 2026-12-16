@@ -865,7 +865,6 @@ void test_parse_if_else()
     auto prog = parseSource(
         "if x :\n"
         "    print \"yes\"\n"
-        ";\n"
         "else :\n"
         "    print \"no\"\n"
         ";");
@@ -879,13 +878,10 @@ void test_parse_if_elif_else()
     auto prog = parseSource(
         "if score ge 90 :\n"
         "    print \"A\"\n"
-        ";\n"
         "elif score ge 75 :\n"
         "    print \"B\"\n"
-        ";\n"
         "elif score ge 60 :\n"
         "    print \"C\"\n"
-        ";\n"
         "else :\n"
         "    print \"F\"\n"
         ";");
@@ -1124,7 +1120,6 @@ void test_parse_full_program()
         "\n"
         "if config->debug == true :\n"
         "    print \"debug mode\"\n"
-        ";\n"
         "else :\n"
         "    print \"production\"\n"
         ";\n"

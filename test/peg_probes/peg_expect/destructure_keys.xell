@@ -1,0 +1,11 @@
+o = {"x": 1, "y": 2}
+{"x": p, "y": q} = o
+print(p, q)
+k = "y"
+{k: r} = o
+print(r)
+{x, y} = o
+print(x, y)
+n = {1: "one", 2: "two"}
+{1 + 1: s} = n
+print(s)

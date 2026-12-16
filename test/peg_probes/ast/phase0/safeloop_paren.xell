@@ -1,0 +1,2 @@
+@safe_loop(max_iterations=5)
+loop: break ;

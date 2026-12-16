@@ -1,0 +1,4 @@
+module m:
+  requires a, b of c
+  x = 1
+;

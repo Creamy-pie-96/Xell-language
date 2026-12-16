@@ -10,6 +10,7 @@
 #include "../src/interpreter/interpreter.hpp"
 #include "../src/lexer/lexer.hpp"
 #include "../src/parser/parser.hpp"
+#include "support/frontend.hpp"
 #include <iostream>
 #include <sstream>
 #include <functional>
@@ -64,10 +65,7 @@ static void runTest(const std::string &name, std::function<void()> fn)
 // Helper: run Xell source and return the output lines
 static std::vector<std::string> runXell(const std::string &source)
 {
-    Lexer lexer(source);
-    auto tokens = lexer.tokenize();
-    Parser parser(tokens);
-    auto program = parser.parse();
+    auto program = xell_test::parseSource(source);
     Interpreter interp;
     interp.run(program);
     return interp.output();
@@ -475,17 +473,17 @@ static void testIsOperator()
 {
     std::cout << "\n===== is Operator =====\n";
 
-    runTest("Instance is its own class", []()
+    runTest("Instance belongs to its own class", []()
             {
         auto out = runXell(R"XEL(
 class Foo :
 ;
 f = Foo()
-print(f is Foo)
+print(f belong Foo)
 )XEL");
         XASSERT_EQ(out[0], "true"); });
 
-    runTest("Instance is parent class", []()
+    runTest("Instance belongs to parent class", []()
             {
         auto out = runXell(R"XEL(
 class Animal :
@@ -493,11 +491,11 @@ class Animal :
 class Dog inherits Animal :
 ;
 d = Dog()
-print(d is Animal)
+print(d belong Animal)
 )XEL");
         XASSERT_EQ(out[0], "true"); });
 
-    runTest("Instance is not unrelated class", []()
+    runTest("Instance does not belong to unrelated class", []()
             {
         auto out = runXell(R"XEL(
 class Cat :
@@ -505,11 +503,11 @@ class Cat :
 class Dog :
 ;
 d = Dog()
-print(d is Cat)
+print(d belong Cat)
 )XEL");
         XASSERT_EQ(out[0], "false"); });
 
-    runTest("Parent instance is not child class", []()
+    runTest("Parent instance does not belong to child class", []()
             {
         auto out = runXell(R"XEL(
 class Animal :
@@ -517,11 +515,11 @@ class Animal :
 class Dog inherits Animal :
 ;
 a = Animal()
-print(a is Dog)
+print(a belong Dog)
 )XEL");
         XASSERT_EQ(out[0], "false"); });
 
-    runTest("is works through multiple levels", []()
+    runTest("belong works through multiple levels", []()
             {
         auto out = runXell(R"XEL(
 class A :
@@ -531,9 +529,9 @@ class B inherits A :
 class C inherits B :
 ;
 c = C()
-print(c is A)
-print(c is B)
-print(c is C)
+print(c belong A)
+print(c belong B)
+print(c belong C)
 )XEL");
         XASSERT_EQ(out[0], "true");
         XASSERT_EQ(out[1], "true");
@@ -615,7 +613,7 @@ print(c->who())
 )XEL");
         XASSERT_EQ(out[0], "A"); });
 
-    runTest("is works with multiple parents", []()
+    runTest("belong works with multiple parents", []()
             {
         auto out = runXell(R"XEL(
 class A :
@@ -625,9 +623,9 @@ class B :
 class C inherits A, B :
 ;
 c = C()
-print(c is A)
-print(c is B)
-print(c is C)
+print(c belong A)
+print(c belong B)
+print(c belong C)
 )XEL");
         XASSERT_EQ(out[0], "true");
         XASSERT_EQ(out[1], "true");

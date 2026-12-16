@@ -11,7 +11,7 @@ passed = 0
 failed = 0
 
 fn check(label, actual, expected):
-    if actual eq expected:
+    if actual == expected:
         print("  ✓ " + label)
         passed = passed + 1
     ;
@@ -38,7 +38,7 @@ check("bring * from variable file — config module exists", type(config), "modu
 
 print("\n═══════════════════════════════════════════")
 print("  Results: " + str(passed) + "/" + str(passed + failed) + " passed")
-if failed gt 0:
+if failed > 0:
     print("  FAILED: " + str(failed) + " test(s)")
 ;
 else:

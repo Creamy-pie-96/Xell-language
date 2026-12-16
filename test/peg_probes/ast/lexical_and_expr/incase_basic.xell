@@ -1,0 +1,12 @@
+incase x:
+  is 1:
+    y = 1
+  is 2 or 3:
+    y = 2
+  belong int:
+    y = 3
+  bind z:
+    y = z
+  else:
+    y = 0
+;

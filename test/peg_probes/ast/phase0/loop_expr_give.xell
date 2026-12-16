@@ -1,0 +1,6 @@
+x = for i in [1, 2, 3]:
+    if i == 2:
+        break i * 10
+    ;
+give -1 ;
+y = loop: break 1 give 2 ;

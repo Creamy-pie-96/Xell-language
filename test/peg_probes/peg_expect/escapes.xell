@@ -1,0 +1,4 @@
+print("\x41B")
+print("\U0001F600")
+print(len("a\rb\ac"))
+print(f"\{a}")

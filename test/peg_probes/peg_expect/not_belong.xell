@@ -1,0 +1,4 @@
+a = 1
+print(a not belong int)
+print(a not belong string)
+print(a belong int)

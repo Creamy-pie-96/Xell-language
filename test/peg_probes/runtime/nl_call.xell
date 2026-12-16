@@ -1,0 +1,4 @@
+fn g(): give 1 ;
+x = g
+(2)
+print(x)

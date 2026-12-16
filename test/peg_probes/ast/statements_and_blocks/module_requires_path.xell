@@ -1,0 +1,4 @@
+module m:
+  requires a of b->c
+  x = 1
+;

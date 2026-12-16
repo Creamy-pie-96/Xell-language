@@ -1,0 +1,11 @@
+# Same-line statements need '.', or a block end before the next one
+a = "x". b = "y". print(a + b).
+if a == "x": print("one") ; print("after block")
+fn f(): give 3 ; print(f())
+c = 4 --> block comment
+spanning lines <-- d = 5
+print(c + d)
+struct P : x = 0 y = 0 ;
+p = P(1, 2)
+print(p->x + p->y)
+export e = "6". print(e)

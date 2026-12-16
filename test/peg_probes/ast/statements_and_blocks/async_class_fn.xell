@@ -1,0 +1,3 @@
+class A:
+  async fn f(self): give 1 ;
+;

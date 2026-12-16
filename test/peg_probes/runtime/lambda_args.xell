@@ -1,0 +1,3 @@
+fn f(a, g): give g(a) ;
+z = 2
+print(f(z, b => b + 1))

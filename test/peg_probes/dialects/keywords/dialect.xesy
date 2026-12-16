@@ -1,0 +1,23 @@
+[Meta]
+dialect_name = "probe-kw"
+
+[KeyWords]
+if = "jodi"
+else = "nahole"
+and = "ebong"
+not = "na"
+is = "holo"
+belong = "dhoron"
+fn = "kaj"
+give = "ferot"
+try = "chesta"
+catch = "dhoro"
+finally = "sheshe"
+loop = "ghuro"
+break = "thamo"
+immutable = "sthir"
+get = "pao"
+set = "rakho"
+class = "sreni"
+bring = "ano"
+from = "theke"

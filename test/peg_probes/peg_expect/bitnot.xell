@@ -1,0 +1,4 @@
+print(~5)
+b = 6
+print(~b & 3)
+print(~~b)

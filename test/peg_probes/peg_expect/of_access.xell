@@ -1,0 +1,5 @@
+struct Inner : val = 42 ;
+struct Outer : inner = Inner() ;
+o = Outer()
+print(val of inner of o)
+print([val of inner of o])

@@ -13,6 +13,8 @@
 #include "../parser/ast.hpp"
 #include "../lib/errors/error.hpp"
 #include "ast_schema.hpp"
+#include "default_grammar.hpp"
+#include "literal_decoder.hpp"
 #include <algorithm>
 #include <cctype>
 #include <functional>
@@ -63,9 +65,25 @@ namespace xell
             SubExprParser subExprParser_;
             int lineOffset_ = 0;
             const std::vector<int> *colAdjustments_ = nullptr;
+            const std::string *sourceText_ = nullptr;
+            std::vector<size_t> lineStarts_;
 
             using SlotMap = std::unordered_map<std::string, std::vector<std::shared_ptr<peg::Ast>>>;
 
+        public:
+            /// Text the tree was parsed from (after layout preprocessing). When
+            /// set, spans get exact end positions even for multi-line nodes.
+            void setSourceText(const std::string *text)
+            {
+                sourceText_ = text;
+                lineStarts_.assign({0, 0});
+                if (text)
+                    for (size_t i = 0; i < text->size(); ++i)
+                        if ((*text)[i] == '\n')
+                            lineStarts_.push_back(i + 1);
+            }
+
+        private:
             SourceSpan makeSpan(const std::shared_ptr<peg::Ast> &node) const
             {
                 if (!node)
@@ -76,7 +94,45 @@ namespace xell
                 {
                     col = std::max(1, col - (*colAdjustments_)[node->line]);
                 }
-                return SourceSpan{fileId_, ln, col, ln, col + static_cast<int>(node->length)};
+                if (!sourceText_ || node->position + node->length > sourceText_->size())
+                    return SourceSpan{fileId_, ln, col, ln, col + static_cast<int>(node->length)};
+
+                // End = last non-trivia byte of the match (matches include the
+                // trailing whitespace skipped after their last token).
+                size_t end = node->position + node->length;
+                while (end > node->position)
+                {
+                    const char c = (*sourceText_)[end - 1];
+                    if (c != ' ' && c != '\t' && c != '\r' && c != '\n' && c != '\x1E' && c != '\x1F')
+                        break;
+                    --end;
+                }
+                auto lineIt = std::upper_bound(lineStarts_.begin() + 1, lineStarts_.end(), end == 0 ? 0 : end - 1);
+                const size_t endLine = static_cast<size_t>(lineIt - lineStarts_.begin()) - 1;
+                int endCol = static_cast<int>(end - lineStarts_[endLine]) + 1; // exclusive, 1-based
+                if (colAdjustments_ && endLine > 0 && endLine < colAdjustments_->size())
+                    endCol = std::max(1, endCol - (*colAdjustments_)[endLine]);
+                return SourceSpan{fileId_, ln, col, static_cast<int>(endLine) + lineOffset_, endCol};
+            }
+
+            static int64_t parseIntChecked(const std::string &digits, const SourceSpan &sp, int base = 10)
+            {
+                try
+                {
+                    size_t used = 0;
+                    long long v = std::stoll(digits, &used, base);
+                    if (used != digits.size())
+                        throw std::invalid_argument("trailing");
+                    return v;
+                }
+                catch (const std::out_of_range &)
+                {
+                    throw ParseError("Integer literal out of 64-bit range: '" + digits + "'", sp);
+                }
+                catch (const std::invalid_argument &)
+                {
+                    throw ParseError("Invalid integer literal '" + digits + "'", sp);
+                }
             }
 
             static std::string trimStr(const std::string &s)
@@ -182,42 +238,17 @@ namespace xell
                 return stmts;
             }
 
-            static std::string unquoteString(const std::string &raw, bool isRaw)
+            // Value of a string token (quotes included). Raw strings keep their
+            // body verbatim; others get legacy escape decoding / dedenting.
+            static std::string unquoteString(const std::string &raw, bool isRaw, int line = 0)
             {
-                std::string s = raw;
-                if (s.size() >= 2 && ((s.front() == '"' && s.back() == '"') ||
-                                      (s.front() == '\'' && s.back() == '\'')))
-                {
-                    s = s.substr(1, s.size() - 2);
-                }
                 if (isRaw)
-                    return s;
-
-                std::string out;
-                out.reserve(s.size());
-                for (size_t i = 0; i < s.size(); ++i)
                 {
-                    if (s[i] == '\\' && i + 1 < s.size())
-                    {
-                        char n = s[++i];
-                        switch (n)
-                        {
-                        case 'n': out += '\n'; break;
-                        case 't': out += '\t'; break;
-                        case 'r': out += '\r'; break;
-                        case '\\': out += '\\'; break;
-                        case '"': out += '"'; break;
-                        case '\'': out += '\''; break;
-                        case '0': out += '\0'; break;
-                        default: out += '\\'; out += n; break;
-                        }
-                    }
-                    else
-                    {
-                        out += s[i];
-                    }
+                    bool triple = false;
+                    char quote = '"';
+                    return literals::stripQuotes(raw, triple, quote);
                 }
-                return out;
+                return literals::decodeString(raw, line);
             }
 
             ExprPtr parseSubExpr(const std::string &exprSrc, int line) const
@@ -228,6 +259,23 @@ namespace xell
             }
 
             std::unique_ptr<FStringExpr> lowerFString(const std::string &raw, const SourceSpan &sp) const
+            {
+                bool triple = false;
+                char quote = '"';
+                std::vector<FStringPart> fparts;
+                for (auto &piece : literals::splitFString(literals::stripQuotes(raw, triple, quote), sp.line))
+                {
+                    if (piece.isExpr)
+                        fparts.push_back(FStringPart::makeExpr(parseSubExpr(piece.text, sp.line), std::move(piece.formatSpec)));
+                    else
+                        fparts.push_back(FStringPart::makeLiteral(std::move(piece.text)));
+                }
+                auto fs = std::make_unique<FStringExpr>(std::move(fparts), sp.line);
+                fs->span = sp;
+                return fs;
+            }
+
+            std::unique_ptr<FStringExpr> lowerFStringLegacyUnused(const std::string &raw, const SourceSpan &sp) const
             {
                 std::string content = unquoteString(raw, false);
                 std::vector<FStringPart> parts;
@@ -333,21 +381,45 @@ namespace xell
                 return false;
             }
 
+            static std::shared_ptr<peg::Ast> findNodeByPrefix(const std::shared_ptr<peg::Ast> &node,
+                                                              const std::string &prefix)
+            {
+                if (!node)
+                    return nullptr;
+                if (node->name.compare(0, prefix.size(), prefix) == 0)
+                    return node;
+                for (const auto &c : node->nodes)
+                    if (auto f = findNodeByPrefix(c, prefix))
+                        return f;
+                return nullptr;
+            }
+
             static std::string normalizeOpNode(const std::shared_ptr<peg::Ast> &opSlot)
             {
                 if (!opSlot)
                     return "";
+                // Keyword operators are identified by their kw_* tag, never by
+                // their text, so dialect-renamed words lower to canonical ops.
+                if (hasSlotTag(opSlot, "kw_is_not")) return "is not";
+                if (hasSlotTag(opSlot, "kw_not_belong")) return "not belong";
+                if (hasSlotTag(opSlot, "kw_not_in")) return "not in";
+                if (hasSlotTag(opSlot, "kw_in")) return "in";
                 if (hasSlotTag(opSlot, "kw_or")) return "or";
                 if (hasSlotTag(opSlot, "kw_and")) return "and";
                 if (hasSlotTag(opSlot, "kw_not")) return "not";
                 if (hasSlotTag(opSlot, "kw_is")) return "is";
                 if (hasSlotTag(opSlot, "kw_belong")) return "belong";
-                if (hasSlotTag(opSlot, "kw_eq")) return "==";
-                if (hasSlotTag(opSlot, "kw_ne")) return "!=";
-                if (hasSlotTag(opSlot, "kw_gt")) return ">";
-                if (hasSlotTag(opSlot, "kw_lt")) return "<";
-                if (hasSlotTag(opSlot, "kw_ge")) return ">=";
-                if (hasSlotTag(opSlot, "kw_le")) return "<=";
+                // Symbolic operators: the generated OP_* leaf names the operator,
+                // whatever its dialect spelling ([Operators] in .xesy).
+                if (auto leaf = findNodeByPrefix(opSlot, "OP_"))
+                {
+                    const auto &byRule = operatorCanonicalByRule();
+                    if (auto it = byRule.find(leaf->name); it != byRule.end())
+                        return it->second;
+                    return trimStr(tokenText(leaf));
+                }
+                if (auto leaf = findNodeByPrefix(opSlot, "OpSym"))
+                    return trimStr(tokenText(leaf));
                 return trimStr(tokenText(opSlot));
             }
 
@@ -366,24 +438,37 @@ namespace xell
                 ExprPtr cur = lowerExpr(baseAst);
                 for (const auto &st : steps)
                 {
-                    std::string txt = trimStr(tokenText(st));
-                    if (txt.rfind("->", 0) == 0)
+                    SlotMap ss;
+                    collectSlots(st, ss);
+                    if (st->name == "slot_step_member")
                     {
-                        std::string mem = trimStr(txt.substr(2));
+                        std::string mem = trimStr(tokenText(firstSlot(ss, "slot_member")));
                         cur = std::make_unique<MemberAccess>(std::move(cur), std::move(mem), ln);
                     }
-                    else if (!txt.empty() && txt.front() == '[')
+                    else if (st->name == "slot_step_index")
                     {
-                        std::vector<ExprPtr> idxExprs;
-                        collectImmediateExprs(st, idxExprs);
-                        if (!idxExprs.empty())
-                            cur = std::make_unique<IndexAccess>(std::move(cur), std::move(idxExprs[0]), ln);
+                        ExprPtr idx = lowerExpr(unwrapToAstNode(firstSlot(ss, "slot_index")));
+                        cur = std::make_unique<IndexAccess>(std::move(cur), std::move(idx), ln);
                     }
-                    else if (!txt.empty() && txt.front() == '(')
+                    else if (st->name == "slot_step_call")
                     {
-                        std::vector<ExprPtr> args;
-                        collectImmediateExprs(st, args);
-                        cur = std::make_unique<CallExpr>(std::move(cur), std::move(args), ln);
+                        // Same shapes as CallExpr lowering: f(...) by name,
+                        // obj->m(...) as a method call, anything else by value.
+                        std::vector<ExprPtr> args = lowerExprList(firstSlot(ss, "slot_args"));
+                        if (auto *id = dynamic_cast<Identifier *>(cur.get()))
+                            cur = std::make_unique<CallExpr>(id->name, std::move(args), ln);
+                        else if (auto *ma = dynamic_cast<MemberAccess *>(cur.get()))
+                        {
+                            std::vector<ExprPtr> margs;
+                            margs.push_back(std::move(ma->object));
+                            for (auto &a : args)
+                                margs.push_back(std::move(a));
+                            auto call = std::make_unique<CallExpr>(ma->member, std::move(margs), ln);
+                            call->isMethodCall = true;
+                            cur = std::move(call);
+                        }
+                        else
+                            cur = std::make_unique<CallExpr>(std::move(cur), std::move(args), ln);
                     }
                 }
                 return cur;
@@ -400,7 +485,8 @@ namespace xell
                     baseAst = unwrapToAstNode(node);
                     return;
                 }
-                if (node->name == "AssignChainStep")
+                if (node->name == "slot_step_call" || node->name == "slot_step_index" ||
+                    node->name == "slot_step_member")
                 {
                     steps.push_back(node);
                     return;
@@ -564,6 +650,32 @@ namespace xell
                     return s;
                 }
 
+                if (tag == "DecoratedLoopStmt")
+                {
+                    auto loopStmt = lowerStmt(unwrapToAstNode(firstSlot(slots, "slot_loop")));
+                    auto *loop = dynamic_cast<LoopStmt *>(loopStmt.get());
+                    if (!loop)
+                        throw ParseError("@safe_loop must decorate a 'loop' statement", sp);
+                    loop->safeLoop = true;
+                    loop->line = ln;
+                    loop->span = sp;
+                    SlotMap dmap;
+                    collectSlots(firstSlot(slots, "slot_decorators"), dmap);
+                    for (const auto *m : {&slots, &dmap})
+                        if (auto it = m->find("slot_max_iter"); it != m->end())
+                            for (const auto &n : it->second)
+                                loop->maxIterations = parseIntChecked(trimStr(tokenText(n)), makeSpan(n));
+                    return loopStmt;
+                }
+
+                if (tag == "DecoratedBringStmt")
+                {
+                    auto st = lowerStmt(unwrapToAstNode(firstSlot(slots, "slot_bring")));
+                    if (auto *bs = dynamic_cast<BringStmt *>(st.get()))
+                        bs->isEager = true;
+                    return st;
+                }
+
                 if (tag == "GiveStmt")
                 {
                     ExprPtr val = firstSlot(slots, "slot_value") ? lowerExpr(unwrapToAstNode(firstSlot(slots, "slot_value"))) : nullptr;
@@ -661,12 +773,25 @@ namespace xell
                                 else if (auto belSlot = firstSlot(bslots, "slot_kind_belong"))
                                 {
                                     ic.kind = ClauseKind::BELONG_TYPE;
-                                    ic.typeName = trimStr(tokenText(belSlot));
+                                    {
+                                        // the type name only, not the (dialect-renamable) `belong` keyword
+                                        SlotMap tmap;
+                                        collectSlots(belSlot, tmap);
+                                        auto ty = firstSlot(tmap, "slot_type");
+                                        ic.typeName = hasSlotTag(belSlot, "slot_type_none") ? std::string("none")
+                                                                                           : trimStr(tokenText(ty ? ty : belSlot));
+                                    }
                                 }
                                 else if (auto bindSlot = firstSlot(bslots, "slot_kind_bind"))
                                 {
                                     ic.kind = ClauseKind::BIND_CAPTURE;
-                                    ic.bindName = trimStr(tokenText(bindSlot));
+                                    {
+                                        // the bound name only, not the (dialect-renamable) `bind` keyword
+                                        SlotMap nmap;
+                                        collectSlots(bindSlot, nmap);
+                                        auto nm = firstSlot(nmap, "slot_name");
+                                        ic.bindName = trimStr(tokenText(nm ? nm : bindSlot));
+                                    }
                                 }
                                 if (auto gSlot = firstSlot(bslots, "slot_guard"))
                                     ic.guard = lowerExpr(unwrapToAstNode(gSlot));
@@ -1013,30 +1138,22 @@ namespace xell
                 SlotMap slots;
                 collectSlots(node, slots);
 
-                if (tag == "IntLiteral")
+                if (tag == "IntLiteral" || tag == "FloatLiteral" || tag == "NumberLiteral" || tag == "ImaginaryLiteral")
                 {
-                    auto e = std::make_unique<IntLiteral>(std::stoll(trimStr(tokenText(node))), ln);
-                    e->span = sp;
-                    return e;
-                }
-                if (tag == "FloatLiteral" || tag == "NumberLiteral")
-                {
-                    auto e = std::make_unique<FloatLiteral>(std::stod(trimStr(tokenText(node))), ln);
-                    e->span = sp;
-                    return e;
-                }
-                if (tag == "ImaginaryLiteral")
-                {
-                    std::string t = trimStr(tokenText(node));
-                    if (!t.empty() && t.back() == 'i')
-                        t.pop_back();
-                    auto e = std::make_unique<ImaginaryLiteral>(std::stod(t), ln);
+                    const auto v = literals::decodeNumber(trimStr(tokenText(node)), sp);
+                    ExprPtr e;
+                    if (v.kind == literals::NumberValue::Kind::INT)
+                        e = std::make_unique<IntLiteral>(v.i, ln);
+                    else if (v.kind == literals::NumberValue::Kind::FLOAT)
+                        e = std::make_unique<FloatLiteral>(v.d, ln);
+                    else
+                        e = std::make_unique<ImaginaryLiteral>(v.d, ln);
                     e->span = sp;
                     return e;
                 }
                 if (tag == "StringLiteral")
                 {
-                    auto e = std::make_unique<StringLiteral>(unquoteString(tokenText(node), false), ln, false, false);
+                    auto e = std::make_unique<StringLiteral>(unquoteString(tokenText(node), false, ln), ln, false, false);
                     e->span = sp;
                     return e;
                 }
@@ -1054,7 +1171,9 @@ namespace xell
                     std::string t = tokenText(node);
                     if (!t.empty() && t[0] == 'b')
                         t = t.substr(1);
-                    auto e = std::make_unique<BytesLiteral>(unquoteString(t, false), ln);
+                    bool triple = false;
+                    char quote = '"';
+                    auto e = std::make_unique<BytesLiteral>(literals::decodeBytes(literals::stripQuotes(t, triple, quote), ln), ln);
                     e->span = sp;
                     return e;
                 }
@@ -1090,7 +1209,7 @@ namespace xell
                     ExprPtr lhs = lowerExpr(unwrapToAstNode(firstSlot(slots, "slot_lhs")));
                     std::string op = normalizeOpNode(firstSlot(slots, "slot_op"));
                     ExprPtr rhs;
-                    if (op == "belong")
+                    if (op == "belong" || op == "not belong")
                     {
                         // RHS is a type name, not an expression: keep it as a bare Identifier
                         rhs = std::make_unique<Identifier>(trimStr(tokenText(firstSlot(slots, "slot_rhs"))), ln);
@@ -1133,6 +1252,8 @@ namespace xell
                 if (tag == "UnaryExpr")
                 {
                     std::string op = normalizeOpNode(firstSlot(slots, "slot_op"));
+                    if (op == "!")
+                        op = "not";
                     ExprPtr opd = lowerExpr(unwrapToAstNode(firstSlot(slots, "slot_operand")));
                     auto e = std::make_unique<UnaryExpr>(std::move(op), std::move(opd), ln);
                     e->span = sp;
@@ -1142,7 +1263,7 @@ namespace xell
                 if (tag == "PostfixExpr")
                 {
                     ExprPtr opd = lowerExpr(unwrapToAstNode(firstSlot(slots, "slot_operand")));
-                    std::string op = trimStr(tokenText(firstSlot(slots, "slot_op")));
+                    std::string op = normalizeOpNode(firstSlot(slots, "slot_op"));
                     auto e = std::make_unique<PostfixExpr>(std::move(op), std::move(opd), ln);
                     e->span = sp;
                     return e;
@@ -1247,12 +1368,25 @@ namespace xell
                                 else if (auto belSlot = firstSlot(bslots, "slot_kind_belong"))
                                 {
                                     ic.kind = ClauseKind::BELONG_TYPE;
-                                    ic.typeName = trimStr(tokenText(belSlot));
+                                    {
+                                        // the type name only, not the (dialect-renamable) `belong` keyword
+                                        SlotMap tmap;
+                                        collectSlots(belSlot, tmap);
+                                        auto ty = firstSlot(tmap, "slot_type");
+                                        ic.typeName = hasSlotTag(belSlot, "slot_type_none") ? std::string("none")
+                                                                                           : trimStr(tokenText(ty ? ty : belSlot));
+                                    }
                                 }
                                 else if (auto bindSlot = firstSlot(bslots, "slot_kind_bind"))
                                 {
                                     ic.kind = ClauseKind::BIND_CAPTURE;
-                                    ic.bindName = trimStr(tokenText(bindSlot));
+                                    {
+                                        // the bound name only, not the (dialect-renamable) `bind` keyword
+                                        SlotMap nmap;
+                                        collectSlots(bindSlot, nmap);
+                                        auto nm = firstSlot(nmap, "slot_name");
+                                        ic.bindName = trimStr(tokenText(nm ? nm : bindSlot));
+                                    }
                                 }
                                 if (auto gSlot = firstSlot(bslots, "slot_guard"))
                                     ic.guard = lowerExpr(unwrapToAstNode(gSlot));
@@ -1383,6 +1517,13 @@ namespace xell
                     e->span = sp;
                     return e;
                 }
+                if (tag == "SmartCastExpr")
+                {
+                    std::string name = "~" + trimStr(tokenText(firstSlot(slots, "slot_name")));
+                    auto e = std::make_unique<CallExpr>(std::move(name), lowerExprList(firstSlot(slots, "slot_args")), ln);
+                    e->span = sp;
+                    return e;
+                }
                 if (tag == "FrozenSetLiteral")
                 {
                     auto e = std::make_unique<FrozenSetLiteral>(lowerExprList(firstSlot(slots, "slot_elements")), ln);
@@ -1458,6 +1599,8 @@ namespace xell
                     else if (auto vSlot = firstSlot(slots, "slot_value"))
                         singleExpr = lowerExpr(unwrapToAstNode(vSlot));
                     auto e = std::make_unique<LambdaExpr>(std::move(params), std::move(body), std::move(singleExpr), ln);
+                    if (std::any_of(defs.begin(), defs.end(), [](const ExprPtr &d) { return d != nullptr; }))
+                        e->defaults = std::move(defs);
                     e->span = sp;
                     return e;
                 }
@@ -1569,6 +1712,19 @@ namespace xell
                 for (const auto &c : node->nodes)
                 {
                     if (!c) continue;
+                    if (auto r = lowerDestructNode(c, flatNames))
+                        return r;
+                }
+                return nullptr;
+            }
+
+            /// Lower one node of a destructuring pattern (or search below it).
+            std::unique_ptr<DestructuringPattern> lowerDestructNode(
+                const std::shared_ptr<peg::Ast> &c, std::vector<std::string> &flatNames)
+            {
+                {
+                    if (c->name == "slot_key")
+                        return nullptr;
                     if (c->name == "slot_destruct_list" || c->name == "slot_destruct_tuple")
                     {
                         auto pat = std::make_unique<DestructuringPattern>(DestructuringPattern::Kind::LIST);
@@ -1577,6 +1733,22 @@ namespace xell
                             if (auto sub = lowerDestructPattern(item, flatNames))
                                 pat->elements.push_back(std::move(sub));
                         }
+                        const bool topLevel = c->name == "slot_destruct_tuple";
+                        size_t rests = 0;
+                        for (size_t k = 0; k < pat->elements.size(); ++k)
+                        {
+                            if (pat->elements[k]->kind != DestructuringPattern::Kind::REST)
+                                continue;
+                            if (++rests > 1)
+                                throw ParseError(topLevel ? "Only one rest pattern is allowed in destructuring assignment"
+                                                          : "Only one rest pattern is allowed in a list destructuring pattern",
+                                                 makeSpan(c));
+                        }
+                        for (size_t k = 0; k + 1 < pat->elements.size(); ++k)
+                            if (pat->elements[k]->kind == DestructuringPattern::Kind::REST)
+                                throw ParseError(topLevel ? "Rest pattern must be the last element in destructuring assignment"
+                                                          : "Rest pattern must be the last element in a list destructuring pattern",
+                                                 makeSpan(c));
                         return pat;
                     }
                     if (c->name == "slot_destruct_map")
@@ -1588,16 +1760,35 @@ namespace xell
                             {
                                 SlotMap mslots;
                                 collectSlots(item, mslots);
-                                std::string key = trimStr(tokenText(firstSlot(mslots, "slot_name")));
-                                std::unique_ptr<DestructuringPattern> valPat;
-                                if (item->nodes.size() > 1)
-                                    valPat = lowerDestructPattern(item->nodes[1], flatNames);
-                                if (!valPat)
+                                auto keySlot = firstSlot(mslots, "slot_key");
+                                if (!keySlot)
                                 {
+                                    // shorthand {x}: key "x" bound to x
+                                    std::string key = trimStr(tokenText(firstSlot(mslots, "slot_name")));
                                     if (key != "_") flatNames.push_back(key);
-                                    valPat = std::make_unique<DestructuringPattern>(DestructuringPattern::Kind::NAME, key);
+                                    pat->entries.emplace_back(
+                                        key, std::make_unique<DestructuringPattern>(DestructuringPattern::Kind::NAME, key));
+                                    continue;
                                 }
-                                pat->entries.emplace_back(key, std::move(valPat));
+                                // {key: pattern}: the value pattern is the item's
+                                // destructuring child (not inside the key)
+                                std::unique_ptr<DestructuringPattern> valPat;
+                                for (const auto &ch : item->nodes)
+                                {
+                                    if (!ch || ch == keySlot)
+                                        continue;
+                                    if ((valPat = lowerDestructNode(ch, flatNames)))
+                                        break;
+                                }
+                                if (!valPat)
+                                    throw ParseError("Expected destructuring pattern", makeSpan(item));
+                                // A quoted key is a literal key; any other key is
+                                // an expression evaluated at run time.
+                                auto keyAst = unwrapToAstNode(keySlot);
+                                if (keyAst && keyAst->name == "StringLiteral")
+                                    pat->entries.emplace_back(unquoteString(tokenText(keyAst), false), std::move(valPat));
+                                else
+                                    pat->entries.emplace_back("", std::move(valPat), lowerExpr(keyAst));
                             }
                         }
                         return pat;
@@ -1645,6 +1836,27 @@ namespace xell
                         collectSlots(c, mslots);
                         bool isStat = hasSlotTag(c, "slot_static");
                         bool isAbs = hasSlotTag(c, "slot_abstract");
+                        if (auto sig = firstSlot(mslots, "slot_abstract_sig"))
+                        {
+                            SlotMap sslots;
+                            collectSlots(sig, sslots);
+                            std::vector<std::string> params;
+                            std::vector<ExprPtr> defs;
+                            std::vector<std::string> ptypes;
+                            bool isVar = false;
+                            std::string vname;
+                            if (auto pSlot = firstSlot(sslots, "slot_params"))
+                                lowerParamList(pSlot, params, defs, ptypes, isVar, vname);
+                            auto fn = std::make_unique<FnDef>(trimStr(tokenText(firstSlot(sslots, "slot_name"))),
+                                                              std::move(params), std::vector<StmtPtr>{},
+                                                              static_cast<int>(sig->line) + lineOffset_);
+                            fn->span = makeSpan(sig);
+                            fn->access = currentAccess;
+                            fn->isStatic = isStat;
+                            fn->isAbstract = true;
+                            methods.push_back(std::move(fn));
+                            continue;
+                        }
                         auto fnAst = unwrapToAstNode(c);
                         if (fnAst && fnAst->name == "FnDef")
                         {
@@ -1671,27 +1883,41 @@ namespace xell
                     }
                     else if (c->name == "slot_property")
                     {
-                        PropertyDef pd;
-                        pd.line = static_cast<int>(c->line) + lineOffset_;
-                        pd.access = currentAccess;
+                        // Legacy: one PropertyDef per name, accessors named __get_<p> / __set_<p>.
+                        const int propLine = static_cast<int>(c->line) + lineOffset_;
                         SlotMap pslots;
                         collectSlots(c, pslots);
-                        if (auto gSlot = firstSlot(pslots, "slot_prop_get"))
+                        auto accessor = firstSlot(pslots, "slot_prop_get");
+                        const bool isGetter = accessor != nullptr;
+                        if (!accessor)
+                            accessor = firstSlot(pslots, "slot_prop_set");
+                        if (!accessor)
+                            continue;
+                        SlotMap amap;
+                        collectSlots(accessor, amap);
+                        const std::string propName = trimStr(tokenText(firstSlot(amap, "slot_name")));
+                        auto fn = lowerFnDef(accessor, amap, propLine, makeSpan(accessor));
+                        fn->name = (isGetter ? "__get_" : "__set_") + propName;
+                        // legacy accessors carry plain parameter names only
+                        fn->paramTypes.clear();
+                        fn->defaults.clear();
+                        PropertyDef *pd = nullptr;
+                        for (auto &p : props)
+                            if (p.name == propName)
+                                pd = &p;
+                        if (!pd)
                         {
-                            SlotMap gmap;
-                            collectSlots(gSlot, gmap);
-                            pd.name = trimStr(tokenText(firstSlot(gmap, "slot_name")));
-                            pd.getter = lowerFnDef(gSlot, gmap, pd.line, makeSpan(gSlot));
+                            PropertyDef np;
+                            np.name = propName;
+                            np.line = propLine;
+                            np.access = currentAccess;
+                            props.push_back(std::move(np));
+                            pd = &props.back();
                         }
-                        if (auto sSlot = firstSlot(pslots, "slot_prop_set"))
-                        {
-                            SlotMap smap;
-                            collectSlots(sSlot, smap);
-                            if (pd.name.empty())
-                                pd.name = trimStr(tokenText(firstSlot(smap, "slot_name")));
-                            pd.setter = lowerFnDef(sSlot, smap, pd.line, makeSpan(sSlot));
-                        }
-                        props.push_back(std::move(pd));
+                        if (isGetter)
+                            pd->getter = std::move(fn);
+                        else
+                            pd->setter = std::move(fn);
                     }
                     else
                     {
@@ -1719,39 +1945,11 @@ namespace xell
                     std::string body = tokenText(bodySlot);
                     if (body.size() >= 2 && body.front() == '{' && body.back() == '}')
                         body = body.substr(1, body.size() - 2);
-                    // Parse @{expr} interpolations using active PEG subExprParser
-                    std::string cur;
-                    size_t i = 0;
-                    while (i < body.size())
-                    {
-                        if (body[i] == '@' && i + 1 < body.size() && body[i + 1] == '{')
-                        {
-                            if (!cur.empty())
-                            {
-                                sb->segments.emplace_back(false, std::move(cur), ln);
-                                cur.clear();
-                            }
-                            i += 2;
-                            size_t start = i;
-                            int depth = 1;
-                            while (i < body.size() && depth > 0)
-                            {
-                                if (body[i] == '{') depth++;
-                                else if (body[i] == '}') depth--;
-                                if (depth > 0) i++;
-                            }
-                            std::string exprSrc = body.substr(start, i - start);
-                            if (i < body.size()) i++;
-                            sb->segments.emplace_back(true, exprSrc, ln);
-                            sb->interpolatedExprs.push_back(parseSubExpr(exprSrc, ln));
-                        }
-                        else
-                        {
-                            cur += body[i++];
-                        }
-                    }
-                    if (!cur.empty())
-                        sb->segments.emplace_back(false, std::move(cur), ln);
+                    const int bodyLine = static_cast<int>(bodySlot->line) + lineOffset_;
+                    sb->segments = literals::splitShellBody(body, bodyLine);
+                    for (const auto &seg : sb->segments)
+                        if (seg.isExpr)
+                            sb->interpolatedExprs.push_back(parseSubExpr(seg.text, seg.line));
                 }
                 if (auto aSlot = firstSlot(slots, "slot_args"))
                 {
@@ -1797,7 +1995,7 @@ namespace xell
                 if (auto it = dmap.find("slot_decorator"); it != dmap.end())
                 {
                     for (const auto &d : it->second)
-                        out.push_back(trimStr(tokenText(d)));
+                        out.push_back(hasSlotTag(d, "kw_immutable") ? std::string("immutable") : trimStr(tokenText(d)));
                 }
                 return out;
             }
@@ -1925,6 +2123,18 @@ namespace xell
                             parts.push_back(std::move(bp));
                         }
                     }
+                }
+
+                // More aliases than imported items is an error (legacy parser wording).
+                if (!aliases.empty())
+                {
+                    size_t totalItems = 0;
+                    for (const auto &part : parts)
+                        totalItems += part.bringAll ? 1 : part.items.size();
+                    if (aliases.size() > totalItems)
+                        throw ParseError("Too many aliases: " + std::to_string(aliases.size()) +
+                                             " aliases for " + std::to_string(totalItems) + " imported items",
+                                         sp);
                 }
 
                 auto s = std::make_unique<BringStmt>(std::move(parts), std::move(aliases), std::move(fromDir), ln);

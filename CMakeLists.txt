@@ -209,3 +209,33 @@ target_link_libraries(peg_pipeline_test xell_lib)
 target_compile_definitions(peg_pipeline_test PRIVATE XELL_BINARY_PATH="$<TARGET_FILE:xell>")
 add_dependencies(peg_pipeline_test xell)
 add_test(NAME peg_pipeline_test COMMAND peg_pipeline_test)
+
+# ---- parser_diff_test: legacy Lexer/Parser vs PEG frontend (see PEG_FIX_PLAN.md) ----
+# Needs a column-free copy of the IR serializer so only structure/lines are compared.
+# Generated into the build tree; src/ir/module_ir.hpp itself is untouched.
+file(READ ${CMAKE_SOURCE_DIR}/src/ir/module_ir.hpp XELL_IR_SRC)
+string(REPLACE "\"../" "\"${CMAKE_SOURCE_DIR}/src/" XELL_IR_SRC "${XELL_IR_SRC}")
+string(REPLACE "writeI64(o, sp.col);" "(void)sp.col;" XELL_IR_SRC "${XELL_IR_SRC}")
+string(REPLACE "writeI64(o, sp.endLine);" "(void)0;" XELL_IR_SRC "${XELL_IR_SRC}")
+string(REPLACE "writeI64(o, sp.endCol);" "(void)0;" XELL_IR_SRC "${XELL_IR_SRC}")
+string(REPLACE "private:" "public:" XELL_IR_SRC "${XELL_IR_SRC}")
+file(WRITE ${CMAKE_BINARY_DIR}/parser_diff_gen/ir/module_ir_nocol.hpp "${XELL_IR_SRC}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/ir/module_ir.hpp)
+
+add_executable(parser_diff_test test/parser_diff_test.cpp)
+target_link_libraries(parser_diff_test xell_lib)
+target_include_directories(parser_diff_test PRIVATE ${CMAKE_BINARY_DIR}/parser_diff_gen)
+target_compile_definitions(parser_diff_test PRIVATE
+    XELL_BINARY_PATH="$<TARGET_FILE:xell>"
+    XELL_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+add_dependencies(parser_diff_test xell)
+add_test(NAME parser_diff_test COMMAND parser_diff_test)
+
+# Unit tests that parse through test/support/frontend.hpp (PEG by default) run a
+# second time under the legacy frontend (XELL_TEST_FRONTEND=legacy): ctest -R '_legacy$'
+set(XELL_DUAL_FRONTEND_TESTS
+    abstract_test access_test audit_class_variable_test bring_test builtin_test casting_overload_test class_test datetime_regex_test decorator_test expr_loop_test forloop_test fs_test interface_test interpreter_test json_shell_test kwargs_test let_be_test magic_test mixin_test module_test network_archive_test process_sysmon_test property_test static_test struct_test textproc_test threading_test)
+foreach(t IN LISTS XELL_DUAL_FRONTEND_TESTS)
+    add_test(NAME ${t}_legacy COMMAND ${t})
+    set_tests_properties(${t}_legacy PROPERTIES ENVIRONMENT "XELL_TEST_FRONTEND=legacy")
+endforeach()

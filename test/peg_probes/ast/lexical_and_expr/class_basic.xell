@@ -1,0 +1,10 @@
+class A inherits B, C with M implements I:
+  x = 1
+  fn f(): give 1 ;
+  static y = 2
+  private:
+    z = 3
+  public:
+    get p(): give 1 ;
+    set p(v): x = v ;
+;

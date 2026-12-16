@@ -1,0 +1,16 @@
+class E:
+    none
+;
+struct P: none x = 3 ;
+interface I:
+    none
+;
+class C implements I:
+    private:
+        none
+        v = 1
+    public:
+        none
+        fn get(self): give self->v ;
+;
+print(E(), P()->x, C()->get())

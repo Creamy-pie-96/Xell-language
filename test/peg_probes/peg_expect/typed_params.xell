@@ -1,0 +1,6 @@
+fn show(str(s)): give "s:" + s ;
+fn show(int(n)): give "n:" + str(n) ;
+fn add(int(a), int(b) = 2): give a + b ;
+print(show("x"))
+print(show(4))
+print(add(1))

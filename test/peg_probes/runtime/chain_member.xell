@@ -1,0 +1,9 @@
+class B:
+  c = 0
+;
+class A:
+  b = B()
+;
+a = A()
+a->b->c = 5
+print(a->b->c)

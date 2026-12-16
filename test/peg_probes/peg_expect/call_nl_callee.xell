@@ -1,0 +1,12 @@
+fn hola(a): give a * 2 ;
+# Multi-line arguments inside the parentheses are fine
+print(hola(
+ 2
+))
+# A `(` on the next line at statement level starts a new statement
+x = hola
+(1 <= 2)
+print(x(5))
+# Inside brackets newlines are whitespace (legacy), so this is still a call
+print([hola
+(3)])

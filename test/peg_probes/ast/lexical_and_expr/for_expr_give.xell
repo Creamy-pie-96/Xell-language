@@ -1,0 +1,4 @@
+x = for i in a:
+  y = 1
+give 0
+;

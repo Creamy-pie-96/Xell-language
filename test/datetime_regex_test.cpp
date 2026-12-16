@@ -5,6 +5,7 @@
 #include "../src/interpreter/interpreter.hpp"
 #include "../src/lexer/lexer.hpp"
 #include "../src/parser/parser.hpp"
+#include "support/frontend.hpp"
 #include <iostream>
 #include <sstream>
 #include <functional>
@@ -62,10 +63,7 @@ static void runTest(const std::string &name, std::function<void()> fn)
 // Helper: run Xell source and return the output lines
 static std::vector<std::string> runXell(const std::string &source)
 {
-    Lexer lexer(source);
-    auto tokens = lexer.tokenize();
-    Parser parser(tokens);
-    auto program = parser.parse();
+    auto program = xell_test::parseSource(source);
     Interpreter interp;
     interp.loadModule("datetime");
     interp.loadModule("regex");
@@ -600,7 +598,7 @@ static void testIntegration()
         XASSERT_EQ(out[0], std::string("1 "));
         XASSERT(expectError<ValueError>("parse_date(\"2025-02-29\", \"%Y-%m-%d\")"));
         XASSERT(expectError<ValueError>("parse_date(\"2026-12-01garbage\", \"%Y-%m-%d\")"));
-        XASSERT(expectError<TypeError>("format_date({year: \"abc\"}, \"%Y\")"));
+        XASSERT(expectError<TypeError>("format_date({\"year\": \"abc\"}, \"%Y\")"));
         XASSERT(expectError<ValueError>("sleep(-1)")); });
 
     runTest("regex_split trailing empty and regex_groups unmatched none", []()

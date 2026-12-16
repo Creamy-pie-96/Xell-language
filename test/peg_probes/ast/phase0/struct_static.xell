@@ -1,0 +1,1 @@
+struct S: static n = 1 ;

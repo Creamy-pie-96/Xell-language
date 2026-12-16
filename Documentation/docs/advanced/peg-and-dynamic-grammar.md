@@ -13,8 +13,8 @@ Xell supports a **PEG (Parsing Expression Grammar) frontend** alongside its hand
 The unified front-end entrypoint is `FrontendCompiler` (`src/common/frontend_compiler.hpp`), which routes source files based on `CompileOptions`:
 
 1. **Files with `@grammar` directive** (or an explicit `grammarPath`) → routed to the **PEG frontend** immediately.
-2. **`--peg` CLI flag** (`globalUsePeg() == true`) → routed to the **PEG frontend** using Xell's default PEG grammar.
-3. **Otherwise** → uses the hand-written `Lexer` + `Parser`.
+2. **`--legacy` CLI flag** (`globalUseLegacy() == true`) → routed to the old hand-written **Lexer + Parser**.
+3. **Otherwise** → routed to the **PEG frontend** with Xell's default PEG grammar.
 
 `FrontendCompiler` also supports caching via `ModuleIRCache` in `~/.cache/xell` (or `$XDG_CACHE_HOME/xell`, overridable with `XELL_CACHE_DIR` / `--cache-dir`, and disabled with `--no-cache`).
 

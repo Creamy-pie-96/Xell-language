@@ -1,0 +1,4 @@
+abstract Shape :
+    fn area(self) ;
+    fn perimeter(self) ;
+;

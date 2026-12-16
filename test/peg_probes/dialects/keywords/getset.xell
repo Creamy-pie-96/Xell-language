@@ -1,0 +1,5 @@
+sreni C:
+  pao p(self): ferot 1 ;
+  rakho p(self, v): x = v ;
+;
+get = 1

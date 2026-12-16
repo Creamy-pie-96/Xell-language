@@ -1,0 +1,7 @@
+a = 1
+b = 2
+print(a is not b)
+print(len(rb"a\nb"))
+print(len(rf"a\n{b}"))
+print(f"\{a}")
+print(~5)

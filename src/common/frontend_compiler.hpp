@@ -4,9 +4,10 @@
 // FrontendCompiler — Unified front-end entrypoint (Source -> ModuleIR / Program)
 // =============================================================================
 // Routing rules:
-//   1. Files with `@grammar` directive (or explicit grammarPath) -> PEG frontend immediately.
-//   2. `--peg` CLI flag (`globalUsePeg() == true`) -> PEG frontend with default grammar.
-//   3. Otherwise -> existing hand-written Lexer + Parser.
+//   1. Files with `@grammar` directive (or explicit grammarPath) -> PEG frontend with that dialect.
+//   2. `--legacy` CLI flag (`globalUseLegacy() == true`) or `CompileOptions::useLegacy`
+//      -> the old hand-written Lexer + Parser.
+//   3. Otherwise -> PEG frontend with the default grammar.
 //
 // Caching:
 //   Uses ModuleIRCache in central cache dir (~/.cache/xell or $XDG_CACHE_HOME/xell)
@@ -32,7 +33,7 @@ namespace xell
     {
         std::string filePath;
         std::string grammarPath;
-        bool usePeg = false;
+        bool useLegacy = false; // hand-written Lexer + Parser instead of PEG (no @grammar)
         int startLine = 1;
         SourceMapTable *sourceMap = nullptr;
         bool useCache = true;
@@ -41,10 +42,16 @@ namespace xell
     class FrontendCompiler
     {
     public:
-        static bool &globalUsePeg()
+        static bool &globalUseLegacy()
         {
             static bool flag = false;
             return flag;
+        }
+
+        /// PEG unless legacy was asked for; a dialect (@grammar / grammarPath) always needs PEG.
+        static bool routesToPeg(bool hasDialect, const CompileOptions &opts)
+        {
+            return hasDialect || !(opts.useLegacy || globalUseLegacy());
         }
         static std::string &globalCacheDir()
         {
@@ -61,7 +68,7 @@ namespace xell
                                                        const CompileOptions &opts = {})
         {
             auto directive = dialect::parseGrammarDirective(source);
-            bool routeToPeg = directive.found || !opts.grammarPath.empty() || opts.usePeg || globalUsePeg();
+            bool routeToPeg = routesToPeg(directive.found || !opts.grammarPath.empty(), opts);
 
             dialect::XesyConfig xesyCfg;
             std::string grammarId = "default";
@@ -112,8 +119,13 @@ namespace xell
             std::shared_ptr<Program> prog;
             if (routeToPeg)
             {
-                prog = peg_frontend::XellPegEngine::parse(
-                    directive.strippedSource, xesyCfg, fileId, opts.filePath);
+                // A snippet that starts at line N (runtime interpolation): pad with
+                // newlines so error and AST line numbers match the enclosing file.
+                const std::string &text = directive.strippedSource;
+                prog = opts.startLine > 1
+                           ? peg_frontend::XellPegEngine::parse(std::string(static_cast<size_t>(opts.startLine - 1), '\n') + text,
+                                                                xesyCfg, fileId, opts.filePath)
+                           : peg_frontend::XellPegEngine::parse(text, xesyCfg, fileId, opts.filePath);
             }
             else
             {
@@ -150,7 +162,7 @@ namespace xell
                                                   const CompileOptions &opts = {})
         {
             auto directive = dialect::parseGrammarDirective(source);
-            if (directive.found || !opts.grammarPath.empty() || opts.usePeg || globalUsePeg())
+            if (routesToPeg(directive.found || !opts.grammarPath.empty(), opts))
             {
                 try
                 {

@@ -1,0 +1,8 @@
+a = 1
+b = 2
+print(a ne b)
+print(a lt b)
+print(a gt b)
+print(a le b)
+print(a ge b)
+print(a eq b)

@@ -16,7 +16,9 @@ A **dialect** in Xell is a `.xesy` file that tells the compiler how to parse Xel
 | `[Meta]`             | Dialect identity and layout            | `layout = "xell"`                                |
 | `inherits`           | Include (or skip) the default grammar  | `inherits = "none"`                              |
 | `layout`             | Block delimiter style                  | `layout = "brace"`                               |
+| `block_start` / `block_end` | Custom block words (xell layout) | `block_start = "begin"`                         |
 | `[KeyWords]`         | Rename a canonical keyword             | `fn = "def"`                                     |
+| `[Operators]`        | Respell an operator                    | `"==" = "equals"`                                |
 | `[PEG]`              | Add or override a PEG rule             | `IfStmt <- ...`                                  |
 | `{ ast_name: Node }` | Tag a PEG rule as a canonical AST node | `{ ast_name: IfStmt }`                           |
 | `slot_*` rule        | Named semantic slot the lowerer reads  | `SlotCond <- Expression { ast_name: slot_cond }` |
@@ -65,6 +67,8 @@ The `[Meta]` section tells the compiler what the dialect is and how its blocks a
 | `version`      | Dialect's own version string                              | `"1"`       |
 | `inherits`     | Parent grammar: `"default"` or `"none"`                   | `"default"` |
 | `layout`       | Block delimiter style: `"xell"`, `"brace"`, or `"indent"` | `"xell"`    |
+| `block_start`  | Word or symbol that opens a block (xell layout only)      | `":"`       |
+| `block_end`    | Word or symbol that closes a block (xell layout only)     | `";"`       |
 
 ```ini
 [Meta]
@@ -76,7 +80,7 @@ version = "1"
 
 - `inherits = "default"` starts from Xell's reference grammar. Every rule that isn't overridden behaves exactly as in plain Xell.
 - `inherits = "none"` disables the reference grammar entirely — you must supply all rules yourself. This is intended for experimental languages layered on top of Xell.
-- An unknown `layout` value is treated as `"xell"` (the reference layout).
+- An unknown `layout` value is an error.
 
 ### Layouts
 
@@ -96,6 +100,35 @@ if x > 0 {
 ```
 
 The `indent` layout is implemented by converting indentation into the two sentinel characters `\x1E` and `\x1F`, which are not legal source characters — so you can't accidentally produce them by typing.
+
+An indented block needs at least one line, so an empty block is written with `none` (a no-op statement):
+
+```xell
+class Empty:
+    none
+```
+
+`none` alone is also accepted as a member of a `class`, `struct`, `interface` or `mixin` body in every layout, where it does nothing.
+
+### Custom block words
+
+With the `xell` layout, `block_start` and `block_end` replace `:` and `;`:
+
+```ini
+[Meta]
+block_start = "begin"
+block_end = "end"
+```
+
+```xell
+fn sign(n) begin
+    if n < 0 begin give -1 else begin give 1 end
+end
+```
+
+- Set both, and only with `layout = "xell"`. They must differ and must not be spelled like a keyword of the dialect.
+- As with `: ;`, one closer ends a whole `if … elif … else` or `try … catch … finally` chain.
+- Word delimiters are reserved: `end` can no longer be a variable name, while `endpoint` still can.
 
 ---
 
@@ -140,6 +173,33 @@ Rules and behaviour:
 fn = "def"      # OK — 'def' takes the place of 'fn'
 foo = "bar"     # ERROR: 'foo' is not a canonical keyword
 ```
+
+---
+
+## `[Operators]` — Respelling Operators
+
+Each line maps a canonical operator symbol to the dialect's spelling. Quote both sides:
+
+```ini
+[Operators]
+"==" = "equals"
+"+" = "plus"
+"->" = "::"
+"=>" = "~>"
+```
+
+Operators that can be respelled: `|| && |> | ^ & == != >= <= > < << >> + - * / % ** ! ~ ++ -- => ->`. A spelling cannot contain spaces. Compound assignment (`+=` …), module paths in `bring` / `requires` and the return-type arrow keep their canonical spelling.
+
+---
+
+## Converting Between Dialects
+
+`xell --convert <file> [map.xesy]` rewrites a dialect file as canonical Xell; `xell --revert <file> <map.xesy>` rewrites a file into the map's dialect (adding its `@grammar` line). Both work in place and change only keywords, operators (also inside f-string `{…}` and shell `@{…}` code) and block delimiters. Comments, blank lines, strings and relative indentation stay as written.
+
+- Between `: ;`, `{ }` and custom block words, a conversion and its reverse give back the original file byte for byte.
+- Into the indent layout, one-line blocks are split onto their own lines, and an empty block gets an indented `none`. Converting back keeps that `none` (it might have been written by hand).
+- The result is parsed again in the target dialect and must have the same structure, or nothing is written. Converting a variable named like a reserved word of the target (for example `end`) therefore fails with a parse error.
+- A dialect whose `[PEG]` section redefines `BlockStart` / `BlockEnd`, or a rule that uses them, cannot be converted into or out of: the converter takes block delimiters only from `[Meta]`.
 
 ---
 

@@ -4219,13 +4219,15 @@ namespace xell
         const std::string &op = node->op;
 
         // x belong TypeName -> bool (type/class check; RHS is a bare type name)
-        if (op == "belong")
+        // x not belong TypeName -> its negation
+        if (op == "belong" || op == "not belong")
         {
             XObject subject = eval(node->left.get());
             const auto *id = dynamic_cast<const Identifier *>(node->right.get());
             if (!id)
-                throw TypeError("'belong' expects a type name on the right", node->line);
-            return XObject::makeBool(matchesType(subject, id->name));
+                throw TypeError("'" + op + "' expects a type name on the right", node->line);
+            bool m = matchesType(subject, id->name);
+            return XObject::makeBool(op == "belong" ? m : !m);
         }
 
         // ================================================================
@@ -5164,17 +5166,16 @@ namespace xell
         if (!args.empty() && args[0].isStructDef())
         {
             const XStructDef &calledParentDef = args[0].asStructDef();
+            // Static method call: ClassName->static_method(args) / StructName->...
+            // Static methods don't take `self`, so strip the class def from args
+            if (const XStructMethodInfo *smi = calledParentDef.findStaticMethod(node->callee);
+                smi && smi->fnObject.isFunction())
+            {
+                args.erase(args.begin());
+                return callUserFn(smi->fnObject.asFunction(), args, node->line, nullptr, namedArgsPtr);
+            }
             if (calledParentDef.isClass)
             {
-                // Check for static method call first: ClassName->static_method(args)
-                // Static methods don't take `self`, so strip the class def from args
-                const XStructMethodInfo *smi = calledParentDef.findStaticMethod(node->callee);
-                if (smi && smi->fnObject.isFunction())
-                {
-                    // Remove the class def from args — static methods have no self
-                    args.erase(args.begin());
-                    return callUserFn(smi->fnObject.asFunction(), args, node->line, nullptr, namedArgsPtr);
-                }
 
                 auto [mi, ownerClass] = calledParentDef.findMethodWithOwner(node->callee);
                 if (mi && mi->fnObject.isFunction())
@@ -6607,6 +6608,10 @@ namespace xell
         {
             fnRef.lambdaSingleExpr = node->singleExpr.get();
         }
+        // Default parameter values: (a = 5) => a, evaluated at call time like fn defaults
+        fnRef.defaults.clear();
+        for (const auto &d : node->defaults)
+            fnRef.defaults.push_back(d.get());
         return fn;
     }
 
@@ -6771,14 +6776,18 @@ namespace xell
     {
         auto def = std::make_shared<XStructDef>(node->name);
 
-        // Evaluate field default values
+        // Evaluate field default values; `static` fields live on the struct
+        // itself (S->n), like class static fields.
         for (const auto &field : node->fields)
         {
             XStructFieldInfo fi;
             fi.name = field.name;
             fi.defaultValue = field.defaultValue ? eval(field.defaultValue.get())
                                                  : XObject::makeNone();
-            def->fields.push_back(std::move(fi));
+            if (field.isStatic)
+                def->staticFields.push_back(std::move(fi));
+            else
+                def->fields.push_back(std::move(fi));
         }
 
         // Compile methods: create XFunction objects
@@ -6800,7 +6809,10 @@ namespace xell
             fnRef.isAsync = method->isAsync;
             fnRef.typeAnnotations = method->paramTypes;
             mi.fnObject = std::move(fnObj);
-            def->methods.push_back(std::move(mi));
+            if (method->isStatic)
+                def->staticMethods.push_back(std::move(mi));
+            else
+                def->methods.push_back(std::move(mi));
         }
 
         currentEnv_->set(node->name, XObject::makeStructDef(def), node->line);
@@ -8355,7 +8367,30 @@ namespace xell
 
             case DestructuringPattern::Kind::MAP:
                 for (const auto &entry : pattern->entries)
-                    bindPattern(entry.pattern.get(), getObjectField(src, entry.key));
+                {
+                    if (!entry.keyExpr)
+                    {
+                        bindPattern(entry.pattern.get(), getObjectField(src, entry.key));
+                        continue;
+                    }
+                    // {k: p} = src: the key is evaluated like a map-literal key
+                    XObject key = eval(entry.keyExpr.get());
+                    if (src.isMap())
+                    {
+                        if (!isHashable(key))
+                            throw HashError("map destructuring keys must be hashable (immutable), got " +
+                                                std::string(xtype_name(key.type())),
+                                            node->line);
+                        const XObject *val = src.asMap().get(key);
+                        bindPattern(entry.pattern.get(), val ? *val : XObject::makeNone());
+                    }
+                    else if (key.isString())
+                        bindPattern(entry.pattern.get(), getObjectField(src, key.asString()));
+                    else
+                        throw TypeError("object destructuring keys must be strings, got " +
+                                            std::string(xtype_name(key.type())),
+                                        node->line);
+                }
                 return;
             }
         };

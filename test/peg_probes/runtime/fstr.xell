@@ -1,0 +1,6 @@
+d = {"k": 1}
+print(f"a{d['k']}c")
+print(f"{{lit}}")
+a = 3.14159
+print(f"{a:.2f}")
+print(f"{1 + 2}|{'x' if true else 'y'}")

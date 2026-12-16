@@ -60,15 +60,13 @@ static int g_failed = 0;
 #include "../src/parser/parser.cpp"
 #include "../src/interpreter/xobject.cpp"
 #include "../src/interpreter/interpreter.cpp"
+#include "support/frontend.hpp"
 
 using namespace xell;
 
 static std::vector<std::string> runXell(const std::string &code)
 {
-    Lexer lexer(code);
-    auto tokens = lexer.tokenize();
-    Parser parser(tokens);
-    auto program = parser.parse();
+    auto program = xell_test::parseSource(code);
     Interpreter interp;
     interp.run(program);
     return interp.output();

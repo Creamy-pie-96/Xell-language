@@ -179,7 +179,6 @@ static void testPegShellBlocks()
     Interpreter interp;
     CompileOptions opts;
     opts.filePath = "<peg_shell>";
-    opts.usePeg = true;
     opts.useCache = false;
     opts.sourceMap = &interp.sourceMap();
 
@@ -209,7 +208,6 @@ static void testPegPrecedenceAndDefaultParity()
     Interpreter interp;
     CompileOptions opts;
     opts.filePath = "<peg_parity>";
-    opts.usePeg = true;
     opts.useCache = false;
     opts.sourceMap = &interp.sourceMap();
 
@@ -363,7 +361,6 @@ static void testModuleIRDiskCache(const std::string &tmpDir)
     SourceMapTable sm;
     CompileOptions opts;
     opts.filePath = srcPath;
-    opts.usePeg = true;
     opts.useCache = true;
     opts.sourceMap = &sm;
 
@@ -530,7 +527,6 @@ static void testReviewGrammarAndLowererFixes(const std::string &tmpDir)
     Interpreter interp;
     CompileOptions opts;
     opts.filePath = "<review_peg>";
-    opts.usePeg = true;
     opts.useCache = false;
     opts.sourceMap = &interp.sourceMap();
 
@@ -951,8 +947,8 @@ x = 10
 
 static void testPegAllConstructs(const std::string &tmpDir)
 {
-    bool prevPeg = FrontendCompiler::globalUsePeg();
-    FrontendCompiler::globalUsePeg() = true;
+    bool prevLegacy = FrontendCompiler::globalUseLegacy();
+    FrontendCompiler::globalUseLegacy() = false;
 
     std::string src = R"(
 class Empty : ;
@@ -1015,7 +1011,6 @@ print("{ {\"k\": 7}[\"k\"]:d}")
     Interpreter interp;
     CompileOptions opts;
     opts.filePath = tmpDir + "/peg_constructs.xel";
-    opts.usePeg = true;
     opts.useCache = false;
     auto prog = FrontendCompiler::parse(src, opts);
     interp.run(prog);
@@ -1032,7 +1027,7 @@ print("{ {\"k\": 7}[\"k\"]:d}")
         "module M :\n    requires foo, bar of dep->sub\n;\n", opts);
     TEST_ASSERT(modProg && modProg->statements.size() == 1, "PEG module requires ... of ... parses");
 
-    FrontendCompiler::globalUsePeg() = prevPeg;
+    FrontendCompiler::globalUseLegacy() = prevLegacy;
     TEST_PASS("Hardening #4: PEG method self-binding, class/catch/requires/f-string/debug/decorator");
 }
 
@@ -1140,17 +1135,29 @@ static void testCliHardening(const std::string &tmpDir)
         TEST_ASSERT(rc == 0, "xell --check resolves @grammar relative to file");
     }
 
-    // 2. xell script.xel --peg passes --peg to __args__
+    // 2. xell script.xel --legacy passes --legacy to __args__
     {
         std::string argsScript = cliDir + "/args_test.xel";
         std::string argsOut = cliDir + "/args_out.txt";
         writeTextFile(argsScript, "print(__args__[0])\n");
-        std::string cmd = xellBin + " \"" + argsScript + "\" --peg > \"" + argsOut + "\" 2>&1";
+        std::string cmd = xellBin + " \"" + argsScript + "\" --legacy > \"" + argsOut + "\" 2>&1";
         int rc = shRun(cmd);
-        TEST_ASSERT(rc == 0, "xell script.xel --peg exits 0");
+        TEST_ASSERT(rc == 0, "xell script.xel --legacy exits 0");
         std::ifstream in(argsOut);
         std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        TEST_ASSERT(content.find("--peg") != std::string::npos, "script.xel --peg forwards --peg to __args__");
+        TEST_ASSERT(content.find("--legacy") != std::string::npos, "script.xel --legacy forwards --legacy to __args__");
+    }
+
+    // 2b. PEG is the default frontend; --legacy selects the old parser.
+    //     `none` as a class member parses only with PEG.
+    {
+        std::string script = cliDir + "/frontend_default.xel";
+        writeTextFile(script, "class E:\n    none\n;\nprint(\"peg\")\n");
+        std::string out1 = cliDir + "/frontend_default.txt", out2 = cliDir + "/frontend_legacy.txt";
+        int rcDefault = shRun(xellBin + " --no-cache \"" + script + "\" > \"" + out1 + "\" 2>&1");
+        int rcLegacy = shRun(xellBin + " --no-cache --legacy \"" + script + "\" > \"" + out2 + "\" 2>&1");
+        TEST_ASSERT(rcDefault == 0, "xell file.xel parses with PEG by default");
+        TEST_ASSERT(rcLegacy != 0, "xell --legacy file.xel uses the legacy parser");
     }
 
     // 3. xell --gen_xesy includes all keywordRuleNames()
@@ -1202,7 +1209,354 @@ static void testCliHardening(const std::string &tmpDir)
         TEST_ASSERT(meta1 != meta2, "--make_module --update detects .xesy edit and updates .xell_meta");
     }
 
-    TEST_PASS("Hardening #8: CLI --check, script --peg args, --gen_xesy, --make_module");
+    TEST_PASS("Hardening #8: CLI --check, script --legacy args, default PEG, --gen_xesy, --make_module");
+}
+
+
+// Requirement 2: keyword spans are exact byte ranges of the original source, so
+// convert/revert rewrites only keywords and keeps comments, blank lines and
+// formatting byte for byte.
+static void testKeywordSpanConversion()
+{
+    using namespace xell;
+    std::cout << "\n--- Keyword span conversion (convert/revert) ---\n";
+    dialect::XesyConfig xell;
+    auto bn = dialect::parseXesyContent(
+        "[Meta]\ndialect_name = bn\n[KeyWords]\nif = \"jodi\"\nelse = \"nahole\"\nand = \"ebong\"\nnot = \"na\"\n"
+        "fn = \"kaj\"\ngive = \"ferot\"\nfor = \"protita\"\nin = \"modhye\"\n", "<bn>");
+
+    const std::string src =
+        "# leading comment: if and fn stay as written here\n"
+        "fn  f(a, b):   # trailing comment\n"
+        "    --> block\n  comment <--\n"
+        "\n"
+        "    if a and not b:\n"
+        "        give \"if not\"   # string untouched\n"
+        "    else:\n"
+        "        give a\n"
+        "    ;\n"
+        ";\n"
+        "for x in [1, 2]: print(f(x, false)) ;\n";
+
+    auto spans = peg_frontend::XellPegEngine::collectKeywordSpans(src, xell);
+    bool spansOk = !spans.empty();
+    for (const auto &k : spans)
+        spansOk = spansOk && src.compare(k.offset, k.length, k.canonical) == 0;
+    TEST_ASSERT(spansOk, "every keyword span covers exactly the keyword text");
+    TEST_ASSERT(spans.size() == 10, "ten keyword occurrences (fn if and not give else give for in false)");
+
+    std::string bnSrc = peg_frontend::XellPegEngine::convertKeywords(src, xell, bn);
+    TEST_ASSERT(bnSrc.find("kaj  f(a, b):   # trailing comment") != std::string::npos,
+                "convert: keyword renamed, spacing and comment kept");
+    TEST_ASSERT(bnSrc.find("# leading comment: if and fn stay as written here") != std::string::npos,
+                "convert: comment text untouched");
+    TEST_ASSERT(bnSrc.find("--> block\n  comment <--\n\n") != std::string::npos,
+                "convert: block comment and blank line kept");
+    TEST_ASSERT(bnSrc.find("jodi a ebong na b:") != std::string::npos, "convert: operator keywords renamed");
+    TEST_ASSERT(bnSrc.find("ferot \"if not\"") != std::string::npos, "convert: string literal untouched");
+    TEST_ASSERT(bnSrc.find("protita x modhye [1, 2]") != std::string::npos, "convert: for/in renamed");
+
+    std::string back = peg_frontend::XellPegEngine::convertKeywords(bnSrc, bn, xell);
+    TEST_ASSERT(back == src, "revert restores the original source byte for byte");
+}
+
+// Full dialect conversion: keywords + [Operators] + block layout, between the
+// xell (`: ;`), brace and indent layouts. Checks byte-identical round trips,
+// identical program output, and that only spelling / delimiters change.
+static std::vector<std::string> runWithDialect(const std::string &src, const dialect::XesyConfig &cfg)
+{
+    using namespace xell;
+    auto prog = peg_frontend::XellPegEngine::parse(src, cfg, 0, "<convert>");
+    Interpreter interp;
+    interp.run(*prog);
+    return interp.output();
+}
+
+static void testFullDialectConversion()
+{
+    using namespace xell;
+    std::cout << "\n--- Full dialect conversion (keywords, operators, layout) ---\n";
+    dialect::XesyConfig xell;
+    const std::string kwOps =
+        "[KeyWords]\nif = \"jodi\"\nelse = \"nahole\"\nfn = \"kaj\"\ngive = \"ferot\"\nwhile = \"jotokhon\"\n"
+        "and = \"ebong\"\nnot = \"na\"\n"
+        "[Operators]\n\"==\" = \"soman\"\n\"->\" = \"::\"\n\"**\" = \"^^\"\n\"+\" = \"jog\"\n";
+    auto brace = dialect::parseXesyContent("[Meta]\ndialect_name = b\nlayout = \"brace\"\n" + kwOps, "<bn-brace>");
+    auto indent = dialect::parseXesyContent("[Meta]\ndialect_name = i\nlayout = \"indent\"\n" + kwOps, "<bn-indent>");
+    TEST_ASSERT(brace.operators.size() == 4 && brace.operators["=="] == "soman", "[Operators] section parsed");
+
+    const std::string src =
+        "# header comment\n"
+        "m = {\"a\": 1, \"b\": {\"c\": 2}}\n"
+        "fn classify(n):   # trailing comment\n"
+        "    if n < 0:\n"
+        "        give \"neg\"\n"
+        "    elif n == 0:\n"
+        "        give \"zero\"\n"
+        "    else:\n"
+        "        give \"pos\"\n"
+        "    ;\n"
+        ";\n"
+        "\n"
+        "--> block\ncomment <--\n"
+        "try:\n"
+        "    x = 1 / 0\n"
+        "catch e:\n"
+        "    print(\"caught\")\n"
+        "finally:\n"
+        "    print(\"done\")\n"
+        ";\n"
+        "struct Pt:\n"
+        "    x = 0\n"
+        "    fn sq(self):\n"
+        "        give self->x ** 2\n"
+        "    ;\n"
+        ";\n"
+        "class Box:\n"
+        "    private:\n"
+        "        v = 3\n"
+        "    public:\n"
+        "        fn get_v(self):\n"
+        "            give self->v\n"
+        "        ;\n"
+        ";\n"
+        "k = 3\n"
+        "incase k:\n"
+        "    is 3:\n"
+        "        print(\"three\")\n"
+        "    ;\n"
+        "    else:\n"
+        "        print(\"other\")\n"
+        "    ;\n"
+        ";\n"
+        "i = 0\n"
+        "while i < 2:\n"
+        "    i += 1\n"
+        ";\n"
+        "f = (a) => :\n"
+        "    give a + 1\n"
+        ";\n"
+        "print(classify(0), Pt(4)->sq(), Box()->get_v(), f(1), not (1 == 2) and true)\n"
+        "print(f\"{m[\"a\"] + 1} {\"{\"}\")\n";
+
+    auto want = runWithDialect(src, xell);
+    TEST_ASSERT(!want.empty(), "conversion sample runs in canonical Xell");
+
+    std::string b = peg_frontend::XellPegEngine::convertDialect(src, xell, brace);
+    TEST_ASSERT(b.find("kaj classify(n) {   # trailing comment") != std::string::npos, "brace: opener + keyword, comment kept");
+    TEST_ASSERT(b.find("        ferot \"neg\"\n    }\n    elif n soman 0 {") != std::string::npos,
+                "brace: every if/elif/else branch closes, operator renamed");
+    TEST_ASSERT(b.find("m = {\"a\": 1, \"b\": {\"c\": 2}}") != std::string::npos, "brace: map literal braces untouched");
+    TEST_ASSERT(b.find("--> block\ncomment <--\n") != std::string::npos, "brace: block comment kept");
+    TEST_ASSERT(b.find("ferot self::x ^^ 2") != std::string::npos, "brace: -> and ** renamed");
+    TEST_ASSERT(b.find("print(f\"{m[\"a\"] jog 1} {\"{\"}\")") != std::string::npos,
+                "brace: f-string interpolation converted, string text untouched");
+    TEST_ASSERT(runWithDialect(b, brace) == want, "brace dialect program prints the same");
+    TEST_ASSERT(peg_frontend::XellPegEngine::convertDialect(b, brace, xell) == src, "brace -> xell restores the source byte for byte");
+
+    std::string in = peg_frontend::XellPegEngine::convertDialect(src, xell, indent);
+    TEST_ASSERT(in.find(";") == std::string::npos, "indent: no closers left");
+    TEST_ASSERT(in.find("        ferot \"pos\"\n\n--> block") != std::string::npos, "indent: closer lines dropped, blank line kept");
+    TEST_ASSERT(runWithDialect(in, indent) == want, "indent dialect program prints the same");
+    TEST_ASSERT(peg_frontend::XellPegEngine::convertDialect(in, indent, xell) == src, "indent -> xell restores the source byte for byte");
+    TEST_ASSERT(peg_frontend::XellPegEngine::convertDialect(b, brace, indent) == in, "brace -> indent equals xell -> indent");
+    TEST_ASSERT(peg_frontend::XellPegEngine::convertDialect(in, indent, brace) == b, "indent -> brace equals xell -> brace");
+
+    // One-line blocks: split for the indent layout; shared ';' of a chain.
+    const std::string oneLine = "if 1 == 2: print(\"a\") else: print(\"b\") ;\nprint(\"c\")\n";
+    std::string ol = peg_frontend::XellPegEngine::convertDialect(oneLine, xell, indent);
+    TEST_ASSERT(ol == "jodi 1 soman 2:\n    print(\"a\")\nnahole:\n    print(\"b\")\nprint(\"c\")\n", "indent: one-line if/else split");
+    std::string olb = peg_frontend::XellPegEngine::convertDialect(oneLine, xell, brace);
+    TEST_ASSERT(olb == "jodi 1 soman 2 { print(\"a\") } nahole { print(\"b\") }\nprint(\"c\")\n", "brace: one-line chain closes each branch");
+    TEST_ASSERT(peg_frontend::XellPegEngine::convertDialect(olb, brace, xell) == oneLine, "brace one-liner -> xell is exact");
+
+    // Word operators get spaces: a+b -> a jog b.
+    TEST_ASSERT(peg_frontend::XellPegEngine::convertDialect("x = 1+2\n", xell, brace) == "x = 1 jog 2\n", "operator word spaced from operands");
+
+    TEST_PASS("Full dialect conversion: keywords, operators, layouts, interpolations, round trips");
+}
+
+// Empty blocks: the indent layout cannot write one, so it gets an indented
+// `none` (a no-op statement, and a no-op member in class / struct / interface /
+// mixin bodies in every layout). Converting back keeps that `none`.
+static void testEmptyBlockConversion()
+{
+    using namespace xell;
+    std::cout << "\n--- Empty blocks <-> indent layout (none placeholder) ---\n";
+    dialect::XesyConfig xell;
+    auto brace = dialect::parseXesyContent("[Meta]\nlayout = \"brace\"\n", "<brace>");
+    auto indent = dialect::parseXesyContent("[Meta]\nlayout = \"indent\"\n", "<indent>");
+    auto indentNil = dialect::parseXesyContent("[Meta]\nlayout = \"indent\"\n[KeyWords]\nnone = \"nil\"\n", "<indent-nil>");
+    auto conv = [](const std::string &s, const dialect::XesyConfig &a, const dialect::XesyConfig &b)
+    { return peg_frontend::XellPegEngine::convertDialect(s, a, b); };
+
+    const std::string src =
+        "class E: ;\n"
+        "struct S:\n"
+        ";\n"
+        "interface I: ;\n"
+        "mixin M:  # nothing yet\n"
+        ";\n"
+        "fn noop(): ;\n"
+        "if true: else: print(\"never\") ;\n"
+        "print(noop(), E())\n";
+    const std::string wantIndent =
+        "class E:\n    none\n"
+        "struct S:\n    none\n"
+        "interface I:\n    none\n"
+        "mixin M:  # nothing yet\n    none\n"
+        "fn noop():\n    none\n"
+        "if true:\n    none\nelse:\n    print(\"never\")\n"
+        "print(noop(), E())\n";
+    auto want = runWithDialect(src, xell);
+    TEST_ASSERT(want.size() == 1 && want[0] == "none E()", "empty-block sample runs");
+
+    std::string in = conv(src, xell, indent);
+    TEST_ASSERT(in == wantIndent, "each empty block becomes an indented none");
+    TEST_ASSERT(runWithDialect(in, indent) == want, "indent output parses and prints the same");
+    TEST_ASSERT(conv(conv(src, xell, brace), brace, indent) == wantIndent, "brace -> indent writes the same placeholders");
+    TEST_ASSERT(conv(src, xell, indentNil).find("class E:\n    nil\n") != std::string::npos,
+                "the placeholder uses the target dialect's spelling of none");
+
+    // Back from indent: `none` is kept (it may have been written by hand),
+    // and the result parses in every layout - also as a class member.
+    std::string back = conv(in, indent, xell);
+    TEST_ASSERT(back.find("class E:\n    none\n;\n") != std::string::npos, "indent -> xell keeps the none member");
+    TEST_ASSERT(back.find("if true:\n    none\nelse:\n    print(\"never\")\n;\n") != std::string::npos,
+                "indent -> xell keeps the none statement");
+    TEST_ASSERT(runWithDialect(back, xell) == want, "xell with none members prints the same");
+    std::string backBrace = conv(in, indent, brace);
+    TEST_ASSERT(backBrace.find("class E {\n    none\n}\n") != std::string::npos, "indent -> brace keeps the none member");
+    TEST_ASSERT(runWithDialect(backBrace, brace) == want, "brace with none members prints the same");
+    TEST_ASSERT(conv(back, xell, indent) == in, "a second trip through indent changes nothing");
+
+    // Delimited empty blocks round-trip exactly between xell and brace.
+    TEST_ASSERT(conv(conv(src, xell, brace), brace, xell) == src, "empty blocks: xell -> brace -> xell is exact");
+
+    // `none` as a member: a no-op in class, struct and interface bodies.
+    auto out = runWithDialect("class C:\n    none\n    x = 1\n    none\n;\n"
+                              "struct P: none ;\n"
+                              "interface J:\n    none\n    fn f(self) ;\n;\n"
+                              "class D implements J:\n    fn f(self): give 2 ;\n;\n"
+                              "print(C()->x, P(), D()->f())\n", xell);
+    TEST_ASSERT(out.size() == 1 && out[0] == "1 P() 2", "none members lower to nothing");
+
+    TEST_PASS("Empty blocks: none placeholder for indent, kept on the way back, valid in every layout");
+}
+
+// [Meta] block_start / block_end: custom block words with the xell layout's
+// shared chain closer, reserved like keywords; full convert / revert.
+static void testCustomBlockDelimiters()
+{
+    using namespace xell;
+    std::cout << "\n--- Custom block delimiters (block_start / block_end) ---\n";
+    dialect::XesyConfig xell;
+    auto be = dialect::parseXesyContent("[Meta]\nblock_start = \"begin\"\nblock_end = \"end\"\n", "<begin-end>");
+    auto brace = dialect::parseXesyContent("[Meta]\nlayout = \"brace\"\n", "<brace>");
+    auto indent = dialect::parseXesyContent("[Meta]\nlayout = \"indent\"\n", "<indent>");
+    auto conv = [](const std::string &s, const dialect::XesyConfig &a, const dialect::XesyConfig &b)
+    { return peg_frontend::XellPegEngine::convertDialect(s, a, b); };
+
+    const std::string src =
+        "endpoint = 2   # not the word end\n"
+        "fn sign(n):\n"
+        "    if n < 0:\n"
+        "        give -1\n"
+        "    elif n == 0:\n"
+        "        give 0\n"
+        "    else:\n"
+        "        give 1\n"
+        "    ;\n"
+        ";\n"
+        "try:\n"
+        "    throw \"x\"\n"
+        "catch e:\n"
+        "    print(\"caught\")\n"
+        ";\n"
+        "class E: ;\n"
+        "for i in [1, 2]: print(sign(i - endpoint)) ;\n";
+    const std::string wantBe =
+        "endpoint = 2   # not the word end\n"
+        "fn sign(n) begin\n"
+        "    if n < 0 begin\n"
+        "        give -1\n"
+        "    elif n == 0 begin\n"
+        "        give 0\n"
+        "    else begin\n"
+        "        give 1\n"
+        "    end\n"
+        "end\n"
+        "try begin\n"
+        "    throw \"x\"\n"
+        "catch e begin\n"
+        "    print(\"caught\")\n"
+        "end\n"
+        "class E begin end\n"
+        "for i in [1, 2] begin print(sign(i - endpoint)) end\n";
+    auto want = runWithDialect(src, xell);
+    TEST_ASSERT(want.size() == 3 && want[0] == "caught" && want[1] == "-1" && want[2] == "0", "begin/end sample runs");
+
+    std::string b = conv(src, xell, be);
+    TEST_ASSERT(b == wantBe, "xell -> begin/end: delimiters replaced, one end per if / try chain");
+    TEST_ASSERT(runWithDialect(b, be) == want, "begin/end program prints the same");
+    TEST_ASSERT(conv(b, be, xell) == src, "begin/end -> xell restores the source byte for byte");
+    TEST_ASSERT(conv(conv(b, be, brace), brace, be) == b, "begin/end -> brace -> begin/end is exact");
+    std::string in = conv(b, be, indent);
+    TEST_ASSERT(in == conv(src, xell, indent), "begin/end -> indent equals xell -> indent");
+    TEST_ASSERT(in.find("class E:\n    none\n") != std::string::npos, "empty begin/end block -> indented none");
+    TEST_ASSERT(runWithDialect(in, indent) == want, "indent version prints the same");
+    TEST_ASSERT(conv(in, indent, be).find("class E begin\n    none\nend\n") != std::string::npos,
+                "indent -> begin/end keeps the none member");
+
+    // A word delimiter is kept apart from the code next to it.
+    TEST_ASSERT(conv("if true:print(1);x = 2\n", xell, be) == "if true begin print(1) end x = 2\n",
+                "word delimiters spaced from adjacent code");
+    // The words are reserved: a variable named `end` cannot be written in this dialect.
+    bool reserved = false;
+    try
+    {
+        conv("end = 1\n", xell, be);
+    }
+    catch (const ParseError &)
+    {
+        reserved = true;
+    }
+    TEST_ASSERT(reserved, "converting a variable named like a block word is refused");
+
+    // Invalid delimiter settings.
+    auto rejects = [](const std::string &meta)
+    {
+        try
+        {
+            auto cfg = dialect::parseXesyContent("[Meta]\n" + meta, "<bad>");
+            peg_frontend::GrammarValidator::validateAndCompile(cfg, nullptr, true);
+        }
+        catch (const XellError &)
+        {
+            return true;
+        }
+        return false;
+    };
+    TEST_ASSERT(rejects("block_start = \"begin\"\n"), "block_start without block_end is rejected");
+    TEST_ASSERT(rejects("layout = \"brace\"\nblock_start = \"a\"\nblock_end = \"b\"\n"), "block words with the brace layout are rejected");
+    TEST_ASSERT(rejects("block_start = \"do\"\nblock_end = \"od\"\n"), "a block word spelled like a keyword is rejected");
+    TEST_ASSERT(rejects("block_start = \"go\"\nblock_end = \"go\"\n"), "identical block words are rejected");
+
+    // [PEG] rules that place BlockStart / BlockEnd make conversion refuse.
+    auto custom = dialect::parseXesyContent(
+        "[Meta]\n[PEG]\nWhileStmt <- KW_WHILE SlotCond _ BlockStart _ SlotBody _ BlockEnd { ast_name: WhileStmt }\n", "<peg>");
+    bool refused = false;
+    try
+    {
+        conv("x = 1\n", xell, custom);
+    }
+    catch (const ParseError &e)
+    {
+        refused = std::string(e.what()).find("redefines block rule 'WhileStmt'") != std::string::npos;
+    }
+    TEST_ASSERT(refused, "conversion into a dialect whose [PEG] redefines a block rule is refused");
+
+    TEST_PASS("Custom block delimiters: begin/end convert and revert with every layout");
 }
 
 int main()
@@ -1230,6 +1584,10 @@ int main()
     testPegAllConstructs(tmpDir);
     testCustomXesySubExprValidatorAndLayout(tmpDir);
     testCliHardening(tmpDir);
+    testKeywordSpanConversion();
+    testFullDialectConversion();
+    testEmptyBlockConversion();
+    testCustomBlockDelimiters();
 
     fs::remove_all(tmpDir);
 

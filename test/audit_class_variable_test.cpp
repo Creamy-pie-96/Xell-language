@@ -13,6 +13,7 @@
 #include "../src/lexer/lexer.hpp"
 #include "../src/parser/parser.hpp"
 #include "../src/lib/errors/error.hpp"
+#include "support/frontend.hpp"
 #include <iostream>
 #include <sstream>
 #include <functional>
@@ -37,10 +38,7 @@ static int g_regression_passed_unexpectedly = 0;
 // Helper: run Xell source code in-process and return stdout output lines
 static std::vector<std::string> runXell(const std::string &source)
 {
-    Lexer lexer(source);
-    auto tokens = lexer.tokenize();
-    Parser parser(tokens);
-    auto program = parser.parse();
+    auto program = xell_test::parseSource(source);
     Interpreter interp;
     interp.run(program);
     return interp.output();
@@ -513,7 +511,7 @@ class Counter:
     ;
     fn __next__(self):
         if self->i >= 3:
-            throw {type: "IterationError", message: "done"}
+            throw {"type": "IterationError", "message": "done"}
         ;
         v = self->i + 1
         self->i = self->i + 1
@@ -911,7 +909,7 @@ class Secret:
         secret_data = 1337
     public:
         fn fail(self):
-            throw {type: "Boom", message: "fail"}
+            throw {"type": "Boom", "message": "fail"}
         ;
 ;
 s = Secret()
@@ -1164,7 +1162,7 @@ class Secret:
         secret_data = 1337
     public:
         fn fail(self):
-            throw {type: "Boom", message: "fail"}
+            throw {"type": "Boom", "message": "fail"}
         ;
 ;
 s = Secret()

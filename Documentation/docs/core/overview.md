@@ -237,7 +237,7 @@ fn heavy_computation(): ... ;
 
 Xell also includes a PEG-based frontend, dynamic grammar customization, and `ModuleIR` disk caching:
 
-- **PEG Frontend (`--peg`)**: Run a script using the PEG parser (`src/peg_frontend/`) with `xell --peg <file.xel>`.
+- **PEG Frontend (default)**: Scripts are parsed by the PEG parser (`src/peg_frontend/`). `xell --legacy <file.xel>` uses the old hand-written parser instead (files with `@grammar` always use PEG).
 - **Dynamic Grammar (`--gen_xesy`)**: Generate a sectioned `.xesy` grammar template mapping file with `xell --gen_xesy [output.xesy]`.
 - **ModuleIR Disk Caching**: Compiled module IR (`src/ir/`) is cached on disk by default; control it with `--cache-dir <dir>`, `--no-cache`, and `--make_module`.
 

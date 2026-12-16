@@ -1,0 +1,5 @@
+a = 1
+b = 2
+print(a is not b)
+print(a is not 1)
+print(a is (not b))

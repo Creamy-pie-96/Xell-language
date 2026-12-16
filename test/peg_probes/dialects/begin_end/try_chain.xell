@@ -1,0 +1,1 @@
+try begin x() catch e begin y() finally begin z() end

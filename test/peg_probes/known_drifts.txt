@@ -1,0 +1,68 @@
+# status<TAB>path<TAB>drift-id(s)   -- see PARSER_DRIFT_REPORT.md / PEG_FIX_PLAN.md
+# Delete a line when its drift is fixed. LEGACY_ERR lines are PEG improvements (kept on purpose).
+DIFF	Extensions/examples/demo.xel	ACCEPTED-D17
+LEGACY_ERR	Test_suit/tests/golden/regression/fuzzer_gen/fuzz_1784794539.xell	
+LEGACY_ERR	Test_suit/tests/golden/regression/fuzzer_gen/fuzz_1784794601.xell	
+LEGACY_ERR	Test_suit/tests/golden/regression/fuzzer_gen/fuzz_1784794720.xell	
+LEGACY_ERR	Test_suit/tests/golden/regression/fuzzer_gen/fuzz_1784794812.xell	
+DIFF	demo/File_organizer.xel	
+DIFF	readme/file_organizer_native.xel	
+DIFF	test/fixtures/watch_test.xel	
+LEGACY_ERR	test/peg_probes/ast/lexical_and_expr/blockcomment_dec.xell	
+LEGACY_ERR	test/peg_probes/ast/lexical_and_expr/blockcomment_unterminated.xell	
+PEG_ERR	test/peg_probes/ast/lexical_and_expr/cmp_kw.xell	ACCEPTED-D3 ACCEPTED-STMT-SEP
+PEG_ERR	test/peg_probes/ast/lexical_and_expr/cmp_kw_chain.xell	ACCEPTED-D3 ACCEPTED-STMT-SEP
+LEGACY_ERR	test/peg_probes/ast/lexical_and_expr/enum_basic.xell	
+LEGACY_ERR	test/peg_probes/ast/lexical_and_expr/enum_nocomma.xell	
+LEGACY_ERR	test/peg_probes/ast/lexical_and_expr/for_expr_give.xell	
+LEGACY_ERR	test/peg_probes/ast/lexical_and_expr/lambda_default.xell	
+DIFF	test/peg_probes/ast/lexical_and_expr/map_destruct_alias.xell	
+LEGACY_ERR	test/peg_probes/ast/lexical_and_expr/map_expr_key.xell	
+DIFF	test/peg_probes/ast/lexical_and_expr/map_nl.xell	
+LEGACY_ERR	test/peg_probes/ast/lexical_and_expr/map_ternary.xell	
+LEGACY_ERR	test/peg_probes/ast/lexical_and_expr/module_requires.xell	
+PEG_ERR	test/peg_probes/ast/lexical_and_expr/ne_kw.xell	ACCEPTED-D3 ACCEPTED-STMT-SEP
+DIFF	test/peg_probes/ast/lexical_and_expr/shell_dollar.xell	
+DIFF	test/peg_probes/ast/lexical_and_expr/shell_dollar_stmt.xell	
+PEG_ERR	test/peg_probes/ast/lexical_and_expr/stmt_then_literal.xell	ACCEPTED-STMT-SEP
+PEG_ERR	test/peg_probes/ast/lexical_and_expr/str_adjacent.xell	ACCEPTED-STMT-SEP
+LEGACY_ERR	test/peg_probes/ast/lexical_and_expr/ternary_chain.xell	
+LEGACY_ERR	test/peg_probes/ast/lexical_and_expr/trailing_comma_params.xell	ACCEPTED-D12
+PEG_ERR	test/peg_probes/ast/lexical_and_expr/two_calls_one_line.xell	ACCEPTED-STMT-SEP
+PEG_ERR	test/peg_probes/ast/lexical_and_expr/two_stmts_one_line.xell	ACCEPTED-STMT-SEP
+LEGACY_ERR	test/peg_probes/ast/phase0/bnl_map.xell	
+DIFF	test/peg_probes/ast/phase0/bnl_member_chain.xell	
+DIFF	test/peg_probes/ast/phase0/bnl_nested.xell	
+LEGACY_ERR	test/peg_probes/ast/phase0/bring_deep_path.xell	
+DIFF	test/peg_probes/ast/phase0/call_nl_callee.xell	
+DIFF	test/peg_probes/ast/phase0/destr_alias.xell	ACCEPTED-D26
+LEGACY_ERR	test/peg_probes/ast/phase0/lam_default.xell	ACCEPTED-D21
+LEGACY_ERR	test/peg_probes/ast/phase0/notbelong.xell	ACCEPTED-D22
+PEG_ERR	test/peg_probes/ast/phase0/parenless_call.xell	ACCEPTED-PARENLESS ACCEPTED-STMT-SEP
+LEGACY_ERR	test/peg_probes/ast/phase0/struct_static.xell	ACCEPTED-D31
+LEGACY_ERR	test/peg_probes/ast/phase0/tc_params.xell	ACCEPTED-D12
+PEG_ERR	test/peg_probes/ast/phase0/try_alone.xell	ACCEPTED-D13
+LEGACY_ERR	test/peg_probes/ast/phase0/wordop_as_ident.xell	ACCEPTED-D3
+PEG_ERR	test/peg_probes/ast/phase0/wordop_eq.xell	ACCEPTED-D3 ACCEPTED-STMT-SEP
+PEG_ERR	test/peg_probes/ast/sn/a08.xell	ACCEPTED-STMT-SEP
+LEGACY_ERR	test/peg_probes/ast/sn/a19.xell	
+DIFF	test/peg_probes/ast/sn/a51.xell	
+PEG_ERR	test/peg_probes/ast/sn/a55.xell	ACCEPTED-D3 ACCEPTED-STMT-SEP
+PEG_ERR	test/peg_probes/ast/sn/a57.xell	ACCEPTED-D3 ACCEPTED-STMT-SEP
+LEGACY_ERR	test/peg_probes/ast/statements_and_blocks/async_class_fn.xell	
+PEG_ERR	test/peg_probes/ast/statements_and_blocks/bring_dir_bring.xell	ACCEPTED-STMT-SEP
+PEG_ERR	test/peg_probes/ast/statements_and_blocks/bytes_raw.xell	ACCEPTED-STMT-SEP
+LEGACY_ERR	test/peg_probes/ast/statements_and_blocks/export_enum.xell	
+DIFF	test/peg_probes/ast/statements_and_blocks/iface_fn_semicolon.xell	
+PEG_ERR	test/peg_probes/ast/statements_and_blocks/inline_two_stmts_block.xell	ACCEPTED-STMT-SEP
+PEG_ERR	test/peg_probes/ast/statements_and_blocks/raw_f.xell	ACCEPTED-STMT-SEP
+DIFF	test/peg_probes/ast/statements_and_blocks/shell_dollar_interp.xell	
+LEGACY_ERR	test/peg_probes/ast/statements_and_blocks/static_struct.xell	
+RT_DIFF	test/peg_probes/runtime/destruct_alias.xell	ACCEPTED-D26
+RT_DIFF	test/peg_probes/runtime/is_not_bitnot_fstr.xell	PHASE3-D32
+RT_DIFF	test/peg_probes/runtime/keyops.xell	ACCEPTED-D3
+RT_DIFF	test/peg_probes/runtime/nl_star.xell	ACCEPTED-D20-MSG
+LEGACY_ERR	test/scripts/module_test/lint_import_test.xel	
+DIFF	test/scripts/module_test/nested_modules.xel	
+DIFF	test/scripts/module_test/same_name_parent_a.xel	
+DIFF	test/scripts/module_test/same_name_parent_b.xel	

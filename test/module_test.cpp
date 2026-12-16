@@ -34,6 +34,7 @@
 #include "../src/common/json.hpp"
 #include "../src/module/module_resolver.hpp"
 #include "../src/interpreter/interpreter.hpp"
+#include "support/frontend.hpp"
 
 using namespace xell;
 
@@ -86,10 +87,7 @@ static void runTest(const std::string &name, std::function<void()> fn)
 
 static std::vector<std::string> runXell(const std::string &source)
 {
-    Lexer lexer(source);
-    auto tokens = lexer.tokenize();
-    Parser parser(tokens);
-    auto program = parser.parse();
+    auto program = xell_test::parseSource(source);
     Interpreter interp;
     interp.run(program);
     return interp.output();
@@ -99,10 +97,7 @@ static std::vector<std::string> runXellWithModules(
     const std::string &source,
     std::initializer_list<std::string> modules)
 {
-    Lexer lexer(source);
-    auto tokens = lexer.tokenize();
-    Parser parser(tokens);
-    auto program = parser.parse();
+    auto program = xell_test::parseSource(source);
     Interpreter interp;
     for (const auto &m : modules)
         interp.loadModule(m);
@@ -1738,10 +1733,7 @@ static void testFileBasedResolution()
 
         // Run code that references this module via file-based resolution
         // The interpreter should search the directory for .xell files
-        Lexer lexer("bring add of math_utils\nprint(add(3, 7))\n");
-        auto tokens = lexer.tokenize();
-        Parser parser(tokens);
-        auto program = parser.parse();
+        auto program = xell_test::parseSource("bring add of math_utils\nprint(add(3, 7))\n");
         Interpreter interp;
         interp.setSourceFile(g_testDir + "/test_main.xell");
         interp.run(program);

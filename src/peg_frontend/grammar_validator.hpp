@@ -58,6 +58,62 @@ namespace xell
                     }
                 }
 
+                // 1b. Validate [Operators] keys are known canonical operator symbols
+                const auto &opMap = operatorRuleNames();
+                for (const auto &[canonical, custom] : cfg.operators)
+                {
+                    if (opMap.find(canonical) == opMap.end())
+                    {
+                        int ln = 1;
+                        auto it = cfg.operatorLines.find(canonical);
+                        if (it != cfg.operatorLines.end())
+                            ln = it->second;
+                        std::string msg = "Unknown operator '" + canonical + "' in [Operators] of '" +
+                                          cfg.filePath + "' (line " + std::to_string(ln) + ")";
+                        res.valid = false;
+                        res.errors.push_back(msg);
+                        if (throwOnError)
+                            throw ModuleError(msg, ln);
+                    }
+                }
+
+                // 1c. Custom block delimiters: both, xell layout only, distinct,
+                //     and not spelled like a keyword of the dialect.
+                if (!cfg.meta.blockStart.empty() || !cfg.meta.blockEnd.empty())
+                {
+                    const int ln = cfg.meta.blockDelimLine ? cfg.meta.blockDelimLine : 1;
+                    std::string problem;
+                    if (cfg.meta.blockStart.empty() || cfg.meta.blockEnd.empty())
+                        problem = "block_start and block_end must be set together";
+                    else if (cfg.meta.layout != "xell")
+                        problem = "block_start / block_end need layout = \"xell\" (the " + cfg.meta.layout +
+                                  " layout has its own delimiters)";
+                    else if (cfg.meta.blockStart == cfg.meta.blockEnd)
+                        problem = "block_start and block_end must differ";
+                    else
+                    {
+                        for (const auto &[canonical, rule] : keywordRuleNames())
+                        {
+                            auto it = cfg.keywords.find(canonical);
+                            const std::string &word = (it != cfg.keywords.end() && !it->second.empty()) ? it->second : canonical;
+                            if (word == cfg.meta.blockStart || word == cfg.meta.blockEnd)
+                            {
+                                problem = "block delimiter '" + word + "' is already the keyword '" + canonical + "'";
+                                break;
+                            }
+                        }
+                    }
+                    if (!problem.empty())
+                    {
+                        std::string msg = "Invalid block delimiters in [Meta] of '" + cfg.filePath + "' (line " +
+                                          std::to_string(ln) + "): " + problem;
+                        res.valid = false;
+                        res.errors.push_back(msg);
+                        if (throwOnError)
+                            throw ModuleError(msg, ln);
+                    }
+                }
+
                 // 2. Compose the full PEG grammar with line mapping
                 ComposedGrammar composed = composePegGrammarWithMap(cfg);
 

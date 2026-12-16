@@ -19,7 +19,7 @@ passed = 0
 failed = 0
 
 fn check(label, actual, expected):
-    if actual eq expected:
+    if actual == expected:
         print("  ✓ " + label)
         passed = passed + 1
     ;
@@ -142,7 +142,7 @@ module lib:
         ;
         module advanced:
             export fn factorial(n):
-                if n le 1:
+                if n <= 1:
                     give 1
                 ;
                 give n * factorial(n - 1)
@@ -288,7 +288,7 @@ check("user module shadows builtin", custom_add(10, 20), 30)
 # ═══════════════════════════════════════════
 print("\n═══════════════════════════════════════════")
 print("  Results: " + str(passed) + "/" + str(passed + failed) + " passed")
-if failed gt 0:
+if failed > 0:
     print("  FAILED: " + str(failed) + " test(s)")
 ;
 else:

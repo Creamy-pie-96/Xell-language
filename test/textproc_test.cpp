@@ -6,6 +6,7 @@
 #include "../src/interpreter/interpreter.hpp"
 #include "../src/lexer/lexer.hpp"
 #include "../src/parser/parser.hpp"
+#include "support/frontend.hpp"
 #include <iostream>
 #include <sstream>
 #include <functional>
@@ -62,10 +63,7 @@ static void runTest(const std::string &name, std::function<void()> fn)
 
 static std::vector<std::string> runXell(const std::string &source)
 {
-    Lexer lexer(source);
-    auto tokens = lexer.tokenize();
-    Parser parser(tokens);
-    auto program = parser.parse();
+    auto program = xell_test::parseSource(source);
     Interpreter interp;
     interp.loadModule("textproc");
     interp.loadModule("fs");
@@ -383,8 +381,16 @@ static void testWc()
 
     runTest("wc tee command as statement", [&]()
             {
-        // Command-style works as statement (side effects only)
-        runXell("tee \"wc test content\" \"" + g_testDir + "/wc_cmd.txt\"");
+        // Command-style (paren-less) works as a statement under legacy only;
+        // the PEG frontend requires (...) and rejects the paren-less form.
+        const std::string cmdArgs = "\"wc test content\" \"" + g_testDir + "/wc_cmd.txt\"";
+        if (xell_test::usePegFrontend())
+        {
+            XASSERT(expectError<ParseError>("tee " + cmdArgs));
+            runXell("tee(\"wc test content\", \"" + g_testDir + "/wc_cmd.txt\")");
+        }
+        else
+            runXell("tee " + cmdArgs);
         auto out = runXell("print(cat(\"" + g_testDir + "/wc_cmd.txt\"))");
         XASSERT_EQ(out[0], "wc test content"); });
 

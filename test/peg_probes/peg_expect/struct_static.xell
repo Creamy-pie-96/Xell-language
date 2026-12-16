@@ -1,0 +1,9 @@
+struct S:
+  static n = 7
+  static fn make(): give S() ;
+  x = 1
+;
+print(S->n)
+S->n = S->n + 1
+print(S->n)
+print(S->make()->x)

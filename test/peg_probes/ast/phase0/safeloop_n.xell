@@ -1,0 +1,2 @@
+@safe_loop 5
+loop: break ;

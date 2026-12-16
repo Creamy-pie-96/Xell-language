@@ -23,7 +23,7 @@ Xell provides a rich command‑line interface for running scripts, linting, debu
 | `--trace-vars <file>` | Runs with variable lifecycle tracing | `$ xell --trace-vars script.xel` |
 | `--debug <file>` | Runs with debug IPC server | `$ xell --debug script.xel` |
 | `--gen_xesy [output.xesy]` | Generates template mapping file | `$ xell --gen_xesy dialect.xesy` |
-| `--peg <file.xel>` | Parses using the PEG frontend (default grammar) | `$ xell --peg script.xel` |
+| `--legacy <file.xel>` | Parses with the old hand-written parser instead of the PEG grammar | `$ xell --legacy script.xel` |
 | `--cache-dir <dir>` | Overrides ModuleIR cache directory | `$ xell --cache-dir /tmp/xcache script.xel` |
 | `--no-cache` | Disables ModuleIR disk caching | `$ xell --no-cache script.xel` |
 | `--dump-lang-meta [file]` | Dumps canonical or file-resolved language metadata as JSON | `$ xell --dump-lang-meta` |
@@ -174,35 +174,33 @@ $ xell --debug script.xel --source-dir /project
 
 ### `xell --convert <file> [map.xesy]`
 
-Converts a dialect file to canonical Xell syntax **in‑place**. The mapping file (`.xesy`) specifies the custom‑to‑canonical word mappings. If no mapping file is given, Xell looks for a `.xesy` file in the same directory as the source file.
+Converts a dialect file to canonical Xell **in‑place**: keywords, operators and block layout (`{ }`, indentation or custom block words back to `: ;`). The dialect is the file's `@grammar` line, or `map.xesy` when the file has none; the `@grammar` line is removed.
 
 ```bash
 $ xell --convert script.xel
-✓ Converted 'script.xel' to canonical Xell
-  Mapping: dialect.xesy
-  Revert info saved to: script.xel.xesy.revert
+✓ Converted to canonical Xell: script.xel
 ```
 
-### `xell --revert <file> [map.xesy]`
+### `xell --revert <file> <map.xesy>`
 
-Restores a canonical Xell file back to dialect syntax **in‑place**, re‑adding the `@convert` directive. Uses the same mapping file.
+Converts a canonical (or other-dialect) file into the dialect of `map.xesy` **in‑place** and adds `@grammar "map.xesy"` at the top.
 
 ```bash
-$ xell --revert script.xel
-✓ Reverted 'script.xel' to dialect syntax
-  Mapping: dialect.xesy
-  @convert directive re-added
+$ xell --revert script.xel pylang.xesy
+✓ Converted to dialect: script.xel
 ```
+
+Comments, blank lines and strings are kept. The output is re-parsed before the file is written, so a failed conversion leaves the file unchanged. See [Converting Between Dialects](dialect-conversion.md#converting-between-dialects).
 
 ### `xell --gen_xesy [output.xesy]`
 
-Generates a template `.xesy` mapping file with all canonical Xell keywords and built‑in function names.
+Generates a template `.xesy` file listing every canonical keyword and operator, commented out, ready to fill in.
 
 ```bash
 $ xell --gen_xesy dialect.xesy
-✓ Generated template mapping file: dialect.xesy
-  Fill in the values with your dialect words, then use:
-    @convert "dialect.xesy"
+✓ Generated sectioned grammar template: dialect.xesy
+  Customize [KeyWords] / [Operators] / [PEG], then add at the top of your .xel file:
+    @grammar "dialect.xesy"
 ```
 
 ---
@@ -355,7 +353,7 @@ $ xell -e "if true : print(10) ;"
 
 ### 3. Running `--convert` Without a Backup
 
-`--convert` modifies the file **in‑place**. Always version‑control your files or keep a backup.
+`--convert` and `--revert` modify the file **in‑place**. Always version‑control your files or keep a backup.
 
 ### 4. Using `--make_module` on a Directory Without `.xel` Files
 

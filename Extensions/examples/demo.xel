@@ -51,12 +51,12 @@ print("10 != 5 = {10 != 5}")
 
 # Word operators
 print("10 is 10 = {10 is 10}")
-print("3 gt 2 = {3 gt 2}")
-print("3 lt 5 = {3 lt 5}")
-print("3 ge 3 = {3 ge 3}")
-print("5 le 5 = {5 le 5}")
-print("1 eq 1 = {1 eq 1}")
-print("1 ne 2 = {1 ne 2}")
+print("3 > 2 = {3 > 2}")
+print("3 < 5 = {3 < 5}")
+print("3 >= 3 = {3 >= 3}")
+print("5 <= 5 = {5 <= 5}")
+print("1 == 1 = {1 == 1}")
+print("1 != 2 = {1 != 2}")
 
 # ── 4. Conditionals (if / elif / else) ───────────────────
 

@@ -1,0 +1,4 @@
+l = [1, 2]
+fn f(): give l ;
+f()[0] = 7
+print(l)

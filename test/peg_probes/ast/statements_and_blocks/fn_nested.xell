@@ -1,0 +1,4 @@
+fn f():
+  fn g(): give 1 ;
+  give g
+;

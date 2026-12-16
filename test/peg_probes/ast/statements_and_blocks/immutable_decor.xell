@@ -1,0 +1,4 @@
+@immutable
+class A:
+  x = 1
+;

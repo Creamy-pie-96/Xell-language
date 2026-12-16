@@ -1,0 +1,7 @@
+fn f(a, b) {
+  x = (a
+   - b)
+  y = a
+  -1
+  give x
+}

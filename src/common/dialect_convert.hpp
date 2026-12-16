@@ -11,11 +11,17 @@
 //   xell_version = "0.1.0"
 //   inherits = "default"        # "default", "none", or path to parent .xesy
 //   layout = "xell"             # "xell", "brace", or "indent"
+//   block_start = "begin"       # optional, xell layout only: words / symbols
+//   block_end = "end"           #   used in place of ':' and ';'
 //   version = "1"
 //
 //   [KeyWords]
 //   if = "jodi"
 //   else = "nahole"
+//
+//   [Operators]                 # canonical operator symbol -> dialect spelling
+//   "==" = "equals"
+//   "->" = "'s"
 //
 //   [PEG]
 //   IfStmt <- SlotCond 'then' SlotBody (SlotElse)? '.' { ast_name: IfStmt }
@@ -48,9 +54,35 @@ namespace dialect
         std::string inherits = "default"; // "default", "none", or path
         std::string layout = "xell";      // "xell", "brace", or "indent"
         std::string version = "1";
+        // Custom block delimiters for the xell layout (`block_start = "begin"`,
+        // `block_end = "end"`); empty = ':' / ';'. Like ': ;', an if / try
+        // chain shares one closer.
+        std::string blockStart;
+        std::string blockEnd;
         bool hasInherits = false;
         bool hasLayout = false;
         bool hasVersion = false;
+        bool hasBlockDelims = false;
+        int blockDelimLine = 0;
+
+        /// Text that opens a block in this layout (indent: the ':' before the INDENT).
+        std::string blockOpen() const
+        {
+            if (layout == "brace")
+                return "{";
+            if (layout == "indent" || blockStart.empty())
+                return ":";
+            return blockStart;
+        }
+        /// Text that closes a block ("" for the indent layout: a DEDENT does).
+        std::string blockClose() const
+        {
+            if (layout == "brace")
+                return "}";
+            if (layout == "indent")
+                return "";
+            return blockEnd.empty() ? ";" : blockEnd;
+        }
     };
 
     struct XesyConfig
@@ -58,6 +90,8 @@ namespace dialect
         XesyMeta meta;
         std::map<std::string, std::string> keywords; // canonical -> custom
         std::unordered_map<std::string, int> keywordLines;
+        std::map<std::string, std::string> operators; // canonical symbol -> custom spelling
+        std::unordered_map<std::string, int> operatorLines;
         std::string pegRules;
         int pegStartLine = 1;
         std::string filePath;
@@ -96,6 +130,33 @@ namespace dialect
                 return t.substr(1, t.size() - 2);
             }
             return t;
+        }
+
+        /// Split `key = value` where either side may be a quoted string that
+        /// itself contains '=' (operator symbols). Returns false if malformed.
+        inline bool splitQuotedPair(const std::string &line, std::string &key, std::string &val)
+        {
+            std::string t = trim(line);
+            size_t eq = std::string::npos;
+            if (!t.empty() && (t[0] == '"' || t[0] == '\''))
+            {
+                size_t close = t.find(t[0], 1);
+                if (close == std::string::npos)
+                    return false;
+                key = t.substr(1, close - 1);
+                eq = t.find('=', close + 1);
+                if (eq == std::string::npos || !trim(t.substr(close + 1, eq - close - 1)).empty())
+                    return false;
+            }
+            else
+            {
+                eq = t.find('=');
+                if (eq == std::string::npos)
+                    return false;
+                key = trim(t.substr(0, eq));
+            }
+            val = stripQuotes(t.substr(eq + 1));
+            return !key.empty();
         }
 
         inline std::string stripInlineComment(const std::string &s)
@@ -146,6 +207,7 @@ namespace dialect
             NONE,
             META,
             KEYWORDS,
+            OPERATORS,
             PEG
         };
 
@@ -176,6 +238,11 @@ namespace dialect
                 currentSection = Section::KEYWORDS;
                 continue;
             }
+            if (t == "[Operators]" || t == "[operators]")
+            {
+                currentSection = Section::OPERATORS;
+                continue;
+            }
             if (t == "[PEG]" || t == "[peg]")
             {
                 currentSection = Section::PEG;
@@ -201,8 +268,25 @@ namespace dialect
             if (currentSection == Section::NONE)
             {
                 throw xell::ParseError(
-                    "Unexpected content outside [Meta]/[KeyWords]/[PEG] sections in '" + path + "'",
+                    "Unexpected content outside [Meta]/[KeyWords]/[Operators]/[PEG] sections in '" + path + "'",
                     lineNum);
+            }
+
+            if (currentSection == Section::OPERATORS)
+            {
+                // Keys are operator symbols and usually contain '=' themselves,
+                // so both sides may be quoted: "==" = "equals".
+                std::string key, val;
+                if (!detail::splitQuotedPair(noComment, key, val))
+                    throw xell::ParseError("Expected '\"op\" = \"spelling\"' in [Operators] in '" + path + "'", lineNum);
+                if (!val.empty())
+                {
+                    if (val.find_first_of(" \t") != std::string::npos)
+                        throw xell::ParseError("Operator spelling '" + val + "' must not contain whitespace in '" + path + "'", lineNum);
+                    cfg.operators[key] = val;
+                    cfg.operatorLines[key] = lineNum;
+                }
+                continue;
             }
 
             auto eqPos = noComment.find('=');
@@ -250,6 +334,17 @@ namespace dialect
                 {
                     cfg.meta.version = val;
                     cfg.meta.hasVersion = true;
+                }
+                else if (key == "block_start" || key == "block_end")
+                {
+                    if (val.empty() || val.find_first_of(" \t\r\n") != std::string::npos)
+                        throw xell::ParseError("Invalid " + key + " '" + val + "' in '" + path +
+                                                   "' (a block delimiter is one word or symbol, without spaces)",
+                                               lineNum);
+                    (key == "block_start" ? cfg.meta.blockStart : cfg.meta.blockEnd) = val;
+                    cfg.meta.hasBlockDelims = true;
+                    if (!cfg.meta.blockDelimLine)
+                        cfg.meta.blockDelimLine = lineNum;
                 }
             }
             else if (currentSection == Section::KEYWORDS)
@@ -381,11 +476,23 @@ namespace dialect
                 merged.meta.version = it->meta.version;
                 merged.meta.hasVersion = true;
             }
+            if (it->meta.hasBlockDelims && !chain.front().meta.hasBlockDelims)
+            {
+                merged.meta.blockStart = it->meta.blockStart;
+                merged.meta.blockEnd = it->meta.blockEnd;
+                merged.meta.blockDelimLine = it->meta.blockDelimLine;
+                merged.meta.hasBlockDelims = true;
+            }
             merged.inheritanceChain.push_back(it->filePath);
             for (const auto &[k, v] : it->keywords)
             {
                 merged.keywords[k] = v;
                 merged.keywordLines[k] = it->keywordLines.at(k);
+            }
+            for (const auto &[k, v] : it->operators)
+            {
+                merged.operators[k] = v;
+                merged.operatorLines[k] = it->operatorLines.at(k);
             }
             if (!it->pegRules.empty())
             {

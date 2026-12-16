@@ -26,7 +26,7 @@ fail_count = 0
 
 fn ok(label, got, want):
     total = total + 1
-    if got eq want:
+    if got == want:
         print("  ✓ " + label)
         pass_count = pass_count + 1
     ;
@@ -228,7 +228,7 @@ test_and_chain()
 # ══════════════════════════════════════════════════════════
 print("\n══════════════════════════════════════════════════")
 print("  Results: " + str(pass_count) + "/" + str(total) + " passed")
-if fail_count gt 0:
+if fail_count > 0:
     print("  FAILED: " + str(fail_count) + " test(s)")
 ;
 else:

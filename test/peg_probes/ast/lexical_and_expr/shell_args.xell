@@ -1,0 +1,1 @@
+x = shell(timeout: 5) { echo hi }

@@ -12,6 +12,7 @@
 #include "../src/lexer/lexer.hpp"
 #include "../src/parser/parser.hpp"
 #include "../src/xobject/gc.hpp"
+#include "support/frontend.hpp"
 #include <iostream>
 #include <sstream>
 #include <functional>
@@ -66,10 +67,7 @@ static void runTest(const std::string &name, std::function<void()> fn)
 // Helper: run Xell source and return the output lines
 static std::vector<std::string> runXell(const std::string &source)
 {
-    Lexer lexer(source);
-    auto tokens = lexer.tokenize();
-    Parser parser(tokens);
-    auto program = parser.parse();
+    auto program = xell_test::parseSource(source);
     Interpreter interp;
     interp.run(program);
     return interp.output();
@@ -228,6 +226,13 @@ static void testBasicExpressions()
 
     runTest("paren-less print call", []()
             {
+        // Paren-less calls are legacy-only: under PEG calls need (...), and
+        // two statements on one line need a '.', so `print 99` is a ParseError.
+        if (xell_test::usePegFrontend())
+        {
+            XASSERT(expectError<ParseError>("print 99"));
+            return;
+        }
         auto out = runXell("print 99");
         XASSERT_EQ(out[0], std::string("99")); });
 }
@@ -310,15 +315,15 @@ static void testConditionals()
 
     runTest("if-else: takes else branch", []()
             {
-        auto out = runXell("if false:\n  print(\"if\")\n;\nelse:\n  print(\"else\")\n;");
+        auto out = runXell("if false:\n  print(\"if\")\nelse:\n  print(\"else\")\n;");
         XASSERT_EQ(out[0], std::string("else")); });
 
     runTest("if-elif-else", []()
             {
         auto out = runXell(
             "x = 2\n"
-            "if x == 1:\n  print(\"one\")\n;\n"
-            "elif x == 2:\n  print(\"two\")\n;\n"
+            "if x == 1:\n  print(\"one\")\n"
+            "elif x == 2:\n  print(\"two\")\n"
             "else:\n  print(\"other\")\n;");
         XASSERT_EQ(out[0], std::string("two")); });
 
@@ -334,7 +339,6 @@ static void testConditionals()
             "if x > 5:\n"
             "  if x > 20:\n"
             "    print(\"huge\")\n"
-            "  ;\n"
             "  else:\n"
             "    print(\"medium\")\n"
             "  ;\n"
@@ -357,10 +361,10 @@ static void testConditionals()
             {
         auto out = runXell(
             "x = 4\n"
-            "if x == 1:\n  print(\"a\")\n;\n"
-            "elif x == 2:\n  print(\"b\")\n;\n"
-            "elif x == 3:\n  print(\"c\")\n;\n"
-            "elif x == 4:\n  print(\"d\")\n;\n"
+            "if x == 1:\n  print(\"a\")\n"
+            "elif x == 2:\n  print(\"b\")\n"
+            "elif x == 3:\n  print(\"c\")\n"
+            "elif x == 4:\n  print(\"d\")\n"
             "else:\n  print(\"e\")\n;");
         XASSERT_EQ(out[0], std::string("d")); });
 }
@@ -568,6 +572,8 @@ static void testFunctions()
 
     runTest("paren-less call works in assignment RHS", []()
             {
+        if (xell_test::usePegFrontend())
+            return; // legacy-only syntax: PEG requires (...) for calls
         auto out = runXell(
             "fn check(x):\n"
             "  give x > 10\n"
@@ -816,25 +822,25 @@ static void testMaps()
 
     runTest("map literal", []()
             {
-        auto out = runXell("m = {name: \"xell\", version: 1}\nprint(m)");
+        auto out = runXell("m = {\"name\": \"xell\", \"version\": 1}\nprint(m)");
         XASSERT(out[0].find("name: \"xell\"") != std::string::npos);
         XASSERT(out[0].find("version: 1") != std::string::npos); });
 
     runTest("map index access with string key", []()
             {
-        auto out = runXell("m = {name: \"xell\"}\nprint(m[\"name\"])");
+        auto out = runXell("m = {\"name\": \"xell\"}\nprint(m[\"name\"])");
         XASSERT_EQ(out[0], std::string("xell")); });
 
     runTest("map arrow access", []()
             {
-        auto out = runXell("m = {host: \"localhost\", port: 3000}\nprint(m->host)\nprint(m->port)");
+        auto out = runXell("m = {\"host\": \"localhost\", \"port\": 3000}\nprint(m->host)\nprint(m->port)");
         XASSERT_EQ(out[0], std::string("localhost"));
         XASSERT_EQ(out[1], std::string("3000")); });
 
     runTest("keys and values", []()
             {
         auto out = runXell(
-            "m = {a: 1, b: 2}\n"
+            "m = {\"a\": 1, \"b\": 2}\n"
             "print(keys(m))\n"
             "print(values(m))");
         XASSERT_EQ(out[0], std::string("[\"a\", \"b\"]"));
@@ -843,7 +849,7 @@ static void testMaps()
     runTest("has() builtin", []()
             {
         auto out = runXell(
-            "m = {x: 1}\n"
+            "m = {\"x\": 1}\n"
             "print(has(m, \"x\"))\n"
             "print(has(m, \"y\"))");
         XASSERT_EQ(out[0], std::string("true"));
@@ -852,14 +858,14 @@ static void testMaps()
     runTest("set map entry", []()
             {
         auto out = runXell(
-            "m = {a: 1}\n"
+            "m = {\"a\": 1}\n"
             "set(m, \"b\", 2)\n"
             "print(m->b)");
         XASSERT_EQ(out[0], std::string("2")); });
 
     runTest("map key not found", []()
             { XASSERT(expectError<KeyError>(
-                  "m = {a: 1}\nprint(m[\"z\"])")); });
+                  "m = {\"a\": 1}\nprint(m[\"z\"])")); });
 }
 
 // ============================================================================
@@ -1031,13 +1037,10 @@ static void testComplexPrograms()
             "  buzz = i % 5 == 0\n"
             "  if fizz and buzz:\n"
             "    print(\"FizzBuzz\")\n"
-            "  ;\n"
             "  elif fizz:\n"
             "    print(\"Fizz\")\n"
-            "  ;\n"
             "  elif buzz:\n"
             "    print(\"Buzz\")\n"
-            "  ;\n"
             "  else:\n"
             "    print(i)\n"
             "  ;\n"
@@ -1093,7 +1096,7 @@ static void testComplexPrograms()
     runTest("map as config object", []()
             {
         auto out = runXell(
-            "config = {host: \"localhost\", port: 8080, debug: true}\n"
+            "config = {\"host\": \"localhost\", \"port\": 8080, \"debug\": true}\n"
             "if config->debug:\n"
             "  print(\"Debug mode: \" + config->host + \":\" + str(config->port))\n"
             ";");
@@ -1566,7 +1569,7 @@ static void testThrowStatement()
             {
         auto out = runXell(
             "try:\n"
-            "  throw {message: \"negative value\", type: \"TypeError\"}\n"
+            "  throw {\"message\": \"negative value\", \"type\": \"TypeError\"}\n"
             "\n"
         "catch e:\n"
             "  print(e->message)\n"
@@ -1855,13 +1858,13 @@ static void testInOperator()
 
     runTest("in map key found", []()
             {
-        auto out = runXell("print(\"a\" in {a: 1, b: 2})\n");
+        auto out = runXell("print(\"a\" in {\"a\": 1, \"b\": 2})\n");
         XASSERT_EQ(out.size(), 1u);
         XASSERT_EQ(out[0], std::string("true")); });
 
     runTest("in map key not found", []()
             {
-        auto out = runXell("print(\"c\" in {a: 1, b: 2})\n");
+        auto out = runXell("print(\"c\" in {\"a\": 1, \"b\": 2})\n");
         XASSERT_EQ(out.size(), 1u);
         XASSERT_EQ(out[0], std::string("false")); });
 
@@ -2336,7 +2339,7 @@ static void testDestructuring()
     runTest("map destructuring from map", []()
             {
         auto out = runXell(
-            "point = {x: 10, y: 20}\n"
+            "point = {\"x\": 10, \"y\": 20}\n"
             "{x, y} = point\n"
             "print(x + y)");
         XASSERT_EQ(out[0], std::string("30")); });
@@ -2777,7 +2780,7 @@ static void testComplexNumbers()
             {
         auto out = runXell(
             "if 1i:\n  print(\"yes\")\n;\n"
-            "c = 0 + 0i\nif c:\n  print(\"no\")\n;\nelse:\n  print(\"zero\")\n;");
+            "c = 0 + 0i\nif c:\n  print(\"no\")\nelse:\n  print(\"zero\")\n;");
         XASSERT_EQ(out[0], std::string("yes"));
         XASSERT_EQ(out[1], std::string("zero")); });
 
@@ -3914,7 +3917,7 @@ static void testExponentiation()
     runTest("augmented assignment **= on member", []()
             {
         auto out = runXell(R"(
-            m = {val: 3}
+            m = {"val": 3}
             m->val **= 2
             print(m->val)
         )");
@@ -4127,8 +4130,8 @@ static void testIsNot()
         auto out = runXell("x = none\nprint(x is not none)\n");
         XASSERT_EQ(out[0], std::string("false")); });
 
-    // --- is not with class instance ---
-    runTest("is not with class type", []()
+    // --- not belong with class type (`is` is value equality; types use belong) ---
+    runTest("not belong with class type", []()
             {
         auto out = runXell(R"XEL(
 class Foo :
@@ -4136,22 +4139,22 @@ class Foo :
 class Bar :
 ;
 f = Foo()
-print(f is not Bar)
-print(f is not Foo)
+print(not (f belong Bar))
+print(not (f belong Foo))
 )XEL");
         XASSERT_EQ(out[0], std::string("true"));
         XASSERT_EQ(out[1], std::string("false")); });
 
-    // --- is not with error types ---
-    runTest("is not with error instance", []()
+    // --- not belong with error types ---
+    runTest("not belong with error instance", []()
             {
         auto out = runXell(
             "try:\n"
             "  x = 1 / 0\n"
             "\n"
         "catch e:\n"
-            "  print(e is not TypeError)\n"
-            "  print(e is not DivisionByZero)\n"
+            "  print(not (e belong TypeError))\n"
+            "  print(not (e belong DivisionByZero))\n"
             ";\n");
         XASSERT_EQ(out[0], std::string("true"));
         XASSERT_EQ(out[1], std::string("false")); });
@@ -4173,38 +4176,80 @@ print(f is not Foo)
 // ============================================================
 // Gap 2.8: Computed / Dynamic Map Keys
 // ============================================================
+// Computed map keys: legacy writes `{[expr]: v}`; the PEG frontend evaluates
+// a bare key expression (`{expr: v}`, string keys are quoted) and reads
+// `[expr]` as a list. Under PEG, rewrite `[expr]:` keys to `expr:`.
+static std::string computedKeys(const std::string &src)
+{
+    if (!xell_test::usePegFrontend())
+        return src;
+    std::string out;
+    for (size_t i = 0; i < src.size(); ++i)
+    {
+        if (src[i] == '[')
+        {
+            size_t k = out.size();
+            while (k > 0 && (out[k - 1] == ' ' || out[k - 1] == '\t'))
+                --k;
+            if (k > 0 && (out[k - 1] == '{' || out[k - 1] == ','))
+            {
+                int depth = 0;
+                size_t j = i;
+                for (; j < src.size(); ++j)
+                {
+                    if (src[j] == '[')
+                        ++depth;
+                    else if (src[j] == ']' && --depth == 0)
+                        break;
+                }
+                size_t c = j + 1;
+                while (c < src.size() && src[c] == ' ')
+                    ++c;
+                if (j < src.size() && c < src.size() && src[c] == ':')
+                {
+                    out += src.substr(i + 1, j - i - 1);
+                    i = j;
+                    continue;
+                }
+            }
+        }
+        out += src[i];
+    }
+    return out;
+}
+
 static void testComputedMapKeys()
 {
     // --- Basic computed key with expression ---
     runTest("computed key: [expr]", []()
             {
-        auto out = runXell(R"XEL(
+        auto out = runXell(computedKeys(R"XEL(
 m = {[1 + 1]: "two", [3 * 3]: "nine"}
 print(m[2])
 print(m[9])
-)XEL");
+)XEL"));
         XASSERT_EQ(out[0], std::string("two"));
         XASSERT_EQ(out[1], std::string("nine")); });
 
     // --- Variable as computed key ---
     runTest("computed key: [variable]", []()
             {
-        auto out = runXell(R"XEL(
+        auto out = runXell(computedKeys(R"XEL(
 key = "name"
 m = {[key]: "Alice"}
 print(m["name"])
-)XEL");
+)XEL"));
         XASSERT_EQ(out[0], std::string("Alice")); });
 
     // --- Integer keys ---
     runTest("computed key: integer keys", []()
             {
-        auto out = runXell(R"XEL(
+        auto out = runXell(computedKeys(R"XEL(
 m = {[1]: "one", [2]: "two", [3]: "three"}
 print(m[1])
 print(m[2])
 print(m[3])
-)XEL");
+)XEL"));
         XASSERT_EQ(out[0], std::string("one"));
         XASSERT_EQ(out[1], std::string("two"));
         XASSERT_EQ(out[2], std::string("three")); });
@@ -4212,35 +4257,35 @@ print(m[3])
     // --- Boolean keys ---
     runTest("computed key: boolean keys", []()
             {
-        auto out = runXell(R"XEL(
+        auto out = runXell(computedKeys(R"XEL(
 m = {[true]: "yes", [false]: "no"}
 print(m[true])
 print(m[false])
-)XEL");
+)XEL"));
         XASSERT_EQ(out[0], std::string("yes"));
         XASSERT_EQ(out[1], std::string("no")); });
 
     // --- Tuple keys ---
     runTest("computed key: tuple keys", []()
             {
-        auto out = runXell(R"XEL(
+        auto out = runXell(computedKeys(R"XEL(
 m = {[(1, 2)]: "pair", [(3, 4)]: "other"}
 print(m[(1, 2)])
 print(m[(3, 4)])
-)XEL");
+)XEL"));
         XASSERT_EQ(out[0], std::string("pair"));
         XASSERT_EQ(out[1], std::string("other")); });
 
     // --- Mixed static and computed keys ---
     runTest("mixed static and computed keys", []()
             {
-        auto out = runXell(R"XEL(
+        auto out = runXell(computedKeys(R"XEL(
 x = 42
-m = {name: "Alice", [x]: "forty-two", age: 30}
+m = {"name": "Alice", [x]: "forty-two", "age": 30}
 print(m["name"])
 print(m[42])
 print(m["age"])
-)XEL");
+)XEL"));
         XASSERT_EQ(out[0], std::string("Alice"));
         XASSERT_EQ(out[1], std::string("forty-two"));
         XASSERT_EQ(out[2], std::string("30")); });
@@ -4248,7 +4293,7 @@ print(m["age"])
     // --- Function call as computed key ---
     runTest("computed key: function call", []()
             {
-        auto out = runXell(R"XEL(
+        auto out = runXell(computedKeys(R"XEL(
 fn makeKey(n):
     give "key_" + str(n)
 ;
@@ -4256,36 +4301,59 @@ fn makeKey(n):
 m = {[makeKey(1)]: "first", [makeKey(2)]: "second"}
 print(m["key_1"])
 print(m["key_2"])
-)XEL");
+)XEL"));
         XASSERT_EQ(out[0], std::string("first"));
         XASSERT_EQ(out[1], std::string("second")); });
 
-    // --- Backward compat: bare identifier keys are still strings ---
-    runTest("backward compat: bare identifier keys", []()
+    // --- Bare identifier keys: PEG evaluates them (Python rule) ---
+    runTest("bare identifier key is an expression (PEG)", []()
             {
+        if (!xell_test::usePegFrontend())
+            return; // legacy reads {name: v} as the string key "name"
         auto out = runXell(R"XEL(
-m = {host: "localhost", port: 3000}
+name = "k"
+m = {name: 1, "name": 2}
+print(m["k"])
+print(m["name"])
+fs = ~{1, 2}
+f = {fs: "frozen"}
+print(f[~{2, 1}])
+{"k": a, name: b} = m
+print(a)
+print(b)
+)XEL");
+        XASSERT_EQ(out[0], std::string("1"));
+        XASSERT_EQ(out[1], std::string("2"));
+        XASSERT_EQ(out[2], std::string("frozen"));
+        XASSERT_EQ(out[3], std::string("1"));
+        XASSERT_EQ(out[4], std::string("1")); });
+
+    // --- Quoted identifier-like string keys ---
+    runTest("quoted identifier-like string keys", []()
+            {
+        auto out = runXell(computedKeys(R"XEL(
+m = {"host": "localhost", "port": 3000}
 print(m["host"])
 print(m["port"])
-)XEL");
+)XEL"));
         XASSERT_EQ(out[0], std::string("localhost"));
         XASSERT_EQ(out[1], std::string("3000")); });
 
     // --- Backward compat: quoted string keys ---
     runTest("backward compat: quoted string keys", []()
             {
-        auto out = runXell(R"XEL(
+        auto out = runXell(computedKeys(R"XEL(
 m = {"key with spaces": 1, "another": 2}
 print(m["key with spaces"])
 print(m["another"])
-)XEL");
+)XEL"));
         XASSERT_EQ(out[0], std::string("1"));
         XASSERT_EQ(out[1], std::string("2")); });
 
     // --- Class instance as computed key (with __hash__) ---
     runTest("computed key: class instance with __hash__", []()
             {
-        auto out = runXell(R"XEL(
+        auto out = runXell(computedKeys(R"XEL(
 class Point :
     x = 0
     y = 0
@@ -4307,18 +4375,18 @@ p2 = Point(3, 4)
 m = {[p1]: "origin", [p2]: "target"}
 print(m[Point(1, 2)])
 print(m[Point(3, 4)])
-)XEL");
+)XEL"));
         XASSERT_EQ(out[0], std::string("origin"));
         XASSERT_EQ(out[1], std::string("target")); });
 
     // --- Float keys ---
     runTest("computed key: float keys", []()
             {
-        auto out = runXell(R"XEL(
+        auto out = runXell(computedKeys(R"XEL(
 m = {[3.14]: "pi", [2.71]: "e"}
 print(m[3.14])
 print(m[2.71])
-)XEL");
+)XEL"));
         XASSERT_EQ(out[0], std::string("pi"));
         XASSERT_EQ(out[1], std::string("e")); });
 
@@ -4331,12 +4399,12 @@ print(m[2.71])
     // --- Map comprehension still works ---
     runTest("backward compat: map comprehension", []()
             {
-        auto out = runXell(R"XEL(
+        auto out = runXell(computedKeys(R"XEL(
 m = {x: x * x for x in [1, 2, 3]}
 print(m[1])
 print(m[2])
 print(m[3])
-)XEL");
+)XEL"));
         XASSERT_EQ(out[0], std::string("1"));
         XASSERT_EQ(out[1], std::string("4"));
         XASSERT_EQ(out[2], std::string("9")); });

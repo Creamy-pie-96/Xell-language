@@ -1,0 +1,5 @@
+module m:
+  requires a, b
+  requires x, y of z->w
+  x = 1
+;

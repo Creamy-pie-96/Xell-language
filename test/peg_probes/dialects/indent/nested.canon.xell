@@ -1,0 +1,5 @@
+for i in xs:
+  if i:
+    print(i)
+  ;print(0)
+;print(1)

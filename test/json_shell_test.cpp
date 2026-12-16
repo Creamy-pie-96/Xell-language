@@ -6,6 +6,7 @@
 #include "../src/interpreter/interpreter.hpp"
 #include "../src/lexer/lexer.hpp"
 #include "../src/parser/parser.hpp"
+#include "support/frontend.hpp"
 #include <iostream>
 #include <sstream>
 #include <functional>
@@ -65,10 +66,7 @@ static void runTest(const std::string &name, std::function<void()> fn)
 
 static std::vector<std::string> runXell(const std::string &source)
 {
-    Lexer lexer(source);
-    auto tokens = lexer.tokenize();
-    Parser parser(tokens);
-    auto program = parser.parse();
+    auto program = xell_test::parseSource(source);
     Interpreter interp;
     interp.loadModule("json");
     interp.run(program);
@@ -1018,7 +1016,7 @@ print(r["nested"]["a"])
     runTest("Stage 1 json/csv/toml/yaml stringify edge cases", []()
             {
         auto out = runXell(
-            "ys = yaml_stringify({a: [], b: {}, s: \"true\"})\n"
+            "ys = yaml_stringify({\"a\": [], \"b\": {}, \"s\": \"true\"})\n"
             "yp = yaml_parse(ys)\n"
             "ts = toml_stringify({\"a=b\": 1})\n"
             "tp = toml_parse(ts)\n"

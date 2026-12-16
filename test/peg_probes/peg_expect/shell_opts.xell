@@ -1,0 +1,2 @@
+x = shell->capture(timeout=10) { echo "}" }
+print(x->stdout)

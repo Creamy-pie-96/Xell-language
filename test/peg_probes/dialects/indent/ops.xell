@@ -1,0 +1,4 @@
+x = a is not b
+y = ~a
+z = a not belong int
+a **= 2

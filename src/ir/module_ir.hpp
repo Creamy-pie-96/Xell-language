@@ -41,7 +41,7 @@ namespace xell
     {
 
         static constexpr const char *XELIR_MAGIC = "XELIR001";
-        static constexpr uint32_t XELIR_SCHEMA_VERSION = 2;
+        static constexpr uint32_t XELIR_SCHEMA_VERSION = 4; // v4: LambdaExpr defaults
         static constexpr const char *XELL_IR_COMPILER_VERSION = "xell-peg-0.2.0";
         static constexpr uint32_t MAX_IR_ITEMS = 4000000;
 
@@ -547,11 +547,12 @@ namespace xell
                 for (const auto &en : pat->entries)
                 {
                     writeStr(o, en.key);
+                    if (!writeExpr(o, en.keyExpr.get())) return false;
                     if (!writeDestructPattern(o, en.pattern.get())) return false;
                 }
                 return true;
             }
-            static std::unique_ptr<DestructuringPattern> readDestructPattern(const std::string &b, size_t &p, bool *ok)
+            static std::unique_ptr<DestructuringPattern> readDestructPattern(const std::string &b, size_t &p, uint32_t fileId, bool *ok)
             {
                 *ok = true;
                 uint8_t k = 0;
@@ -564,7 +565,7 @@ namespace xell
                 for (uint32_t i = 0; i < ecnt; ++i)
                 {
                     bool okSub = false;
-                    auto sub = readDestructPattern(b, p, &okSub);
+                    auto sub = readDestructPattern(b, p, fileId, &okSub);
                     if (!okSub) { *ok = false; return nullptr; }
                     pat->elements.push_back(std::move(sub));
                 }
@@ -572,11 +573,13 @@ namespace xell
                 pat->entries.reserve(mcnt);
                 for (uint32_t i = 0; i < mcnt; ++i)
                 {
-                    std::string key; bool okSub = false;
+                    std::string key; bool okSub = false, okKey = false;
                     if (!readStr(b, p, key)) { *ok = false; return nullptr; }
-                    auto sub = readDestructPattern(b, p, &okSub);
+                    auto keyExpr = readExpr(b, p, fileId, &okKey);
+                    if (!okKey) { *ok = false; return nullptr; }
+                    auto sub = readDestructPattern(b, p, fileId, &okSub);
                     if (!okSub) { *ok = false; return nullptr; }
-                    pat->entries.emplace_back(std::move(key), std::move(sub));
+                    pat->entries.emplace_back(std::move(key), std::move(sub), std::move(keyExpr));
                 }
                 return pat;
             }
@@ -643,6 +646,7 @@ namespace xell
                 if (auto *p = dynamic_cast<const LambdaExpr *>(e))
                 {
                     writeU8(o, EX_LAMBDA); writeSpan(o, p->span, p->line); writeStrVec(o, p->params);
+                    if (!writeExprVec(o, p->defaults)) return false;
                     return writeStmtVec(o, p->body) && writeExpr(o, p->singleExpr.get());
                 }
                 if (auto *p = dynamic_cast<const NamedArgExpr *>(e)) { writeU8(o, EX_NAMED_ARG); writeSpan(o, p->span, p->line); writeStr(o, p->name); return writeExpr(o, p->value.get()); }
@@ -824,11 +828,13 @@ namespace xell
                     auto e = std::make_unique<IfExpr>(std::move(brs), ln); e->span = sp; return e;
                 }
                 case EX_LAMBDA: {
-                    std::vector<std::string> params; std::vector<StmtPtr> body; bool oks = false;
-                    if (!readStrVec(b, p, params) || !readStmtVec(b, p, fileId, body)) break;
+                    std::vector<std::string> params; std::vector<ExprPtr> defs; std::vector<StmtPtr> body; bool oks = false;
+                    if (!readStrVec(b, p, params) || !readExprVec(b, p, fileId, defs, /*allowNull=*/true) ||
+                        !readStmtVec(b, p, fileId, body)) break;
                     auto se = readExpr(b, p, fileId, &oks);
                     if (!oks) break;
-                    auto e = std::make_unique<LambdaExpr>(std::move(params), std::move(body), std::move(se), ln); e->span = sp; return e;
+                    auto e = std::make_unique<LambdaExpr>(std::move(params), std::move(body), std::move(se), ln);
+                    e->defaults = std::move(defs); e->span = sp; return e;
                 }
                 case EX_NAMED_ARG: { std::string n; if (!readStr(b, p, n)) break; bool ok1 = false; auto v = readExpr(b, p, fileId, &ok1); if (!ok1 || !v) break; auto e = std::make_unique<NamedArgExpr>(std::move(n), std::move(v), ln); e->span = sp; return e; }
                 case EX_SPREAD: { bool ok1 = false; auto o = readExpr(b, p, fileId, &ok1); if (!ok1 || !o) break; auto e = std::make_unique<SpreadExpr>(std::move(o), ln); e->span = sp; return e; }
@@ -1251,7 +1257,7 @@ namespace xell
                 case ST_DESTRUCT: {
                     std::vector<std::string> names; bool okp = false, okv = false;
                     if (!readStrVec(b, p, names)) return nullptr;
-                    auto pat = readDestructPattern(b, p, &okp);
+                    auto pat = readDestructPattern(b, p, fileId, &okp);
                     auto val = readExpr(b, p, fileId, &okv);
                     if (!okp || !okv || !val) return nullptr;
                     auto s = std::make_unique<DestructuringAssignment>(std::move(pat), std::move(names), std::move(val), ln); s->span = sp; return s;

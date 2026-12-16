@@ -1,0 +1,8 @@
+fn ap(z, f): give f(z) ;
+print(ap(3, b => b * 2))
+h = a => b => a + b
+print(h(1)(2))
+g = (a=5) => a
+print(g())
+k = (a, b = 10) => a + b
+print(k(1), k(1, 2))

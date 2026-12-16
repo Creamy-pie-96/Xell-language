@@ -1,0 +1,4 @@
+[Meta]
+dialect_name = "probe-begin-end"
+block_start = "begin"
+block_end = "end"

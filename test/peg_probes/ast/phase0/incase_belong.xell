@@ -1,0 +1,12 @@
+incase 42 :
+    belong int :
+        print("integer")
+    ;
+    else :
+        print("other")
+    ;
+;
+x = incase 1 :
+  belong int : "i"
+  else : "o"
+;

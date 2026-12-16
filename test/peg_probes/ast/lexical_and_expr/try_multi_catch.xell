@@ -1,0 +1,7 @@
+try:
+  x = 1
+catch e belong A:
+  x = 2
+catch e:
+  x = 3
+;

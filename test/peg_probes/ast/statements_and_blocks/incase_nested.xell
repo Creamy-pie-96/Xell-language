@@ -1,0 +1,7 @@
+incase x:
+  is 1:
+    incase y:
+      is 2:
+        z = 1
+    ;
+;

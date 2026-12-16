@@ -1,0 +1,8 @@
+incase val :
+    bind v if v < 0 :
+        print("n")
+    ;
+    belong none :
+        print("z")
+    ;
+;

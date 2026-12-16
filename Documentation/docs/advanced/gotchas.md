@@ -706,7 +706,7 @@ b = b"data"
 
 ### 40. Newlines Are Significant (But Not Indentation — Unless Using a `.xesy` Indent Dialect)
 
-**The Gotcha:** Standard Xell (`layout = "xell"`) uses `:` and `;` for block delimiters, not indentation. However, newlines still separate statements. If you use the PEG frontend (`--peg` or `@grammar`) with a `.xesy` dialect that sets `layout = "indent"`, `LayoutPreprocessor` converts indentation changes into synthetic `INDENT` (`\x1E`) and `DEDENT` (`\x1F`) markers, making indentation significant. (`.xesy` also supports `layout = "brace"`.)
+**The Gotcha:** Standard Xell (`layout = "xell"`) uses `:` and `;` for block delimiters, not indentation. However, newlines still separate statements. If you use a `.xesy` dialect (via `@grammar`) that sets `layout = "indent"`, `LayoutPreprocessor` converts indentation changes into synthetic `INDENT` (`\x1E`) and `DEDENT` (`\x1F`) markers, making indentation significant. (`.xesy` also supports `layout = "brace"`.)
 
 ```xell
 x = 10   # statement ends at newline

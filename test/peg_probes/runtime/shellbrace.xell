@@ -1,0 +1,2 @@
+x = shell { echo "}" }
+print(x)

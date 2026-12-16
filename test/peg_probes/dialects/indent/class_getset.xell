@@ -1,0 +1,3 @@
+class C:
+  get p(self):
+    give 1

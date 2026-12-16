@@ -1,0 +1,4 @@
+@a
+abstract class A:
+  x = 1
+;

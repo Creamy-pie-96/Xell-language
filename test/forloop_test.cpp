@@ -9,6 +9,7 @@
 #include "../src/interpreter/interpreter.hpp"
 #include "../src/lexer/lexer.hpp"
 #include "../src/parser/parser.hpp"
+#include "support/frontend.hpp"
 #include <iostream>
 #include <sstream>
 #include <functional>
@@ -63,10 +64,7 @@ static void runTest(const std::string &name, std::function<void()> fn)
 // Helper: run Xell source and return the output lines
 static std::vector<std::string> runXell(const std::string &source)
 {
-    Lexer lexer(source);
-    auto tokens = lexer.tokenize();
-    Parser parser(tokens);
-    auto program = parser.parse();
+    auto program = xell_test::parseSource(source);
     Interpreter interp;
     interp.run(program);
     return interp.output();
@@ -266,7 +264,7 @@ static void testMapIteration()
     runTest("for key, value in map", []()
             {
         auto out = runXell(
-            "m = {x: 10, y: 20, z: 30}\n"
+            "m = {\"x\": 10, \"y\": 20, \"z\": 30}\n"
             "for key, value in m :\n"
             "  print(key + \"=\" + str(value))\n"
             ";");
@@ -279,7 +277,7 @@ static void testMapIteration()
     runTest("for single var in map gets pair", []()
             {
         auto out = runXell(
-            "m = {a: 1}\n"
+            "m = {\"a\": 1}\n"
             "for pair in m :\n"
             "  print(pair)\n"
             ";");

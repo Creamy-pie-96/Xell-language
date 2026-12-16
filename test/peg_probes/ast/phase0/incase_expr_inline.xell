@@ -1,0 +1,2 @@
+x = incase 2 : is 1 : "one" is 2 : "two" is 3 : "three" else : "other" ;
+y = incase 2 : is 1 or 2 : a == b else : c is d ;

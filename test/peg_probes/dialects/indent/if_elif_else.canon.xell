@@ -1,0 +1,7 @@
+if a:
+  f()
+elif b:
+  g()
+else:
+  h()
+;

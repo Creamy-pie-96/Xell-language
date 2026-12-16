@@ -75,7 +75,15 @@ static void printHelp()
     std::cout << "  xell --check-string <code>  Lint raw source string (no file I/O)\n";
     std::cout << "  xell --gen_xesy [output.xesy]\n";
     std::cout << "                        Generate a sectioned .xesy grammar template\n";
-    std::cout << "  xell --peg <file.xel> Parse using the PEG frontend (default grammar)\n";
+    std::cout << "  xell --legacy <file.xel>\n";
+    std::cout << "                        Parse with the old hand-written parser instead of the\n";
+    std::cout << "                        PEG grammar (files with @grammar always use PEG)\n";
+    std::cout << "  xell --convert <file> [map.xesy]\n";
+    std::cout << "                        Dialect file -> canonical Xell in place (keywords, operators,\n";
+    std::cout << "                        block layout); drops the @grammar line\n";
+    std::cout << "  xell --revert <file> <map.xesy>\n";
+    std::cout << "                        Canonical (or other dialect) file -> the map's dialect in place;\n";
+    std::cout << "                        adds @grammar \"map.xesy\"\n";
     std::cout << "  xell --cache-dir <dir> Override ModuleIR cache directory\n";
     std::cout << "  xell --no-cache       Disable ModuleIR disk caching\n";
     std::cout << "  xell --make_module <path> ...\n";
@@ -138,6 +146,8 @@ static int genXesy(const std::string &outputPath = "")
     out << "xell_version = \"0.1.0\"\n";
     out << "inherits = \"default\"\n";
     out << "layout = \"xell\"\n";
+    out << "# block_start = \"begin\"   # xell layout only: words / symbols used\n";
+    out << "# block_end = \"end\"       # in place of ':' and ';' (set both)\n";
     out << "version = \"1\"\n\n";
 
     out << "[KeyWords]\n";
@@ -147,6 +157,11 @@ static int genXesy(const std::string &outputPath = "")
         out << "# " << keywords[i] << " = \"\"\n";
     }
 
+    out << "\n[Operators]\n";
+    out << "# Canonical operator symbol = dialect spelling (quote both sides), e.g. \"==\" = \"equals\"\n";
+    for (const auto &kv : xell::peg_frontend::operatorRuleNames())
+        out << "# \"" << kv.first << "\" = \"\"\n";
+
     out << "\n[PEG]\n";
     out << "# Add or override PEG rules using cpp-peglib syntax with { ast_name: CanonicalNode }\n";
     out << "# and semantic slot tags (e.g. slot_cond, slot_body, slot_else_body).\n";
@@ -155,9 +170,104 @@ static int genXesy(const std::string &outputPath = "")
     out.close();
 
     std::cout << "✓ Generated sectioned grammar template: " << outFile << "\n";
-    std::cout << "  Customize [KeyWords] / [PEG], then add at the top of your .xel file:\n";
+    std::cout << "  Customize [KeyWords] / [Operators] / [PEG], then add at the top of your .xel file:\n";
     std::cout << "    @grammar \"" << outFile << "\"\n";
     return 0;
+}
+
+// ---- xell --convert / --revert: source-to-source dialect conversion ----------
+// Both rewrite the file in place through XellPegEngine::convertDialect, which
+// changes keywords, operators and block layout only (comments, blank lines and
+// strings are kept) and re-parses the result before anything is written.
+
+static int convertDialectFile(const std::string &filePath, const std::string &mapArg, bool toCanonical)
+{
+    namespace fs = std::filesystem;
+    std::ifstream in(filePath, std::ios::binary);
+    if (!in.is_open())
+    {
+        std::cerr << "Error: Cannot open '" << filePath << "'\n";
+        return 1;
+    }
+    std::string source((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    in.close();
+
+    try
+    {
+        // Source dialect: the file's @grammar directive (if any), else canonical.
+        auto directive = dialect::parseGrammarDirective(source);
+        dialect::XesyConfig from;
+        std::string body = source;
+        if (directive.found)
+        {
+            std::string path = dialect::resolveXesyPath(filePath, directive.xesyPath);
+            if (toCanonical && !mapArg.empty())
+                path = mapArg;
+            if (path.empty())
+                throw xell::ModuleError("@grammar: no .xesy file found next to '" + filePath + "'", directive.lineIndex + 1);
+            from = dialect::resolveXesyChain(path);
+            // Drop the directive line itself (parseGrammarDirective blanked it).
+            std::string stripped = directive.strippedSource;
+            size_t ls = 0;
+            for (int i = 0; i < directive.lineIndex && ls != std::string::npos; ++i)
+            {
+                ls = stripped.find('\n', ls);
+                if (ls != std::string::npos)
+                    ++ls;
+            }
+            if (ls != std::string::npos)
+            {
+                size_t le = stripped.find('\n', ls);
+                stripped.erase(ls, le == std::string::npos ? std::string::npos : le - ls + 1);
+            }
+            body = stripped;
+        }
+        else if (toCanonical)
+        {
+            if (mapArg.empty())
+            {
+                std::cerr << "Error: '" << filePath << "' has no @grammar line; pass the dialect: xell --convert <file> <map.xesy>\n";
+                return 1;
+            }
+            from = dialect::resolveXesyChain(mapArg);
+        }
+
+        dialect::XesyConfig to;
+        if (!toCanonical)
+        {
+            if (mapArg.empty())
+            {
+                std::cerr << "Usage: xell --revert <file> <map.xesy>\n";
+                return 1;
+            }
+            to = dialect::resolveXesyChain(mapArg);
+        }
+
+        std::string out = xell::peg_frontend::XellPegEngine::convertDialect(body, from, to, filePath);
+        if (!toCanonical)
+        {
+            // Reference the map relative to the file, as @grammar resolves it.
+            std::error_code ec;
+            fs::path rel = fs::relative(fs::absolute(mapArg, ec), fs::absolute(filePath, ec).parent_path(), ec);
+            std::string ref = (ec || rel.empty()) ? mapArg : rel.generic_string();
+            out = "@grammar \"" + ref + "\"\n" + out;
+        }
+
+        std::ofstream o(filePath, std::ios::binary | std::ios::trunc);
+        if (!o.is_open())
+        {
+            std::cerr << "Error: Cannot write '" << filePath << "'\n";
+            return 1;
+        }
+        o << out;
+        std::cout << (toCanonical ? "✓ Converted to canonical Xell: " : "✓ Converted to dialect: ") << filePath << "\n";
+        return 0;
+    }
+    catch (const xell::XellError &e)
+    {
+        std::cerr << filePath << ": " << e.what() << "\n";
+        return 1;
+    }
 }
 
 // ---- Trace variables for a file (run with TraceCollector, output JSON) ------
@@ -1355,9 +1465,9 @@ int main(int argc, char *argv[])
     for (int i = 1; i < argc; ++i)
     {
         std::string a = argv[i];
-        if (a == "--peg")
+        if (a == "--legacy")
         {
-            xell::FrontendCompiler::globalUsePeg() = true;
+            xell::FrontendCompiler::globalUseLegacy() = true;
         }
         else if (a == "--no-cache")
         {
@@ -1375,7 +1485,7 @@ int main(int argc, char *argv[])
         else
         {
             // Stop parsing global flags at the first non-global-flag argument
-            // so script flags (e.g. `xell script.xel --peg`) reach __args__.
+            // so script flags (e.g. `xell script.xel --legacy`) reach __args__.
             for (int j = i; j < argc; ++j)
                 filteredArgv.push_back(argv[j]);
             break;
@@ -1489,6 +1599,16 @@ int main(int argc, char *argv[])
     if (arg1 == "--make_module")
     {
         return makeModule(argc, argv);
+    }
+
+    if (arg1 == "--convert" || arg1 == "--revert")
+    {
+        if (argc < 3)
+        {
+            std::cerr << "Usage: xell " << arg1 << " <file> " << (arg1 == "--convert" ? "[map.xesy]" : "<map.xesy>") << "\n";
+            return 1;
+        }
+        return convertDialectFile(argv[2], argc >= 4 ? argv[3] : "", arg1 == "--convert");
     }
 
     if (arg1 == "--gen_xesy")

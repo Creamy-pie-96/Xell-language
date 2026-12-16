@@ -306,8 +306,9 @@ namespace xell
     struct LambdaExpr : Expr
     {
         std::vector<std::string> params;
-        std::vector<StmtPtr> body; // for multi-line: x => : ... ;
-        ExprPtr singleExpr;        // for inline: x => x * 2 (body will be empty)
+        std::vector<ExprPtr> defaults; // per param, nullptr if none: (a=5) => a (empty = none)
+        std::vector<StmtPtr> body;     // for multi-line: x => : ... ;
+        ExprPtr singleExpr;            // for inline: x => x * 2 (body will be empty)
         LambdaExpr(std::vector<std::string> params, std::vector<StmtPtr> body, ExprPtr singleExpr, int ln = 0)
             : params(std::move(params)), body(std::move(body)), singleExpr(std::move(singleExpr)) { line = ln; }
     };
@@ -637,11 +638,16 @@ namespace xell
 
         struct MapEntry
         {
+            // `key` is a literal key (shorthand `{x}` or a quoted `{"x": p}`).
+            // When `keyExpr` is set (`{k: p}`, `{a + 1: p}`) the key is that
+            // expression, evaluated at run time like a map-literal key.
             std::string key;
             std::unique_ptr<DestructuringPattern> pattern;
+            ExprPtr keyExpr;
 
-            MapEntry(std::string key, std::unique_ptr<DestructuringPattern> pattern)
-                : key(std::move(key)), pattern(std::move(pattern)) {}
+            MapEntry(std::string key, std::unique_ptr<DestructuringPattern> pattern,
+                     ExprPtr keyExpr = nullptr)
+                : key(std::move(key)), pattern(std::move(pattern)), keyExpr(std::move(keyExpr)) {}
         };
 
         Kind kind;

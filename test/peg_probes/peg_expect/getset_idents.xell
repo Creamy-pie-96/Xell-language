@@ -1,0 +1,12 @@
+get = 1
+set = 2
+print(get + set)
+class C:
+  v = 1
+  get p(self): give self->v * 10 ;
+  set p(self, n): self->v = n ;
+;
+c = C()
+print(c->p)
+c->p = 4
+print(c->p)

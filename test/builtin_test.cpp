@@ -9,6 +9,7 @@
 #include "../src/interpreter/interpreter.hpp"
 #include "../src/lexer/lexer.hpp"
 #include "../src/parser/parser.hpp"
+#include "support/frontend.hpp"
 #include <iostream>
 #include <sstream>
 #include <functional>
@@ -64,10 +65,7 @@ static void runTest(const std::string &name, std::function<void()> fn)
 // Helper: run Xell source and return the output lines
 static std::vector<std::string> runXell(const std::string &source)
 {
-    Lexer lexer(source);
-    auto tokens = lexer.tokenize();
-    Parser parser(tokens);
-    auto program = parser.parse();
+    auto program = xell_test::parseSource(source);
     Interpreter interp;
     interp.run(program);
     return interp.output();
@@ -464,7 +462,7 @@ static void testMapBuiltins()
     runTest("delete_key", []()
             {
         auto out = runXell(
-            "m = {a: 1, b: 2, c: 3}\n"
+            "m = {\"a\": 1, \"b\": 2, \"c\": 3}\n"
             "delete_key(m, \"b\")\n"
             "print(has(m, \"b\"))");
         XASSERT_EQ(out[0], std::string("false")); });
@@ -472,19 +470,19 @@ static void testMapBuiltins()
     // get with default
     runTest("get existing key", []()
             {
-        auto out = runXell("print(get({a: 1, b: 2}, \"a\", 0))");
+        auto out = runXell("print(get({\"a\": 1, \"b\": 2}, \"a\", 0))");
         XASSERT_EQ(out[0], std::string("1")); });
 
     runTest("get missing key returns default", []()
             {
-        auto out = runXell("print(get({a: 1}, \"z\", 99))");
+        auto out = runXell("print(get({\"a\": 1}, \"z\", 99))");
         XASSERT_EQ(out[0], std::string("99")); });
 
     // merge
     runTest("merge two maps", []()
             {
         auto out = runXell(
-            "m = merge({a: 1}, {b: 2})\n"
+            "m = merge({\"a\": 1}, {\"b\": 2})\n"
             "print(has(m, \"a\"))\n"
             "print(has(m, \"b\"))");
         XASSERT_EQ(out[0], std::string("true"));
@@ -494,7 +492,7 @@ static void testMapBuiltins()
     runTest("entries", []()
             {
         auto out = runXell(
-            "m = {x: 10}\n"
+            "m = {\"x\": 10}\n"
             "e = entries(m)\n"
             "print(len(e))\n"
             "print(e[0][0])\n"
@@ -1223,7 +1221,7 @@ static void testCollectionsAuditFixes()
         XASSERT_EQ(out[1], std::string("[[1, \"x\"], [2, \"y\"]]"));
         XASSERT_EQ(out[2], std::string("[[1, 10], [0, 20]]"));
         XASSERT_EQ(out[3], std::string("{k: 42}"));
-        XASSERT(expectError<HashError>("delete_key({a: 1}, [1, 2])"));
+        XASSERT(expectError<HashError>("delete_key({\"a\": 1}, [1, 2])"));
         XASSERT(expectError<ImmutabilityError>("push((1, 2), 3)")); });
 }
 
@@ -1482,7 +1480,7 @@ static void testStage1AuditFixes()
             XASSERT_EQ(rout[0], std::string("42"));
 
             auto sout = runXell(
-                "r = run_capture(\"f=/tmp/xell_exit_test_$$.xel; printf 'try:\\n    exit(42)\\n;\\nfinally:\\n    print(\\\"FINALLY_OK\\\")\\n;\\n' > $f && " +
+                "r = run_capture(\"f=/tmp/xell_exit_test_$$.xel; printf 'try:\\n    exit(42)\\nfinally:\\n    print(\\\"FINALLY_OK\\\")\\n;\\n' > $f && " +
                 qbin + " $f; rc=$?; rm -f $f; exit $rc\")\n"
                 "print(r[\"exit_code\"], trim(r[\"stdout\"]))");
             XASSERT_EQ(sout[0], std::string("42 FINALLY_OK"));

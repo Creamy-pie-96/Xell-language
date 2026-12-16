@@ -1,0 +1,2 @@
+class E begin end
+f = (a) => begin give a end

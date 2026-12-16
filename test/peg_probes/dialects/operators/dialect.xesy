@@ -1,0 +1,14 @@
+[Meta]
+dialect_name = "probe-ops"
+
+[Operators]
+"==" = "equals"
+"!=" = "differs"
+"+" = "plus"
+"-" = "minus"
+"->" = "::"
+"=>" = "~>"
+"!" = "nicht"
+"&&" = "andalso"
+"**" = "^^"
+"++" = "+++"
